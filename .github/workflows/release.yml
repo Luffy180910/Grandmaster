@@ -1,7 +1,9 @@
 name: Release
 
+# 推送到 main：打包并上传构建产物（Actions 页面可下载）；推送 v* 标签：额外发布 Release
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
