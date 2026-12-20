@@ -6,6 +6,7 @@ import sys
 from dataclasses import dataclass
 
 GAME_WINDOW_CLASS = "RiotWindowClass"
+CLIENT_WINDOW_CLASS = "RCLIENT"  # 英雄联盟客户端（LeagueClientUx）的主窗口
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ def _user32():
     user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
     user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
     return user32
 
 
@@ -82,6 +84,32 @@ def find_game_window() -> Rect | None:
     if rect.right <= 0 or rect.bottom <= 0:
         return None
     return Rect(pt.x, pt.y, rect.right - rect.left, rect.bottom - rect.top)
+
+
+@dataclass(frozen=True)
+class WindowInfo:
+    rect: Rect
+    foreground: bool
+
+
+def window_info(class_name: str) -> WindowInfo | None:
+    """按窗口类名找窗口：位置（客户区，物理像素）和是否在最前面；找不到或最小化时返回 None。"""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = _user32()
+    hwnd = user32.FindWindowW(class_name, None)
+    if not hwnd or user32.IsIconic(hwnd) or not user32.IsWindowVisible(hwnd):
+        return None
+    rect = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(rect)) or rect.right <= 0 or rect.bottom <= 0:
+        return None
+    pt = wintypes.POINT(0, 0)
+    user32.ClientToScreen(hwnd, ctypes.byref(pt))
+    fg = user32.GetForegroundWindow()
+    return WindowInfo(Rect(pt.x, pt.y, rect.right - rect.left, rect.bottom - rect.top), bool(fg) and fg == hwnd)
 
 
 def is_game_foreground() -> bool:

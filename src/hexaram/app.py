@@ -15,6 +15,7 @@ def main(argv: list[str] | None = None) -> int:
     from hexaram.config import Settings
     from hexaram.ui.controller import Controller
     from hexaram.ui.hotkey import GlobalHotkey
+    from hexaram.ui.hud import HudManager
     from hexaram.ui.main_window import MainWindow
     from hexaram.ui.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
@@ -29,18 +30,26 @@ def main(argv: list[str] | None = None) -> int:
     controller = Controller(settings)
     overlay = AugmentOverlay(settings.overlay_offset_y, theme)
     window = MainWindow(controller, overlay, theme)
+    hud = HudManager(controller, theme, window.icons)
+    window.hud = hud
 
-    hotkey = GlobalHotkey(settings.hotkey, controller.hotkeyPressed.emit)
-    try:
-        if not hotkey.start() and sys.platform == "win32":
-            window.statusBar().showMessage(hotkey.error or "热键注册失败", 8000)
-    except ValueError as exc:
-        QMessageBox.warning(window, "热键设置有误", str(exc))
+    hotkeys = [
+        GlobalHotkey(settings.hotkey, controller.hotkeyPressed.emit),
+        GlobalHotkey(settings.hud_build_hotkey, hud.toggleRequested.emit),
+    ]
+    for hk in hotkeys:
+        try:
+            if not hk.start() and sys.platform == "win32":
+                window.statusBar().showMessage(hk.error or "热键注册失败", 8000)
+        except ValueError as exc:
+            QMessageBox.warning(window, "热键设置有误", str(exc))
 
     controller.start()
     window.show()
     code = app.exec()
-    hotkey.stop()
+    for hk in hotkeys:
+        hk.stop()
+    hud.close()
     controller.shutdown()
     return code
 
@@ -83,6 +92,21 @@ def selftest(log_path: str | None = None) -> int:
             window.show_page(i)
             app.processEvents()
             checks[f"page{i}"] = not window.grab().toImage().isNull()
+        # 悬浮面板
+        from hexaram.engine import build_advice
+        from hexaram.ui.hud import HudManager
+        from hexaram.vision.capture import Rect, WindowInfo
+
+        hud = HudManager(controller, theme, window.icons,
+                         window_finder=lambda _cls: WindowInfo(Rect(0, 0, 1280, 720), True))
+        ds = controller.dataset
+        if ds is not None:
+            ids = [c.id for c in sorted(ds.champions.values(), key=lambda c: -c.games)[:4]]
+            advice = controller.advisor.advise(ids[0], ids[1:3], ids[3:], rerolls_remaining=1)
+            checks["hud_champ"] = hud.champ.set_advice(advice) and not hud.champ.grab().isNull()
+            build = build_advice(ds, ids[0], (), (), controller.model)
+            checks["hud_build"] = hud.build.set_advice(build, ds.champion_name(ids[0])) and not hud.build.grab().isNull()
+        hud.close()
         icons = bundled_icons_dir()
         if icons is not None:
             first = next(iter(sorted(icons.glob("*.png"))), None)

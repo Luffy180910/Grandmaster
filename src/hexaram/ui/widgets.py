@@ -298,9 +298,13 @@ class ChampionBars(QWidget):
     ROW_H = 46
     SOURCE = {"current": "当前", "bench": "替补席", "teammate": "队友"}
 
-    def __init__(self, theme: Theme) -> None:
+    def __init__(self, theme: Theme, compact: bool = False) -> None:
         super().__init__()
         self.theme = theme
+        self.compact = compact
+        # 紧凑模式用于叠在客户端上的悬浮面板
+        self.ROW_H = 34 if compact else 46
+        self._cols = (76, 50, 56, 70, 48) if compact else (150, 64, 76, 120, 70)
         self.options: list[ChampionOption] = []
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setMinimumHeight(self.ROW_H)
@@ -317,9 +321,10 @@ class ChampionBars(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w = self.width()
-        name_w, chip_w, wr_w = 150, 64, 76
-        bar_x = name_w + chip_w + wr_w + 16
-        bar_w = max(120, w - bar_x - 70)
+        name_w, chip_w, wr_w, bar_min, tail = self._cols
+        fs = 13 if self.compact else 14
+        bar_x = name_w + chip_w + wr_w + (10 if self.compact else 16)
+        bar_w = max(bar_min, w - bar_x - tail)
         mid = bar_x + bar_w / 2
         scale_pp = max(3.0, max(abs(o.delta_pp) for o in self.options) * 1.1)
 
@@ -334,7 +339,7 @@ class ChampionBars(QWidget):
                 text = t.color("brass")
 
             # 名字
-            p.setFont(t.font("ui", 14, QFont.DemiBold if o.source != "teammate" else QFont.Normal))
+            p.setFont(t.font("ui", fs, QFont.DemiBold if o.source != "teammate" else QFont.Normal))
             p.setPen(text)
             name_rect = QRectF(4, y, name_w - 8, self.ROW_H)
             if o.recommended:
@@ -353,7 +358,7 @@ class ChampionBars(QWidget):
             p.drawText(chip, Qt.AlignCenter, self.SOURCE.get(o.source, o.source))
 
             # 胜率
-            p.setFont(t.font("num", 15, QFont.DemiBold))
+            p.setFont(t.font("num", fs + 1, QFont.DemiBold))
             p.setPen(text)
             p.drawText(QRectF(name_w + chip_w, y, wr_w, self.ROW_H), Qt.AlignVCenter | Qt.AlignRight, f"{o.win_rate:.1%}")
 
@@ -378,7 +383,9 @@ class ChampionBars(QWidget):
                 p.fillPath(path, color)
                 p.setFont(t.font("num", 13))
                 p.setPen(color)
-                if o.delta_pp >= 0:
+                if self.compact:  # 紧凑模式统一写在条形右边，避免和胜率挤在一起
+                    p.drawText(QRectF(bar_x + bar_w, y, tail - 2, self.ROW_H), Qt.AlignVCenter | Qt.AlignRight, f"{o.delta_pp:+.1f}%")
+                elif o.delta_pp >= 0:
                     p.drawText(QRectF(mid + length + 6, y, 70, self.ROW_H), Qt.AlignVCenter | Qt.AlignLeft, f"{o.delta_pp:+.1f}%")
                 else:
                     p.drawText(QRectF(mid - length - 76, y, 70, self.ROW_H), Qt.AlignVCenter | Qt.AlignRight, f"{o.delta_pp:+.1f}%")

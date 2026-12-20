@@ -108,6 +108,7 @@ class MainWindow(QMainWindow):
         self.theme = theme or Theme.create(self.s.accent)
         self.icons = IconCache(app_data_dir() / "icons", self, bundled_dir=bundled_icons_dir())
         self.route_count = 0
+        self.hud = None  # HudManager，由 app.py 创建后挂上
         self.resize(1080, 760)
         self.setMinimumSize(900, 620)
 
@@ -184,6 +185,8 @@ class MainWindow(QMainWindow):
             w.update()
         if self.overlay is not None:
             self.overlay.theme = self.theme
+        if self.hud is not None:
+            self.hud.apply_theme(self.theme)
 
     def apply_profile(self) -> None:
         nick = self.s.nickname.strip() or "召唤师"
@@ -633,11 +636,28 @@ class MainWindow(QMainWindow):
         self.chk_auto = QCheckBox("游戏中自动识别三选一")
         self.chk_auto.setChecked(s.auto_scan)
         self.chk_auto.toggled.connect(lambda v: self._set("auto_scan", v))
-        self.chk_overlay = QCheckBox("在游戏画面上显示提示")
+        self.chk_overlay = QCheckBox("在游戏画面上显示海克斯提示")
         self.chk_overlay.setChecked(s.overlay_enabled)
         self.chk_overlay.toggled.connect(self._on_overlay_toggled)
         self._row(form3, "", self.chk_auto)
         self._row(form3, "", self.chk_overlay)
+        self.chk_hud_champ = QCheckBox("选人时在客户端上显示胜率面板")
+        self.chk_hud_champ.setChecked(s.hud_champ_select)
+        self.chk_hud_champ.toggled.connect(lambda v: self._set_hud("hud_champ_select", v))
+        self._row(form3, "", self.chk_hud_champ)
+        self.side_combo = QComboBox()
+        for key, text in (("right", "客户端右侧"), ("left", "客户端左侧")):
+            self.side_combo.addItem(text, key)
+        self.side_combo.setCurrentIndex(max(0, self.side_combo.findData(s.hud_champ_side)))
+        self.side_combo.currentIndexChanged.connect(lambda _: self._set_hud("hud_champ_side", self.side_combo.currentData()))
+        self._row(form3, "选人面板位置", self.side_combo)
+        self.build_combo = QComboBox()
+        for key, text in (("dead", "阵亡时显示"), ("always", "一直显示"), ("off", "关闭")):
+            self.build_combo.addItem(text, key)
+        self.build_combo.setCurrentIndex(max(0, self.build_combo.findData(s.hud_build)))
+        self.build_combo.currentIndexChanged.connect(lambda _: self._set_hud("hud_build", self.build_combo.currentData()))
+        self._row(form3, "局内出装面板", self.build_combo)
+        self._row(form3, "", label(f"游戏中按 {s.hud_build_hotkey.upper()} 可以随时显示或隐藏出装面板。", "faint"))
         self.spin_swap = QDoubleSpinBox()
         self.spin_swap.setRange(0.0, 10.0)
         self.spin_swap.setSingleStep(0.5)
@@ -666,6 +686,11 @@ class MainWindow(QMainWindow):
     def _set(self, key: str, value) -> None:
         setattr(self.s, key, value)
         self.s.save()
+
+    def _set_hud(self, key: str, value) -> None:
+        self._set(key, value)
+        if self.hud is not None:
+            self.hud.refresh()
 
     def _set_profile(self, key: str, value: str) -> None:
         value = value.strip()

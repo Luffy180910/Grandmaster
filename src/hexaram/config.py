@@ -67,8 +67,12 @@ class Settings:
     extra_lockfile_dirs: list[str] = field(default_factory=list)
 
     # 界面
-    overlay_enabled: bool = True
+    overlay_enabled: bool = True  # 局内海克斯三选一提示
     overlay_offset_y: int = 36
+    hud_champ_select: bool = True  # 选人时在客户端上显示胜率面板
+    hud_champ_side: str = "right"  # right | left
+    hud_build: str = "dead"  # 局内出装面板：dead（阵亡时显示）| always | off
+    hud_build_hotkey: str = "ctrl+alt+b"
 
     # 个人
     nickname: str = "Luffy"
