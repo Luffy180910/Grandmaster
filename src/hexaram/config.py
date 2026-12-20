@@ -10,6 +10,10 @@ from pathlib import Path
 
 APP_DIR_NAME = "HexAram"
 
+# 个人资料默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
+PROFILE_VERSION = 2
+_OLD_PROFILE_DEFAULTS = {1: {"nickname": "Luffy180910", "motto": "期望值优先，方差随缘"}}
+
 BANDS = {
     "all": "全体",
     "casual": "娱乐",
@@ -63,11 +67,12 @@ class Settings:
     overlay_offset_y: int = 36
 
     # 个人
-    nickname: str = "Luffy180910"
-    motto: str = "期望值优先，方差随缘"
-    avatar_path: str = ""  # 为空时显示六边形字母徽记
+    nickname: str = "Luffy"
+    motto: str = "lpl救世主-✌️神"
+    avatar_path: str = ""  # 空：程序自带头像；"monogram"：六边形字母徽记；其他：图片路径
     accent: str = "#58C4DD"
     homepage: str = "https://luffy180910.github.io"
+    profile_version: int = PROFILE_VERSION
 
     def resolved_data_dir(self) -> Path:
         return Path(self.data_dir) if self.data_dir else app_data_dir() / "data"
@@ -84,7 +89,17 @@ class Settings:
         except (OSError, ValueError):
             return cls()
         known = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in raw.items() if k in known})
+        settings = cls(**{k: v for k, v in raw.items() if k in known})
+        settings._migrate_profile(int(raw.get("profile_version", 1)))
+        return settings
+
+    def _migrate_profile(self, from_version: int) -> None:
+        defaults = {f.name: f.default for f in fields(Settings)}
+        for version in range(from_version, PROFILE_VERSION):
+            for key, old in _OLD_PROFILE_DEFAULTS.get(version, {}).items():
+                if getattr(self, key) == old:
+                    setattr(self, key, defaults[key])
+        self.profile_version = PROFILE_VERSION
 
     def save(self, path: Path | None = None) -> None:
         path = path or self.path()

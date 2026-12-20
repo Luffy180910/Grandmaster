@@ -1,58 +1,81 @@
 name: Release
 
-# 推送到 main：打包；如果 pyproject.toml 里的版本还没有发布，自动创建 Release（标签 v<版本号>）。
-# 推送 v* 标签：打包并发布（或更新）该标签的 Release。
+# 每个安装包都自带一份打包时最新的对局数据。标签格式：v<程序版本>-data<数据更新序号>
+# - 推送到 main：打包；对应标签还没发布过就创建 Release
+# - 每天定时检查一次 aramhex-data，有新数据就自动发一个带新数据的版本
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+  schedule:
+    - cron: "23 2 * * *" # 每天 UTC 02:23（北京时间 10:23）
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查是否需要打包
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          SEQ=$(curl -fsSL https://raw.githubusercontent.com/czgreat/aramhex-data/main/latest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["seq"])')
+          TAG="v${VERSION}-data${SEQ}"
+          echo "最新标签：$TAG"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "build=0" >> "$GITHUB_OUTPUT"   # 定时任务：数据没变就不打包
+          else
+            echo "build=1" >> "$GITHUB_OUTPUT"
+          fi
+
   windows:
+    needs: plan
+    if: needs.plan.outputs.build == '1'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: 打包
+      - name: 获取最新对局数据
+        shell: bash
+        run: git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+      - name: 打包（含数据）
         shell: pwsh
+        env:
+          HEXARAM_DATA_REPO: ${{ runner.temp }}/aramhex-data
         run: packaging\build_windows.ps1
-      - name: 冒烟测试（命令行模式）
+      - name: 冒烟测试（用安装包自带的数据）
         shell: pwsh
         run: |
-          git clone --depth 1 https://github.com/czgreat/aramhex-data.git $env:RUNNER_TEMP\aramhex-data
           # 窗口程序不会阻塞终端，用 Start-Process 等待并检查退出码
-          $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--data", "$env:RUNNER_TEMP\aramhex-data", "champs", "--top", "3" -Wait -PassThru
+          $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--data", "dist\HexAram\data", "champs", "--top", "3" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "HexAram.exe exited with $($p.ExitCode)" }
       - uses: actions/upload-artifact@v4
         with:
           name: HexAram-windows
           path: dist/HexAram-windows.zip
       - name: 发布
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            TAG="$GITHUB_REF_NAME"
-          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            TAG="v$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
-          else
-            echo "不是 main 分支或标签，跳过发布"; exit 0
-          fi
+          VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          SEQ=$(python -c 'import json, os; print(json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "aramhex-data", "latest.json"), encoding="utf-8-sig"))["seq"])')
+          PATCH=$(python -c 'import json, os; print(json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "aramhex-data", "latest.json"), encoding="utf-8-sig"))["patch"])')
+          TAG="v${VERSION}-data${SEQ}"
           if gh release view "$TAG" > /dev/null 2>&1; then
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-              gh release upload "$TAG" dist/HexAram-windows.zip --clobber
-            else
-              echo "$TAG 已经发布过，跳过（发新版请先修改 pyproject.toml 里的 version）"
-            fi
-          else
-            gh release create "$TAG" dist/HexAram-windows.zip --target "$GITHUB_SHA" \
-              --title "海斗助手 $TAG" --notes-file packaging/RELEASE_NOTES.md
+            echo "$TAG 已经发布过，跳过"
+            exit 0
           fi
+          cat packaging/RELEASE_NOTES.md dist/data_notes.md > dist/release_notes.md
+          gh release create "$TAG" dist/HexAram-windows.zip --target "$GITHUB_SHA" \
+            --title "海斗助手 v${VERSION}（${PATCH} 数据第 ${SEQ} 期）" --notes-file dist/release_notes.md

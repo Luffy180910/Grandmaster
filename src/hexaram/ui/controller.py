@@ -14,6 +14,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from hexaram import MAYHEM_GAME_MODE
 from hexaram.config import Settings
 from hexaram.data import Dataset, DataSource, DataSourceError, DatasetError
+from hexaram.data.bundled import bundled_data_root, bundled_seq
 from hexaram.engine import AugmentModel, ChampionAdvisor, ChampSelectAdvice, SelectionAdvice, advise_selection
 from hexaram.engine.items import BuildAdvice, build_advice
 from hexaram.lcu import ChampSelectState, LcuAccessDenied, LcuClient, find_credentials
@@ -110,6 +111,14 @@ class Controller(QObject):
     # ================================================================== 启动
     def start(self) -> None:
         local = self.source.current()
+        bundled = bundled_data_root()
+        if bundled is not None:
+            seq = bundled_seq(bundled)
+            if local is None or (seq is not None and (local.seq or 0) < seq):
+                try:
+                    local = self.source.import_local(bundled)
+                except (DataSourceError, OSError, ValueError, KeyError) as exc:
+                    self.statusChanged.emit("data", f"自带数据导入失败：{exc}")
         if local:
             self._load_dataset(local.directory)
         else:
@@ -170,9 +179,12 @@ class Controller(QObject):
 
     def _on_data(self, local, error: str) -> None:
         if local is None:
+            if self.dataset is not None:
+                # 连不上更新源很常见（例如国内访问 GitHub），继续用本地或安装包自带的数据
+                self.statusChanged.emit("data", self.dataset.describe() + "（暂时无法在线更新）")
+                return
             first_line = error.splitlines()[0] if error else "未知错误"
-            prefix = "数据更新失败（继续使用本地数据）：" if self.dataset else "数据下载失败："
-            self.statusChanged.emit("data", prefix + first_line)
+            self.statusChanged.emit("data", "数据下载失败：" + first_line)
             return
         if self.dataset is None or self.dataset.directory != local.directory:
             self._load_dataset(local.directory)

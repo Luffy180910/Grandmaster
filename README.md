@@ -29,9 +29,14 @@
 
 ### 直接使用（推荐）
 
-到 [Releases](../../releases) 下载 `HexAram-windows.zip`，解压后运行 `HexAram.exe`。首次运行会自动下载最新数据。
+到 [Releases](../../releases) 下载最新的 `HexAram-windows.zip`，解压后运行 `HexAram.exe`。安装包里**自带一份打包时最新的对局数据**，没网也能用；能连上 GitHub 时会自动换成更新的数据。
 
-> 发新版：修改 `pyproject.toml` 和 `src/hexaram/__init__.py` 里的版本号并推送到 main，GitHub Actions 会自动打包并创建 `v<版本号>` 的 Release。
+发布规则（GitHub Actions 自动完成）：
+
+- 标签格式 `v<程序版本>-data<数据更新序号>`，例如 `v0.3.0-data28`。
+- 每天北京时间 10:23 检查一次 aramhex-data，有新数据就自动打包发布一个新版本，每期数据各一个安装包。
+- 改代码后，修改 `pyproject.toml` 和 `src/hexaram/__init__.py` 里的版本号并推送到 main，也会发布新版本。
+- GitHub 会停用 60 天没有任何提交的仓库里的定时任务，到时在 Actions 页面重新启用即可。
 
 ### 从源码运行
 
@@ -57,8 +62,8 @@ hexaram-gui                          # 或 python -m hexaram
 
 「设置 → 个人」里可以改：
 
-- **昵称和签名**：显示在侧栏和窗口标题，用文楷字体；默认是 `Luffy180910` 和「期望值优先，方差随缘」。
-- **头像**：选一张图片会自动裁成六边形；不选就显示带晶面的六边形字母徽记。
+- **昵称和签名**：显示在侧栏和窗口标题，用文楷字体；默认是 `Luffy` 和「lpl救世主-✌️神」。
+- **头像**：默认是程序自带的头像（`src/hexaram/ui/assets/avatar.jpg`），游戏内提示条上也会显示；也可以换成别的图片（自动裁成六边形），或者改用六边形字母徽记。
 - **主页**：侧栏底部的链接，默认是 luffy180910.github.io。
 - **主题色**：三蓝（默认，取自 3Blue1Brown 的蓝）、黄铜、青绿、珊瑚、紫晶。
 
@@ -110,7 +115,7 @@ HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/test_real_data.py   # 用�
 
 ## 数据来源与统计口径
 
-数据来自 [czgreat/aramhex-data](https://github.com/czgreat/aramhex-data)（国服各大区合计，每个版本数千万局），协议 **CC BY-NC 4.0**：需注明来源、**不能商用**。因此本工具不打包数据，首次运行时下载；本项目也必须保持非商业。
+数据来自 [czgreat/aramhex-data](https://github.com/czgreat/aramhex-data)（国服各大区合计，每个版本数千万局），协议 **CC BY-NC 4.0**：需注明来源、**不能商用**。安装包里的 `data/` 目录附带数据原样副本、署名和协议全文；本项目和安装包都只能非商业使用（目前只给自己和朋友用）。
 
 需要知道的局限：
 
@@ -134,3 +139,5 @@ HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/test_real_data.py   # 用�
 ## 许可
 
 代码：MIT。数据：CC BY-NC 4.0（来源 github.com/czgreat/aramhex-data）。
+
+> 程序自带头像是第三方动漫形象的图片，仅供个人使用。如果以后把仓库公开，请先换掉 `src/hexaram/ui/assets/avatar.jpg` 和 `docs/` 里的截图。

@@ -32,8 +32,11 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w = MainWindow(c, overlay, theme)
     c._load_dataset(mini_dir)
     assert w.champ_combo.count() == 3
-    assert w.windowTitle() == "Luffy180910 的海斗助手"
-    assert w.nick_label.text() == "Luffy180910"
+    assert w.windowTitle() == "Luffy 的海斗助手"
+    assert w.nick_label.text() == "Luffy"
+    assert w.motto_label.text() == "lpl救世主-✌️神"
+    assert w.avatar.image_path.endswith("avatar.jpg")  # 默认用程序自带头像
+    assert overlay._avatar.endswith("avatar.jpg")
 
     # 选人阶段：当前弱英雄，替补席有强英雄（冷门英雄留在池子里，用来算掷骰子期望）
     cs = ChampSelectState(0, 2, (), (1,), True, 1)
@@ -73,6 +76,10 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w.ed_nick.setText("测试玩家")
     w._set_profile("nickname", w.ed_nick.text())
     assert w.windowTitle() == "测试玩家 的海斗助手"
+    w._set_profile("avatar_path", "monogram")
+    assert w.avatar.image_path == ""
+    w._set_profile("avatar_path", "")
+    assert w.avatar.image_path.endswith("avatar.jpg")
     w._set_accent("#D4A35E")
     assert theme.palette.accent == "#D4A35E"
     assert theme.color("brass").name().lower() != "#d4a35e"  # 推荐色避开强调色
@@ -111,3 +118,21 @@ def test_hotkey_parse():
     assert parse_hotkey("Shift+F9") == (0x0004, 0x78)
     with pytest.raises(ValueError):
         parse_hotkey("ctrl+alt")
+
+
+def test_controller_imports_bundled_data(qapp, tmp_path, monkeypatch):
+    from hexaram.config import Settings
+    from hexaram.ui.controller import Controller
+    from tests.test_source import make_repo
+
+    root, _, _ = make_repo(tmp_path, seq=9)
+    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
+    settings = Settings(data_dir=str(tmp_path / "cache"), auto_update_data=False, ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    c = Controller(settings)
+    c.start()
+    try:
+        assert c.dataset is not None and c.dataset.meta.seq == 9
+        assert c.source.current().seq == 9
+    finally:
+        c.shutdown()

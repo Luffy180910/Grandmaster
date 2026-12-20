@@ -40,7 +40,7 @@ from hexaram.engine.items import BuildAdvice
 from hexaram.ui.controller import ClientSnapshot, Controller, SelectionView
 from hexaram.ui.icons import IconCache
 from hexaram.ui.overlay import AugmentOverlay
-from hexaram.ui.theme import ACCENTS, Theme, app_icon, hex_path
+from hexaram.ui.theme import ACCENTS, Theme, app_icon, hex_path, resolve_avatar
 from hexaram.ui.widgets import (
     AugmentCardView,
     ChampionBars,
@@ -187,7 +187,10 @@ class MainWindow(QMainWindow):
     def apply_profile(self) -> None:
         nick = self.s.nickname.strip() or "召唤师"
         self.setWindowTitle(f"{nick} 的海斗助手")
-        self.avatar.set_profile(nick, self.s.avatar_path)
+        avatar = resolve_avatar(self.s.avatar_path)
+        self.avatar.set_profile(nick, avatar)
+        if self.overlay is not None:
+            self.overlay.set_profile(nick, avatar)
         self.nick_label.setText(nick)
         self.motto_label.setText(self.s.motto)
         self.motto_label.setVisible(bool(self.s.motto.strip()))
@@ -561,10 +564,13 @@ class MainWindow(QMainWindow):
         av = QHBoxLayout()
         b_pick = QPushButton("选择图片")
         b_pick.clicked.connect(self._pick_avatar)
-        b_clear = QPushButton("用字母徽记")
-        b_clear.clicked.connect(lambda: self._set_profile("avatar_path", ""))
+        b_default = QPushButton("恢复默认头像")
+        b_default.clicked.connect(lambda: self._set_profile("avatar_path", ""))
+        b_letter = QPushButton("用字母徽记")
+        b_letter.clicked.connect(lambda: self._set_profile("avatar_path", "monogram"))
         av.addWidget(b_pick)
-        av.addWidget(b_clear)
+        av.addWidget(b_default)
+        av.addWidget(b_letter)
         av.addStretch(1)
         self._row(form, "头像", av)
         sw = QHBoxLayout()

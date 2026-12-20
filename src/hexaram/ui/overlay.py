@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter
 from PySide6.QtWidgets import QWidget
 
 from hexaram.engine.reroll import SelectionAdvice
-from hexaram.ui.theme import Theme, hex_path, paint_tier_badge
+from hexaram.ui.theme import Theme, avatar_pixmap, paint_tier_badge
 from hexaram.vision.capture import Rect
 from hexaram.vision.matcher import Box
 
@@ -54,6 +54,8 @@ class AugmentOverlay(QWidget):
         self._badges: list[Badge] = []
         self._summary = ""
         self._window: Rect | None = None
+        self._nickname = ""
+        self._avatar = ""
         self.setWindowFlags(
             Qt.FramelessWindowHint
             | Qt.WindowStaysOnTopHint
@@ -86,6 +88,10 @@ class AugmentOverlay(QWidget):
         self.setGeometry(QRect(int(window.left / dpr), int(window.top / dpr), int(window.width / dpr), int(window.height / dpr)))
         if not self.isVisible():
             self.show()
+        self.update()
+
+    def set_profile(self, nickname: str, avatar_path: str) -> None:
+        self._nickname, self._avatar = nickname, avatar_path
         self.update()
 
     def clear(self) -> None:
@@ -160,15 +166,17 @@ class AugmentOverlay(QWidget):
         t = self.theme
         f = t.font("kai", 17)
         fm = QFontMetrics(f)
-        width = min(self.width() - 40, fm.horizontalAdvance(self._summary) + 58)
+        width = min(self.width() - 40, fm.horizontalAdvance(self._summary) + 64)
         rect = QRectF((self.width() - width) / 2, 14, width, fm.height() + 16)
         path = QPainterPath()
         path.addRoundedRect(rect, 6, 6)
         p.fillPath(path, QColor(19, 28, 39, 215))
         p.setPen(QPen(t.color("line"), 1))
         p.drawPath(path)
-        p.fillPath(hex_path(QPointF(rect.left() + 20, rect.center().y()), 6), t.color("accent"))
+        size = int(rect.height() - 8)
+        p.drawPixmap(int(rect.left() + 6), int(rect.top() + 4),
+                     avatar_pixmap(t, size, self._nickname, self._avatar, self._dpr()))
         p.setFont(f)
         p.setPen(t.color("chalk"))
-        p.drawText(rect.adjusted(36, 0, -12, 0), Qt.AlignVCenter | Qt.AlignLeft,
+        p.drawText(rect.adjusted(size + 14, 0, -12, 0), Qt.AlignVCenter | Qt.AlignLeft,
                    fm.elidedText(self._summary, Qt.ElideRight, int(width - 50)))

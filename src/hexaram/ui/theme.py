@@ -31,6 +31,19 @@ from PySide6.QtGui import (
 )
 
 ASSETS = Path(__file__).resolve().parent / "assets"
+DEFAULT_AVATAR = ASSETS / "avatar.jpg"
+
+
+def resolve_avatar(setting: str) -> str:
+    """设置里的头像值 → 实际图片路径（空字符串表示画字母徽记）。
+
+    ""：程序自带的头像；"monogram"：字母徽记；其他：用户选的图片（文件不在了就退回自带头像）。
+    """
+    if setting == "monogram":
+        return ""
+    if setting and Path(setting).exists():
+        return setting
+    return str(DEFAULT_AVATAR) if DEFAULT_AVATAR.exists() else ""
 
 ACCENTS: dict[str, str] = {
     "三蓝": "#58C4DD",
