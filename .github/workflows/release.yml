@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 打包
+        shell: pwsh
+        run: packaging\build_windows.ps1
+      - name: 冒烟测试（命令行模式）
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/czgreat/aramhex-data.git $env:RUNNER_TEMP\aramhex-data
+          # 窗口程序不会阻塞终端，用 Start-Process 等待并检查退出码
+          $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--data", "$env:RUNNER_TEMP\aramhex-data", "champs", "--top", "3" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "HexAram.exe exited with $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HexAram-windows
+          path: dist/HexAram-windows.zip
+      - name: 发布
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/HexAram-windows.zip --title "$GITHUB_REF_NAME" --notes "Windows 便携版，解压后运行 HexAram.exe。数据首次运行时下载（CC BY-NC 4.0，来源 github.com/czgreat/aramhex-data）。"

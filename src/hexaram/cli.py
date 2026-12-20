@@ -1,0 +1,252 @@
+"""命令行工具：更新数据、查看排行、模拟三选一、调试 OCR 和客户端连接。
+
+示例::
+
+    hexaram update
+    hexaram champs --top 20
+    hexaram augments 亚索 --rarity gold
+    hexaram pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预
+    hexaram build 亚索 --owned 命运之武器
+    hexaram ocr-test 截图.png
+    hexaram lcu
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from hexaram.config import BANDS, Settings
+from hexaram.data import ATTRIBUTION, Dataset, DataSource, DataSourceError
+from hexaram.engine import AugmentModel, ChampionAdvisor, advise_selection, build_advice
+from hexaram.vision.matcher import AugmentMatcher
+
+
+def _print(*args) -> None:
+    print(*args, flush=True)
+
+
+def _dataset_dir(args, settings: Settings) -> Path:
+    if args.data:
+        root = Path(args.data)
+        latest = root / "latest.json"
+        if latest.exists():  # aramhex-data 仓库根目录
+            return root / json.loads(latest.read_text(encoding="utf-8-sig"))["path"]
+        return root
+    source = DataSource(settings.resolved_data_dir(), mirrors=settings.manifest_mirrors or None)
+    local = source.current()
+    if local is None:
+        _print("本地没有数据，正在下载…")
+        local = source.sync(progress=lambda name, i, n: _print(f"  [{i}/{n}] {name}"))
+    return local.directory
+
+
+def _load(args, settings: Settings) -> Dataset:
+    return Dataset.load(_dataset_dir(args, settings), band=args.band or settings.band)
+
+
+def _champion(ds: Dataset, name: str):
+    champ = ds.champion_by_name(name)
+    if champ is None:
+        candidates = [c for c in ds.champions.values() if name in c.name or name in c.title]
+        if len(candidates) == 1:
+            champ = candidates[0]
+        else:
+            hint = "、".join(c.name for c in candidates[:10]) or "无"
+            raise SystemExit(f"找不到英雄「{name}」（候选：{hint}）")
+    return champ
+
+
+def _augment_ids(ds: Dataset, names: list[str]) -> list[int]:
+    matcher = AugmentMatcher(ds.augment_names())
+    ids = []
+    for n in names:
+        m = matcher.match_text(n)
+        if not m:
+            raise SystemExit(f"找不到海克斯「{n}」")
+        ids.append(m[0])
+    return ids
+
+
+# ---------------------------------------------------------------------- 命令
+def cmd_update(args, settings: Settings) -> int:
+    source = DataSource(settings.resolved_data_dir(), mirrors=settings.manifest_mirrors or None)
+    try:
+        local = source.sync(progress=lambda name, i, n: _print(f"  [{i}/{n}] {name}"))
+    except DataSourceError as exc:
+        _print(f"更新失败：{exc}")
+        return 1
+    _print(f"数据已就绪：{local.patch} {local.mode} seq={local.seq} → {local.directory}")
+    _print(f"来源：{ATTRIBUTION}")
+    return 0
+
+
+def cmd_import(args, settings: Settings) -> int:
+    source = DataSource(settings.resolved_data_dir())
+    local = source.import_local(args.repo)
+    _print(f"已导入：{local.patch} {local.mode} seq={local.seq} → {local.directory}")
+    return 0
+
+
+def cmd_champs(args, settings: Settings) -> int:
+    ds = _load(args, settings)
+    adv = ChampionAdvisor(ds)
+    _print(ds.describe())
+    for i, (cid, wr) in enumerate(adv.tier_list()[: args.top], 1):
+        c = ds.champions[cid]
+        _print(f"{i:>3}. {c.name:<6} 胜率(平滑) {wr:.2%}  原始 {c.win_rate:.2%}  {c.games:>9,} 局")
+    return 0
+
+
+def cmd_augments(args, settings: Settings) -> int:
+    ds = _load(args, settings)
+    model = AugmentModel(ds, strength=settings.augment_prior_strength)
+    champ = _champion(ds, args.champion)
+    _print(f"{ds.describe()} · {champ.name} 基线胜率 {model.baseline(champ.id):.2%}")
+    for s in model.ranking(champ.id, args.rarity)[: args.top]:
+        _print(
+            f"{s.rank:>3}. [{s.tier}] {s.augment.name:<10} {s.augment.rarity_label} Δ{s.delta_pp:+5.1f}%  "
+            f"胜率 {s.win_rate:.1%}  {s.games:>8,} 局  {'；'.join(s.reasons)}"
+        )
+    return 0
+
+
+def cmd_pick(args, settings: Settings) -> int:
+    ds = _load(args, settings)
+    model = AugmentModel(ds, strength=settings.augment_prior_strength)
+    champ = _champion(ds, args.champion)
+    ids = _augment_ids(ds, args.augments)
+    owned = _augment_ids(ds, args.owned) if args.owned else []
+    advice = advise_selection(model, champ.id, ids, owned)
+    if advice is None:
+        _print("没有可评估的海克斯")
+        return 1
+    _print(f"{champ.name}（基线 {model.baseline(champ.id):.2%}）· {advice.rarity} 卡池 {advice.pool_size} 张，平均 Δ{advice.pool_mean_pp:+.1f}%")
+    for card in advice.cards:
+        s = card.score
+        mark = "★" if card.is_best else " "
+        _print(f" {mark} [{s.tier}] {s.augment.name:<10} Δ{s.delta_pp:+5.1f}%  胜率 {s.win_rate:.1%}  → {card.label}")
+    _print(advice.summary)
+    return 0
+
+
+def cmd_build(args, settings: Settings) -> int:
+    ds = _load(args, settings)
+    model = AugmentModel(ds)
+    champ = _champion(ds, args.champion)
+    owned = _augment_ids(ds, args.owned) if args.owned else []
+    advice = build_advice(ds, champ.id, owned, (), model)
+    _print(f"{champ.name} 三件套：")
+    for i, r in enumerate(advice.routes, 1):
+        names = " → ".join(it.name for it in r.items)
+        wr = f"{r.win_rate:.1%}" if r.win_rate is not None else "-"
+        _print(f"  {i}. {names}   胜率 {wr}  {r.games:,} 局  占比 {r.pick:.1%}")
+    for d in advice.destiny:
+        _print(f"  命运之武器：{d.name}  胜率 {d.win_rate:.1%}  相对本英雄 {d.delta_pp:+.1f}%")
+    for h in advice.hints:
+        _print("  " + h)
+    return 0
+
+
+def cmd_ocr_test(args, settings: Settings) -> int:
+    from PIL import Image
+
+    from hexaram.vision.ocr import create_backend
+    from hexaram.vision.scanner import AugmentScanner
+
+    ds = _load(args, settings)
+    backend = create_backend(args.backend, settings.ocr_language)
+    scanner = AugmentScanner(backend, AugmentMatcher(ds.augment_names()))
+    image = Image.open(args.image)
+    if args.crop:
+        l, t, r, b = settings.scan_region
+        image = image.crop((int(image.width * l), int(image.height * t), int(image.width * r), int(image.height * b)))
+    cards, lines = scanner.scan_image(image)
+    _print(f"OCR 后端：{backend.name}，读到 {len(lines)} 行：")
+    for ln in lines:
+        _print(f"  {ln.text!r}  @({ln.box.x:.0f},{ln.box.y:.0f},{ln.box.w:.0f}x{ln.box.h:.0f})")
+    _print(f"匹配到 {len(cards)} 张卡：")
+    for c in cards:
+        _print(f"  {c.name}（id={c.augment_id}，相似度 {c.score:.0f}，原文 {c.text!r}）")
+    return 0 if cards else 2
+
+
+def cmd_lcu(args, settings: Settings) -> int:
+    from hexaram.lcu import LcuAccessDenied, LcuClient, find_credentials
+    from hexaram.live import LiveClient
+
+    try:
+        creds = find_credentials(settings.extra_lockfile_dirs)
+    except LcuAccessDenied as exc:
+        _print(str(exc))
+        return 1
+    if creds is None:
+        _print("没有找到正在运行的英雄联盟客户端")
+    else:
+        lcu = LcuClient(creds)
+        _print(f"客户端端口 {creds.port}（{creds.source}）")
+        _print(f"  阶段：{lcu.gameflow_phase()}  队列：{lcu.queue_id()}")
+        cs = lcu.champ_select()
+        if cs:
+            _print(f"  选人：{cs}")
+    live = LiveClient().state()
+    _print(f"游戏内：{live}" if live else "当前不在游戏中")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="hexaram", description="海克斯大乱斗助手命令行")
+    p.add_argument("--data", help="数据目录：aramhex-data 仓库根目录，或某个 patches/<版本>/<规则> 目录")
+    p.add_argument("--band", choices=list(BANDS), help="统计分段（默认读设置）")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("update", help="下载 / 更新数据").set_defaults(func=cmd_update)
+    s = sub.add_parser("import", help="从本地 aramhex-data 仓库导入数据")
+    s.add_argument("repo")
+    s.set_defaults(func=cmd_import)
+
+    s = sub.add_parser("champs", help="英雄胜率排行")
+    s.add_argument("--top", type=int, default=30)
+    s.set_defaults(func=cmd_champs)
+
+    s = sub.add_parser("augments", help="某英雄的海克斯排行")
+    s.add_argument("champion")
+    s.add_argument("--rarity", choices=["silver", "gold", "prismatic"])
+    s.add_argument("--top", type=int, default=20)
+    s.set_defaults(func=cmd_augments)
+
+    s = sub.add_parser("pick", help="模拟三选一")
+    s.add_argument("champion")
+    s.add_argument("augments", nargs="+")
+    s.add_argument("--owned", nargs="*", default=[])
+    s.set_defaults(func=cmd_pick)
+
+    s = sub.add_parser("build", help="出装建议")
+    s.add_argument("champion")
+    s.add_argument("--owned", nargs="*", default=[])
+    s.set_defaults(func=cmd_build)
+
+    s = sub.add_parser("ocr-test", help="对一张截图做 OCR 和海克斯匹配")
+    s.add_argument("image")
+    s.add_argument("--backend", default="auto", choices=["auto", "windows", "rapidocr"])
+    s.add_argument("--crop", action="store_true", help="按设置里的识别区域裁剪（输入为整屏截图时使用）")
+    s.set_defaults(func=cmd_ocr_test)
+
+    sub.add_parser("lcu", help="检查客户端连接").set_defaults(func=cmd_lcu)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+    args = build_parser().parse_args(argv)
+    return args.func(args, Settings.load())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

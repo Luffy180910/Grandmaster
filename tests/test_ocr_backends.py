@@ -1,0 +1,71 @@
+"""OCR 后端测试：Windows OCR 只在 Windows 上跑；RapidOCR 装了才跑。"""
+
+import sys
+
+import pytest
+
+PIL = pytest.importorskip("PIL")
+
+
+def _render(text: str, cjk: bool = False):
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (900, 200), (20, 24, 30))
+    d = ImageDraw.Draw(img)
+    font = None
+    candidates = (
+        ["C:/Windows/Fonts/msyh.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"]
+        if cjk
+        else ["C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+    )
+    for path in candidates:
+        try:
+            font = ImageFont.truetype(path, 48)
+            break
+        except OSError:
+            continue
+    if font is None:
+        pytest.skip("没有可用字体")
+    d.text((60, 70), text, font=font, fill=(240, 230, 200))
+    return img
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows OCR 只在 Windows 上可用")
+def test_windows_ocr_english():
+    from hexaram.vision.ocr import OcrUnavailable, WindowsOcrBackend
+
+    try:
+        backend = WindowsOcrBackend("en-US")
+    except OcrUnavailable as exc:
+        pytest.skip(str(exc))
+    lines = backend.recognize(_render("Hello Mayhem"))
+    text = " ".join(ln.text for ln in lines).lower()
+    assert "hello" in text
+    assert lines[0].box.w > 50
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows OCR 只在 Windows 上可用")
+def test_windows_ocr_chinese_if_available():
+    from hexaram.vision.ocr import OcrUnavailable, WindowsOcrBackend
+
+    try:
+        backend = WindowsOcrBackend("zh-Hans-CN")
+    except OcrUnavailable as exc:
+        pytest.skip(str(exc))
+    if not backend.language.lower().startswith("zh"):
+        pytest.skip("系统没有中文 OCR")
+    from hexaram.vision.matcher import AugmentMatcher
+
+    lines = backend.recognize(_render("泰坦的坚决", cjk=True))
+    m = AugmentMatcher({1: "泰坦的坚决"})
+    assert any(m.match_text(ln.text) for ln in lines)
+
+
+def test_rapidocr_chinese():
+    pytest.importorskip("rapidocr_onnxruntime")
+    from hexaram.vision.matcher import AugmentMatcher
+    from hexaram.vision.ocr import RapidOcrBackend
+
+    lines = RapidOcrBackend().recognize(_render("鼓声暴起 低音轰鸣", cjk=True))
+    m = AugmentMatcher({7: "鼓声暴起 低音轰鸣"})
+    assert any(m.match_text(ln.text) == (7, 100.0) for ln in lines)

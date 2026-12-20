@@ -1,0 +1,66 @@
+"""用真实的 aramhex-data 做的检查。设置 HEXARAM_REAL_DATA=<仓库根目录或数据目录> 时运行。"""
+
+import json
+import os
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+REAL = os.environ.get("HEXARAM_REAL_DATA")
+pytestmark = pytest.mark.skipif(not REAL, reason="未设置 HEXARAM_REAL_DATA")
+
+
+@pytest.fixture(scope="module")
+def real():
+    from hexaram.data import Dataset
+    from hexaram.engine import AugmentModel
+
+    root = Path(REAL)
+    if (root / "latest.json").exists():
+        root = root / json.loads((root / "latest.json").read_text(encoding="utf-8-sig"))["path"]
+    ds = Dataset.load(root)
+    return ds, AugmentModel(ds)
+
+
+def test_augment_names_normalize_uniquely(real):
+    from hexaram.vision.matcher import AugmentMatcher, normalize
+
+    ds, _ = real
+    # 归一化后同名的只允许是「只差感叹号」的情况（例如 罪恶快感 / 罪恶快感！）
+    norms = Counter(normalize(a.name) for a in ds.augments.values())
+    for n, count in norms.items():
+        if count > 1:
+            bangs = [a.name.count("！") + a.name.count("!") for a in ds.augments.values() if normalize(a.name) == n]
+            assert len(set(bangs)) == count, n
+    m = AugmentMatcher(ds.augment_names())
+    for a in ds.augments.values():
+        assert m.match_text(a.name) == (a.id, 100.0)
+        spaced = " ".join(a.name)  # Windows OCR 中文字符之间带空格
+        assert m.match_text(spaced)[0] == a.id
+
+
+def test_tier_distribution_is_reasonable(real):
+    ds, model = real
+    tiers = Counter(s.tier for cid in ds.champions for s in model.ranking(cid))
+    total = sum(tiers.values())
+    assert 0.02 < tiers["S"] / total < 0.12
+    assert 0.10 < tiers["D"] / total < 0.45
+
+
+def test_every_champion_has_a_pool(real):
+    ds, model = real
+    for cid in ds.champions:
+        sizes = {r: len(model.ranking(cid, r)) for r in ("silver", "gold", "prismatic")}
+        assert all(n >= 10 for n in sizes.values()), (ds.champion_name(cid), sizes)
+
+
+def test_reroll_advice_on_real_data(real):
+    from hexaram.engine import advise_selection
+
+    ds, model = real
+    cid = max(ds.champions.values(), key=lambda c: c.games).id
+    ranking = model.ranking(cid, "gold")
+    adv = advise_selection(model, cid, [ranking[-1].augment.id, ranking[0].augment.id, ranking[len(ranking) // 2].augment.id])
+    assert adv.best_index == 1
+    assert adv.cards[0].action == "keep" or adv.cards[0].gain_pp >= 0

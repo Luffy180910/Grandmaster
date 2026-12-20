@@ -1,0 +1,143 @@
+"""测试夹具：一个很小的 aramhex-data 格式数据集。"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+# 英雄：1 强势（60%），2 弱势（45%），3 冷门小样本
+HEROES = {
+    "1": {"name": "强英雄", "title": "测试一号", "games": 100000, "wins": 60000},
+    "2": {"name": "弱英雄", "title": "测试二号", "games": 100000, "wins": 45000},
+    "3": {"name": "冷门", "title": "测试三号", "games": 2000, "wins": 1000},
+}
+
+AUGMENTS = {
+    "101": {"name": "金色甲", "rarity": "gold"},
+    "102": {"name": "金色乙", "rarity": "gold"},
+    "103": {"name": "金色丙", "rarity": "gold"},
+    "104": {"name": "金色丁", "rarity": "gold"},
+    "105": {"name": "金色戊", "rarity": "gold"},
+    "201": {"name": "棱彩之心", "rarity": "prismatic"},
+    "301": {"name": "白银之刃", "rarity": "silver"},
+    "401": {"name": "升级：中娅", "rarity": "prismatic"},
+    "3081": {"name": "命运之武器", "rarity": "gold"},
+    "999": {"name": "任务之王", "rarity": "gold"},
+}
+
+
+def rec(games: int, wins: int) -> dict:
+    return {"games": games, "wins": wins, "win_rate": wins / games if games else 0, "low_sample": games < 3000}
+
+
+HERO_AUGMENTS = {
+    "1": {
+        "101": rec(20000, 13000),  # 65%，比基线 60% 高
+        "102": rec(20000, 11000),  # 55%
+        "103": rec(20000, 12000),  # 60% = 基线
+        "104": rec(3, 2),  # 只有 3 局：不在卡池
+        "105": rec(8000, 4800),
+        "3081": rec(5000, 3100),
+        "401": rec(4000, 2600),
+        "999": rec(5000, 2000),
+    },
+    "2": {
+        "101": rec(20000, 10000),  # 50%，比基线 45% 高
+        "102": rec(20000, 8000),  # 40%
+        "103": rec(20000, 9000),  # 45%
+        "104": rec(10000, 4500),
+        "105": rec(8000, 3600),
+    },
+    "3": {"101": rec(100, 70)},
+}
+
+ITEMS = {
+    "3157": {"name": "中娅沙漏", "category": "complete_equipment", "types": ["SpellDamage"], "total": 3250, "icon": ""},
+    "3031": {"name": "无尽之刃", "category": "complete_equipment", "types": ["Damage"], "total": 3450, "icon": ""},
+    "3089": {"name": "灭世者的死亡之帽", "category": "complete_equipment", "types": ["SpellDamage"], "total": 3600, "icon": ""},
+    "1001": {"name": "鞋子", "category": "other", "types": ["Boots"], "total": 300, "icon": ""},
+}
+
+CORE_BUILDS = {
+    "1": [
+        {"items": ["3157", "3089", "3031"], "ordered": True, "games": 3000, "wins": 1900, "win": 0.633, "pick": 0.1},
+        {"items": ["3089", "3157", "3031"], "ordered": True, "games": 2000, "wins": 1200, "win": 0.6, "pick": 0.07},
+    ]
+}
+
+HERO_AUGMENT_ITEMS = {
+    "1": {
+        "3081": {
+            "baseline": {"games": 100000, "wins": 60000},
+            "items": [
+                {"item": "3031", "name": "无尽之刃", "games": 2000, "wins": 1300, "low_sample": False, "style": "不拆"},
+            ],
+            "note": "",
+        }
+    }
+}
+
+META = {
+    "patch": "16.99",
+    "mode": "normal",
+    "label": "16.99 版本 · 常规",
+    "snapshot_at": "2026-12-18T01:00:00+08:00",
+    "matches": {"valid": 123456, "collected": 130000},
+    "excluded_augments": {"999": "任务完成后替换成其他强化，结算持有有偏差"},
+    "low_sample_threshold": 3000,
+    "regions": ["测试区"],
+}
+
+
+def write_dataset(directory: Path, with_band: bool = True) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    files = {
+        "meta.json": META,
+        "heroes.json": HEROES,
+        "augments.json": AUGMENTS,
+        "hero_augments.json": HERO_AUGMENTS,
+        "item_metadata.json": ITEMS,
+        "core_builds.json": CORE_BUILDS,
+        "hero_augment_items.json": HERO_AUGMENT_ITEMS,
+    }
+    if with_band:
+        files["bands/high/heroes.json"] = {
+            "1": {"name": "强英雄", "title": "测试一号", "games": 10000, "wins": 6200},
+            "2": {"name": "弱英雄", "title": "测试二号", "games": 10000, "wins": 4400},
+        }
+        files["bands/high/hero_augments.json"] = {
+            "1": {"101": rec(2000, 1400), "102": rec(2000, 1100), "103": rec(2000, 1200), "105": rec(10, 6)},
+            "2": {"101": rec(2000, 1000), "102": rec(2000, 800), "103": rec(2000, 900)},
+        }
+    for rel, content in files.items():
+        path = directory / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(content, ensure_ascii=False), encoding="utf-8")
+    return directory
+
+
+@pytest.fixture()
+def mini_dir(tmp_path: Path) -> Path:
+    return write_dataset(tmp_path / "16.99-normal")
+
+
+@pytest.fixture()
+def mini_ds(mini_dir: Path):
+    from hexaram.data import Dataset
+
+    return Dataset.load(mini_dir)
+
+
+@pytest.fixture()
+def model(mini_ds):
+    from hexaram.engine import AugmentModel
+
+    return AugmentModel(mini_ds, strength=300, champion_strength=2000, pool_filter_min=3)
