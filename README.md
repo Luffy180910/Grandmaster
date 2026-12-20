@@ -25,6 +25,8 @@
 
 到 [Releases](../../releases) 下载 `HexAram-windows.zip`，解压后运行 `HexAram.exe`。首次运行会自动下载最新数据。
 
+> 发新版：修改 `pyproject.toml` 和 `src/hexaram/__init__.py` 里的版本号并推送到 main，GitHub Actions 会自动打包并创建 `v<版本号>` 的 Release。
+
 ### 从源码运行
 
 需要 Windows 10/11、Python 3.11+。
