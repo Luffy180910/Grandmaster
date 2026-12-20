@@ -1,7 +1,7 @@
 name: Release
 
 # 每个安装包都自带一份打包时最新的对局数据。标签格式：v<程序版本>-data<数据更新序号>
-# - 推送到 main：打包；对应标签还没发布过就创建 Release
+# - 推送到 main：版本号或数据有变化（对应标签还没发布过）才打包并创建 Release
 # - 每天定时检查一次 aramhex-data，有新数据就自动发一个带新数据的版本
 on:
   push:
@@ -29,8 +29,8 @@ jobs:
           SEQ=$(curl -fsSL https://raw.githubusercontent.com/czgreat/aramhex-data/main/latest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["seq"])')
           TAG="v${VERSION}-data${SEQ}"
           echo "最新标签：$TAG"
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "build=0" >> "$GITHUB_OUTPUT"   # 定时任务：数据没变就不打包
+          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "build=0" >> "$GITHUB_OUTPUT"   # 版本号和数据都没变（已发布过）就不重复打包
           else
             echo "build=1" >> "$GITHUB_OUTPUT"
           fi
