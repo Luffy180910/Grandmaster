@@ -584,6 +584,17 @@ class MainWindow(QMainWindow):
             sw.addWidget(b)
         sw.addStretch(1)
         self._row(form, "主题色", sw)
+        group = QHBoxLayout()
+        self.fan_group_label = label(self.s.fan_group)
+        self.fan_group_label.setFont(self.theme.font("num", 15, QFont.DemiBold))
+        self.fan_group_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.btn_copy_group = QPushButton("复制群号")
+        self.btn_copy_group.clicked.connect(self._copy_fan_group)
+        group.addWidget(self.fan_group_label)
+        group.addSpacing(10)
+        group.addWidget(self.btn_copy_group)
+        group.addStretch(1)
+        self._row(form, "QQ 粉丝群", group)
         lay.addLayout(form)
 
         lay.addWidget(rule())
@@ -663,6 +674,10 @@ class MainWindow(QMainWindow):
             b.setChecked(b.color == color)
         self._set("accent", color)
         self.apply_theme()
+
+    def _copy_fan_group(self) -> None:
+        QApplication.clipboard().setText(self.s.fan_group)
+        self.btn_copy_group.setText("已复制")
 
     def _pick_avatar(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "选择头像图片", "", "图片 (*.png *.jpg *.jpeg *.bmp *.webp)")

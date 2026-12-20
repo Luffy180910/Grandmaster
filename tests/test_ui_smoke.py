@@ -72,6 +72,12 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     c.set_champion(1)
     assert w.route_count == 2
 
+    # QQ 粉丝群
+    assert w.fan_group_label.text() == "1012710508"
+    w.btn_copy_group.click()
+    assert qapp.clipboard().text() == "1012710508"
+    assert w.btn_copy_group.text() == "已复制"
+
     # 个人设置：昵称、主题色
     w.ed_nick.setText("测试玩家")
     w._set_profile("nickname", w.ed_nick.text())
