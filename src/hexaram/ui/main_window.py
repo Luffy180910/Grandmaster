@@ -607,7 +607,7 @@ class MainWindow(QMainWindow):
         self.band_combo.setCurrentIndex(max(0, self.band_combo.findData(s.band)))
         self.band_combo.currentIndexChanged.connect(lambda _: self.c.set_band(self.band_combo.currentData()))
         self._row(form2, "统计分段", self.band_combo)
-        self.chk_online = QCheckBox("启动时联网检查新数据（默认只用安装包自带的数据）")
+        self.chk_online = QCheckBox("启动时联网检查并更新数据（先用安装包自带的数据，后台更新）")
         self.chk_online.setChecked(s.auto_update_data)
         self.chk_online.toggled.connect(lambda v: self._set("auto_update_data", v))
         self._row(form2, "", self.chk_online)

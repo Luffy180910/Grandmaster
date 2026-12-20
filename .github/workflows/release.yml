@@ -52,12 +52,18 @@ jobs:
         env:
           HEXARAM_DATA_REPO: ${{ runner.temp }}/aramhex-data
         run: packaging\build_windows.ps1
-      - name: 冒烟测试（用安装包自带的数据）
+      - name: 冒烟测试（命令行 + 界面自检，用安装包自带的数据）
         shell: pwsh
         run: |
           # 窗口程序不会阻塞终端，用 Start-Process 等待并检查退出码
           $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--data", "dist\HexAram\data", "champs", "--top", "3" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "HexAram.exe exited with $($p.ExitCode)" }
+          $log = Join-Path $env:RUNNER_TEMP "selftest.json"
+          $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--selftest", $log -Wait -PassThru
+          if (Test-Path $log) { Get-Content $log }
+          if ($p.ExitCode -ne 0) { throw "界面自检失败：$($p.ExitCode)" }
+          $size = (Get-Item dist\HexAram-windows.zip).Length / 1MB
+          Write-Host ("安装包大小：{0:N1} MB" -f $size)
       - uses: actions/upload-artifact@v4
         with:
           name: HexAram-windows

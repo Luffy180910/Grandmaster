@@ -126,7 +126,7 @@ def test_hotkey_parse():
         parse_hotkey("ctrl+alt")
 
 
-def test_controller_uses_bundled_data_without_download(qapp, tmp_path, monkeypatch):
+def test_controller_uses_bundled_data_then_checks_online(qapp, tmp_path, monkeypatch):
     from hexaram.config import Settings
     from hexaram.ui.controller import Controller
     from tests.test_source import make_repo
@@ -134,7 +134,7 @@ def test_controller_uses_bundled_data_without_download(qapp, tmp_path, monkeypat
     root, _, _ = make_repo(tmp_path, seq=9)
     monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
     settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none")
-    assert settings.auto_update_data is False  # 默认不联网
+    assert settings.auto_update_data is True  # 默认后台联网更新
     settings.save = lambda *a, **k: None
     c = Controller(settings)
     calls = []
@@ -146,7 +146,7 @@ def test_controller_uses_bundled_data_without_download(qapp, tmp_path, monkeypat
         assert c.dataset is not None and c.dataset.meta.seq == 9
         assert str(c.dataset.directory).startswith(str(root))  # 直接读取，不复制
         assert c.source.current() is None
-        assert calls == []
+        assert calls == [1]  # 先用自带数据，再在后台检查更新
         assert any("安装包自带" in m for k, m in statuses if k == "data")
         c.set_band("high")
         assert c.dataset.band == "high" and c.dataset.meta.seq == 9
@@ -191,3 +191,20 @@ def test_icon_cache_reads_bundled_icons(qapp, tmp_path):
     pm = cache.get(url)
     assert pm is not None and not pm.isNull()
     assert cache._nam is None  # 没有发网络请求
+
+
+def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
+    import json
+
+    from hexaram import app as app_mod
+    from tests.test_source import make_repo
+
+    root, _, _ = make_repo(tmp_path, seq=5)
+    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
+    log = tmp_path / "selftest.json"
+    code = app_mod.selftest(str(log))
+    checks = json.loads(log.read_text(encoding="utf-8"))
+    assert "error" not in checks, checks.get("error")
+    assert checks["font_kai"] and checks["avatar_jpeg"] and checks["svg"]
+    assert all(checks[f"page{i}"] for i in range(4))
+    assert checks["dataset"] is False and code == 1  # 夹具英雄不足 100 个，按设计判为失败

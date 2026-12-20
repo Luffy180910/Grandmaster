@@ -45,5 +45,57 @@ def main(argv: list[str] | None = None) -> int:
     return code
 
 
+def selftest(log_path: str | None = None) -> int:
+    """打包后的自检：字体、图片插件、数据、各页面都能正常加载。供 CI 检查裁剪后的安装包。"""
+    import json
+    import tempfile
+    import traceback
+    from pathlib import Path
+
+    checks: dict[str, object] = {}
+    code = 1
+    try:
+        from PySide6.QtGui import QImage, QPixmap
+        from PySide6.QtWidgets import QApplication
+
+        from hexaram.config import Settings
+        from hexaram.data.bundled import bundled_icons_dir
+        from hexaram.ui.controller import Controller
+        from hexaram.ui.main_window import MainWindow
+        from hexaram.ui.overlay import AugmentOverlay
+        from hexaram.ui.theme import ASSETS, DEFAULT_AVATAR, Theme
+
+        app = QApplication.instance() or QApplication([sys.argv[0]])
+        theme = Theme.create()
+        theme.apply(app)
+        checks["platform"] = app.platformName()
+        checks["font_kai"] = theme.fonts.kai == "HexAram Kai"
+        checks["avatar_jpeg"] = not QImage(str(DEFAULT_AVATAR)).isNull()
+        checks["svg"] = not QImage(str(ASSETS / "check.svg")).isNull()
+        settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, ocr_backend="none")
+        settings.save = lambda *a, **k: None
+        controller = Controller(settings)
+        window = MainWindow(controller, AugmentOverlay(theme=theme), theme)
+        controller.start()
+        checks["dataset"] = controller.dataset is not None and len(controller.dataset.champions) > 100
+        window.show()
+        for i in range(4):
+            window.show_page(i)
+            app.processEvents()
+            checks[f"page{i}"] = not window.grab().toImage().isNull()
+        icons = bundled_icons_dir()
+        if icons is not None:
+            first = next(iter(sorted(icons.glob("*.png"))), None)
+            checks["icon_png"] = first is not None and not QPixmap(str(first)).isNull()
+        controller.shutdown()
+        window.close()
+        code = 0 if all(v for k, v in checks.items() if k != "platform") else 1
+    except Exception:
+        checks["error"] = traceback.format_exc()
+    if log_path:
+        Path(log_path).write_text(json.dumps(checks, ensure_ascii=False, indent=1), encoding="utf-8")
+    return code
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

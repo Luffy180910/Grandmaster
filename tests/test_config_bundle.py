@@ -20,13 +20,18 @@ def test_old_default_profile_is_migrated(tmp_path):
     assert s.profile_version == PROFILE_VERSION
 
 
-def test_auto_update_off_after_upgrade(tmp_path):
+def test_auto_update_default_restored_after_upgrade(tmp_path):
     path = tmp_path / "settings.json"
-    path.write_text(json.dumps({"auto_update_data": True, "profile_version": 2, "nickname": "Luffy"}), encoding="utf-8")
+    # 0.3.2 保存的默认值（关闭）升级后恢复为打开
+    path.write_text(json.dumps({"auto_update_data": False, "profile_version": 3, "nickname": "Luffy"}), encoding="utf-8")
     s = Settings.load(path)
-    assert s.auto_update_data is False and s.profile_version == PROFILE_VERSION
-    path.write_text(json.dumps({"auto_update_data": True, "profile_version": PROFILE_VERSION}), encoding="utf-8")
-    assert Settings.load(path).auto_update_data is True  # 新版本里自己打开的不动
+    assert s.auto_update_data is True and s.profile_version == PROFILE_VERSION
+    # 更早的版本本来就是打开的
+    path.write_text(json.dumps({"auto_update_data": True, "profile_version": 2}), encoding="utf-8")
+    assert Settings.load(path).auto_update_data is True
+    # 新版本里自己关掉的不动
+    path.write_text(json.dumps({"auto_update_data": False, "profile_version": PROFILE_VERSION}), encoding="utf-8")
+    assert Settings.load(path).auto_update_data is False
 
 
 def test_custom_profile_is_kept(tmp_path):
