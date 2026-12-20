@@ -16,3 +16,5 @@ venv/
 /data/
 /screenshots/
 /*.png
+/packaging/app.ico
+/packaging/app_icon.png

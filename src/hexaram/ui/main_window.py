@@ -1,4 +1,4 @@
-"""主面板：选人 / 海克斯 / 出装 / 设置。"""
+"""主窗口：左侧个人侧栏 + 右侧四个页面（选人 / 海克斯 / 出装 / 设置）。"""
 
 from __future__ import annotations
 
@@ -6,107 +6,132 @@ import os
 import subprocess
 import sys
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtCore import QPointF, QSize, Qt, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractItemView,
+    QApplication,
     QCheckBox,
     QComboBox,
     QCompleter,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
-    QGroupBox,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QLineEdit,
     QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QPushButton,
+    QScrollArea,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from hexaram import __version__
-from hexaram.config import BANDS
-from hexaram.data import ATTRIBUTION, RARITY_LABELS, Dataset
-from hexaram.engine import AugmentScore, ChampSelectAdvice
+from hexaram.config import BANDS, app_data_dir
+from hexaram.data import Dataset
+from hexaram.engine import ChampSelectAdvice
 from hexaram.engine.items import BuildAdvice
 from hexaram.ui.controller import ClientSnapshot, Controller, SelectionView
-from hexaram.ui.overlay import TIER_COLORS, AugmentOverlay
+from hexaram.ui.icons import IconCache
+from hexaram.ui.overlay import AugmentOverlay
+from hexaram.ui.theme import ACCENTS, Theme, app_icon, hex_path
+from hexaram.ui.widgets import (
+    AugmentCardView,
+    ChampionBars,
+    Chip,
+    EmptyHint,
+    HexAvatar,
+    NavButton,
+    RouteRow,
+    Segmented,
+    StatusRow,
+    Verdict,
+    games_text,
+    label,
+    rule,
+)
 from hexaram.vision.matcher import AugmentMatcher, Box, DetectedCard
 
-SOURCE_LABELS = {"current": "当前", "bench": "替补席", "teammate": "队友"}
-OCR_BACKENDS = {"auto": "自动", "windows": "Windows OCR", "rapidocr": "RapidOCR", "none": "关闭"}
+OCR_BACKENDS = {"auto": "自动选择", "windows": "Windows OCR", "rapidocr": "RapidOCR", "none": "关闭"}
+RARITIES = [("prismatic", "棱彩"), ("gold", "黄金"), ("silver", "白银")]
 
 
-def _item(text, align_right: bool = False, color: QColor | None = None, bold: bool = False) -> QTableWidgetItem:
+def _cell(text, theme: Theme | None = None, num: bool = False, color=None, bold: bool = False) -> QTableWidgetItem:
     it = QTableWidgetItem(str(text))
     it.setFlags(it.flags() & ~Qt.ItemIsEditable)
-    if align_right:
+    if num:
         it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    if theme is not None and (num or bold):
+        it.setFont(theme.font("num" if num else "ui", 13, QFont.DemiBold if bold else QFont.Normal))
     if color is not None:
         it.setForeground(color)
-    if bold:
-        f = it.font()
-        f.setBold(True)
-        it.setFont(f)
     return it
 
 
-def _table(headers: list[str], stretch: tuple[int, ...] | None = None) -> QTableWidget:
-    """stretch：自动拉伸的列；默认拉伸最后一列。"""
-    t = QTableWidget(0, len(headers))
-    t.setHorizontalHeaderLabels(headers)
-    t.verticalHeader().setVisible(False)
-    t.setSelectionBehavior(QAbstractItemView.SelectRows)
-    t.setSelectionMode(QAbstractItemView.SingleSelection)
-    header = t.horizontalHeader()
-    header.setSectionResizeMode(QHeaderView.ResizeToContents)
-    if stretch is None:
-        header.setStretchLastSection(True)
-    else:
-        for col in stretch:
-            header.setSectionResizeMode(col, QHeaderView.Stretch)
-    return t
+class SwatchButton(QAbstractButton):
+    def __init__(self, theme: Theme, color: str, name: str) -> None:
+        super().__init__()
+        self.theme = theme
+        self.color = color
+        self.setCheckable(True)
+        self.setToolTip(name)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(30, 30)
 
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(30, 30)
 
-def _games(n: int) -> str:
-    return f"{n / 10000:.1f}万" if n >= 10000 else str(n)
-
-
-def _pp(x: float | None) -> str:
-    return "-" if x is None else f"{x:+.1f}%"
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        c = QPointF(15, 15)
+        p.fillPath(hex_path(c, 10), QColor(self.color))
+        if self.isChecked() or self.hasFocus():
+            p.setPen(QPen(self.theme.color("chalk"), 1.6))
+            p.drawPath(hex_path(c, 14))
+        p.end()
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, controller: Controller, overlay: AugmentOverlay | None = None) -> None:
+    def __init__(self, controller: Controller, overlay: AugmentOverlay | None = None, theme: Theme | None = None) -> None:
         super().__init__()
         self.c = controller
+        self.s = controller.settings
         self.overlay = overlay
-        self.setWindowTitle(f"海斗助手 v{__version__}")
-        self.resize(880, 680)
+        self.theme = theme or Theme.create(self.s.accent)
+        self.icons = IconCache(app_data_dir() / "icons", self)
+        self.route_count = 0
+        self.resize(1080, 760)
+        self.setMinimumSize(900, 620)
 
-        tabs = QTabWidget()
-        tabs.addTab(self._build_champ_tab(), "选人")
-        tabs.addTab(self._build_augment_tab(), "海克斯")
-        tabs.addTab(self._build_items_tab(), "出装")
-        tabs.addTab(self._build_settings_tab(), "设置")
-        self.tabs = tabs
-        self.setCentralWidget(tabs)
+        root = QWidget()
+        h = QHBoxLayout(root)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        h.addWidget(self._build_sidebar())
+        self.stack = QStackedWidget()
+        h.addWidget(self.stack, 1)
+        self.setCentralWidget(root)
 
-        self.lbl_data = QLabel("数据：-")
-        self.lbl_lcu = QLabel("客户端：-")
-        self.lbl_ocr = QLabel("OCR：-")
-        self.lbl_scan = QLabel("")
-        for w in (self.lbl_data, self.lbl_lcu, self.lbl_ocr):
-            self.statusBar().addWidget(w)
-        self.statusBar().addPermanentWidget(self.lbl_scan)
+        self.pages = [
+            ("选人", self._build_champ_page()),
+            ("海克斯", self._build_augment_page()),
+            ("出装", self._build_build_page()),
+            ("设置", self._build_settings_page()),
+        ]
+        for i, (name, page) in enumerate(self.pages):
+            self.stack.addWidget(self._scroll(page))
+            btn = NavButton(self.theme, name)
+            btn.clicked.connect(lambda _=False, k=i: self.show_page(k))
+            self.nav_layout.addWidget(btn)
+            self.nav_buttons.append(btn)
+        self.show_page(0)
 
         c = controller
         c.statusChanged.connect(self._on_status)
@@ -116,124 +141,231 @@ class MainWindow(QMainWindow):
         c.selectionChanged.connect(self._on_selection)
         c.buildChanged.connect(self._on_build)
         c.historyChanged.connect(self._on_history)
+
+        self.apply_profile()
+        self.apply_theme()
         if c.dataset:
             self._on_dataset(c.dataset)
 
-    # ================================================================== 选人
-    def _build_champ_tab(self) -> QWidget:
+    # ================================================================== 框架
+    def _scroll(self, page: QWidget) -> QScrollArea:
+        page.setObjectName("page")
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setWidget(page)
+        area.setFrameShape(QScrollArea.NoFrame)
+        return area
+
+    def _page(self, title: str) -> tuple[QWidget, QVBoxLayout, QHBoxLayout]:
         w = QWidget()
         lay = QVBoxLayout(w)
-        self.cs_summary = QLabel("进入海克斯大乱斗选人后显示建议")
-        self.cs_summary.setFont(QFont(self.font().family(), 14, QFont.Bold))
-        self.cs_summary.setWordWrap(True)
-        self.cs_table = _table(["英雄", "来源", "胜率（平滑）", "相对当前", "原始胜率", "局数"], stretch=(0,))
-        self.cs_reroll = QLabel("")
-        self.cs_reroll.setWordWrap(True)
-        note = QLabel("胜率为国服海斗统计向全局平均收缩后的结果；「相对当前」为换成该英雄后的胜率变化。"
-                      "本工具只给建议，不会自动换人。")
-        note.setWordWrap(True)
-        note.setStyleSheet("color: gray")
-        lay.addWidget(self.cs_summary)
-        lay.addWidget(self.cs_table, 1)
+        lay.setContentsMargins(36, 28, 36, 28)
+        lay.setSpacing(14)
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        head.addWidget(label(title, "title"))
+        head.addStretch(1)
+        lay.addLayout(head)
+        return w, lay, head
+
+    def show_page(self, index: int) -> None:
+        self.stack.setCurrentIndex(index)
+        for i, b in enumerate(self.nav_buttons):
+            b.setChecked(i == index)
+
+    def apply_theme(self) -> None:
+        self.theme.palette.accent = self.s.accent
+        app = QApplication.instance()
+        if app is not None:
+            self.theme.apply(app)
+        self.setWindowIcon(app_icon(self.theme))
+        for w in self.findChildren(QWidget):
+            w.update()
+        if self.overlay is not None:
+            self.overlay.theme = self.theme
+
+    def apply_profile(self) -> None:
+        nick = self.s.nickname.strip() or "召唤师"
+        self.setWindowTitle(f"{nick} 的海斗助手")
+        self.avatar.set_profile(nick, self.s.avatar_path)
+        self.nick_label.setText(nick)
+        self.motto_label.setText(self.s.motto)
+        self.motto_label.setVisible(bool(self.s.motto.strip()))
+        url = self.s.homepage.strip()
+        self.home_btn.setText(url.replace("https://", "").replace("http://", "").rstrip("/"))
+        self.home_btn.setVisible(bool(url))
+
+    # ================================================================== 侧栏
+    def _build_sidebar(self) -> QWidget:
+        t = self.theme
+        side = QWidget()
+        side.setObjectName("sidebar")
+        side.setAttribute(Qt.WA_StyledBackground, True)
+        side.setFixedWidth(232)
+        lay = QVBoxLayout(side)
+        lay.setContentsMargins(0, 28, 0, 18)
+        lay.setSpacing(0)
+
+        profile = QVBoxLayout()
+        profile.setContentsMargins(22, 0, 18, 0)
+        profile.setSpacing(6)
+        self.avatar = HexAvatar(t, 76)
+        self.nick_label = label()
+        self.nick_label.setFont(t.font("kai", 22))
+        self.motto_label = label("", "muted", wrap=True)
+        self.motto_label.setFont(t.font("kai", 14))
+        profile.addWidget(self.avatar)
+        profile.addSpacing(6)
+        profile.addWidget(self.nick_label)
+        profile.addWidget(self.motto_label)
+        lay.addLayout(profile)
+        lay.addSpacing(22)
+
+        self.nav_buttons: list[NavButton] = []
+        self.nav_layout = QVBoxLayout()
+        self.nav_layout.setSpacing(2)
+        lay.addLayout(self.nav_layout)
+        lay.addStretch(1)
+
+        self.st_data = StatusRow(t, "数据")
+        self.st_lcu = StatusRow(t, "客户端")
+        self.st_ocr = StatusRow(t, "截屏识别")
+        for row in (self.st_data, self.st_lcu, self.st_ocr):
+            lay.addWidget(row)
+            lay.addSpacing(4)
+        lay.addSpacing(10)
+        foot = QHBoxLayout()
+        foot.setContentsMargins(16, 0, 14, 0)
+        self.home_btn = QPushButton()
+        self.home_btn.setProperty("kind", "link")
+        self.home_btn.setCursor(Qt.PointingHandCursor)
+        self.home_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.s.homepage)))
+        foot.addWidget(self.home_btn)
+        foot.addStretch(1)
+        foot.addWidget(label(f"v{__version__}", "faint"))
+        lay.addLayout(foot)
+        return side
+
+    # ================================================================== 选人
+    def _build_champ_page(self) -> QWidget:
+        w, lay, _ = self._page("选人")
+        self.cs_verdict = Verdict(self.theme, "进入海克斯大乱斗选人后，这里会对比你的英雄和替补席。")
+        lay.addWidget(self.cs_verdict)
+        lay.addWidget(rule())
+        self.cs_bars = ChampionBars(self.theme)
+        lay.addWidget(self.cs_bars)
+        self.cs_reroll = label("", "muted", wrap=True)
+        self.cs_reroll.setTextFormat(Qt.RichText)
         lay.addWidget(self.cs_reroll)
-        lay.addWidget(note)
+        lay.addStretch(1)
+        lay.addWidget(label("胜率已向全局平均收缩，冷门英雄不会因为样本少而排得很高。条形长度是换成该英雄后胜率的变化。"
+                            "本工具只给建议，不会替你换人。", "faint", wrap=True))
         return w
 
     def _on_champ_select(self, advice: ChampSelectAdvice | None) -> None:
-        t = self.cs_table
-        t.setRowCount(0)
         if advice is None:
             return
-        self.cs_summary.setText(advice.summary)
         rows = ([advice.current] if advice.current else []) + list(advice.bench) + list(advice.teammates)
-        for o in rows:
-            r = t.rowCount()
-            t.insertRow(r)
-            color = QColor(255, 128, 0) if o.recommended else (QColor(64, 160, 255) if o.source == "current" else None)
-            t.setItem(r, 0, _item(o.name, color=color, bold=o.recommended or o.source == "current"))
-            t.setItem(r, 1, _item(SOURCE_LABELS.get(o.source, o.source)))
-            t.setItem(r, 2, _item(f"{o.win_rate:.1%}", True))
-            t.setItem(r, 3, _item("-" if o.source == "current" else _pp(o.delta_pp), True,
-                                  QColor(0, 150, 0) if o.delta_pp > 0 else QColor(200, 0, 0) if o.delta_pp < 0 else None))
-            t.setItem(r, 4, _item("-" if o.raw_win_rate is None else f"{o.raw_win_rate:.1%}", True))
-            t.setItem(r, 5, _item(_games(o.games), True))
-        parts = []
+        self.cs_bars.set_options(rows)
+        sub = ""
+        if advice.current:
+            cur = advice.current
+            sub = f"当前英雄「{cur.name}」胜率 {cur.win_rate:.1%}，{games_text(cur.games)}"
+        self.cs_verdict.set_text(advice.summary, sub)
         if advice.reroll_gain_pp is not None:
-            parts.append(f"掷骰子：若旧英雄还能从替补席换回，期望 {_pp(advice.reroll_gain_pp)}；"
-                         f"若换不回，平均 {_pp(advice.reroll_mean_pp)}")
-        self.cs_reroll.setText("\n".join(parts))
+            self.cs_reroll.setText(
+                "掷骰子的期望：旧英雄还能从替补席换回时，"
+                f"E[max(当前, X)] − 当前 = <b>{advice.reroll_gain_pp:+.1f}%</b>；"
+                f"换不回时，E[X] − 当前 = <b>{advice.reroll_mean_pp:+.1f}%</b>。"
+            )
+        else:
+            self.cs_reroll.setText("")
         if advice.current and self.c.champion_id != advice.current.champion_id:
-            self._select_champion_in_combo(advice.current.champion_id)
+            self._select_champion(advice.current.champion_id)
 
     # ================================================================== 海克斯
-    def _build_augment_tab(self) -> QWidget:
-        w = QWidget()
-        lay = QVBoxLayout(w)
-
-        top = QHBoxLayout()
-        top.addWidget(QLabel("我的英雄："))
+    def _build_augment_page(self) -> QWidget:
+        t = self.theme
+        w, lay, head = self._page("海克斯")
         self.champ_combo = QComboBox()
         self.champ_combo.setEditable(True)
         self.champ_combo.setInsertPolicy(QComboBox.NoInsert)
         self.champ_combo.completer().setFilterMode(Qt.MatchContains)
         self.champ_combo.completer().setCompletionMode(QCompleter.PopupCompletion)
-        self.champ_combo.setMinimumWidth(160)
+        self.champ_combo.lineEdit().setPlaceholderText("选择你的英雄")
+        self.champ_combo.setMinimumWidth(190)
         self.champ_combo.activated.connect(self._on_champ_combo)
-        top.addWidget(self.champ_combo)
-        self.btn_scan = QPushButton(f"立即识别（{self.c.settings.hotkey.upper()}）")
+        self.btn_scan = QPushButton(f"识别屏幕（{self.s.hotkey.upper()}）")
+        self.btn_scan.setProperty("kind", "primary")
+        self.btn_scan.setCursor(Qt.PointingHandCursor)
         self.btn_scan.clicked.connect(lambda: self.c.scan_now(manual=True))
-        top.addWidget(self.btn_scan)
-        top.addStretch(1)
-        lay.addLayout(top)
+        head.addWidget(self.champ_combo)
+        head.addWidget(self.btn_scan)
 
-        self.aug_summary = QLabel("游戏中出现海克斯三选一时自动识别（需要无边框/窗口模式）")
-        self.aug_summary.setFont(QFont(self.font().family(), 12, QFont.Bold))
-        self.aug_summary.setWordWrap(True)
-        lay.addWidget(self.aug_summary)
+        self.aug_verdict = Verdict(t, "等待三选一")
+        lay.addWidget(self.aug_verdict)
 
-        self.cards_table = _table(["海克斯", "稀有度", "档位", "Δ胜率", "胜率（90%区间）", "本英雄局数", "建议", "依据"])
-        self.cards_table.setMaximumHeight(150)
-        lay.addWidget(self.cards_table)
+        cards = QHBoxLayout()
+        cards.setSpacing(14)
+        self.card_views = [AugmentCardView(t) for _ in range(3)]
+        for v in self.card_views:
+            v.ownedClicked.connect(self._mark_owned)
+            v.hide()
+            cards.addWidget(v)
+        self.cards_empty = EmptyHint(t, "游戏里出现海克斯三选一时，三张卡会显示在这里，同时叠加在游戏画面上"
+                                        "（游戏需要使用无边框或窗口模式）。也可以在下面输入海克斯名模拟。")
+        cards.addWidget(self.cards_empty)
+        lay.addLayout(cards)
 
-        sim = QHBoxLayout()
         self.sim_input = QLineEdit()
-        self.sim_input.setPlaceholderText("手动模拟：输入 2~3 个海克斯名，用逗号或空格分隔，回车")
+        self.sim_input.setPlaceholderText("模拟三选一：输入 2 到 3 个海克斯名，用空格或逗号分开，按回车")
         self.sim_input.returnPressed.connect(self._simulate)
-        self.btn_mark = QPushButton("把选中的标记为已拿")
-        self.btn_mark.clicked.connect(self._mark_selected)
-        sim.addWidget(self.sim_input, 1)
-        sim.addWidget(self.btn_mark)
-        lay.addLayout(sim)
+        lay.addWidget(self.sim_input)
+        self.scan_status = label("", "faint")
+        lay.addWidget(self.scan_status)
 
-        mid = QHBoxLayout()
-        owned_box = QGroupBox("本局已拿的海克斯（用于出装联动和重随卡池）")
-        ob = QVBoxLayout(owned_box)
-        self.owned_list = QListWidget()
-        btn_remove = QPushButton("移除")
-        btn_remove.clicked.connect(self._remove_owned)
-        ob.addWidget(self.owned_list)
-        ob.addWidget(btn_remove)
-        hist_box = QGroupBox("本局出现过的三选一")
-        hb = QVBoxLayout(hist_box)
+        lower = QHBoxLayout()
+        lower.setSpacing(28)
+        left = QVBoxLayout()
+        left.setSpacing(8)
+        rank_head = QHBoxLayout()
+        self.rank_title = label("本英雄海克斯排行", "section")
+        self.rarity_seg = Segmented(RARITIES, "prismatic")
+        self.rarity_seg.changed.connect(lambda _k: self._refresh_ranking())
+        rank_head.addWidget(self.rank_title)
+        rank_head.addStretch(1)
+        rank_head.addWidget(self.rarity_seg)
+        left.addLayout(rank_head)
+        self.rank_table = QTableWidget(0, 5)
+        self.rank_table.setHorizontalHeaderLabels(["", "海克斯", "档位", "Δ胜率", "依据"])
+        self.rank_table.verticalHeader().setVisible(False)
+        self.rank_table.setShowGrid(False)
+        self.rank_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.rank_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        hdr = self.rank_table.horizontalHeader()
+        hdr.setSectionResizeMode(QHeaderView.ResizeToContents)
+        hdr.setStretchLastSection(True)
+        hdr.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.rank_table.setMinimumHeight(320)
+        left.addWidget(self.rank_table, 1)
+        lower.addLayout(left, 3)
+
+        right = QVBoxLayout()
+        right.setSpacing(8)
+        right.addWidget(label("本局已拿", "section"))
+        self.owned_box = QVBoxLayout()
+        self.owned_box.setSpacing(6)
+        self.owned_empty = label("在卡片上点「我选了这张」，出装建议会跟着调整。", "faint", wrap=True)
+        self.owned_box.addWidget(self.owned_empty)
+        right.addLayout(self.owned_box)
+        right.addSpacing(10)
+        right.addWidget(label("本局出现过的三选一", "section"))
         self.history_list = QListWidget()
-        hb.addWidget(self.history_list)
-        mid.addWidget(owned_box, 1)
-        mid.addWidget(hist_box, 2)
-        owned_box.setMaximumHeight(170)
-        hist_box.setMaximumHeight(170)
-        lay.addLayout(mid)
-
-        ref = QHBoxLayout()
-        ref.addWidget(QLabel("本英雄海克斯排行："))
-        self.rarity_combo = QComboBox()
-        for key in ("prismatic", "gold", "silver"):
-            self.rarity_combo.addItem(RARITY_LABELS[key], key)
-        self.rarity_combo.currentIndexChanged.connect(self._refresh_ranking)
-        ref.addWidget(self.rarity_combo)
-        ref.addStretch(1)
-        lay.addLayout(ref)
-        self.rank_table = _table(["名次", "海克斯", "档位", "Δ胜率", "胜率", "本英雄局数", "依据"])
-        lay.addWidget(self.rank_table, 2)
+        self.history_list.setWordWrap(True)
+        self.history_list.setMinimumHeight(160)
+        right.addWidget(self.history_list, 1)
+        lower.addLayout(right, 2)
+        lay.addLayout(lower, 1)
         return w
 
     def _on_champ_combo(self, index: int) -> None:
@@ -242,47 +374,33 @@ class MainWindow(QMainWindow):
             self.c.set_champion(int(cid))
             self._refresh_ranking()
 
-    def _select_champion_in_combo(self, champion_id: int) -> None:
+    def _select_champion(self, champion_id: int) -> None:
         idx = self.champ_combo.findData(champion_id)
         if idx >= 0:
             self.champ_combo.setCurrentIndex(idx)
         self.c.set_champion(champion_id)
         self._refresh_ranking()
 
-    def _fill_scores(self, t: QTableWidget, rows: list[tuple[AugmentScore, str]], with_rank: bool) -> None:
-        t.setRowCount(0)
-        for s, advice_text in rows:
-            r = t.rowCount()
-            t.insertRow(r)
-            cols: list[QTableWidgetItem] = []
-            if with_rank:
-                cols.append(_item(s.rank, True))
-            cols.append(_item(s.augment.name, bold=True))
-            if not with_rank:
-                cols.append(_item(s.augment.rarity_label))
-            cols.append(_item(s.tier, color=TIER_COLORS.get(s.tier), bold=True))
-            cols.append(_item(_pp(s.delta_pp), True))
-            if with_rank:
-                cols.append(_item(f"{s.win_rate:.1%}", True))
-            else:
-                lo, hi = s.interval
-                cols.append(_item(f"{s.win_rate:.1%}（{lo:.1%}~{hi:.1%}）", True))
-            cols.append(_item(_games(s.games), True))
-            if not with_rank:
-                cols.append(_item(advice_text))
-            reasons = list(s.reasons) + ([f"注意：{s.unreliable}"] if s.unreliable else [])
-            cols.append(_item("；".join(reasons)))
-            for i, it in enumerate(cols):
-                it.setData(Qt.UserRole, s.augment.id)
-                t.setItem(r, i, it)
-
     def _refresh_ranking(self) -> None:
+        t = self.theme
         model, cid = self.c.model, self.c.champion_id
+        table = self.rank_table
+        table.setRowCount(0)
         if model is None or cid is None:
-            self.rank_table.setRowCount(0)
+            self.rank_title.setText("本英雄海克斯排行")
             return
-        rarity = self.rarity_combo.currentData()
-        self._fill_scores(self.rank_table, [(s, "") for s in model.ranking(cid, rarity)], with_rank=True)
+        self.rank_title.setText(f"{self.c.dataset.champion_name(cid)} 的海克斯排行")
+        for s in model.ranking(cid, self.rarity_seg.current):
+            r = table.rowCount()
+            table.insertRow(r)
+            table.setItem(r, 0, _cell(s.rank, t, num=True, color=t.color("dim")))
+            table.setItem(r, 1, _cell(s.augment.name, t, bold=True))
+            table.setItem(r, 2, _cell(s.tier, t, num=True, color=t.tier_color(s.tier), bold=True))
+            table.setItem(r, 3, _cell(f"{s.delta_pp:+.1f}%", t, num=True, color=t.delta_color(s.delta_pp)))
+            reasons = "；".join(list(s.reasons) + ([f"注意：{s.unreliable}"] if s.unreliable else []))
+            table.setItem(r, 4, _cell(reasons, color=t.color("fog")))
+            table.item(r, 4).setToolTip(reasons)
+            table.item(r, 1).setData(Qt.UserRole, s.augment.id)
 
     def _on_selection(self, view: SelectionView | None) -> None:
         if view is None:
@@ -290,17 +408,27 @@ class MainWindow(QMainWindow):
                 self.overlay.clear()
             return
         a = view.advice
-        self.aug_summary.setText(a.summary)
-        self._fill_scores(self.cards_table, [(card.score, card.label) for card in a.cards], with_rank=False)
-        if self.overlay and self.c.settings.overlay_enabled and view.window is not None:
+        head, _, rest = a.summary.partition("；")
+        self.aug_verdict.set_text(head, (rest.replace("；", "。") + "。") if rest else "")
+        self.cards_empty.hide()
+        for i, v in enumerate(self.card_views):
+            if i < len(a.cards):
+                v.set_card(a.cards[i])
+                v.show()
+            else:
+                v.hide()
+        if self.overlay and self.s.overlay_enabled and view.window is not None:
             self.overlay.show_advice(view.window, a, [c.box for c in view.cards])
+
+    def visible_cards(self) -> list[AugmentCardView]:
+        return [v for v in self.card_views if not v.isHidden()]
 
     def _simulate(self) -> None:
         ds = self.c.dataset
         if ds is None:
             return
         if self.c.champion_id is None:
-            self.aug_summary.setText("请先在上方选择你的英雄")
+            self.aug_verdict.set_placeholder("先在右上角选择你的英雄")
             return
         matcher = AugmentMatcher(ds.augment_names())
         tokens = [t for t in self.sim_input.text().replace("，", ",").replace(",", " ").split() if t]
@@ -310,160 +438,230 @@ class MainWindow(QMainWindow):
             if m:
                 cards.append(DetectedCard(m[0], matcher.name_of(m[0]), m[1], Box(i * 100.0, 0, 80, 20), tok))
         if not cards:
-            self.aug_summary.setText("没有匹配到海克斯名称")
+            self.aug_verdict.set_placeholder("没有找到这些海克斯，检查一下名字")
             return
         self.c.handle_cards(cards, None)
 
-    def _mark_selected(self) -> None:
-        row = self.cards_table.currentRow()
-        if row < 0:
-            return
-        aid = self.cards_table.item(row, 0).data(Qt.UserRole)
-        if aid is not None:
-            self.c.mark_owned(int(aid))
-            self._refresh_owned()
+    def _mark_owned(self, augment_id: int) -> None:
+        self.c.mark_owned(augment_id)
+        self._refresh_owned()
 
-    def _remove_owned(self) -> None:
-        it = self.owned_list.currentItem()
-        if it is not None:
-            self.c.unmark_owned(int(it.data(Qt.UserRole)))
-            self._refresh_owned()
+    def _unmark_owned(self, augment_id: int) -> None:
+        self.c.unmark_owned(augment_id)
+        self._refresh_owned()
 
     def _refresh_owned(self) -> None:
-        self.owned_list.clear()
+        self._clear(self.owned_box, keep=1)
         ds = self.c.dataset
+        self.owned_empty.setVisible(not self.c.owned_augments)
         for aid in self.c.owned_augments:
             aug = ds.augments.get(aid) if ds else None
-            it = QListWidgetItem(f"{aug.name}（{aug.rarity_label}）" if aug else str(aid))
-            it.setData(Qt.UserRole, aid)
-            self.owned_list.addItem(it)
+            chip = Chip(self.theme, aid, f"{aug.name}（{aug.rarity_label}）" if aug else str(aid))
+            chip.removed.connect(self._unmark_owned)
+            self.owned_box.addWidget(chip)
 
     def _on_history(self, history: list[SelectionView]) -> None:
         self.history_list.clear()
         for i, v in enumerate(history, 1):
-            names = " / ".join(f"{c.score.augment.name}({c.score.tier})" for c in v.advice.cards)
+            names = "、".join(f"{c.score.augment.name}（{c.score.tier}）" for c in v.advice.cards)
             best = v.advice.cards[v.advice.best_index].score.augment.name
-            self.history_list.addItem(f"第 {i} 次：{names} → 推荐 {best}")
+            self.history_list.addItem(f"第 {i} 次：{names}，推荐 {best}")
         self._refresh_owned()
 
     # ================================================================== 出装
-    def _build_items_tab(self) -> QWidget:
-        w = QWidget()
-        lay = QVBoxLayout(w)
-        self.build_title = QLabel("选择英雄后显示出装")
-        self.build_title.setFont(QFont(self.font().family(), 12, QFont.Bold))
-        lay.addWidget(self.build_title)
-        self.routes_table = _table(["路线", "第一件", "第二件", "第三件", "胜率", "局数", "占比"], stretch=(1, 2, 3))
-        lay.addWidget(self.routes_table, 1)
-        self.destiny_table = _table(["命运之武器 首件参考", "胜率", "相对本英雄", "局数"], stretch=(0,))
-        self.destiny_table.setMaximumHeight(130)
-        lay.addWidget(self.destiny_table)
-        self.hints_label = QLabel("")
-        self.hints_label.setWordWrap(True)
+    def _build_build_page(self) -> QWidget:
+        w, lay, _ = self._page("出装")
+        self.build_verdict = Verdict(self.theme, "选好英雄后，这里显示三件套和联动提示。")
+        lay.addWidget(self.build_verdict)
+        lay.addWidget(rule())
+        lay.addWidget(label("三件套路线", "section"))
+        self.routes_box = QVBoxLayout()
+        self.routes_box.setSpacing(0)
+        lay.addLayout(self.routes_box)
+        self.destiny_title = label("命运之武器首件参考", "section")
+        self.destiny_box = QVBoxLayout()
+        lay.addWidget(self.destiny_title)
+        lay.addLayout(self.destiny_box)
+        self.hints_label = label("", "muted", wrap=True)
         lay.addWidget(self.hints_label)
-        note = QLabel("三件套为前三件传说装备的先后顺序（优先前 5% 玩家），已做出的装备显示为绿色。")
-        note.setStyleSheet("color: gray")
-        note.setWordWrap(True)
-        lay.addWidget(note)
+        lay.addStretch(1)
+        lay.addWidget(label("三件套是前三件传说装备的先后顺序，优先参考前 5% 玩家；已经做出的装备会描成绿色。", "faint", wrap=True))
+        self.destiny_title.hide()
         return w
 
+    @staticmethod
+    def _clear(box: QVBoxLayout, keep: int = 0) -> None:
+        while box.count() > keep:
+            item = box.takeAt(keep)
+            w = item.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+
     def _on_build(self, advice: BuildAdvice | None) -> None:
-        self.routes_table.setRowCount(0)
-        self.destiny_table.setRowCount(0)
+        self._clear(self.routes_box)
+        self._clear(self.destiny_box)
+        self.route_count = 0
         if advice is None:
-            self.build_title.setText("选择英雄后显示出装")
+            self.build_verdict.set_placeholder("选好英雄后，这里显示三件套和联动提示。")
             self.hints_label.setText("")
+            self.destiny_title.hide()
             return
         ds = self.c.dataset
-        self.build_title.setText(f"{ds.champion_name(advice.champion_id)} 的出装" if ds else "出装")
-        for i, route in enumerate(advice.routes, 1):
-            r = self.routes_table.rowCount()
-            self.routes_table.insertRow(r)
-            self.routes_table.setItem(r, 0, _item(f"路线 {i}"))
-            for j in range(3):
-                if j < len(route.items):
-                    it = route.items[j]
-                    self.routes_table.setItem(r, 1 + j, _item(it.name, color=QColor(0, 150, 0) if it.owned else None, bold=it.owned))
-            self.routes_table.setItem(r, 4, _item("-" if route.win_rate is None else f"{route.win_rate:.1%}", True))
-            self.routes_table.setItem(r, 5, _item(_games(route.games), True))
-            self.routes_table.setItem(r, 6, _item(f"{route.pick:.1%}", True))
+        name = ds.champion_name(advice.champion_id) if ds else ""
+        if advice.routes and advice.routes[0].items:
+            self.build_verdict.set_text(f"{name}先做「{advice.routes[0].items[0].name}」", "按胜率最高的一条路线")
+        else:
+            self.build_verdict.set_text(f"{name}暂时没有出装数据")
+        for i, route in enumerate(advice.routes):
+            if i:
+                self.routes_box.addWidget(rule())
+            self.routes_box.addWidget(RouteRow(self.theme, self.icons, route, best=i == 0))
+        self.route_count = len(advice.routes)
+        self.destiny_title.setVisible(bool(advice.destiny))
         for d in advice.destiny:
-            r = self.destiny_table.rowCount()
-            self.destiny_table.insertRow(r)
-            self.destiny_table.setItem(r, 0, _item(d.name))
-            self.destiny_table.setItem(r, 1, _item("-" if d.win_rate is None else f"{d.win_rate:.1%}", True))
-            self.destiny_table.setItem(r, 2, _item(_pp(d.delta_pp), True))
-            self.destiny_table.setItem(r, 3, _item(_games(d.games), True))
+            wr = "-" if d.win_rate is None else f"{d.win_rate:.1%}"
+            delta = "" if d.delta_pp is None else f"，比本英雄平均 {d.delta_pp:+.1f}%"
+            self.destiny_box.addWidget(label(f"{d.name}：胜率 {wr}{delta}，{games_text(d.games)}", "muted"))
         self.hints_label.setText("\n".join(advice.hints))
 
     # ================================================================== 设置
-    def _build_settings_tab(self) -> QWidget:
-        s = self.c.settings
-        w = QWidget()
-        lay = QVBoxLayout(w)
+    def _form(self) -> QFormLayout:
         form = QFormLayout()
+        form.setHorizontalSpacing(18)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        return form
 
+    @staticmethod
+    def _row(form: QFormLayout, text: str, field) -> None:
+        """固定标签宽度，让几组设置的输入框左边对齐。"""
+        lb = label(text)
+        lb.setFixedWidth(96)
+        form.addRow(lb, field)
+
+    def _build_settings_page(self) -> QWidget:
+        s = self.s
+        w, lay, _ = self._page("设置")
+
+        lay.addWidget(label("个人", "section"))
+        form = self._form()
+        self.ed_nick = QLineEdit(s.nickname)
+        self.ed_nick.setMaxLength(24)
+        self.ed_nick.editingFinished.connect(lambda: self._set_profile("nickname", self.ed_nick.text()))
+        self.ed_motto = QLineEdit(s.motto)
+        self.ed_motto.setMaxLength(40)
+        self.ed_motto.editingFinished.connect(lambda: self._set_profile("motto", self.ed_motto.text()))
+        self.ed_home = QLineEdit(s.homepage)
+        self.ed_home.editingFinished.connect(lambda: self._set_profile("homepage", self.ed_home.text()))
+        self._row(form, "昵称", self.ed_nick)
+        self._row(form, "签名", self.ed_motto)
+        self._row(form, "主页", self.ed_home)
+        av = QHBoxLayout()
+        b_pick = QPushButton("选择图片")
+        b_pick.clicked.connect(self._pick_avatar)
+        b_clear = QPushButton("用字母徽记")
+        b_clear.clicked.connect(lambda: self._set_profile("avatar_path", ""))
+        av.addWidget(b_pick)
+        av.addWidget(b_clear)
+        av.addStretch(1)
+        self._row(form, "头像", av)
+        sw = QHBoxLayout()
+        sw.setSpacing(6)
+        self.swatches: list[SwatchButton] = []
+        for name, color in ACCENTS.items():
+            b = SwatchButton(self.theme, color, name)
+            b.setChecked(color.lower() == s.accent.lower())
+            b.clicked.connect(lambda _=False, c=color: self._set_accent(c))
+            self.swatches.append(b)
+            sw.addWidget(b)
+        sw.addStretch(1)
+        self._row(form, "主题色", sw)
+        lay.addLayout(form)
+
+        lay.addWidget(rule())
+        lay.addWidget(label("数据", "section"))
+        form2 = self._form()
         self.band_combo = QComboBox()
-        for key, label in BANDS.items():
-            self.band_combo.addItem(label, key)
+        for key, text in BANDS.items():
+            self.band_combo.addItem(text, key)
         self.band_combo.setCurrentIndex(max(0, self.band_combo.findData(s.band)))
         self.band_combo.currentIndexChanged.connect(lambda _: self.c.set_band(self.band_combo.currentData()))
-        form.addRow("统计分段", self.band_combo)
+        self._row(form2, "统计分段", self.band_combo)
+        btns = QHBoxLayout()
+        for text, fn in (("更新数据", self.c.update_data), ("从本地目录导入", self._import_local),
+                         ("打开数据目录", lambda: _open_folder(str(self.s.resolved_data_dir())))):
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            btns.addWidget(b)
+        btns.addStretch(1)
+        self._row(form2, "", btns)
+        lay.addLayout(form2)
 
+        lay.addWidget(rule())
+        lay.addWidget(label("识别与提示", "section"))
+        form3 = self._form()
         self.ocr_combo = QComboBox()
-        for key, label in OCR_BACKENDS.items():
-            self.ocr_combo.addItem(label, key)
+        for key, text in OCR_BACKENDS.items():
+            self.ocr_combo.addItem(text, key)
         self.ocr_combo.setCurrentIndex(max(0, self.ocr_combo.findData(s.ocr_backend)))
         self.ocr_combo.currentIndexChanged.connect(self._on_ocr_changed)
-        form.addRow("OCR 引擎", self.ocr_combo)
-
-        self.chk_auto = QCheckBox("游戏中自动识别海克斯三选一")
+        self._row(form3, "OCR 引擎", self.ocr_combo)
+        self.chk_auto = QCheckBox("游戏中自动识别三选一")
         self.chk_auto.setChecked(s.auto_scan)
         self.chk_auto.toggled.connect(lambda v: self._set("auto_scan", v))
-        form.addRow("", self.chk_auto)
-
-        self.chk_overlay = QCheckBox("在游戏画面上显示悬浮提示")
+        self.chk_overlay = QCheckBox("在游戏画面上显示提示")
         self.chk_overlay.setChecked(s.overlay_enabled)
         self.chk_overlay.toggled.connect(self._on_overlay_toggled)
-        form.addRow("", self.chk_overlay)
-
+        self._row(form3, "", self.chk_auto)
+        self._row(form3, "", self.chk_overlay)
         self.spin_swap = QDoubleSpinBox()
         self.spin_swap.setRange(0.0, 10.0)
         self.spin_swap.setSingleStep(0.5)
         self.spin_swap.setSuffix(" 个百分点")
+        self.spin_swap.setButtonSymbols(QDoubleSpinBox.NoButtons)
         self.spin_swap.setValue(s.swap_threshold_pp)
         self.spin_swap.valueChanged.connect(lambda v: self._set("swap_threshold_pp", float(v)))
-        form.addRow("换人提示阈值", self.spin_swap)
-        lay.addLayout(form)
+        self._row(form3, "换人提示阈值", self.spin_swap)
+        lay.addLayout(form3)
 
-        btns = QHBoxLayout()
-        b1 = QPushButton("立即更新数据")
-        b1.clicked.connect(self.c.update_data)
-        b2 = QPushButton("从本地 aramhex-data 目录导入…")
-        b2.clicked.connect(self._import_local)
-        b3 = QPushButton("打开数据目录")
-        b3.clicked.connect(lambda: _open_folder(str(self.c.settings.resolved_data_dir())))
-        for b in (b1, b2, b3):
-            btns.addWidget(b)
-        btns.addStretch(1)
-        lay.addLayout(btns)
-
-        about = QLabel(
-            f"数据来源：{ATTRIBUTION}。数据不可商用，本工具免费开源。<br>"
-            "本工具只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入、不自动操作；"
-            "第三方工具存在账号风险，请自行判断。<br>"
-            "本项目与腾讯、Riot Games 无关。"
+        lay.addWidget(rule())
+        lay.addWidget(label("关于", "section"))
+        self.about_label = label(
+            f"海斗助手 v{__version__}，作者 Luffy180910，代码以 MIT 协议开源。<br>"
+            "统计数据来自 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用）；"
+            "标题字体是霞鹜文楷的子集（SIL OFL 1.1）。<br>"
+            "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入、不自动操作；第三方工具存在账号风险，请自行判断。"
+            "本项目与腾讯、Riot Games 无关。",
+            "faint", wrap=True,
         )
-        about.setWordWrap(True)
-        about.setTextFormat(Qt.RichText)
-        about.setStyleSheet("color: gray")
+        self.about_label.setTextFormat(Qt.RichText)
+        lay.addWidget(self.about_label)
         lay.addStretch(1)
-        lay.addWidget(about)
         return w
 
     def _set(self, key: str, value) -> None:
-        setattr(self.c.settings, key, value)
-        self.c.settings.save()
+        setattr(self.s, key, value)
+        self.s.save()
+
+    def _set_profile(self, key: str, value: str) -> None:
+        value = value.strip()
+        if getattr(self.s, key) == value:
+            return
+        self._set(key, value)
+        self.apply_profile()
+
+    def _set_accent(self, color: str) -> None:
+        for b in self.swatches:
+            b.setChecked(b.color == color)
+        self._set("accent", color)
+        self.apply_theme()
+
+    def _pick_avatar(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "选择头像图片", "", "图片 (*.png *.jpg *.jpeg *.bmp *.webp)")
+        if path:
+            self._set_profile("avatar_path", path)
 
     def _on_ocr_changed(self, _index: int) -> None:
         self._set("ocr_backend", self.ocr_combo.currentData())
@@ -479,19 +677,34 @@ class MainWindow(QMainWindow):
         if path:
             self.c.import_local_data(path)
 
-    # ================================================================== 通用
+    # ================================================================== 状态
     def _on_status(self, key: str, message: str) -> None:
-        label = {"data": self.lbl_data, "lcu": self.lbl_lcu, "ocr": self.lbl_ocr, "scan": self.lbl_scan}.get(key)
-        if label is not None:
-            prefix = {"data": "数据：", "lcu": "", "ocr": "", "scan": ""}[key]
-            label.setText(prefix + message)
+        if key == "data":
+            if "失败" in message:
+                state = "error" if self.c.dataset is None else "warn"
+            else:
+                state = "warn" if ("下载" in message or "正在" in message) else "ok"
+            self.st_data.set_status(message, state)
+        elif key == "lcu":
+            state = "ok" if "已连接" in message else ("warn" if ("管理员" in message or "断开" in message) else "off")
+            self.st_lcu.set_status(message, state)
+        elif key == "ocr":
+            if message.startswith("OCR："):
+                state = "ok"
+            elif "正在" in message:
+                state = "warn"
+            else:
+                state = "off" if "关闭" in message else "error"
+            self.st_ocr.set_status(message.replace("OCR：", ""), state)
+        elif key == "scan":
+            self.scan_status.setText(message)
 
     def _on_dataset(self, ds: Dataset) -> None:
         current = self.c.champion_id
         self.champ_combo.blockSignals(True)
         self.champ_combo.clear()
         for champ in sorted(ds.champions.values(), key=lambda c: c.name):
-            self.champ_combo.addItem(f"{champ.name}（{champ.title}）" if champ.title else champ.name, champ.id)
+            self.champ_combo.addItem(f"{champ.name}  {champ.title}" if champ.title else champ.name, champ.id)
         self.champ_combo.setCurrentIndex(self.champ_combo.findData(current) if current else -1)
         self.champ_combo.blockSignals(False)
         self._refresh_ranking()

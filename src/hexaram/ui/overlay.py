@@ -10,30 +10,24 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass
 
-from PySide6.QtCore import QRect, QRectF, Qt
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from hexaram.engine.reroll import SelectionAdvice
+from hexaram.ui.theme import Theme, hex_path, paint_tier_badge
 from hexaram.vision.capture import Rect
 from hexaram.vision.matcher import Box
-
-TIER_COLORS = {
-    "S": QColor(255, 128, 0),
-    "A": QColor(196, 92, 255),
-    "B": QColor(64, 160, 255),
-    "C": QColor(140, 200, 120),
-    "D": QColor(150, 150, 150),
-}
 
 
 @dataclass(frozen=True)
 class Badge:
     box: Box  # 卡片名字的位置（屏幕物理像素）
     tier: str
-    title: str
-    line2: str
-    line3: str
+    delta: str
+    delta_pp: float
+    advice: str
+    stats: str
     highlight: bool
 
 
@@ -41,10 +35,10 @@ def badges_from_advice(advice: SelectionAdvice, boxes: list[Box]) -> list[Badge]
     out = []
     for card, box in zip(advice.cards, boxes):
         s = card.score
-        line3 = f"胜率 {s.win_rate:.1%}"
+        stats = f"胜率 {s.win_rate:.1%}"
         if s.games:
-            line3 += f" · {_fmt_games(s.games)}局"
-        out.append(Badge(box, s.tier, f"{s.tier}  {s.delta_pp:+.1f}%", card.label, line3, card.is_best))
+            stats += f"，{_fmt_games(s.games)}局"
+        out.append(Badge(box, s.tier, f"{s.delta_pp:+.1f}%", s.delta_pp, card.label, stats, card.is_best))
     return out
 
 
@@ -53,9 +47,10 @@ def _fmt_games(n: int) -> str:
 
 
 class AugmentOverlay(QWidget):
-    def __init__(self, offset_y: int = 36) -> None:
+    def __init__(self, offset_y: int = 36, theme: Theme | None = None) -> None:
         super().__init__(None)
         self.offset_y = offset_y
+        self.theme = theme or Theme.create()
         self._badges: list[Badge] = []
         self._summary = ""
         self._window: Rect | None = None
@@ -69,8 +64,6 @@ class AugmentOverlay(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self._title_font = QFont("Microsoft YaHei UI", 13, QFont.Bold)
-        self._body_font = QFont("Microsoft YaHei UI", 10)
 
     # ------------------------------------------------------------------ 坐标
     def _dpr(self) -> float:
@@ -127,39 +120,55 @@ class AugmentOverlay(QWidget):
         p.end()
 
     def _paint_badge(self, p: QPainter, b: Badge) -> None:
+        t = self.theme
         cx, bottom = self._to_logical(b.box.cx, b.box.bottom)
-        tm, bm = QFontMetrics(self._title_font), QFontMetrics(self._body_font)
-        width = max(tm.horizontalAdvance(b.title), bm.horizontalAdvance(b.line2), bm.horizontalAdvance(b.line3)) + 28
-        height = tm.height() + bm.height() * 2 + 18
+        f_delta = t.font("num", 22, QFont.DemiBold)
+        f_advice = t.font("ui", 12, QFont.DemiBold)
+        f_stats = t.font("ui", 11)
+        fm_d, fm_a, fm_s = QFontMetrics(f_delta), QFontMetrics(f_advice), QFontMetrics(f_stats)
+        text_w = max(fm_d.horizontalAdvance(b.delta), fm_a.horizontalAdvance(b.advice), fm_s.horizontalAdvance(b.stats))
+        hex_r = 19
+        width = 14 + hex_r * 2 + 12 + text_w + 16
+        height = max(hex_r * 2 + 16, fm_d.height() + fm_a.height() + fm_s.height() + 14)
         rect = QRectF(cx - width / 2, bottom + self.offset_y / self._dpr(), width, height)
 
-        color = TIER_COLORS.get(b.tier, TIER_COLORS["D"])
         path = QPainterPath()
         path.addRoundedRect(rect, 8, 8)
-        p.fillPath(path, QColor(12, 14, 20, 215))
-        p.setPen(QPen(color, 3 if b.highlight else 1.5))
+        p.fillPath(path, QColor(19, 28, 39, 228))
+        edge = t.color("brass") if b.highlight else t.color("line")
+        p.setPen(QPen(edge, 2.5 if b.highlight else 1.2))
         p.drawPath(path)
 
+        paint_tier_badge(p, t, QPointF(rect.left() + 14 + hex_r, rect.center().y()), hex_r, b.tier)
+
+        x = rect.left() + 14 + hex_r * 2 + 12
         y = rect.top() + 6
-        p.setFont(self._title_font)
-        p.setPen(color)
-        p.drawText(QRectF(rect.left(), y, rect.width(), tm.height()), Qt.AlignHCenter, b.title)
-        y += tm.height() + 3
-        p.setFont(self._body_font)
-        p.setPen(QColor(255, 220, 120) if b.highlight else QColor(230, 230, 230))
-        p.drawText(QRectF(rect.left(), y, rect.width(), bm.height()), Qt.AlignHCenter, b.line2)
-        y += bm.height() + 2
-        p.setPen(QColor(170, 170, 170))
-        p.drawText(QRectF(rect.left(), y, rect.width(), bm.height()), Qt.AlignHCenter, b.line3)
+        p.setFont(f_delta)
+        p.setPen(t.delta_color(b.delta_pp))
+        p.drawText(QRectF(x, y, text_w + 4, fm_d.height()), Qt.AlignLeft | Qt.AlignVCenter, b.delta)
+        y += fm_d.height()
+        p.setFont(f_advice)
+        strong = b.highlight or ("重随" in b.advice and "很小" not in b.advice)
+        p.setPen(t.color("brass") if strong else t.color("chalk"))
+        p.drawText(QRectF(x, y, text_w + 4, fm_a.height()), Qt.AlignLeft | Qt.AlignVCenter, b.advice)
+        y += fm_a.height() + 1
+        p.setFont(f_stats)
+        p.setPen(t.color("fog"))
+        p.drawText(QRectF(x, y, text_w + 4, fm_s.height()), Qt.AlignLeft | Qt.AlignVCenter, b.stats)
 
     def _paint_summary(self, p: QPainter) -> None:
-        bm = QFontMetrics(self._body_font)
-        text = "海斗助手：" + self._summary
-        width = min(self.width() - 40, bm.horizontalAdvance(text) + 32)
-        rect = QRectF((self.width() - width) / 2, 12, width, bm.height() + 14)
+        t = self.theme
+        f = t.font("kai", 17)
+        fm = QFontMetrics(f)
+        width = min(self.width() - 40, fm.horizontalAdvance(self._summary) + 58)
+        rect = QRectF((self.width() - width) / 2, 14, width, fm.height() + 16)
         path = QPainterPath()
         path.addRoundedRect(rect, 6, 6)
-        p.fillPath(path, QColor(12, 14, 20, 200))
-        p.setFont(self._body_font)
-        p.setPen(QColor(255, 220, 120))
-        p.drawText(rect, Qt.AlignCenter, bm.elidedText(text, Qt.ElideRight, int(width - 20)))
+        p.fillPath(path, QColor(19, 28, 39, 215))
+        p.setPen(QPen(t.color("line"), 1))
+        p.drawPath(path)
+        p.fillPath(hex_path(QPointF(rect.left() + 20, rect.center().y()), 6), t.color("accent"))
+        p.setFont(f)
+        p.setPen(t.color("chalk"))
+        p.drawText(rect.adjusted(36, 0, -12, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                   fm.elidedText(self._summary, Qt.ElideRight, int(width - 50)))

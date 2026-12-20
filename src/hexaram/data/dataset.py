@@ -319,4 +319,5 @@ class Dataset:
 
         m = self.meta
         matches = f"{m.valid_matches / 1e4:.0f} 万局" if m.valid_matches else "局数未知"
-        return f"{m.label or m.patch} · {BANDS.get(self.band, self.band)} · {matches}"
+        name = (m.label or m.patch).replace(" · ", " ")
+        return f"{name}，{BANDS.get(self.band, self.band)}，{matches}"

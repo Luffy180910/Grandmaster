@@ -4,10 +4,13 @@ $ErrorActionPreference = "Stop"
 
 python -m pip install --upgrade pip
 python -m pip install -e ".[gui,winocr]" pyinstaller
+python packaging\make_icon.py
 
 pyinstaller --noconfirm --clean --windowed `
     --name HexAram `
+    --icon packaging\app.ico `
     --paths src `
+    --add-data "src\hexaram\ui\assets;hexaram\ui\assets" `
     --collect-submodules winrt `
     --collect-binaries winrt `
     --hidden-import winrt.windows.media.ocr `

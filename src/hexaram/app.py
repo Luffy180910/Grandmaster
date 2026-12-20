@@ -17,15 +17,18 @@ def main(argv: list[str] | None = None) -> int:
     from hexaram.ui.hotkey import GlobalHotkey
     from hexaram.ui.main_window import MainWindow
     from hexaram.ui.overlay import AugmentOverlay
+    from hexaram.ui.theme import Theme
 
     app = QApplication(sys.argv if argv is None else argv)
     app.setApplicationName("海斗助手")
     app.setOrganizationName("HexAram")
 
     settings = Settings.load()
+    theme = Theme.create(settings.accent)
+    theme.apply(app)
     controller = Controller(settings)
-    overlay = AugmentOverlay(settings.overlay_offset_y)
-    window = MainWindow(controller, overlay)
+    overlay = AugmentOverlay(settings.overlay_offset_y, theme)
+    window = MainWindow(controller, overlay, theme)
 
     hotkey = GlobalHotkey(settings.hotkey, controller.hotkeyPressed.emit)
     try:

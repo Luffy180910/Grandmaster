@@ -12,54 +12,96 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def test_main_window_flow(qapp, mini_dir, tmp_path):
+def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     from hexaram.config import Settings
     from hexaram.lcu.champ_select import ChampSelectState
+    from hexaram.ui import main_window as mw
     from hexaram.ui.controller import ClientSnapshot, Controller
     from hexaram.ui.main_window import MainWindow
     from hexaram.ui.overlay import AugmentOverlay
+    from hexaram.ui.theme import Theme
     from hexaram.vision.capture import Rect
     from hexaram.vision.matcher import Box, DetectedCard
 
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
     settings.save = lambda *a, **k: None  # 不写用户目录
+    theme = Theme.create(settings.accent)
     c = Controller(settings)
-    overlay = AugmentOverlay()
-    w = MainWindow(c, overlay)
+    overlay = AugmentOverlay(theme=theme)
+    w = MainWindow(c, overlay, theme)
     c._load_dataset(mini_dir)
     assert w.champ_combo.count() == 3
+    assert w.windowTitle() == "Luffy180910 的海斗助手"
+    assert w.nick_label.text() == "Luffy180910"
 
-    # 选人阶段：当前弱英雄，替补席有强英雄
-    cs = ChampSelectState(0, 2, (3,), (1,), True, 1)
+    # 选人阶段：当前弱英雄，替补席有强英雄（冷门英雄留在池子里，用来算掷骰子期望）
+    cs = ChampSelectState(0, 2, (), (1,), True, 1)
     c._on_client(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
-    assert "强英雄" in w.cs_summary.text()
-    assert w.cs_table.rowCount() == 3
+    assert "强英雄" in w.cs_verdict.text()
+    assert len(w.cs_bars.options) == 2
+    assert "E[max(当前, X)]" in w.cs_reroll.text()
     assert c.champion_id == 2
+    assert "选人中" in w.st_lcu.text.text()
 
     # 进入游戏，识别到三张卡
     c._on_client(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400))
     cards = [DetectedCard(a, "", 100, Box(100 + i * 400, 300, 150, 30), "") for i, a in enumerate((102, 101, 103))]
     c.handle_cards(cards, Rect(0, 0, 1600, 900))
-    assert "金色甲" in w.aug_summary.text()
-    assert w.cards_table.rowCount() == 3
+    assert "金色甲" in w.aug_verdict.text()
+    assert len(w.visible_cards()) == 3
     assert w.history_list.count() == 1
     assert overlay.isVisible()
+    w.grab()  # 触发一次绘制，确保自绘控件不报错
+    overlay.grab()
 
-    # 标记已拿、出装联动
-    w.cards_table.selectRow(1)
-    w._mark_selected()
+    # 在卡片上标记已拿、出装联动
+    w.card_views[1].btn_owned.click()
     assert c.owned_augments == [101]
-    assert w.owned_list.count() == 1
+    assert w.owned_box.count() == 2  # 提示文字 + 一个已拿标签
 
     # 手动模拟
     w.sim_input.setText("金色乙，金色丙")
     w._simulate()
-    assert w.cards_table.rowCount() == 2
+    assert len(w.visible_cards()) == 2
+
+    # 出装页
+    c.set_champion(1)
+    assert w.route_count == 2
+
+    # 个人设置：昵称、主题色
+    w.ed_nick.setText("测试玩家")
+    w._set_profile("nickname", w.ed_nick.text())
+    assert w.windowTitle() == "测试玩家 的海斗助手"
+    w._set_accent("#D4A35E")
+    assert theme.palette.accent == "#D4A35E"
+    assert theme.color("brass").name().lower() != "#d4a35e"  # 推荐色避开强调色
+    for i in range(4):
+        w.show_page(i)
+        w.grab()
 
     # 游戏结束清除悬浮窗
     c._on_client(ClientSnapshot(lcu_connected=True, phase="EndOfGame"))
     assert not overlay.isVisible()
     c.shutdown()
+
+
+def test_avatar_from_image(qapp, tmp_path):
+    from PySide6.QtGui import QColor, QImage
+
+    from hexaram.ui.theme import Theme, avatar_pixmap
+
+    img = QImage(64, 40, QImage.Format_RGB32)
+    img.fill(QColor("#ff0000"))
+    path = tmp_path / "a.png"
+    img.save(str(path))
+    theme = Theme.create()
+    pm = avatar_pixmap(theme, 76, "L", str(path))
+    center = pm.toImage().pixelColor(38, 38)
+    assert center.red() > 200 and center.green() < 60
+    corner = pm.toImage().pixelColor(1, 1)
+    assert corner.alpha() == 0  # 六边形之外透明
+    assert not avatar_pixmap(theme, 76, "L", "").isNull()
 
 
 def test_hotkey_parse():

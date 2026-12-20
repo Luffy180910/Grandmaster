@@ -62,6 +62,13 @@ class Settings:
     overlay_enabled: bool = True
     overlay_offset_y: int = 36
 
+    # 个人
+    nickname: str = "Luffy180910"
+    motto: str = "期望值优先，方差随缘"
+    avatar_path: str = ""  # 为空时显示六边形字母徽记
+    accent: str = "#58C4DD"
+    homepage: str = "https://luffy180910.github.io"
+
     def resolved_data_dir(self) -> Path:
         return Path(self.data_dir) if self.data_dir else app_data_dir() / "data"
 

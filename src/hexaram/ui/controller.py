@@ -21,6 +21,11 @@ from hexaram.live import AUGMENT_LEVELS, LiveClient, LiveState
 from hexaram.vision.matcher import AugmentMatcher, DetectedCard
 
 IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
+PHASE_LABELS = {
+    "Lobby": "在房间里", "Matchmaking": "排队中", "ReadyCheck": "确认对局", "ChampSelect": "选人中",
+    "GameStart": "进入游戏", "InProgress": "游戏中", "Reconnect": "重新连接", "WaitingForStats": "结算中",
+    "PreEndOfGame": "结算中", "EndOfGame": "对局结束", "None": "空闲",
+}
 POST_GAME_PHASES = {"WaitingForStats", "PreEndOfGame", "EndOfGame", "Lobby", "None", None}
 
 
@@ -274,7 +279,8 @@ class Controller(QObject):
             self._last_level = live.level
 
         self.clientChanged.emit(snap)
-        self.statusChanged.emit("lcu", snap.lcu_message + (f" · {snap.phase}" if snap.phase else ""))
+        phase = PHASE_LABELS.get(snap.phase or "", snap.phase or "")
+        self.statusChanged.emit("lcu", snap.lcu_message + (f"，{phase}" if phase else ""))
         if snap.phase == "ChampSelect":
             self._refresh_champ_select()
         self._refresh_build()
