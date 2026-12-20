@@ -16,9 +16,10 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 class IconCache(QObject):
     loaded = Signal(str)  # url
 
-    def __init__(self, cache_dir: Path, parent: QObject | None = None) -> None:
+    def __init__(self, cache_dir: Path, parent: QObject | None = None, bundled_dir: Path | None = None) -> None:
         super().__init__(parent)
         self.cache_dir = Path(cache_dir)
+        self.bundled_dir = Path(bundled_dir) if bundled_dir else None  # 安装包自带的图标
         self._mem: dict[str, QPixmap] = {}
         self._pending: set[str] = set()
         self._failed: set[str] = set()
@@ -33,12 +34,16 @@ class IconCache(QObject):
         pm = self._mem.get(url)
         if pm is not None:
             return pm
-        path = self._file(url)
-        if path.exists():
-            pm = QPixmap(str(path))
-            if not pm.isNull():
-                self._mem[url] = pm
-                return pm
+        name = self._file(url).name
+        for folder in (self.bundled_dir, self.cache_dir):
+            if folder is None:
+                continue
+            path = folder / name
+            if path.exists():
+                pm = QPixmap(str(path))
+                if not pm.isNull():
+                    self._mem[url] = pm
+                    return pm
         self._request(url)
         return None
 

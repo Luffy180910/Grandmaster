@@ -10,9 +10,12 @@ from pathlib import Path
 
 APP_DIR_NAME = "HexAram"
 
-# 个人资料默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
-PROFILE_VERSION = 2
-_OLD_PROFILE_DEFAULTS = {1: {"nickname": "Luffy180910", "motto": "期望值优先，方差随缘"}}
+# 设置默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
+PROFILE_VERSION = 3
+_OLD_PROFILE_DEFAULTS = {
+    1: {"nickname": "Luffy180910", "motto": "期望值优先，方差随缘"},
+    2: {"auto_update_data": True},  # 0.3.2 起默认只用安装包自带的数据
+}
 
 BANDS = {
     "all": "全体",
@@ -42,7 +45,7 @@ class Settings:
     band: str = "all"
     data_dir: str = ""  # 为空时使用 app_data_dir()/data
     manifest_mirrors: list[str] = field(default_factory=list)  # 为空时使用内置镜像
-    auto_update_data: bool = True
+    auto_update_data: bool = False  # 启动时联网检查新数据；默认只用安装包自带的数据
 
     # 推荐引擎
     augment_prior_strength: float = 300.0

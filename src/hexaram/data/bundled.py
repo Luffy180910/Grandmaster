@@ -29,9 +29,33 @@ def bundled_data_root() -> Path | None:
     return None
 
 
-def bundled_seq(root: Path) -> int | None:
+def bundled_manifest(root: Path) -> dict:
     try:
-        seq = json.loads((root / "latest.json").read_text(encoding="utf-8-sig")).get("seq")
+        return json.loads((root / "latest.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+def bundled_seq(root: Path) -> int | None:
+    seq = bundled_manifest(root).get("seq")
+    try:
         return int(seq) if seq is not None else None
-    except (OSError, ValueError, TypeError):
+    except (TypeError, ValueError):
         return None
+
+
+def bundled_dataset_dir(root: Path) -> Path | None:
+    """自带数据里最新一期的数据目录（直接读取，不复制）。"""
+    path = bundled_manifest(root).get("path")
+    if not path:
+        return None
+    d = root / path
+    return d if (d / "heroes.json").exists() else None
+
+
+def bundled_icons_dir() -> Path | None:
+    root = bundled_data_root()
+    if root is None:
+        return None
+    d = root / "icons"
+    return d if d.is_dir() else None

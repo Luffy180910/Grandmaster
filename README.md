@@ -29,7 +29,7 @@
 
 ### 直接使用（推荐）
 
-到 [Releases](../../releases) 下载最新的 `HexAram-windows.zip`，解压后运行 `HexAram.exe`。安装包里**自带一份打包时最新的对局数据**，没网也能用；能连上 GitHub 时会自动换成更新的数据。
+到 [Releases](../../releases) 下载最新的 `HexAram-windows.zip`，解压后运行 `HexAram.exe`。安装包里**自带打包时最新的对局数据和装备图标**，启动时直接读取，不联网、不下载。想要更新的数据就下载新一期的安装包，或者在「设置 → 数据」里点「立即联网更新」（也可以打开「启动时联网检查新数据」）。
 
 发布规则（GitHub Actions 自动完成）：
 

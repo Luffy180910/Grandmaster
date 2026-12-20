@@ -126,19 +126,68 @@ def test_hotkey_parse():
         parse_hotkey("ctrl+alt")
 
 
-def test_controller_imports_bundled_data(qapp, tmp_path, monkeypatch):
+def test_controller_uses_bundled_data_without_download(qapp, tmp_path, monkeypatch):
     from hexaram.config import Settings
     from hexaram.ui.controller import Controller
     from tests.test_source import make_repo
 
     root, _, _ = make_repo(tmp_path, seq=9)
     monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
-    settings = Settings(data_dir=str(tmp_path / "cache"), auto_update_data=False, ocr_backend="none")
+    settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none")
+    assert settings.auto_update_data is False  # 默认不联网
+    settings.save = lambda *a, **k: None
+    c = Controller(settings)
+    calls = []
+    monkeypatch.setattr(c, "update_data", lambda: calls.append(1))
+    statuses = []
+    c.statusChanged.connect(lambda k, m: statuses.append((k, m)))
+    c.start()
+    try:
+        assert c.dataset is not None and c.dataset.meta.seq == 9
+        assert str(c.dataset.directory).startswith(str(root))  # 直接读取，不复制
+        assert c.source.current() is None
+        assert calls == []
+        assert any("安装包自带" in m for k, m in statuses if k == "data")
+        c.set_band("high")
+        assert c.dataset.band == "high" and c.dataset.meta.seq == 9
+    finally:
+        c.shutdown()
+
+
+def test_controller_prefers_newer_manual_update(qapp, tmp_path, monkeypatch):
+    from hexaram.config import Settings
+    from hexaram.data import DataSource
+    from hexaram.ui.controller import Controller
+    from tests.test_source import make_repo
+
+    bundled, _, _ = make_repo(tmp_path / "b", seq=9)
+    newer, _, _ = make_repo(tmp_path / "n", seq=11)
+    DataSource(tmp_path / "cache").import_local(newer)  # 模拟手动联网更新过
+    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(bundled))
+    settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none")
     settings.save = lambda *a, **k: None
     c = Controller(settings)
     c.start()
     try:
-        assert c.dataset is not None and c.dataset.meta.seq == 9
-        assert c.source.current().seq == 9
+        assert c.dataset.meta.seq == 11
     finally:
         c.shutdown()
+
+
+def test_icon_cache_reads_bundled_icons(qapp, tmp_path):
+    import hashlib
+
+    from PySide6.QtGui import QColor, QImage
+
+    from hexaram.ui.icons import IconCache
+
+    url = "https://example.invalid/item/3157.png"
+    bundled = tmp_path / "icons"
+    bundled.mkdir()
+    img = QImage(8, 8, QImage.Format_RGB32)
+    img.fill(QColor("#00ff00"))
+    img.save(str(bundled / (hashlib.sha1(url.encode()).hexdigest() + ".png")))
+    cache = IconCache(tmp_path / "cache", bundled_dir=bundled)
+    pm = cache.get(url)
+    assert pm is not None and not pm.isNull()
+    assert cache._nam is None  # 没有发网络请求

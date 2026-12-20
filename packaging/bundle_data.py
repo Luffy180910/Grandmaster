@@ -10,6 +10,8 @@ import hashlib
 import json
 import shutil
 import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +27,7 @@ def main() -> int:
     ap.add_argument("repo")
     ap.add_argument("dest")
     ap.add_argument("--notes")
+    ap.add_argument("--icons", action="store_true", help="同时下载装备图标（失败的跳过）")
     args = ap.parse_args()
 
     repo, dest = Path(args.repo), Path(args.dest)
@@ -42,6 +45,14 @@ def main() -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(data)
     (dest / "latest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+    # 数据目录里也放一份清单，程序直接读取时能拿到更新序号
+    (dest / manifest["path"] / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    icons_ok = 0
+    if args.icons:
+        icons_ok = bundle_icons(src / "item_metadata.json", dest / "icons")
+        print(f"装备图标：{icons_ok} 个")
     for name in ("LICENSE", "README.md"):
         if (repo / name).exists():
             shutil.copy2(repo / name, dest / name)
@@ -63,7 +74,7 @@ def main() -> int:
     if args.notes:
         Path(args.notes).write_text(
             "\n### 自带数据\n"
-            f"安装包里打包了一份对局数据：{info}。没网也能直接用；能连上 GitHub 时程序会自动换成更新的数据。\n"
+            f"安装包里打包了一份对局数据：{info}。启动时直接读取，不需要联网。\n"
             "数据来源 github.com/czgreat/aramhex-data，协议 CC BY-NC 4.0，仅限非商业使用。\n",
             encoding="utf-8",
         )
@@ -71,6 +82,30 @@ def main() -> int:
     print(f"TAG_SUFFIX=data{manifest.get('seq')}")
     print(f"DATA_PATCH={manifest.get('patch')}")
     return 0
+
+
+def bundle_icons(metadata: Path, out_dir: Path) -> int:
+    """下载装备图标，文件名与程序的图标缓存一致（URL 的 SHA-1）。"""
+    if not metadata.exists():
+        return 0
+    urls = sorted({v.get("icon") for v in json.loads(metadata.read_text(encoding="utf-8-sig")).values() if v.get("icon")})
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    def fetch(url: str) -> bool:
+        target = out_dir / (hashlib.sha1(url.encode("utf-8")).hexdigest() + ".png")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "hex-aram-assistant"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = resp.read()
+        except Exception:
+            return False
+        if not data.startswith(b"\x89PNG") and not data[:3] == b"\xff\xd8\xff":
+            return False
+        target.write_bytes(data)
+        return True
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return sum(pool.map(fetch, urls))
 
 
 if __name__ == "__main__":

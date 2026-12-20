@@ -173,13 +173,14 @@ class Dataset:
 
     # ------------------------------------------------------------------ 加载
     @classmethod
-    def load(cls, directory: str | Path, band: str = "all") -> "Dataset":
+    def load(cls, directory: str | Path, band: str = "all", manifest: dict | None = None) -> "Dataset":
         directory = Path(directory)
         if not (directory / "heroes.json").exists():
             raise DatasetError(f"{directory} 不是有效的数据目录（缺少 heroes.json）")
 
         meta_raw = _read_optional(directory / "meta.json") or {}
-        manifest = _read_optional(directory / "manifest.json") or {}
+        if manifest is None:
+            manifest = _read_optional(directory / "manifest.json") or {}
         meta = DatasetMeta(
             patch=str(meta_raw.get("patch", manifest.get("patch", "?"))),
             mode=str(meta_raw.get("mode", manifest.get("mode", "normal"))),

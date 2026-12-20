@@ -14,7 +14,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from hexaram import MAYHEM_GAME_MODE
 from hexaram.config import Settings
 from hexaram.data import Dataset, DataSource, DataSourceError, DatasetError
-from hexaram.data.bundled import bundled_data_root, bundled_seq
+from hexaram.data.bundled import bundled_data_root, bundled_dataset_dir, bundled_manifest
 from hexaram.engine import AugmentModel, ChampionAdvisor, ChampSelectAdvice, SelectionAdvice, advise_selection
 from hexaram.engine.items import BuildAdvice, build_advice
 from hexaram.lcu import ChampSelectState, LcuAccessDenied, LcuClient, find_credentials
@@ -71,6 +71,8 @@ class Controller(QObject):
         self.source = DataSource(settings.resolved_data_dir(), mirrors=settings.manifest_mirrors or None)
 
         self.dataset: Dataset | None = None
+        self._manifest: dict | None = None
+        self._data_source = ""
         self.model: AugmentModel | None = None
         self.advisor: ChampionAdvisor | None = None
         self.scanner = None
@@ -110,20 +112,21 @@ class Controller(QObject):
 
     # ================================================================== 启动
     def start(self) -> None:
+        """优先直接读取安装包自带的数据（不复制、不联网）；手动更新过、本地缓存更新时用缓存。"""
         local = self.source.current()
-        bundled = bundled_data_root()
-        if bundled is not None:
-            seq = bundled_seq(bundled)
-            if local is None or (seq is not None and (local.seq or 0) < seq):
-                try:
-                    local = self.source.import_local(bundled)
-                except (DataSourceError, OSError, ValueError, KeyError) as exc:
-                    self.statusChanged.emit("data", f"自带数据导入失败：{exc}")
-        if local:
+        root = bundled_data_root()
+        bundled_dir = bundled_dataset_dir(root) if root is not None else None
+        if bundled_dir is not None:
+            manifest = bundled_manifest(root)
+            if local is None or (local.seq or 0) <= int(manifest.get("seq") or 0):
+                self._load_dataset(bundled_dir, manifest, source="安装包自带")
+            else:
+                self._load_dataset(local.directory, source="手动更新")
+        elif local is not None:
             self._load_dataset(local.directory)
-        else:
-            self.statusChanged.emit("data", "本地没有数据，正在下载…")
-        if self.settings.auto_update_data or not local:
+        if self.dataset is None:
+            self.statusChanged.emit("data", "没有找到数据，正在下载…")
+        if self.settings.auto_update_data or self.dataset is None:
             self.update_data()
         self.init_ocr()
         self._client_timer.start()
@@ -135,19 +138,23 @@ class Controller(QObject):
         self.executor.shutdown(wait=False, cancel_futures=True)
 
     # ================================================================== 数据
-    def _load_dataset(self, directory) -> None:
+    def _load_dataset(self, directory, manifest: dict | None = None, source: str | None = None) -> None:
         try:
-            ds = Dataset.load(directory, band=self.settings.band)
+            ds = Dataset.load(directory, band=self.settings.band, manifest=manifest)
         except (DatasetError, OSError, ValueError) as exc:
             self.statusChanged.emit("data", f"数据加载失败：{exc}")
             return
+        self._manifest = manifest
+        if source is not None:
+            self._data_source = source
         self.dataset = ds
         self.model = AugmentModel(ds, strength=self.settings.augment_prior_strength,
                                   champion_strength=self.settings.champion_prior_strength)
         self.advisor = ChampionAdvisor(ds, strength=self.settings.champion_prior_strength)
         if self.scanner is not None:
             self.scanner.matcher = AugmentMatcher(ds.augment_names())
-        self.statusChanged.emit("data", ds.describe())
+        suffix = f"（{self._data_source}）" if getattr(self, "_data_source", "") else ""
+        self.statusChanged.emit("data", ds.describe() + suffix)
         self.datasetChanged.emit(ds)
         self._refresh_champ_select()
         self._refresh_build()
@@ -156,7 +163,7 @@ class Controller(QObject):
         self.settings.band = band
         self.settings.save()
         if self.dataset and self.dataset.directory:
-            self._load_dataset(self.dataset.directory)
+            self._load_dataset(self.dataset.directory, getattr(self, "_manifest", None))
 
     def update_data(self) -> None:
         def job():
@@ -186,8 +193,9 @@ class Controller(QObject):
             first_line = error.splitlines()[0] if error else "未知错误"
             self.statusChanged.emit("data", "数据下载失败：" + first_line)
             return
-        if self.dataset is None or self.dataset.directory != local.directory:
-            self._load_dataset(local.directory)
+        current_seq = self.dataset.meta.seq if self.dataset else None
+        if self.dataset is None or (local.seq or 0) > (current_seq or 0):
+            self._load_dataset(local.directory, source="在线更新")
         else:
             self.statusChanged.emit("data", self.dataset.describe() + "（已是最新）")
 

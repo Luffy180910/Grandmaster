@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 from hexaram import __version__
 from hexaram.config import BANDS, app_data_dir
 from hexaram.data import Dataset
+from hexaram.data.bundled import bundled_icons_dir
 from hexaram.engine import ChampSelectAdvice
 from hexaram.engine.items import BuildAdvice
 from hexaram.ui.controller import ClientSnapshot, Controller, SelectionView
@@ -105,7 +106,7 @@ class MainWindow(QMainWindow):
         self.s = controller.settings
         self.overlay = overlay
         self.theme = theme or Theme.create(self.s.accent)
-        self.icons = IconCache(app_data_dir() / "icons", self)
+        self.icons = IconCache(app_data_dir() / "icons", self, bundled_dir=bundled_icons_dir())
         self.route_count = 0
         self.resize(1080, 760)
         self.setMinimumSize(900, 620)
@@ -606,8 +607,12 @@ class MainWindow(QMainWindow):
         self.band_combo.setCurrentIndex(max(0, self.band_combo.findData(s.band)))
         self.band_combo.currentIndexChanged.connect(lambda _: self.c.set_band(self.band_combo.currentData()))
         self._row(form2, "统计分段", self.band_combo)
+        self.chk_online = QCheckBox("启动时联网检查新数据（默认只用安装包自带的数据）")
+        self.chk_online.setChecked(s.auto_update_data)
+        self.chk_online.toggled.connect(lambda v: self._set("auto_update_data", v))
+        self._row(form2, "", self.chk_online)
         btns = QHBoxLayout()
-        for text, fn in (("更新数据", self.c.update_data), ("从本地目录导入", self._import_local),
+        for text, fn in (("立即联网更新", self.c.update_data), ("从本地目录导入", self._import_local),
                          ("打开数据目录", lambda: _open_folder(str(self.s.resolved_data_dir())))):
             b = QPushButton(text)
             b.clicked.connect(fn)
