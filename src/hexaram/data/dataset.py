@@ -21,6 +21,7 @@ RARITIES = ("silver", "gold", "prismatic")
 RARITY_LABELS = {"silver": "白银", "gold": "黄金", "prismatic": "棱彩"}
 
 DESTINY_AUGMENT_ID = 3081  # 命运之武器
+BASIC_BOOTS_ID = 1001  # 鞋子（没升级的基础鞋，不推荐）
 
 ATTRIBUTION = "海克斯大乱斗统计数据（github.com/czgreat/aramhex-data），CC BY-NC 4.0"
 
@@ -183,6 +184,10 @@ class Dataset:
         directory: Path | None = None,
         overall_champions: dict[int, Champion] | None = None,
         overall_champion_augments: dict[int, dict[int, Record]] | None = None,
+        item_stats: dict[int, dict[int, Record]] | None = None,
+        item_games: dict[int, Record] | None = None,
+        boot_stats: dict[int, dict[int, Record]] | None = None,
+        boot_games: dict[int, Record] | None = None,
     ) -> None:
         self.meta = meta
         self.champions = champions
@@ -198,6 +203,12 @@ class Dataset:
         self.overall_champion_augments = (
             overall_champion_augments if overall_champion_augments is not None else champion_augments
         )
+        # 成装统计（对局结束时持有，同一人同一件只算一次）：每个英雄每件传说装备的局数和胜场，
+        # 分母是该英雄的总局数；鞋子单独从「全部装备持有」里挑出来
+        self.item_stats = item_stats or {}
+        self.item_games = item_games or {}
+        self.boot_stats = boot_stats or {}
+        self.boot_games = boot_games or {}
         self._champion_by_name = {c.name: c for c in champions.values()}
         self._augment_by_name = {a.name: a for a in augments.values()}
 
@@ -298,9 +309,38 @@ class Dataset:
                 total_cost=int(v.get("total") or 0),
             )
 
+        def read_records(path: Path, keep: set[int] | None = None) -> dict[int, dict[int, Record]]:
+            out: dict[int, dict[int, Record]] = {}
+            for cid, row in (_read_optional(path) or {}).items():
+                if not isinstance(row, dict):
+                    continue
+                recs = {}
+                for iid, r in row.items():
+                    try:
+                        key = int(iid)
+                    except ValueError:
+                        continue
+                    if keep is not None and key not in keep:
+                        continue
+                    recs[key] = Record(int(r.get("games", 0)), int(r.get("wins", 0)))
+                out[int(cid)] = recs
+            return out
+
+        def read_totals(path: Path) -> dict[int, Record]:
+            return {
+                int(cid): Record(int(r.get("games", 0)), int(r.get("wins", 0)))
+                for cid, r in (_read_optional(path) or {}).items()
+                if isinstance(r, dict)
+            }
+
+        boot_ids = {iid for iid, it in items.items() if "Boots" in it.types and iid != BASIC_BOOTS_ID}
         return cls(
             meta, champions, augments, champion_augments, core_builds, destiny, items, band, directory,
             overall_champions, overall_champion_augments,
+            item_stats=read_records(directory / "hero_items.json"),
+            item_games=read_totals(directory / "equipment_recommendation_heroes.json"),
+            boot_stats=read_records(directory / "hero_item_holdings.json", keep=boot_ids) if boot_ids else {},
+            boot_games=read_totals(directory / "equipment_heroes.json"),
         )
 
     # ------------------------------------------------------------------ 查询

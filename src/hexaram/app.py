@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 
@@ -25,6 +26,12 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("海斗助手")
     app.setOrganizationName("HexAram")
 
+    from hexaram.ui.single_instance import SingleInstance
+
+    single = SingleInstance()
+    if single.already_running():
+        return 0  # 已经开着一个，让它显示出来
+
     settings = Settings.load()
     theme = Theme.create(settings.accent)
     theme.apply(app)
@@ -45,6 +52,13 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             QMessageBox.warning(window, "热键设置有误", str(exc))
 
+    def bring_to_front() -> None:
+        window.showNormal()
+        window.raise_()
+        window.activateWindow()
+
+    single.on_activate(bring_to_front)
+
     # 先把窗口显示出来，再读数据、连客户端，打开程序时不会干等
     window.show()
     QTimer.singleShot(0, controller.start)
@@ -52,8 +66,15 @@ def main(argv: list[str] | None = None) -> int:
     for hk in hotkeys:
         hk.stop()
     hud.close()
-    controller.shutdown()
-    return code
+    controller.shutdown()  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
+    # 不等后台线程（例如卡在联网上的请求）结束，立刻退出。Velopack 要等本进程退出才开始安装，
+    # 进程拖着不退的话，再次打开程序会和正在进行的安装撞在一起
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:  # noqa: BLE001
+            pass
+    os._exit(code)
 
 
 def selftest(log_path: str | None = None) -> int:

@@ -69,7 +69,8 @@ class Palette:
     ink: str = "#131C27"  # 窗口底色
     deck: str = "#182433"  # 侧栏
     panel: str = "#1D2B3C"  # 卡片、输入框
-    line: str = "#2A3A4D"  # 细线
+    line: str = "#2A3A4D"  # 输入框、按钮的描边
+    hair: str = "#1F2C3B"  # 分隔线（比描边更淡）
     chalk: str = "#E6EDF2"  # 主要文字
     fog: str = "#8A9DB0"  # 次要文字
     dim: str = "#5B6B7D"  # 更弱的文字
@@ -177,46 +178,48 @@ class Theme:
         return f"""
 QWidget {{ color: {p.chalk}; }}
 QMainWindow, #page {{ background: {p.ink}; }}
-#sidebar {{ background: {p.deck}; border-right: 1px solid {p.line}; }}
+#sidebar {{ background: {p.deck}; }}
 QLabel {{ background: transparent; }}
-QLabel[role="title"] {{ font-size: 21px; font-weight: 600; }}
+QLabel[role="title"] {{ font-size: 20px; font-weight: 600; }}
 QLabel[role="muted"] {{ color: {p.fog}; }}
 QLabel[role="faint"] {{ color: {p.dim}; font-size: 12px; }}
-QLabel[role="section"] {{ color: {p.fog}; font-size: 12px; padding-top: 6px; }}
+QLabel[role="section"] {{ color: {p.fog}; font-size: 13px; font-weight: 600; padding-top: 10px; }}
 QLabel a {{ color: {p.accent}; }}
 
-QFrame#card {{ background: {p.panel}; border: 1px solid {p.line}; border-radius: 8px; }}
-QFrame#card[best="true"] {{ border: 2px solid {p.brass}; }}
-QFrame#empty {{ border: 1px dashed {p.line}; border-radius: 8px; }}
-QFrame#rule {{ background: {p.line}; max-height: 1px; min-height: 1px; border: none; }}
+QFrame#card {{ background: {p.panel}; border: 1px solid transparent; border-radius: 10px; }}
+QFrame#card[best="true"] {{ border: 1px solid {p.brass}; }}
+QFrame#empty {{ border: none; }}
+QFrame#rule {{ background: {p.hair}; max-height: 1px; min-height: 1px; border: none; }}
 
 QPushButton {{
-    background: {p.panel}; border: 1px solid {p.line}; border-radius: 4px;
-    padding: 6px 14px;
+    background: transparent; border: 1px solid {p.line}; border-radius: 6px;
+    padding: 6px 14px; color: {p.chalk};
 }}
-QPushButton:hover {{ border-color: {p.accent}; }}
+QPushButton:hover {{ border-color: {p.accent}; color: {p.accent}; }}
 QPushButton:pressed {{ background: {soft}; }}
 QPushButton:focus {{ border-color: {p.accent}; }}
 QPushButton[kind="primary"] {{ background: {p.accent}; color: {p.ink}; border: none; font-weight: 600; }}
-QPushButton[kind="primary"]:hover {{ background: {QColor(p.accent).lighter(112).name()}; }}
+QPushButton[kind="primary"]:hover {{ background: {QColor(p.accent).lighter(112).name()}; color: {p.ink}; }}
 QPushButton[kind="link"] {{ background: transparent; border: none; color: {p.fog}; padding: 2px 4px; }}
 QPushButton[kind="link"]:hover {{ color: {p.accent}; }}
-QPushButton[kind="seg"] {{ border-radius: 0px; padding: 5px 16px; color: {p.fog}; }}
+QPushButton[kind="seg"] {{ border-radius: 0px; padding: 5px 16px; color: {p.fog}; border-color: {p.hair}; }}
+QPushButton[kind="seg"]:hover {{ color: {p.chalk}; }}
 QPushButton[kind="seg"]:checked {{ background: {soft}; color: {p.chalk}; border-color: {p.accent}; }}
 
 QLineEdit, QComboBox, QDoubleSpinBox {{
-    background: {p.panel}; border: 1px solid {p.line}; border-radius: 4px;
-    padding: 5px 8px; selection-background-color: {p.accent}; selection-color: {p.ink};
+    background: {p.panel}; border: 1px solid transparent; border-radius: 6px;
+    padding: 6px 10px; selection-background-color: {p.accent}; selection-color: {p.ink};
 }}
+QLineEdit:hover, QComboBox:hover, QDoubleSpinBox:hover {{ border-color: {p.line}; }}
 QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {{ border-color: {p.accent}; }}
-QComboBox::drop-down {{ border: none; width: 24px; }}
+QComboBox::drop-down {{ border: none; width: 26px; }}
 QComboBox::down-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; }}
 QComboBox QAbstractItemView {{
     background: {p.panel}; border: 1px solid {p.line};
     selection-background-color: {soft}; selection-color: {p.chalk}; outline: none;
 }}
-QCheckBox {{ spacing: 8px; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {p.line}; border-radius: 3px; background: {p.panel}; }}
+QCheckBox {{ spacing: 10px; }}
+QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {p.line}; border-radius: 4px; background: {p.panel}; }}
 QCheckBox::indicator:checked {{ background: {p.accent}; border-color: {p.accent}; image: url("{check}"); }}
 QCheckBox:focus {{ outline: none; }}
 
@@ -224,15 +227,15 @@ QTableWidget, QListWidget {{
     background: transparent; border: none; gridline-color: transparent;
     selection-background-color: {soft}; selection-color: {p.chalk}; outline: none;
 }}
-QTableWidget::item {{ padding: 4px 8px; border-bottom: 1px solid {p.line}; }}
-QListWidget::item {{ padding: 5px 4px; border-bottom: 1px solid {p.line}; }}
+QTableWidget::item {{ padding: 5px 8px; border-bottom: 1px solid {p.hair}; }}
+QListWidget::item {{ padding: 6px 4px; border-bottom: 1px solid {p.hair}; }}
 QHeaderView {{ background: {p.ink}; }}
 QHeaderView::section {{
-    background: {p.ink}; color: {p.fog}; border: none; border-bottom: 1px solid {p.line};
+    background: {p.ink}; color: {p.dim}; border: none; border-bottom: 1px solid {p.hair};
     padding: 6px 8px; font-size: 12px;
 }}
 QTableCornerButton::section {{ background: transparent; border: none; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {p.line}; border-radius: 3px; min-height: 30px; }}
 QScrollBar::handle:vertical:hover {{ background: {p.dim}; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; height: 0; }}

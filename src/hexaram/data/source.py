@@ -34,7 +34,16 @@ DEFAULT_MIRRORS = (
 )
 
 CORE_FILES = ("meta.json", "augments.json", "heroes.json", "hero_augments.json")
-EXTRA_FILES = ("core_builds.json", "hero_augment_items.json", "item_metadata.json")
+EXTRA_FILES = (
+    "core_builds.json",
+    "hero_augment_items.json",
+    "item_metadata.json",
+    # 完整出装：每件传说装备、每双鞋的持有局数和胜场，以及对应的分母
+    "hero_items.json",
+    "equipment_recommendation_heroes.json",
+    "hero_item_holdings.json",
+    "equipment_heroes.json",
+)
 BAND_NAMES = ("casual", "mid", "high")
 BAND_FILES = ("heroes.json", "hero_augments.json")
 

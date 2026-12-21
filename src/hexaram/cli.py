@@ -146,12 +146,24 @@ def cmd_build(args, settings: Settings) -> int:
     model = AugmentModel(ds)
     champ = _champion(ds, args.champion)
     owned = _augment_ids(ds, args.owned) if args.owned else []
-    advice = build_advice(ds, champ.id, owned, (), model)
+    enemies = [_champion(ds, n).id for n in args.enemies] if getattr(args, "enemies", None) else []
+    advice = build_advice(ds, champ.id, owned, (), model, enemy_ids=enemies)
+    if advice.full_build:
+        _print(f"{champ.name} 推荐六件：" + " → ".join(i.name for i in advice.full_build))
+    if advice.enemy is not None:
+        _print("  " + advice.enemy.label)
     _print(f"{champ.name} 三件套：")
     for i, r in enumerate(advice.routes, 1):
         names = " → ".join(it.name for it in r.items)
         wr = f"{r.win_rate:.1%}" if r.win_rate is not None else "-"
         _print(f"  {i}. {names}   胜率 {wr}  {r.games:,} 局  占比 {r.pick:.1%}")
+    if advice.next_items:
+        _print("第四到六件可选（相对本英雄其他成装）：")
+        for o in advice.next_items:
+            extra = f"  ← {o.reason}" if o.reason else ""
+            _print(f"  {o.name:<10} {o.share:>4.0%} 做过  Δ{o.delta_pp:+.1f}%{extra}")
+    if advice.boots:
+        _print("鞋：" + "；".join(f"{o.name} {o.share:.0%}" + (f"（{o.reason}）" if o.reason else "") for o in advice.boots))
     for d in advice.destiny:
         _print(f"  命运之武器：{d.name}  胜率 {d.win_rate:.1%}  相对本英雄 {d.delta_pp:+.1f}%")
     for h in advice.hints:
@@ -235,6 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("build", help="出装建议")
     s.add_argument("champion")
     s.add_argument("--owned", nargs="*", default=[])
+    s.add_argument("--enemies", nargs="*", default=[], help="对面英雄名（估算对面伤害类型，调整防装）")
     s.set_defaults(func=cmd_build)
 
     s = sub.add_parser("ocr-test", help="对一张截图做 OCR 和海克斯匹配")

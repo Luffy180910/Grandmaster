@@ -636,7 +636,8 @@ class Controller(QObject):
 
     def download_app_update(self) -> None:
         upd = self.update_state.get("update")
-        if upd is None or self.update_state.get("state") != "available":
+        # 下载失败后也可以直接重试（完整包会接着上次下好的部分继续）
+        if upd is None or self.update_state.get("state") not in ("available", "error"):
             return
         self._net.submit(self._download_job, upd)
 
@@ -650,7 +651,12 @@ class Controller(QObject):
                 ),
             )
         except Exception as exc:
-            self._updateResult.emit({"state": "error", "text": f"下载更新失败：{exc}", "update": upd})
+            text = f"下载更新失败：{exc}"
+            if "lock" in str(exc).lower():
+                text += "（可能同时开着两个海斗助手，或者上一次更新还在安装，关掉其他窗口后再试）"
+            else:
+                text += "（国内连 GitHub 不稳定，点「重试下载」会接着下）"
+            self._updateResult.emit({"state": "error", "text": text, "update": upd})
             return
         self._updateResult.emit(
             {"state": "ready", "text": f"v{upd.version} 已下载，重启后生效（不重启的话关闭程序时自动安装）", "update": upd}
@@ -684,14 +690,29 @@ class Controller(QObject):
             self.owned_augments.remove(augment_id)
         self._refresh_build()
 
+    def enemy_ids(self) -> tuple[int, ...]:
+        """游戏内接口给的对面英雄（只用来估算对面伤害偏法术还是物理）。"""
+        live = self.snapshot.live
+        if not live or not self.dataset:
+            return ()
+        ids = []
+        for name in live.enemy_champions:
+            champ = self.dataset.champion_by_live_name(name)
+            if champ is not None:
+                ids.append(champ.id)
+        return tuple(sorted(ids))
+
     def _refresh_build(self, force: bool = False) -> None:
         items = self.snapshot.live.item_ids if self.snapshot.live else ()
-        key = (id(self.dataset), self.champion_id, tuple(self.owned_augments), tuple(items))
+        enemies = self.enemy_ids()
+        key = (id(self.dataset), self.champion_id, tuple(self.owned_augments), tuple(items), enemies)
         if not force and key == self._last_build_key:
             return
         self._last_build_key = key
         if not self.dataset or self.champion_id is None:
             self.buildChanged.emit(None)
             return
-        advice: BuildAdvice = build_advice(self.dataset, self.champion_id, self.owned_augments, items, self.model)
+        advice: BuildAdvice = build_advice(
+            self.dataset, self.champion_id, self.owned_augments, items, self.model, enemy_ids=enemies
+        )
         self.buildChanged.emit(advice)

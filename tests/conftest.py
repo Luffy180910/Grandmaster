@@ -64,6 +64,29 @@ ITEMS = {
     "3031": {"name": "无尽之刃", "category": "complete_equipment", "types": ["Damage"], "total": 3450, "icon": ""},
     "3089": {"name": "灭世者的死亡之帽", "category": "complete_equipment", "types": ["SpellDamage"], "total": 3600, "icon": ""},
     "1001": {"name": "鞋子", "category": "other", "types": ["Boots"], "total": 300, "icon": ""},
+    "3036": {"name": "多米尼克领主的致意", "category": "complete_equipment", "types": ["Damage", "ArmorPenetration"], "total": 3300, "icon": ""},
+    "3065": {"name": "振奋盔甲", "category": "complete_equipment", "types": ["Health", "SpellBlock"], "total": 2700, "icon": ""},
+    "3075": {"name": "荆棘之甲", "category": "complete_equipment", "types": ["Health", "Armor"], "total": 2450, "icon": ""},
+    "3999": {"name": "冷门装", "category": "complete_equipment", "types": ["Damage"], "total": 3000, "icon": ""},
+    "3006": {"name": "狂战士胫甲", "category": "other", "types": ["Boots", "AttackSpeed"], "total": 1100, "icon": ""},
+    "3111": {"name": "水银之靴", "category": "other", "types": ["Boots", "SpellBlock", "Tenacity"], "total": 1250, "icon": ""},
+    "3047": {"name": "铁板靴", "category": "other", "types": ["Boots", "Armor"], "total": 1200, "icon": ""},
+}
+
+# 成装持有：强英雄（1）出法强装，弱英雄（2）出物理装，冷门（3）出法强装
+HERO_ITEMS = {
+    "1": {
+        "3157": rec(60000, 37000), "3089": rec(55000, 34000), "3031": rec(40000, 24800),
+        "3036": rec(20000, 12800), "3065": rec(8000, 4880), "3075": rec(6000, 3500),
+        "3999": rec(1000, 700),  # 只有 1% 的对局做过：不进候选
+    },
+    "2": {"3031": rec(70000, 32000), "3036": rec(30000, 14000)},
+    "3": {"3157": rec(1500, 750)},
+}
+EQUIPMENT_TOTALS = {"1": rec(100000, 60000), "2": rec(100000, 45000), "3": rec(2000, 1000)}
+HERO_ITEM_HOLDINGS = {
+    "1": {"3006": rec(30000, 18000), "3111": rec(20000, 12400), "3047": rec(5000, 3000), "1001": rec(3000, 1700),
+          "3157": rec(60000, 37000)},
 }
 
 CORE_BUILDS = {
@@ -107,6 +130,10 @@ def write_dataset(directory: Path, with_band: bool = True) -> Path:
         "item_metadata.json": ITEMS,
         "core_builds.json": CORE_BUILDS,
         "hero_augment_items.json": HERO_AUGMENT_ITEMS,
+        "hero_items.json": HERO_ITEMS,
+        "equipment_recommendation_heroes.json": EQUIPMENT_TOTALS,
+        "hero_item_holdings.json": HERO_ITEM_HOLDINGS,
+        "equipment_heroes.json": EQUIPMENT_TOTALS,
     }
     if with_band:
         files["bands/high/heroes.json"] = {

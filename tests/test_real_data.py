@@ -82,3 +82,22 @@ def test_band_gaps_are_rare_and_balanced(real):
     for cid in list(ds.champions)[:20]:
         for g in bc.for_champion(cid):
             assert g.high_games >= 300 and g.casual_games >= 300 and abs(g.z) >= 3 and abs(g.gap_pp) >= 2
+
+
+def test_full_builds_on_real_data(real):
+    """每个有三件套的英雄都能凑出完整出装；伤害类型估算对典型英雄说得通。"""
+    from hexaram.engine.items import build_advice, magic_ratio
+
+    ds, model = real
+    short = []
+    for cid in ds.champions:
+        b = build_advice(ds, cid, model=model)
+        if not b.routes:
+            continue
+        if len(b.full_build) < 5:
+            short.append(ds.champion_name(cid))
+        assert all(o.share >= 0.03 for o in b.next_items)
+        assert len({i.item_id for i in b.full_build}) == len(b.full_build)
+    assert len(short) <= 5, short
+    assert magic_ratio(ds, ds.champion_by_name("拉克丝").id) > 0.9
+    assert magic_ratio(ds, ds.champion_by_name("金克丝").id) < 0.1

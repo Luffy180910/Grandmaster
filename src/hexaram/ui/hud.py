@@ -22,7 +22,7 @@ from hexaram.engine import ChampSelectAdvice
 from hexaram.engine.items import BuildAdvice
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme, hex_path
-from hexaram.ui.widgets import ChampionBars
+from hexaram.ui.widgets import BuildStrip, ChampionBars
 from hexaram.vision.capture import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, Rect, WindowInfo, window_info
 
 IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
@@ -126,10 +126,10 @@ class HudPanel(QWidget):
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         path = QPainterPath()
         path.addRoundedRect(r, 10, 10)
-        p.fillPath(path, QColor(19, 28, 39, 232))
-        p.setPen(QPen(t.color("line"), 1.2))
+        p.fillPath(path, QColor(19, 28, 39, 236))
+        p.setPen(QPen(t.color("hair"), 1))
         p.drawPath(path)
-        p.fillPath(hex_path(QPointF(22, 12 + self.title.height() / 2), 6), t.color("accent"))
+        p.fillPath(hex_path(QPointF(22, 12 + self.title.height() / 2), 5), t.color("accent"))
         p.end()
 
 
@@ -164,95 +164,37 @@ class ChampSelectHud(HudPanel):
 
 
 # ====================================================================== 出装面板
-class RouteStrip(QWidget):
-    ICON = 34
-
-    def __init__(self, theme: Theme, icons: IconCache | None) -> None:
-        super().__init__()
-        self.theme = theme
-        self.icons = icons
-        self.route = None
-        self.best = False
-        self.setFixedHeight(self.ICON + 22)
-        if icons is not None:
-            icons.loaded.connect(lambda _url: self.update())
-
-    def set_route(self, route, best: bool) -> None:
-        self.route, self.best = route, best
-        self.update()
-
-    def paintEvent(self, event) -> None:  # noqa: N802
-        if self.route is None:
-            return
-        t = self.theme
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        x = 0.0
-        size = self.ICON
-        for i, it in enumerate(self.route.items):
-            if i:
-                p.setPen(QPen(t.color("dim"), 1.4))
-                cy = size / 2
-                p.drawPolyline([QPointF(x + 4, cy - 5), QPointF(x + 9, cy), QPointF(x + 4, cy + 5)])
-                x += 14
-            box = QRectF(x, 0, size, size)
-            clip = QPainterPath()
-            clip.addRoundedRect(box, 5, 5)
-            pm = self.icons.get(it.icon) if self.icons else None
-            if pm is not None:
-                p.setClipPath(clip)
-                p.drawPixmap(box.toRect(), pm)
-                p.setClipping(False)
-            else:
-                p.fillPath(clip, t.color("panel"))
-                p.setFont(t.font("kai", 15))
-                p.setPen(t.color("fog"))
-                p.drawText(box, Qt.AlignCenter, it.name[:1])
-            p.setPen(QPen(t.color("up") if it.owned else t.color("line"), 2 if it.owned else 1))
-            p.setBrush(Qt.NoBrush)
-            p.drawRoundedRect(box, 5, 5)
-            x += size
-        # 胜率
-        wr = "-" if self.route.win_rate is None else f"{self.route.win_rate:.1%}"
-        p.setFont(t.font("num", 17, QFont.DemiBold))
-        p.setPen(t.color("brass") if self.best else t.color("chalk"))
-        p.drawText(QRectF(x + 8, 0, self.width() - x - 8, size), Qt.AlignVCenter | Qt.AlignRight, wr)
-        # 名字
-        names = " → ".join(it.name for it in self.route.items)
-        p.setFont(t.font("ui", 11))
-        p.setPen(t.color("fog"))
-        p.drawText(QRectF(0, size + 3, self.width(), 18), Qt.AlignLeft | Qt.AlignVCenter,
-                   QFontMetrics(p.font()).elidedText(names, Qt.ElideRight, self.width()))
-        p.end()
-
-
 class BuildHud(HudPanel):
-    WIDTH = 310
+    """游戏里的出装面板：一排推荐六件，下面一行后续可换的装备和对面阵容。"""
+
+    WIDTH = 330
 
     def __init__(self, theme: Theme, icons: IconCache | None, hotkey: str) -> None:
         super().__init__(theme)
         self.icons = icons
-        self.strips = [RouteStrip(theme, icons) for _ in range(2)]
-        for s in self.strips:
-            self.lay.addWidget(s)
+        self.strip = BuildStrip(theme, icons, size=36, names=False)
+        self.lay.addWidget(self.strip)
+        self.names = self._label(11, "fog")
+        self.lay.addWidget(self.names)
         self.extra = self._label(12, "chalk")
+        self.lay.addWidget(self.extra)
         self.footer = self._label(10, "dim", wrap=False)
         self.footer.setText(f"{hotkey.upper()} 显示/隐藏")
-        self.lay.addWidget(self.extra)
         self.lay.addWidget(self.footer)
 
     def set_advice(self, advice: BuildAdvice | None, champion_name: str) -> bool:
         if advice is None or not advice.routes:
             return False
         self.title.setText(f"{champion_name}出装")
-        for i, strip in enumerate(self.strips):
-            if i < len(advice.routes):
-                strip.set_route(advice.routes[i], best=i == 0)
-                strip.show()
-            else:
-                strip.hide()
+        core = len(advice.routes[advice.route_index].items)
+        self.strip.set_items(advice.full_build, core=core)
+        self.names.setText(" → ".join(i.name for i in advice.full_build))
         lines = []
+        if advice.enemy is not None:
+            lines.append(advice.enemy.label)
+        later = [o.name for o in advice.next_items if o.item_id not in {i.item_id for i in advice.full_build}][:3]
+        if later:
+            lines.append("也可以换：" + "、".join(later))
         if advice.destiny:
             d = advice.destiny[0]
             wr = "" if d.win_rate is None else f" {d.win_rate:.1%}"

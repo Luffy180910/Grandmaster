@@ -44,10 +44,12 @@ from hexaram.ui.overlay import AugmentOverlay
 from hexaram.ui.theme import ACCENTS, Theme, app_icon, hex_path, resolve_avatar
 from hexaram.ui.widgets import (
     AugmentCardView,
+    BuildStrip,
     ChampionBars,
     Chip,
     EmptyHint,
     HexAvatar,
+    ItemRow,
     NavButton,
     RouteRow,
     Segmented,
@@ -159,16 +161,23 @@ class MainWindow(QMainWindow):
         area.setWidgetResizable(True)
         area.setWidget(page)
         area.setFrameShape(QScrollArea.NoFrame)
+        area.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         return area
 
-    def _page(self, title: str) -> tuple[QWidget, QVBoxLayout, QHBoxLayout]:
+    PAGE_MAX_WIDTH = 1040
+
+    def _page(self, title: str, show_title: bool = False) -> tuple[QWidget, QVBoxLayout, QHBoxLayout]:
+        """页面骨架。左边导航已经写了是哪一页，所以默认不再重复页标题，第一行就是结论。"""
         w = QWidget()
+        w.setAccessibleName(title)
+        w.setMaximumWidth(self.PAGE_MAX_WIDTH)
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(36, 28, 36, 28)
+        lay.setContentsMargins(44, 32, 44, 28)
         lay.setSpacing(14)
         head = QHBoxLayout()
         head.setSpacing(10)
-        head.addWidget(label(title, "title"))
+        if show_title:
+            head.addWidget(label(title, "title"))
         head.addStretch(1)
         lay.addLayout(head)
         return w, lay, head
@@ -211,25 +220,25 @@ class MainWindow(QMainWindow):
         side = QWidget()
         side.setObjectName("sidebar")
         side.setAttribute(Qt.WA_StyledBackground, True)
-        side.setFixedWidth(232)
+        side.setFixedWidth(244)
         lay = QVBoxLayout(side)
-        lay.setContentsMargins(0, 28, 0, 18)
+        lay.setContentsMargins(0, 32, 0, 18)
         lay.setSpacing(0)
 
         profile = QVBoxLayout()
-        profile.setContentsMargins(22, 0, 18, 0)
-        profile.setSpacing(6)
-        self.avatar = HexAvatar(t, 76)
+        profile.setContentsMargins(24, 0, 18, 0)
+        profile.setSpacing(4)
+        self.avatar = HexAvatar(t, 60)
         self.nick_label = label()
-        self.nick_label.setFont(t.font("kai", 22))
+        self.nick_label.setFont(t.font("kai", 20))
         self.motto_label = label("", "muted", wrap=True)
-        self.motto_label.setFont(t.font("kai", 14))
+        self.motto_label.setFont(t.font("kai", 13))
         profile.addWidget(self.avatar)
-        profile.addSpacing(6)
+        profile.addSpacing(10)
         profile.addWidget(self.nick_label)
         profile.addWidget(self.motto_label)
         lay.addLayout(profile)
-        lay.addSpacing(22)
+        lay.addSpacing(28)
 
         self.nav_buttons: list[NavButton] = []
         self.nav_layout = QVBoxLayout()
@@ -507,14 +516,47 @@ class MainWindow(QMainWindow):
 
     # ================================================================== 出装
     def _build_build_page(self) -> QWidget:
+        t = self.theme
         w, lay, _ = self._page("出装")
-        self.build_verdict = Verdict(self.theme, "选好英雄后，这里显示三件套和联动提示。")
+        self.build_verdict = Verdict(t, "选好英雄后，这里显示完整出装：三件套、鞋和后两件。")
         lay.addWidget(self.build_verdict)
-        lay.addWidget(rule())
-        lay.addWidget(label("三件套路线", "section"))
+        lay.addSpacing(4)
+
+        self.full_title = label("推荐六件", "section")
+        self.full_strip = BuildStrip(t, self.icons, size=48)
+        lay.addWidget(self.full_title)
+        lay.addWidget(self.full_strip)
+        self.enemy_label = label("", "muted", wrap=True)
+        lay.addWidget(self.enemy_label)
+
+        self.routes_title = label("三件套路线", "section")
+        lay.addWidget(self.routes_title)
         self.routes_box = QVBoxLayout()
         self.routes_box.setSpacing(0)
         lay.addLayout(self.routes_box)
+
+        cols = QHBoxLayout()
+        cols.setSpacing(40)
+        left = QVBoxLayout()
+        left.setSpacing(0)
+        self.next_title = label("第四到六件可选", "section")
+        left.addWidget(self.next_title)
+        self.next_box = QVBoxLayout()
+        self.next_box.setSpacing(0)
+        left.addLayout(self.next_box)
+        left.addStretch(1)
+        right = QVBoxLayout()
+        right.setSpacing(0)
+        self.boots_title = label("鞋", "section")
+        right.addWidget(self.boots_title)
+        self.boots_box = QVBoxLayout()
+        self.boots_box.setSpacing(0)
+        right.addLayout(self.boots_box)
+        right.addStretch(1)
+        cols.addLayout(left, 3)
+        cols.addLayout(right, 2)
+        lay.addLayout(cols)
+
         self.destiny_title = label("命运之武器首件参考", "section")
         self.destiny_box = QVBoxLayout()
         lay.addWidget(self.destiny_title)
@@ -522,8 +564,12 @@ class MainWindow(QMainWindow):
         self.hints_label = label("", "muted", wrap=True)
         lay.addWidget(self.hints_label)
         lay.addStretch(1)
-        lay.addWidget(label("三件套是前三件传说装备的先后顺序，优先参考前 5% 玩家；已经做出的装备会描成绿色。", "faint", wrap=True))
-        self.destiny_title.hide()
+        lay.addWidget(label("三件套是前三件传说装备的先后顺序，优先参考前 5% 玩家。后续装备的胜率是和本英雄其他成装比的，"
+                            "只列至少 3% 的对局做过的。游戏里会按对面英雄常做的装备估算伤害类型，偏法术或偏物理时先推荐对应的防装。",
+                            "faint", wrap=True))
+        for wdg in (self.full_title, self.full_strip, self.routes_title, self.next_title, self.boots_title,
+                    self.destiny_title, self.enemy_label):
+            wdg.hide()
         return w
 
     @staticmethod
@@ -537,25 +583,46 @@ class MainWindow(QMainWindow):
                 w.deleteLater()
 
     def _on_build(self, advice: BuildAdvice | None) -> None:
-        self._clear(self.routes_box)
-        self._clear(self.destiny_box)
+        for box in (self.routes_box, self.destiny_box, self.next_box, self.boots_box):
+            self._clear(box)
         self.route_count = 0
+        has = advice is not None and bool(advice.routes)
+        for wdg in (self.full_title, self.full_strip, self.routes_title):
+            wdg.setVisible(has)
+        self.next_title.setVisible(advice is not None and bool(advice.next_items))
+        self.boots_title.setVisible(advice is not None and bool(advice.boots))
         if advice is None:
-            self.build_verdict.set_placeholder("选好英雄后，这里显示三件套和联动提示。")
+            self.build_verdict.set_placeholder("选好英雄后，这里显示完整出装：三件套、鞋和后两件。")
             self.hints_label.setText("")
             self.destiny_title.hide()
+            self.enemy_label.hide()
             return
         ds = self.c.dataset
         name = ds.champion_name(advice.champion_id) if ds else ""
-        if advice.routes and advice.routes[0].items:
-            self.build_verdict.set_text(f"{name}先做「{advice.routes[0].items[0].name}」", "按胜率最高的一条路线")
+        if has:
+            core = advice.routes[advice.route_index].items
+            rest = advice.full_build[len(core):]
+            sub = "后面接 " + "、".join(i.name for i in rest) if rest else "按前 5% 玩家最常见、胜率最高的顺序"
+            self.build_verdict.set_text(f"{name}：" + " → ".join(i.name for i in core), sub)
+            self.full_strip.set_items(advice.full_build, core=len(core))
         else:
             self.build_verdict.set_text(f"{name}暂时没有出装数据")
+        if advice.enemy is not None:
+            adjusted = any(o.reason for o in advice.next_items + advice.boots)
+            self.enemy_label.setText(advice.enemy.label + ("，已把对应的防装提前" if adjusted else ""))
+            self.enemy_label.setStyleSheet(f"color: {self.theme.palette.brass if adjusted else self.theme.palette.fog};")
+            self.enemy_label.show()
+        else:
+            self.enemy_label.hide()
         for i, route in enumerate(advice.routes):
             if i:
                 self.routes_box.addWidget(rule())
-            self.routes_box.addWidget(RouteRow(self.theme, self.icons, route, best=i == 0))
+            self.routes_box.addWidget(RouteRow(self.theme, self.icons, route, best=i == advice.route_index))
         self.route_count = len(advice.routes)
+        for o in advice.next_items:
+            self.next_box.addWidget(ItemRow(self.theme, self.icons, o))
+        for o in advice.boots:
+            self.boots_box.addWidget(ItemRow(self.theme, self.icons, o))
         self.destiny_title.setVisible(bool(advice.destiny))
         for d in advice.destiny:
             wr = "-" if d.win_rate is None else f"{d.win_rate:.1%}"
@@ -574,13 +641,16 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _row(form: QFormLayout, text: str, field) -> None:
         """固定标签宽度，让几组设置的输入框左边对齐。"""
-        lb = label(text)
+        lb = label(text, "muted")
         lb.setFixedWidth(96)
+        if isinstance(field, QHBoxLayout):
+            field.setSpacing(8)
         form.addRow(lb, field)
 
     def _build_settings_page(self) -> QWidget:
         s = self.s
-        w, lay, _ = self._page("设置")
+        w, lay, _ = self._page("设置", show_title=True)
+        w.setMaximumWidth(860)  # 设置页的输入框不用拉满
 
         lay.addWidget(label("个人", "section"))
         form = self._form()
@@ -675,6 +745,8 @@ class MainWindow(QMainWindow):
         ocr_btns.addWidget(self.btn_ocr_diag)
         ocr_btns.addStretch(1)
         self._row(form3, "", self.ocr_detail)
+        self._form_ocr = form3
+        form3.setRowVisible(self.ocr_detail, False)
         self._row(form3, "", ocr_btns)
         self.chk_auto = QCheckBox("游戏中自动识别三选一")
         self.chk_auto.setChecked(s.auto_scan)
@@ -735,7 +807,9 @@ class MainWindow(QMainWindow):
         self.btn_apply_update = QPushButton("立即重启更新")
         self.btn_apply_update.setProperty("kind", "primary")
         self.btn_apply_update.clicked.connect(self.c.apply_app_update)
-        for b in (self.btn_check_update, self.btn_download_update, self.btn_apply_update):
+        self.btn_update_log = QPushButton("复制更新日志")
+        self.btn_update_log.clicked.connect(self._copy_update_log)
+        for b in (self.btn_check_update, self.btn_download_update, self.btn_apply_update, self.btn_update_log):
             upd_btns.addWidget(b)
         upd_btns.addStretch(1)
         self.btn_download_update.hide()
@@ -787,7 +861,9 @@ class MainWindow(QMainWindow):
     def _on_update(self, state: dict) -> None:
         st = state.get("state")
         self.update_text.setText(state.get("text", ""))
-        self.btn_download_update.setVisible(st == "available")
+        upd0 = state.get("update")
+        self.btn_download_update.setVisible(st == "available" or (st == "error" and upd0 is not None))
+        self.btn_download_update.setText("重试下载" if st == "error" else "下载更新")
         self.btn_apply_update.setVisible(st == "ready")
         self.btn_check_update.setEnabled(st not in ("checking", "downloading"))
         upd = state.get("update")
@@ -800,6 +876,14 @@ class MainWindow(QMainWindow):
     def _on_ocr_detail(self, error: str) -> None:
         self.ocr_detail.setText(("OCR 没能启动：\n" + error) if error else "")
         self.ocr_detail.setVisible(bool(error))
+        if getattr(self, "_form_ocr", None) is not None:
+            self._form_ocr.setRowVisible(self.ocr_detail, bool(error))
+
+    def _copy_update_log(self) -> None:
+        from hexaram.updater import update_diagnostics
+
+        QApplication.clipboard().setText(update_diagnostics(self.c.update_state))
+        self.btn_update_log.setText("已复制")
 
     def _open_debug_dir(self) -> None:
         d = self.c.debug_dir()

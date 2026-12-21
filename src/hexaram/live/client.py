@@ -25,6 +25,7 @@ class LiveState:
     level: int
     item_ids: tuple[int, ...]
     is_dead: bool
+    enemy_champions: tuple[str, ...] = ()  # 对面五个英雄的名字（游戏内接口给的，可能是称号）
 
 
 def _same_player(a: dict, b: dict) -> bool:
@@ -46,6 +47,12 @@ def parse_live(data: dict | None) -> LiveState | None:
             me = p
             break
     items = tuple(int(i.get("itemID", 0)) for i in me.get("items") or [] if int(i.get("itemID", 0)) > 0)
+    my_team = me.get("team")
+    enemies = tuple(
+        str(p.get("championName", ""))
+        for p in data.get("allPlayers") or []
+        if my_team and p.get("team") and p.get("team") != my_team and p.get("championName")
+    )
     return LiveState(
         game_mode=str(game.get("gameMode", "")),
         game_time=float(game.get("gameTime", 0.0) or 0.0),
@@ -54,6 +61,7 @@ def parse_live(data: dict | None) -> LiveState | None:
         level=int(active.get("level") or me.get("level") or 0),
         item_ids=items,
         is_dead=bool(me.get("isDead", False)),
+        enemy_champions=enemies,
     )
 
 

@@ -80,22 +80,14 @@ class NavButton(QAbstractButton):
         p.setRenderHint(QPainter.Antialiasing)
         r = self.rect()
         active = self.isChecked()
-        if active or self.underMouse():
-            bg = t.color("accent") if active else t.color("line")
-            bg.setAlpha(34 if active else 90)
+        if active:
+            bg = t.color("accent")
+            bg.setAlpha(22)
             p.fillRect(r, bg)
-        if active:
-            p.fillRect(QRectF(0, 6, 3, r.height() - 12), t.color("accent"))
-        c = QPointF(26, r.height() / 2)
-        color = t.color("accent") if active else t.color("dim")
-        p.setPen(QPen(color, 1.6))
-        p.setBrush(Qt.NoBrush)
-        p.drawPath(hex_path(c, 7))
-        if active:
-            p.fillPath(hex_path(c, 3), color)
+            p.fillRect(QRectF(0, 10, 2, r.height() - 20), t.color("accent"))
         p.setFont(t.font("ui", 14, QFont.DemiBold if active else QFont.Normal))
-        p.setPen(t.color("chalk") if active else t.color("fog"))
-        p.drawText(QRectF(44, 0, r.width() - 50, r.height()), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        p.setPen(t.color("chalk") if active or self.underMouse() else t.color("fog"))
+        p.drawText(QRectF(24, 0, r.width() - 30, r.height()), Qt.AlignVCenter | Qt.AlignLeft, self.text())
         if self.hasFocus():
             p.setPen(QPen(t.color("accent"), 1, Qt.DotLine))
             p.drawRect(r.adjusted(1, 1, -2, -2))
@@ -116,9 +108,10 @@ class StatusRow(QWidget):
         self.theme = theme
         self.state = "off"
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 3, 8, 3)
+        lay.setContentsMargins(36, 2, 12, 2)
         lay.setSpacing(0)
         self.title = label(title, "faint")
+        self.title.setStyleSheet("font-size: 11px;")
         self.text = label("", "muted")
         self.text.setWordWrap(True)
         self.text.setStyleSheet("font-size: 12px;")
@@ -137,7 +130,9 @@ class StatusRow(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         color = self.theme.color(self.COLORS.get(self.state, "dim"))
         y = self.title.geometry().center().y()
-        p.fillPath(hex_path(QPointF(11, y), 4.5), color)
+        p.setPen(Qt.NoPen)
+        p.setBrush(color)
+        p.drawEllipse(QPointF(26, y), 3, 3)
         p.end()
 
 
@@ -367,13 +362,10 @@ class ChampionBars(QWidget):
                        QFontMetrics(p.font()).elidedText(o.name, Qt.ElideRight, int(name_rect.width())))
 
             # 来源
-            chip = QRectF(name_w, cy - 10, chip_w - 12, 20)
-            p.setPen(QPen(t.color("accent") if o.source == "current" else t.color("line"), 1))
-            p.setBrush(Qt.NoBrush)
-            p.drawRoundedRect(chip, 3, 3)
-            p.setFont(t.font("ui", 11))
-            p.setPen(t.color("accent") if o.source == "current" else t.color("fog"))
-            p.drawText(chip, Qt.AlignCenter, self.SOURCE.get(o.source, o.source))
+            chip = QRectF(name_w, y, chip_w - 8, self.ROW_H)
+            p.setFont(t.font("ui", 12))
+            p.setPen(t.color("accent") if o.source == "current" else t.color("dim"))
+            p.drawText(chip, Qt.AlignVCenter | Qt.AlignLeft, self.SOURCE.get(o.source, o.source))
 
             # 胜率
             p.setFont(t.font("num", fs + 1, QFont.DemiBold))
@@ -381,7 +373,7 @@ class ChampionBars(QWidget):
             p.drawText(QRectF(name_w + chip_w, y, wr_w, self.ROW_H), Qt.AlignVCenter | Qt.AlignRight, f"{o.win_rate:.1%}")
 
             # 发散条
-            p.setPen(QPen(t.color("line"), 1))
+            p.setPen(QPen(t.color("hair"), 1))
             p.drawLine(QPointF(mid, y + 10), QPointF(mid, y + self.ROW_H - 10))
             if o.source == "current":
                 p.setBrush(t.color("accent"))
@@ -409,7 +401,7 @@ class ChampionBars(QWidget):
                     p.drawText(QRectF(mid - length - 76, y, 70, self.ROW_H), Qt.AlignVCenter | Qt.AlignRight, f"{o.delta_pp:+.1f}%")
 
             if i < len(self.options) - 1:
-                p.setPen(QPen(t.color("line"), 1))
+                p.setPen(QPen(t.color("hair"), 1))
                 p.drawLine(QPointF(0, y + self.ROW_H - 0.5), QPointF(w, y + self.ROW_H - 0.5))
         p.end()
 
@@ -476,9 +468,10 @@ class ItemTile(QWidget):
             p.setFont(t.font("kai", 20))
             p.setPen(t.color("fog"))
             p.drawText(box, Qt.AlignCenter, self.name[:1])
-        p.setPen(QPen(t.color("up") if self.owned else t.color("line"), 2 if self.owned else 1))
-        p.setBrush(Qt.NoBrush)
-        p.drawRoundedRect(box, 6, 6)
+        if self.owned:
+            p.setPen(QPen(t.color("up"), 2))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(box, 6, 6)
         p.setFont(t.font("ui", 12))
         p.setPen(t.color("up") if self.owned else t.color("fog"))
         p.drawText(QRectF(0, 50, self.width(), 24), Qt.AlignHCenter | Qt.AlignTop,
@@ -501,25 +494,22 @@ class Chevron(QWidget):
 
 
 class RouteRow(QWidget):
+    """一条三件套路线：一排小图标，右边是胜率和多少人这样出。"""
+
     def __init__(self, theme: Theme, icons: IconCache | None, route: BuildRoute, best: bool) -> None:
         super().__init__()
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 6, 0, 6)
-        lay.setSpacing(2)
-        for i, it in enumerate(route.items):
-            if i:
-                lay.addWidget(Chevron(theme))
-            tile = ItemTile(theme, icons)
-            tile.set_item(it.name, it.icon, it.owned)
-            lay.addWidget(tile)
-        lay.addStretch(1)
-        wr = QLabel("-" if route.win_rate is None else f"{route.win_rate:.1%}")
-        wr.setFont(theme.font("num", 22, QFont.DemiBold))
-        wr.setStyleSheet(f"color: {theme.palette.brass if best else theme.palette.chalk};")
-        meta = label(f"{games_text(route.games)}\n{route.pick:.1%} 的人这样出", "faint")
-        meta.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        lay.setContentsMargins(0, 8, 0, 8)
+        lay.setSpacing(12)
+        strip = BuildStrip(theme, icons, size=34, names=True)
+        strip.set_items(route.items, core=len(route.items))
+        lay.addWidget(strip, 1)
         right = QVBoxLayout()
-        right.setSpacing(0)
+        right.setSpacing(2)
+        wr = QLabel("-" if route.win_rate is None else f"{route.win_rate:.1%}")
+        wr.setFont(theme.font("num", 18, QFont.DemiBold))
+        wr.setStyleSheet(f"color: {theme.palette.brass if best else theme.palette.chalk};")
+        meta = label(f"{games_text(route.games)}，{route.pick:.1%} 的人这样出", "faint")
         right.addWidget(wr, 0, Qt.AlignRight)
         right.addWidget(meta, 0, Qt.AlignRight)
         lay.addLayout(right)
@@ -540,3 +530,120 @@ class Chip(QFrame):
         x.setCursor(Qt.PointingHandCursor)
         x.clicked.connect(lambda: self.removed.emit(key))
         lay.addWidget(x)
+
+
+def paint_item_icon(p: QPainter, theme: Theme, icons: IconCache | None, box: QRectF, name: str, icon: str,
+                    owned: bool, radius: float = 6) -> None:
+    """画一个装备图标；没有图标时用装备名的第一个字代替。已做出的描一圈绿色。"""
+    clip = QPainterPath()
+    clip.addRoundedRect(box, radius, radius)
+    pm = icons.get(icon) if icons else None
+    if pm is not None:
+        p.setClipPath(clip)
+        p.drawPixmap(box.toRect(), pm)
+        p.setClipping(False)
+    else:
+        p.fillPath(clip, theme.color("panel"))
+        p.setFont(theme.font("kai", max(10, int(box.height() * 0.42))))
+        p.setPen(theme.color("fog"))
+        p.drawText(box, Qt.AlignCenter, name[:1])
+    if owned:
+        p.setPen(QPen(theme.color("up"), 2))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(box, radius, radius)
+
+
+class BuildStrip(QWidget):
+    """完整六件：三件套、鞋、后两件排成一排，三件套和后面之间留一点空隙。"""
+
+    def __init__(self, theme: Theme, icons: IconCache | None, size: int = 44, names: bool = True) -> None:
+        super().__init__()
+        self.theme = theme
+        self.icons = icons
+        self.size = size
+        self.names = names
+        self.items: tuple = ()
+        self.core = 3
+        self.gap = max(6, size // 5)
+        self.split = max(14, size // 2)
+        self.setFixedHeight(size + (22 if names else 0))
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        if icons is not None:
+            icons.loaded.connect(lambda _url: self.update())
+
+    def set_items(self, items, core: int = 3) -> None:
+        self.items, self.core = tuple(items), core
+        self.setToolTip(" → ".join(i.name for i in self.items))
+        self.setMinimumWidth(int(self.slot_width() * len(self.items) + self.split))
+        self.update()
+
+    def slot_width(self) -> float:
+        return self.size + (self.gap if not self.names else max(self.gap, 72 - self.size))
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        if not self.items:
+            return
+        t = self.theme
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        slot = self.slot_width()
+        x = 0.0
+        for i, it in enumerate(self.items):
+            if i == self.core:
+                x += self.split
+            box = QRectF(x + (slot - self.size) / 2 if self.names else x, 0, self.size, self.size)
+            paint_item_icon(p, t, self.icons, box, it.name, it.icon, it.owned)
+            if self.names:
+                p.setFont(t.font("ui", 11))
+                p.setPen(t.color("up") if it.owned else t.color("fog"))
+                p.drawText(QRectF(x, self.size + 4, slot, 18), Qt.AlignHCenter | Qt.AlignTop,
+                           QFontMetrics(p.font()).elidedText(it.name, Qt.ElideRight, int(slot - 2)))
+            x += slot
+        p.end()
+
+
+class ItemRow(QWidget):
+    """候选装备的一行：图标、名字（和推荐理由）、多少人做、相对胜率。"""
+
+    def __init__(self, theme: Theme, icons: IconCache | None, option) -> None:
+        super().__init__()
+        self.theme, self.icons, self.option = theme, icons, option
+        self.setFixedHeight(44)
+        tip = f"{option.name}：{option.share:.0%} 的对局做过，胜率 {option.win_rate:.1%}（{games_text(option.games)}）"
+        if option.reason:
+            tip += f"\n{option.reason}"
+        self.setToolTip(tip)
+        if icons is not None:
+            icons.loaded.connect(lambda url: url == option.icon and self.update())
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        t, o = self.theme, self.option
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        h = self.height()
+        paint_item_icon(p, t, self.icons, QRectF(0, (h - 30) / 2, 30, 30), o.name, o.icon, o.owned, 5)
+        right = 150
+        name_w = self.width() - 42 - right
+        p.setFont(t.font("ui", 13, QFont.DemiBold if o.reason else QFont.Normal))
+        p.setPen(t.color("brass") if o.reason else t.color("chalk"))
+        name = o.name + ("（已做）" if o.owned else "")
+        if o.reason or o.tags:
+            p.drawText(QRectF(42, 3, name_w, h / 2), Qt.AlignLeft | Qt.AlignBottom,
+                       QFontMetrics(p.font()).elidedText(name, Qt.ElideRight, int(name_w)))
+            p.setFont(t.font("ui", 11))
+            p.setPen(t.color("brass") if o.reason else t.color("dim"))
+            sub = o.reason or "、".join(o.tags)
+            p.drawText(QRectF(42, h / 2 + 1, name_w, h / 2 - 3), Qt.AlignLeft | Qt.AlignTop,
+                       QFontMetrics(p.font()).elidedText(sub, Qt.ElideRight, int(name_w)))
+        else:
+            p.drawText(QRectF(42, 0, name_w, h), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(name, Qt.ElideRight, int(name_w)))
+        p.setFont(t.font("ui", 12))
+        p.setPen(t.color("dim"))
+        p.drawText(QRectF(self.width() - right, 0, 80, h), Qt.AlignRight | Qt.AlignVCenter, f"{o.share:.0%} 做过")
+        p.setFont(t.font("num", 13, QFont.DemiBold))
+        p.setPen(t.delta_color(o.delta_pp))
+        p.drawText(QRectF(self.width() - 62, 0, 62, h), Qt.AlignRight | Qt.AlignVCenter, f"{o.delta_pp:+.1f}%")
+        p.end()
