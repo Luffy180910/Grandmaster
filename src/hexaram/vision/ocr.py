@@ -20,6 +20,14 @@ class OcrUnavailable(RuntimeError):
     pass
 
 
+ZH_OCR_MISSING = (
+    "系统没有安装中文（简体）的文字识别组件（已安装：{installed}）。安装方法任选一种：\n"
+    "1. 设置 → 时间和语言 → 语言和区域 → 中文(简体，中国) 右边的「…」→ 语言选项 → 光学字符识别 → 下载；\n"
+    "2. 以管理员身份打开 PowerShell，运行：Add-WindowsCapability -Online -Name \"Language.OCR~~~zh-CN~0.0.1.0\"\n"
+    "装好后回到这里点「重新初始化 OCR」。"
+)
+
+
 def _ensure_com() -> None:
     """后台线程里调用 WinRT 前先把当前线程加入多线程 COM 套间（已初始化时无副作用）。"""
     if sys.platform != "win32":
@@ -87,13 +95,14 @@ class WindowsOcrBackend:
         lang = Language(language)
         if OcrEngine.is_language_supported(lang):
             engine = OcrEngine.try_create_from_language(lang)
+        if engine is None and language.lower().startswith("zh"):
+            # 海克斯名是中文，用英文引擎识别不出来，直接提示安装中文识别组件
+            installed = "、".join(l.language_tag for l in OcrEngine.available_recognizer_languages) or "无"
+            raise OcrUnavailable(ZH_OCR_MISSING.format(installed=installed))
         if engine is None:
             engine = OcrEngine.try_create_from_user_profile_languages()
         if engine is None:
-            raise OcrUnavailable(
-                f"系统没有可用的 OCR 语言（需要 {language}）。"
-                "请在「设置 → 时间和语言 → 语言」中添加中文（简体），并勾选「光学字符识别」。"
-            )
+            raise OcrUnavailable(f"系统没有可用的 OCR 语言（需要 {language}）")
         self.engine = engine
         self.language = engine.recognizer_language.language_tag
         try:

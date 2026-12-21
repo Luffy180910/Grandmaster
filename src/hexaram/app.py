@@ -105,6 +105,14 @@ def selftest(log_path: str | None = None) -> int:
                 ImageDraw.Draw(img).text((60, 70), "Hello Mayhem", font=font, fill=(240, 230, 200))
                 lines = WindowsOcrBackend("en-US").recognize(img)
                 checks["winocr"] = any("hello" in ln.text.lower() for ln in lines)
+
+                # 程序里 OCR 在后台线程初始化和识别，这里按同样方式再跑一次
+                from concurrent.futures import ThreadPoolExecutor
+
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    backend = pool.submit(WindowsOcrBackend, "en-US").result(timeout=30)
+                    lines = pool.submit(backend.recognize, img).result(timeout=30)
+                checks["winocr_thread"] = any("hello" in ln.text.lower() for ln in lines)
             except Exception:
                 checks["winocr"] = False
                 checks["winocr_error"] = traceback.format_exc()
