@@ -58,6 +58,7 @@ class Controller(QObject):
     historyChanged = Signal(object)  # list[SelectionView]
     statusChanged = Signal(str, str)  # key（data / lcu / ocr / scan），消息
     hotkeyPressed = Signal()  # 可从任意线程发出
+    ocrDetailChanged = Signal(str)  # 完整的 OCR 错误（空字符串表示正常）
 
     _clientResult = Signal(object)
     _scanResult = Signal(object, bool)
@@ -77,6 +78,7 @@ class Controller(QObject):
         self.advisor: ChampionAdvisor | None = None
         self.scanner = None
         self._ocr_backend = None
+        self.ocr_error = ""  # 完整的 OCR 错误信息，设置页显示
 
         self.snapshot = ClientSnapshot()
         self.champion_id: int | None = None
@@ -220,8 +222,12 @@ class Controller(QObject):
     def _on_ocr(self, backend, error: str) -> None:
         if backend is None:
             self.scanner = None
-            self.statusChanged.emit("ocr", f"OCR 不可用：{error}")
+            self.ocr_error = error
+            self.statusChanged.emit("ocr", "OCR 不可用，详情见「设置 → 识别与提示」")
+            self.ocrDetailChanged.emit(error)
             return
+        self.ocr_error = ""
+        self.ocrDetailChanged.emit("")
         from hexaram.vision.scanner import AugmentScanner
 
         names = self.dataset.augment_names() if self.dataset else {}

@@ -143,6 +143,7 @@ class MainWindow(QMainWindow):
         c.selectionChanged.connect(self._on_selection)
         c.buildChanged.connect(self._on_build)
         c.historyChanged.connect(self._on_history)
+        c.ocrDetailChanged.connect(self._on_ocr_detail)
 
         self.apply_profile()
         self.apply_theme()
@@ -633,6 +634,19 @@ class MainWindow(QMainWindow):
         self.ocr_combo.setCurrentIndex(max(0, self.ocr_combo.findData(s.ocr_backend)))
         self.ocr_combo.currentIndexChanged.connect(self._on_ocr_changed)
         self._row(form3, "OCR 引擎", self.ocr_combo)
+        self.ocr_detail = label("", "muted", wrap=True)
+        self.ocr_detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.ocr_detail.hide()
+        ocr_btns = QHBoxLayout()
+        self.btn_ocr_retry = QPushButton("重新初始化 OCR")
+        self.btn_ocr_retry.clicked.connect(self.c.init_ocr)
+        self.btn_ocr_diag = QPushButton("复制诊断信息")
+        self.btn_ocr_diag.clicked.connect(self._copy_ocr_diagnostics)
+        ocr_btns.addWidget(self.btn_ocr_retry)
+        ocr_btns.addWidget(self.btn_ocr_diag)
+        ocr_btns.addStretch(1)
+        self._row(form3, "", self.ocr_detail)
+        self._row(form3, "", ocr_btns)
         self.chk_auto = QCheckBox("游戏中自动识别三选一")
         self.chk_auto.setChecked(s.auto_scan)
         self.chk_auto.toggled.connect(lambda v: self._set("auto_scan", v))
@@ -704,6 +718,19 @@ class MainWindow(QMainWindow):
             b.setChecked(b.color == color)
         self._set("accent", color)
         self.apply_theme()
+
+    def _on_ocr_detail(self, error: str) -> None:
+        self.ocr_detail.setText(("OCR 没能启动：\n" + error) if error else "")
+        self.ocr_detail.setVisible(bool(error))
+
+    def _copy_ocr_diagnostics(self) -> None:
+        import json
+
+        from hexaram.vision.ocr import ocr_diagnostics
+
+        info = {"version": __version__, "ocr_backend": self.s.ocr_backend, "error": self.c.ocr_error, **ocr_diagnostics()}
+        QApplication.clipboard().setText(json.dumps(info, ensure_ascii=False, indent=1))
+        self.btn_ocr_diag.setText("已复制，可以发给作者")
 
     def _copy_fan_group(self) -> None:
         QApplication.clipboard().setText(self.s.fan_group)

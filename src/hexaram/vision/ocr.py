@@ -20,6 +20,50 @@ class OcrUnavailable(RuntimeError):
     pass
 
 
+def _ensure_com() -> None:
+    """后台线程里调用 WinRT 前先把当前线程加入多线程 COM 套间（已初始化时无副作用）。"""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.ole32.CoInitializeEx(None, 0)  # COINIT_MULTITHREADED
+    except Exception:
+        pass
+
+
+def ocr_diagnostics() -> dict:
+    """排查 OCR 问题用：系统、是否打包运行、pywinrt 能否导入、系统装了哪些 OCR 语言。"""
+    import platform
+    import traceback
+
+    info: dict = {
+        "platform": platform.platform(),
+        "python": sys.version.split()[0],
+        "frozen": bool(getattr(sys, "frozen", False)),
+    }
+    if sys.platform != "win32":
+        info["winrt"] = "不是 Windows"
+        return info
+    try:
+        _ensure_com()
+        from winrt.windows.globalization import Language
+        from winrt.windows.media.ocr import OcrEngine
+
+        info["winrt"] = "ok"
+        info["ocr_languages"] = [lang.language_tag for lang in OcrEngine.available_recognizer_languages]
+        info["zh_supported"] = bool(OcrEngine.is_language_supported(Language("zh-Hans-CN")))
+    except Exception:
+        info["winrt"] = traceback.format_exc(limit=6)
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+
+        info["rapidocr"] = "ok"
+    except ImportError:
+        info["rapidocr"] = "未安装"
+    return info
+
+
 class OcrBackend(Protocol):
     name: str
 
@@ -32,11 +76,12 @@ class WindowsOcrBackend:
     def __init__(self, language: str = "zh-Hans-CN") -> None:
         if sys.platform != "win32":
             raise OcrUnavailable("Windows OCR 只能在 Windows 上使用")
+        _ensure_com()
         try:
             from winrt.windows.globalization import Language
             from winrt.windows.media.ocr import OcrEngine
         except ImportError as exc:
-            raise OcrUnavailable("缺少 pywinrt：pip install \"hex-aram-assistant[winocr]\"") from exc
+            raise OcrUnavailable(f"无法加载 Windows OCR 组件（pywinrt）：{exc}") from exc
 
         engine = None
         lang = Language(language)
@@ -60,6 +105,8 @@ class WindowsOcrBackend:
     def recognize(self, image) -> list[OcrLine]:
         from PIL import Image
         from winrt.windows.graphics.imaging import BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap
+
+        _ensure_com()
         from winrt.windows.storage.streams import DataWriter
 
         img = image.convert("RGBA")
@@ -109,7 +156,7 @@ class RapidOcrBackend:
 
                 self._v2 = True
             except ImportError as exc:
-                raise OcrUnavailable("缺少 RapidOCR：pip install \"hex-aram-assistant[rapidocr]\"") from exc
+                raise OcrUnavailable("未安装（可选的备用引擎）") from exc
         self.engine = RapidOCR()
 
     def recognize(self, image) -> list[OcrLine]:
@@ -145,13 +192,14 @@ def create_backend(name: str = "auto", language: str = "zh-Hans-CN") -> OcrBacke
     order = {"auto": ("windows", "rapidocr"), "windows": ("windows",), "rapidocr": ("rapidocr",)}.get(name)
     if order is None:
         raise OcrUnavailable(f"未知的 OCR 后端：{name}")
+    labels = {"windows": "Windows OCR", "rapidocr": "RapidOCR"}
     for candidate in order:
         try:
             if candidate == "windows":
                 return WindowsOcrBackend(language)
             return RapidOcrBackend()
         except OcrUnavailable as exc:
-            errors.append(str(exc))
-        except Exception as exc:  # pywinrt 版本差异等
-            errors.append(f"{candidate}: {exc.__class__.__name__}: {exc}")
-    raise OcrUnavailable("；".join(errors))
+            errors.append(f"{labels[candidate]}：{exc}")
+        except Exception as exc:  # pywinrt 版本差异、系统组件异常等
+            errors.append(f"{labels[candidate]}：{exc.__class__.__name__}: {exc}")
+    raise OcrUnavailable("\n".join(errors))

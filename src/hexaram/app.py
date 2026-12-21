@@ -92,6 +92,23 @@ def selftest(log_path: str | None = None) -> int:
             window.show_page(i)
             app.processEvents()
             checks[f"page{i}"] = not window.grab().toImage().isNull()
+        # Windows OCR（GitHub 的 Windows 机器只有英文识别，用英文文字检查打包后的组件能否工作）
+        if sys.platform == "win32":
+            try:
+                from PIL import Image, ImageDraw, ImageFont
+
+                from hexaram.vision.ocr import WindowsOcrBackend, ocr_diagnostics
+
+                checks["ocr_diagnostics"] = ocr_diagnostics()
+                img = Image.new("RGB", (900, 200), (20, 24, 30))
+                font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 48)
+                ImageDraw.Draw(img).text((60, 70), "Hello Mayhem", font=font, fill=(240, 230, 200))
+                lines = WindowsOcrBackend("en-US").recognize(img)
+                checks["winocr"] = any("hello" in ln.text.lower() for ln in lines)
+            except Exception:
+                checks["winocr"] = False
+                checks["winocr_error"] = traceback.format_exc()
+
         # 悬浮面板
         from hexaram.engine import build_advice
         from hexaram.ui.hud import HudManager
@@ -113,7 +130,7 @@ def selftest(log_path: str | None = None) -> int:
             checks["icon_png"] = first is not None and not QPixmap(str(first)).isNull()
         controller.shutdown()
         window.close()
-        code = 0 if all(v for k, v in checks.items() if k != "platform") else 1
+        code = 0 if all(v for k, v in checks.items() if k not in ("platform", "ocr_diagnostics")) else 1
     except Exception:
         checks["error"] = traceback.format_exc()
     if log_path:
