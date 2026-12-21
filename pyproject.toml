@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hex-aram-assistant"
-version = "0.4.2"
+version = "0.5.0"
 description = "海克斯大乱斗（ARAM: Mayhem）国服 Windows 桌面助手：选人、海克斯、出装推荐"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,6 +21,7 @@ gui = [
     "PySide6>=6.6",
     "mss>=9.0",
     "Pillow>=10.0",
+    "velopack==1.2.161",  # 自动更新；版本要和 CI 里的 vpk 一致
 ]
 # Windows 自带 OCR（推荐，体积小；需要系统装有中文语言包）
 winocr = [

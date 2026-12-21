@@ -35,8 +35,8 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     assert w.windowTitle() == "Luffy 的海斗助手"
     assert w.nick_label.text() == "Luffy"
     assert w.motto_label.text() == "lpl救世主-✌️神"
-    assert w.avatar.image_path.endswith("avatar.jpg")  # 默认用程序自带头像
-    assert overlay._avatar.endswith("avatar.jpg")
+    assert w.avatar.image_path == ""  # 默认字母徽记（不再自带头像图片）
+    assert overlay._avatar == ""
 
     # 选人阶段：当前弱英雄，替补席有强英雄（冷门英雄留在池子里，用来算掷骰子期望）
     cs = ChampSelectState(0, 2, (), (1,), True, 1)
@@ -82,10 +82,15 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w.ed_nick.setText("测试玩家")
     w._set_profile("nickname", w.ed_nick.text())
     assert w.windowTitle() == "测试玩家 的海斗助手"
+    from PySide6.QtGui import QImage
+    pic = tmp_path / "me.jpg"
+    img = QImage(32, 32, QImage.Format_RGB32)
+    img.fill(0xFF8800)
+    img.save(str(pic))
+    w._set_profile("avatar_path", str(pic))
+    assert w.avatar.image_path == str(pic) and overlay._avatar == str(pic)
     w._set_profile("avatar_path", "monogram")
     assert w.avatar.image_path == ""
-    w._set_profile("avatar_path", "")
-    assert w.avatar.image_path.endswith("avatar.jpg")
     w._set_accent("#D4A35E")
     assert theme.palette.accent == "#D4A35E"
     assert theme.color("brass").name().lower() != "#d4a35e"  # 推荐色避开强调色
@@ -205,6 +210,6 @@ def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
     code = app_mod.selftest(str(log))
     checks = json.loads(log.read_text(encoding="utf-8"))
     assert "error" not in checks, checks.get("error")
-    assert checks["font_kai"] and checks["avatar_jpeg"] and checks["svg"]
+    assert checks["font_kai"] and checks["jpeg_plugin"] and checks["svg"]
     assert all(checks[f"page{i}"] for i in range(4))
     assert checks["dataset"] is False and code == 1  # 夹具英雄不足 100 个，按设计判为失败

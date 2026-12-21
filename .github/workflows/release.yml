@@ -1,8 +1,11 @@
 name: Release
 
-# 每个安装包都自带一份打包时最新的对局数据。标签格式：v<程序版本>-data<数据更新序号>
-# - 推送到 main：版本号或数据有变化（对应标签还没发布过）才打包并创建 Release
-# - 每天定时检查一次 aramhex-data，有新数据就自动发一个带新数据的版本
+# 用 Velopack 发布：安装包（Setup.exe）、免安装包（Portable.zip）、完整包和增量包（.nupkg）都放在 GitHub Releases。
+# 程序会自动从这里下载更新，并且只下载变化的部分（增量包）。
+#
+# 版本号：<pyproject 的主.次>.<数据更新序号>，例如 0.5.28。
+# - 推送到 main：版本号或数据有变化（对应标签还没发布过）才打包发布；改了代码要发新版就把 pyproject 的次版本号加 1
+# - 每天定时检查一次 aramhex-data，有新数据就自动发一个带新数据的版本（对已安装的用户只是一个很小的增量更新）
 on:
   push:
     branches: [main]
@@ -12,6 +15,10 @@ on:
 
 permissions:
   contents: write
+
+env:
+  VPK_VERSION: "1.2.161" # 要和 pyproject 里 velopack 的版本一致
+  PACK_ID: HaidouAssistant
 
 jobs:
   plan:
@@ -25,12 +32,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          MM=$(python3 -c 'import tomllib; v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("."); print(".".join(v[:2]))')
           SEQ=$(curl -fsSL https://raw.githubusercontent.com/czgreat/aramhex-data/main/latest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["seq"])')
-          TAG="v${VERSION}-data${SEQ}"
-          echo "最新标签：$TAG"
+          TAG="v${MM}.${SEQ}"
+          echo "目标版本：$TAG"
           if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "build=0" >> "$GITHUB_OUTPUT"   # 版本号和数据都没变（已发布过）就不重复打包
+            echo "build=0" >> "$GITHUB_OUTPUT"   # 已发布过，不重复打包
           else
             echo "build=1" >> "$GITHUB_OUTPUT"
           fi
@@ -44,15 +51,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: 获取最新对局数据
+      - name: 获取最新对局数据，确定版本号
         shell: bash
-        run: git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+        run: |
+          git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+          MM=$(python -c 'import tomllib; v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("."); print(".".join(v[:2]))')
+          read SEQ PATCH < <(python -c 'import json, os; m = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "aramhex-data", "latest.json"), encoding="utf-8-sig")); print(m["seq"], m["patch"])')
+          echo "APP_VERSION=${MM}.${SEQ}" >> "$GITHUB_ENV"
+          echo "DATA_SEQ=${SEQ}" >> "$GITHUB_ENV"
+          echo "DATA_PATCH=${PATCH}" >> "$GITHUB_ENV"
+          printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\n' "${MM}.${SEQ}" "${SEQ}" > src/hexaram/_build.py
+          echo "版本号 ${MM}.${SEQ}"
       - name: 打包（含数据）
         shell: pwsh
         env:
           HEXARAM_DATA_REPO: ${{ runner.temp }}/aramhex-data
         run: packaging\build_windows.ps1
-      - name: 冒烟测试（命令行 + 界面自检，用安装包自带的数据）
+      - name: 冒烟测试（命令行 + 界面自检）
         shell: pwsh
         run: |
           # 窗口程序不会阻塞终端，用 Start-Process 等待并检查退出码
@@ -62,26 +77,35 @@ jobs:
           $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--selftest", $log -Wait -PassThru
           if (Test-Path $log) { Get-Content $log }
           if ($p.ExitCode -ne 0) { throw "界面自检失败：$($p.ExitCode)" }
-          $size = (Get-Item dist\HexAram-windows.zip).Length / 1MB
-          Write-Host ("安装包大小：{0:N1} MB" -f $size)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: HexAram-windows
-          path: dist/HexAram-windows.zip
-      - name: 发布
-        if: github.ref == 'refs/heads/main'
-        shell: bash
+      - name: 生成安装包、免安装包和增量包（Velopack）
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          SEQ=$(python -c 'import json, os; print(json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "aramhex-data", "latest.json"), encoding="utf-8-sig"))["seq"])')
-          PATCH=$(python -c 'import json, os; print(json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "aramhex-data", "latest.json"), encoding="utf-8-sig"))["patch"])')
-          TAG="v${VERSION}-data${SEQ}"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "$TAG 已经发布过，跳过"
-            exit 0
-          fi
-          cat packaging/RELEASE_NOTES.md dist/data_notes.md > dist/release_notes.md
-          gh release create "$TAG" dist/HexAram-windows.zip --target "$GITHUB_SHA" \
-            --title "海斗助手 v${VERSION}（${PATCH} 数据第 ${SEQ} 期）" --notes-file dist/release_notes.md
+          dotnet tool install -g vpk --version $env:VPK_VERSION
+          # 先下载上一个版本，vpk pack 才能生成增量包；第一次没有旧版本时跳过
+          vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases
+          if ($LASTEXITCODE -ne 0) { Write-Host "没有找到可用的旧版本，这次只生成完整包" }
+          Get-Content packaging\RELEASE_NOTES.md, dist\data_notes.md | Set-Content -Encoding utf8 dist\release_notes.md
+          vpk pack -u $env:PACK_ID -v $env:APP_VERSION -p dist\HexAram -e HexAram.exe `
+            --packTitle "海斗助手" --packAuthors Luffy180910 -i packaging\app.ico `
+            --releaseNotes dist\release_notes.md -o releases
+          if ($LASTEXITCODE -ne 0) { throw "vpk pack 失败" }
+          Get-ChildItem releases | ForEach-Object { "{0,-50} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HexAram-velopack
+          path: releases/*
+      - name: 发布到 GitHub Releases
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$env:APP_VERSION" *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "v$env:APP_VERSION 已经发布过，跳过"; exit 0 }
+          vpk upload github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases `
+            --publish --releaseName "海斗助手 v$env:APP_VERSION（$env:DATA_PATCH 数据第 $env:DATA_SEQ 期）" `
+            --tag "v$env:APP_VERSION" --targetCommitish $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "vpk upload 失败" }
+          gh release edit "v$env:APP_VERSION" --notes-file dist\release_notes.md

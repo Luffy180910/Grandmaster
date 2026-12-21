@@ -72,14 +72,19 @@ def selftest(log_path: str | None = None) -> int:
         from hexaram.ui.controller import Controller
         from hexaram.ui.main_window import MainWindow
         from hexaram.ui.overlay import AugmentOverlay
-        from hexaram.ui.theme import ASSETS, DEFAULT_AVATAR, Theme
+        from hexaram.ui.theme import ASSETS, Theme
 
         app = QApplication.instance() or QApplication([sys.argv[0]])
         theme = Theme.create()
         theme.apply(app)
         checks["platform"] = app.platformName()
         checks["font_kai"] = theme.fonts.kai == "HexAram Kai"
-        checks["avatar_jpeg"] = not QImage(str(DEFAULT_AVATAR)).isNull()
+        # JPEG 解码插件（用户选的头像多半是 JPEG）
+        jpg = Path(tempfile.mkdtemp()) / "t.jpg"
+        probe = QImage(8, 8, QImage.Format_RGB32)
+        probe.fill(0x3366AA)
+        probe.save(str(jpg), "JPG")
+        checks["jpeg_plugin"] = not QImage(str(jpg)).isNull()
         checks["svg"] = not QImage(str(ASSETS / "check.svg")).isNull()
         settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, ocr_backend="none")
         settings.save = lambda *a, **k: None

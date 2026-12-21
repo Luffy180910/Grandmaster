@@ -59,11 +59,13 @@ class Controller(QObject):
     statusChanged = Signal(str, str)  # key（data / lcu / ocr / scan），消息
     hotkeyPressed = Signal()  # 可从任意线程发出
     ocrDetailChanged = Signal(str)  # 完整的 OCR 错误（空字符串表示正常）
+    updateChanged = Signal(object)  # 程序更新状态 dict(state, text, update)
 
     _clientResult = Signal(object)
     _scanResult = Signal(object, bool)
     _dataResult = Signal(object, str)
     _ocrResult = Signal(object, str)
+    _updateResult = Signal(object)
 
     def __init__(self, settings: Settings, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -111,6 +113,9 @@ class Controller(QObject):
         self._dataResult.connect(self._on_data)
         self._ocrResult.connect(self._on_ocr)
         self.hotkeyPressed.connect(lambda: self.scan_now(manual=True))
+        self._updateResult.connect(self._on_update_state)
+        self.updater = None  # hexaram.updater.AppUpdater，start() 时创建
+        self.update_state: dict = {"state": "idle", "text": "", "update": None}
 
     # ================================================================== 启动
     def start(self) -> None:
@@ -131,12 +136,20 @@ class Controller(QObject):
         if self.settings.auto_update_data or self.dataset is None:
             self.update_data()
         self.init_ocr()
+        if self.settings.auto_update_app:
+            self.check_app_update(auto=True)
         self._client_timer.start()
         self._scan_timer.start()
 
     def shutdown(self) -> None:
         self._client_timer.stop()
         self._scan_timer.stop()
+        # 已经下载好但还没安装的更新：退出后静默安装，下次打开就是新版本
+        if self.update_state.get("state") == "ready" and self.updater is not None:
+            try:
+                self.updater.apply_on_exit(self.update_state["update"])
+            except Exception:
+                pass
         self.executor.shutdown(wait=False, cancel_futures=True)
 
     # ================================================================== 数据
@@ -435,6 +448,78 @@ class Controller(QObject):
     def _set_selection(self, view: SelectionView | None) -> None:
         self.current_selection = view
         self.selectionChanged.emit(view)
+
+    # ================================================================== 程序更新
+    def _updater(self):
+        if self.updater is None:
+            from hexaram.updater import AppUpdater
+
+            self.updater = AppUpdater()
+        return self.updater
+
+    def check_app_update(self, auto: bool = False) -> None:
+        """检查新版本；auto=True 时发现更新直接在后台下载。"""
+        if self.update_state.get("state") in ("checking", "downloading"):
+            return
+        self._on_update_state({"state": "checking", "text": "正在检查新版本…", "update": None})
+        updater = self._updater()
+
+        def job():
+            from hexaram.updater import UpdaterUnavailable
+
+            try:
+                upd = updater.check()
+            except UpdaterUnavailable as exc:
+                self._updateResult.emit({"state": "unavailable", "text": str(exc), "update": None})
+                return
+            except Exception as exc:
+                self._updateResult.emit({"state": "error", "text": f"检查更新失败：{exc}", "update": None})
+                return
+            if upd is None:
+                self._updateResult.emit({"state": "none", "text": "已是最新版本", "update": None})
+                return
+            kind = "增量" if upd.is_delta else "完整"
+            text = f"发现新版本 v{upd.version}（{kind}更新 {upd.download_text}）"
+            self._updateResult.emit({"state": "available", "text": text, "update": upd})
+            if auto:
+                self._download_job(upd)
+
+        self.executor.submit(job)
+
+    def download_app_update(self) -> None:
+        upd = self.update_state.get("update")
+        if upd is None or self.update_state.get("state") != "available":
+            return
+        self.executor.submit(self._download_job, upd)
+
+    def _download_job(self, upd) -> None:
+        self._updateResult.emit({"state": "downloading", "text": f"正在下载 v{upd.version}…", "update": upd})
+        try:
+            self._updater().download(
+                upd,
+                lambda pct: self._updateResult.emit(
+                    {"state": "downloading", "text": f"正在下载 v{upd.version}：{int(pct)}%", "update": upd}
+                ),
+            )
+        except Exception as exc:
+            self._updateResult.emit({"state": "error", "text": f"下载更新失败：{exc}", "update": upd})
+            return
+        self._updateResult.emit(
+            {"state": "ready", "text": f"v{upd.version} 已下载，重启后生效（不重启的话关闭程序时自动安装）", "update": upd}
+        )
+
+    def apply_app_update(self) -> None:
+        upd = self.update_state.get("update")
+        if upd is None or self.update_state.get("state") != "ready":
+            return
+        try:
+            self._updater().apply_and_restart(upd)
+        except Exception as exc:
+            self._on_update_state({"state": "error", "text": f"安装更新失败：{exc}", "update": upd})
+
+    def _on_update_state(self, state: dict) -> None:
+        self.update_state = state
+        self.updateChanged.emit(state)
 
     # ================================================================== 手动操作
     def set_champion(self, champion_id: int | None) -> None:

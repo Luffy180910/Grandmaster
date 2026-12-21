@@ -2,9 +2,17 @@
 
 import sys
 
-from hexaram.app import main
-
 if __name__ == "__main__":
+    # Velopack 的安装 / 更新钩子必须最先运行（它可能会直接退出或重启进程）
+    try:
+        import velopack
+
+        velopack.App().run()
+    except Exception:
+        pass
+
+    from hexaram.app import main
+
     if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
         from hexaram.app import selftest
 

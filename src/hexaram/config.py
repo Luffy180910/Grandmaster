@@ -47,6 +47,7 @@ class Settings:
     data_dir: str = ""  # 为空时使用 app_data_dir()/data
     manifest_mirrors: list[str] = field(default_factory=list)  # 为空时使用内置镜像
     auto_update_data: bool = True  # 启动时先读安装包自带数据，再在后台联网检查并更新
+    auto_update_app: bool = True  # 启动时检查程序新版本并在后台下载（增量包），退出时安装
 
     # 推荐引擎
     augment_prior_strength: float = 300.0

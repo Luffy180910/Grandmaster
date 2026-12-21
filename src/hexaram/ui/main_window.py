@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hexaram import __version__
+from hexaram.version import app_version
 from hexaram.config import BANDS, app_data_dir
 from hexaram.data import Dataset
 from hexaram.data.bundled import bundled_icons_dir
@@ -144,6 +144,7 @@ class MainWindow(QMainWindow):
         c.buildChanged.connect(self._on_build)
         c.historyChanged.connect(self._on_history)
         c.ocrDetailChanged.connect(self._on_ocr_detail)
+        c.updateChanged.connect(self._on_update)
 
         self.apply_profile()
         self.apply_theme()
@@ -250,8 +251,18 @@ class MainWindow(QMainWindow):
         self.home_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.s.homepage)))
         foot.addWidget(self.home_btn)
         foot.addStretch(1)
-        foot.addWidget(label(f"v{__version__}", "faint"))
+        self.version_label = label(f"v{app_version()}", "faint")
+        foot.addWidget(self.version_label)
         lay.addLayout(foot)
+        self.btn_update_side = QPushButton()
+        self.btn_update_side.setProperty("kind", "primary")
+        self.btn_update_side.setCursor(Qt.PointingHandCursor)
+        self.btn_update_side.clicked.connect(self.c.apply_app_update)
+        self.btn_update_side.hide()
+        wrap = QHBoxLayout()
+        wrap.setContentsMargins(16, 8, 14, 0)
+        wrap.addWidget(self.btn_update_side)
+        lay.addLayout(wrap)
         return side
 
     # ================================================================== 选人
@@ -569,7 +580,7 @@ class MainWindow(QMainWindow):
         av = QHBoxLayout()
         b_pick = QPushButton("选择图片")
         b_pick.clicked.connect(self._pick_avatar)
-        b_default = QPushButton("恢复默认头像")
+        b_default = QPushButton("恢复默认")
         b_default.clicked.connect(lambda: self._set_profile("avatar_path", ""))
         b_letter = QPushButton("用字母徽记")
         b_letter.clicked.connect(lambda: self._set_profile("avatar_path", "monogram"))
@@ -683,9 +694,35 @@ class MainWindow(QMainWindow):
         lay.addLayout(form3)
 
         lay.addWidget(rule())
+        lay.addWidget(label("程序更新", "section"))
+        form4 = self._form()
+        self._row(form4, "当前版本", label(f"v{app_version()}"))
+        self.update_text = label("", "muted", wrap=True)
+        self._row(form4, "状态", self.update_text)
+        upd_btns = QHBoxLayout()
+        self.btn_check_update = QPushButton("检查更新")
+        self.btn_check_update.clicked.connect(lambda: self.c.check_app_update(auto=False))
+        self.btn_download_update = QPushButton("下载更新")
+        self.btn_download_update.clicked.connect(self.c.download_app_update)
+        self.btn_apply_update = QPushButton("立即重启更新")
+        self.btn_apply_update.setProperty("kind", "primary")
+        self.btn_apply_update.clicked.connect(self.c.apply_app_update)
+        for b in (self.btn_check_update, self.btn_download_update, self.btn_apply_update):
+            upd_btns.addWidget(b)
+        upd_btns.addStretch(1)
+        self.btn_download_update.hide()
+        self.btn_apply_update.hide()
+        self._row(form4, "", upd_btns)
+        self.chk_auto_app = QCheckBox("启动时检查程序新版本，并在后台下载（只下载变化的部分）")
+        self.chk_auto_app.setChecked(s.auto_update_app)
+        self.chk_auto_app.toggled.connect(lambda v: self._set("auto_update_app", v))
+        self._row(form4, "", self.chk_auto_app)
+        lay.addLayout(form4)
+
+        lay.addWidget(rule())
         lay.addWidget(label("关于", "section"))
         self.about_label = label(
-            f"海斗助手 v{__version__}，作者 Luffy180910，代码以 MIT 协议开源。<br>"
+            f"海斗助手 v{app_version()}，作者 Luffy180910，代码以 MIT 协议开源。<br>"
             "统计数据来自 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用）；"
             "标题字体是霞鹜文楷的子集（SIL OFL 1.1）。<br>"
             "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入、不自动操作；第三方工具存在账号风险，请自行判断。"
@@ -719,6 +756,19 @@ class MainWindow(QMainWindow):
         self._set("accent", color)
         self.apply_theme()
 
+    def _on_update(self, state: dict) -> None:
+        st = state.get("state")
+        self.update_text.setText(state.get("text", ""))
+        self.btn_download_update.setVisible(st == "available")
+        self.btn_apply_update.setVisible(st == "ready")
+        self.btn_check_update.setEnabled(st not in ("checking", "downloading"))
+        upd = state.get("update")
+        if st == "ready" and upd is not None:
+            self.btn_update_side.setText(f"重启更新到 v{upd.version}")
+            self.btn_update_side.show()
+        else:
+            self.btn_update_side.hide()
+
     def _on_ocr_detail(self, error: str) -> None:
         self.ocr_detail.setText(("OCR 没能启动：\n" + error) if error else "")
         self.ocr_detail.setVisible(bool(error))
@@ -728,7 +778,7 @@ class MainWindow(QMainWindow):
 
         from hexaram.vision.ocr import ocr_diagnostics
 
-        info = {"version": __version__, "ocr_backend": self.s.ocr_backend, "error": self.c.ocr_error, **ocr_diagnostics()}
+        info = {"version": app_version(), "ocr_backend": self.s.ocr_backend, "error": self.c.ocr_error, **ocr_diagnostics()}
         QApplication.clipboard().setText(json.dumps(info, ensure_ascii=False, indent=1))
         self.btn_ocr_diag.setText("已复制，可以发给作者")
 

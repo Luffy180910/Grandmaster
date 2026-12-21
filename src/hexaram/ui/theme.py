@@ -31,17 +31,18 @@ from PySide6.QtGui import (
 )
 
 ASSETS = Path(__file__).resolve().parent / "assets"
+# 程序不再自带头像图片（仓库公开后不分发第三方版权图片）；放一张 avatar.jpg 到 assets 也会被当作默认头像
 DEFAULT_AVATAR = ASSETS / "avatar.jpg"
 
 
 def resolve_avatar(setting: str) -> str:
     """设置里的头像值 → 实际图片路径（空字符串表示画字母徽记）。
 
-    ""：程序自带的头像；"monogram"：字母徽记；其他：用户选的图片（文件不在了就退回自带头像）。
+    ""：默认（有 assets/avatar.jpg 就用它，否则字母徽记）；"monogram"：字母徽记；其他：用户选的本地图片。
     """
     if setting == "monogram":
         return ""
-    if setting and Path(setting).exists():
+    if setting and setting != "monogram" and Path(setting).exists():
         return setting
     return str(DEFAULT_AVATAR) if DEFAULT_AVATAR.exists() else ""
 
