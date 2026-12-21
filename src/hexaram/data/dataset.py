@@ -313,6 +313,19 @@ class Dataset:
     def champion_by_name(self, name: str) -> Champion | None:
         return self._champion_by_name.get(name.strip())
 
+    def champion_by_live_name(self, name: str) -> Champion | None:
+        """游戏内接口给的英雄名可能是称号（例如「德玛西亚之力」而不是「盖伦」），两种都认。"""
+        key = name.strip().replace(" ", "")
+        if not key:
+            return None
+        champ = self._champion_by_name.get(key)
+        if champ is not None:
+            return champ
+        for c in self.champions.values():
+            if c.title.replace(" ", "") == key or c.name.replace(" ", "") == key:
+                return c
+        return None
+
     def augment_by_name(self, name: str) -> Augment | None:
         return self._augment_by_name.get(name.strip())
 

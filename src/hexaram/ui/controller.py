@@ -18,11 +18,20 @@ from hexaram.data.bundled import bundled_data_root, bundled_dataset_dir, bundled
 from hexaram.engine import AugmentModel, ChampionAdvisor, ChampSelectAdvice, SelectionAdvice, advise_selection
 from hexaram.engine.items import BuildAdvice, build_advice
 from hexaram.lcu import ChampSelectState, LcuAccessDenied, LcuClient, find_credentials
-from hexaram.live import AUGMENT_LEVELS, LiveClient, LiveState
+from hexaram.live import LiveClient, LiveState
 from hexaram.vision.matcher import AugmentMatcher, DetectedCard
 
 POLL_IDLE_MS = 1000
 POLL_CHAMP_SELECT_MS = 400
+POLL_IN_GAME_MS = 500  # 游戏里读得勤一点，阵亡后尽快开始识别三选一
+
+# 截屏识别的节奏。海克斯三选一只在开局和阵亡时出现（7/11/15 级之后的那次阵亡），
+# 所以阵亡、开局和卡片正显示时连续识别，活着的时候只偶尔看一眼
+SCAN_TICK_MS = 100
+SCAN_FAST_GAP_S = 0.15  # 连续识别时两次之间至少隔这么久
+SCAN_IDLE_S = 3.0  # 活着、没有卡片时
+SCAN_START_WINDOW_S = 150  # 开局第一次三选一
+SCAN_FULL_EVERY = 6  # 复查卡名那一条时，每隔几次做一次完整识别
 IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
 PHASE_LABELS = {
     "Lobby": "在房间里", "Matchmaking": "排队中", "ReadyCheck": "确认对局", "ChampSelect": "选人中",
@@ -102,10 +111,14 @@ class Controller(QObject):
         self._last_cred_try = 0.0
         self._client_busy = False
         self._scan_busy = False
-        self._last_scan = 0.0
+        self._last_scan = 0.0  # 上次识别开始的时间
+        self._last_scan_end = 0.0
+        self._last_scan_ms = 0.0
         self._scan_misses = 0
-        self._last_level = 0
-        self._fast_until = 0.0
+        self._strip_scans = 0  # 连续做了几次「只看卡名那一条」
+        self._force_full = False
+        self._fast_until = 0.0  # 手动识别后一小段时间内连续识别
+        self._last_debug_save = 0.0
         self._queue_checked_for_select = False
         self._last_build_key: tuple | None = None
         self._last_cs_key: tuple | None = None
@@ -114,7 +127,7 @@ class Controller(QObject):
         self._client_timer.setInterval(POLL_IDLE_MS)
         self._client_timer.timeout.connect(self._poll_clients)
         self._scan_timer = QTimer(self)
-        self._scan_timer.setInterval(300)
+        self._scan_timer.setInterval(SCAN_TICK_MS)
         self._scan_timer.timeout.connect(self._maybe_scan)
 
         self._clientResult.connect(self._on_client)
@@ -351,7 +364,13 @@ class Controller(QObject):
             self._queue_checked_for_select = True
         self.snapshot = snap
         # 选人阶段读得勤一点，换英雄、重随后胜率马上跟上
-        self._client_timer.setInterval(POLL_CHAMP_SELECT_MS if snap.phase == "ChampSelect" else POLL_IDLE_MS)
+        if snap.phase == "ChampSelect":
+            interval = POLL_CHAMP_SELECT_MS
+        elif snap.phase in IN_GAME_PHASES or (snap.phase is None and snap.live is not None):
+            interval = POLL_IN_GAME_MS
+        else:
+            interval = POLL_IDLE_MS
+        self._client_timer.setInterval(interval)
 
         if snap.phase == "ChampSelect" and prev.phase != "ChampSelect":
             self._new_game_reset()
@@ -365,12 +384,9 @@ class Controller(QObject):
         live = snap.live
         if live and self.dataset:
             if self.champion_id is None and live.champion_name:
-                champ = self.dataset.champion_by_name(live.champion_name)
+                champ = self.dataset.champion_by_live_name(live.champion_name)
                 if champ:
                     self.champion_id = champ.id
-            if any(self._last_level < lvl <= live.level for lvl in AUGMENT_LEVELS):
-                self._fast_until = time.time() + 120
-            self._last_level = live.level
 
         self.clientChanged.emit(snap)
         phase = PHASE_LABELS.get(snap.phase or "", snap.phase or "")
@@ -383,8 +399,9 @@ class Controller(QObject):
         self.champion_id = None
         self.owned_augments = []
         self.history = []
-        self._last_level = 0
         self._fast_until = 0.0
+        self._force_full = False
+        self._strip_scans = 0
         self._set_selection(None)
         self.historyChanged.emit(self.history)
 
@@ -422,22 +439,41 @@ class Controller(QObject):
             return q in self.settings.queue_ids
         return not (live and live.game_mode)  # 都不知道时照常识别
 
-    def _maybe_scan(self) -> None:
-        if not self.settings.auto_scan or self.scanner is None or self._scan_busy:
-            return
+    def scan_mode(self) -> str:
+        """fast：连续识别；idle：偶尔看一眼；normal：拿不到游戏内数据时按设置的间隔；off：不识别。
+
+        三选一只在开局和阵亡时出现，所以阵亡、开局、卡片正显示（等重随和关闭）时连续识别。
+        """
+        if not self.settings.auto_scan or self.scanner is None:
+            return "off"
         snap = self.snapshot
         in_game = snap.phase in IN_GAME_PHASES or (snap.phase is None and snap.live is not None)
         if not in_game or not self.is_mayhem():
+            return "off"
+        if self.current_selection is not None or time.time() < self._fast_until:
+            return "fast"
+        live = snap.live
+        if live is None:
+            return "normal"
+        if live.is_dead or live.game_time < SCAN_START_WINDOW_S:
+            return "fast"
+        return "idle"
+
+    def _maybe_scan(self) -> None:
+        if self._scan_busy:
+            return
+        mode = self.scan_mode()
+        if mode == "off":
             return
         now = time.time()
-        live = snap.live
-        fast = (
-            self.current_selection is not None
-            or now < self._fast_until
-            or (live is not None and live.game_time < 150)
-        )
-        interval = self.settings.scan_interval_ms / 1000 if fast else 4.0
-        if now - self._last_scan >= interval:
+        if mode == "fast":
+            # 上一次识别结束后马上开始下一次；机器慢、识别耗时长时多歇一会儿，不把一个核占满
+            due = now - self._last_scan_end >= max(SCAN_FAST_GAP_S, self._last_scan_ms / 1000 * 0.5)
+        elif mode == "normal":
+            due = now - self._last_scan >= self.settings.scan_interval_ms / 1000
+        else:
+            due = now - self._last_scan >= SCAN_IDLE_S
+        if due:
             self.scan_now(manual=False)
 
     def scan_now(self, manual: bool = True) -> None:
@@ -448,11 +484,22 @@ class Controller(QObject):
             return
         self._scan_busy = True
         self._last_scan = time.time()
+        if manual:
+            self._fast_until = time.time() + 20  # 手动识别之后连续看一会儿
+        # 卡片正显示时只看卡名那一条（重随后换了哪张一眼就能看出来），隔几次做一次完整识别
+        strip_boxes = None
+        sel = self.current_selection
+        if not manual and sel is not None and not self._force_full and self._strip_scans < SCAN_FULL_EVERY:
+            strip_boxes = [c.box for c in sel.cards]
+            self._strip_scans += 1
+        else:
+            self._strip_scans = 0
+        self._force_full = False
         scanner = self.scanner
 
         def job():
             try:
-                result = scanner.scan(require_window=not manual)
+                result = scanner.scan(require_window=not manual, strip_boxes=strip_boxes)
             except Exception as exc:
                 self.statusChanged.emit("scan", f"识别出错：{exc.__class__.__name__}: {exc}")
                 result = None
@@ -462,15 +509,23 @@ class Controller(QObject):
 
     def _on_scan(self, result, manual: bool) -> None:
         self._scan_busy = False
+        self._last_scan_end = time.time()
         if result is None:
             if manual:
                 self.statusChanged.emit("scan", "没有找到游戏窗口")
             return
-        cards = [c for c in result.cards]
+        self._last_scan_ms = result.elapsed_ms
+        cards = list(result.cards)
+        prev = self.current_selection
+        if result.strip and prev is not None and len(cards) < len(prev.cards):
+            # 卡名那一条没读全：重随动画还没播完，或者已经选完关掉了。先保留当前提示，马上做一次完整识别
+            self._force_full = True
+            return
         if len(cards) >= 2:
             self._scan_misses = 0
             self.handle_cards(cards, result.window)
-            self.statusChanged.emit("scan", f"识别到 {len(cards)} 张卡（{result.elapsed_ms:.0f} ms）")
+            kind = "复查" if result.strip else "识别"
+            self.statusChanged.emit("scan", f"{kind}到 {len(cards)} 张卡（{result.elapsed_ms:.0f} ms）")
         else:
             self._scan_misses += 1
             if manual:
@@ -478,6 +533,44 @@ class Controller(QObject):
                 self.statusChanged.emit("scan", f"没有识别到海克斯卡片（OCR 读到：{texts}）")
             if self._scan_misses >= 2 and self.current_selection is not None:
                 self._set_selection(None)
+        self._maybe_save_debug(result, manual, len(cards))
+
+    def _maybe_save_debug(self, result, manual: bool, n_cards: int) -> None:
+        """保存识别不完整的截图（设置里可以关），用来对照真实画面校准。"""
+        if not getattr(self.settings, "scan_debug", True) or result.strip or result.image is None:
+            return
+        now = time.time()
+        live = self.snapshot.live
+        if manual:
+            reason = "manual"
+        elif 0 < n_cards < 3:
+            reason = f"partial{n_cards}"  # 三选一只认出了一两张
+            if now - self._last_debug_save < 3:
+                return
+        elif n_cards == 0 and live is not None and live.is_dead:
+            reason = "dead-none"  # 阵亡时什么都没认出来（可能根本没有三选一，所以存得少）
+            if now - self._last_debug_save < 20:
+                return
+        else:
+            return
+        self._last_debug_save = now
+        directory = self.debug_dir()
+
+        def job():
+            from hexaram.vision.debug import save_scan_debug
+
+            try:
+                save_scan_debug(directory, result, reason)
+            except OSError:
+                pass
+
+        self.executor.submit(job)
+
+    @staticmethod
+    def debug_dir():
+        from hexaram.config import app_data_dir
+
+        return app_data_dir() / "scan-debug"
 
     def handle_cards(self, cards: list[DetectedCard], window) -> None:
         """根据识别到的卡片计算建议（也供测试和手动模拟调用）。"""

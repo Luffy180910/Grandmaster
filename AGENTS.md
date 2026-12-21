@@ -36,6 +36,7 @@
 - **数据目录**：`meta.json`、`augments.json`、`heroes.json`、`hero_augments.json` 必需；`core_builds.json`、`hero_augment_items.json`、`item_metadata.json`、`bands/<casual|mid|high>/` 可选。
 - **海克斯评分**：以英雄胜率为基线，在 logit 空间估计每个海克斯跨英雄的平均效应作为先验，再做 Beta-Binomial 收缩，`Δ = 收缩胜率 − 英雄基线`。卡池阈值以下的稀疏组合不参与排名和重随期望。档位 S ≥ 3.5、A ≥ 1.5、B ≥ 0、C ≥ −3.5（百分点）。
 - **分段对比**（`engine/bands.py`）：`Δ前5% − Δ娱乐局`，只显示两边各 ≥ 300 局、差值 ≥ 随机波动 3 倍、且 ≥ 2 个百分点的组合（16.24 约占 4%）。阈值放松会把大量运气当成规律。
+- **识别节奏**：三选一只在开局和阵亡时出现（7/11/15 级解锁后要等阵亡才能选），所以按 Live Client 的 `isDead` 和开局时间决定是否连续识别；卡片显示时只复查卡名那一条。Windows OCR 会把同一高度的三个卡名合成一行，`matcher.split_words` 按字间距拆开。识别不完整的截图保存在用户目录的 `scan-debug/`，校准截图区域和匹配时以这些真实截图为准。
 - **全部是相关关系**：海克斯按对局结束时持有统计，任务型和后期海克斯受对局时长影响；装备统计也有同样的偏差。文字里不要编因果解释。
 - **改算法前**先看 `tests/test_stats.py`、`test_augment_model.py`、`test_reroll.py`、`test_bands.py`、`test_real_data.py`，保证阈值和不变量不被破坏。
 

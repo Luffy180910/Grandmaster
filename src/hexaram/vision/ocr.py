@@ -13,7 +13,7 @@ import asyncio
 import sys
 from typing import Protocol
 
-from hexaram.vision.matcher import Box, OcrLine
+from hexaram.vision.matcher import Box, OcrLine, split_words
 
 
 class OcrUnavailable(RuntimeError):
@@ -118,13 +118,12 @@ class WindowsOcrBackend:
         _ensure_com()
         from winrt.windows.storage.streams import DataWriter
 
-        img = image.convert("RGBA")
+        img = image
         scale = 1.0
         if max(img.size) > self.max_dim:
             scale = self.max_dim / max(img.size)
-            img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
-        r, g, b, a = img.split()
-        bgra = Image.merge("RGBA", (b, g, r, a)).tobytes()
+            img = img.resize((int(img.width * scale), int(img.height * scale)), Image.BILINEAR)
+        bgra = img.convert("RGBA").tobytes("raw", "BGRA")
 
         writer = DataWriter()
         writer.write_bytes(bgra)
@@ -139,15 +138,12 @@ class WindowsOcrBackend:
         result = asyncio.run(_run())
         out: list[OcrLine] = []
         for line in result.lines:
-            words = list(line.words)
-            if not words:
-                continue
-            box = None
-            for w in words:
+            words = []
+            for w in line.words:
                 r_ = w.bounding_rect
-                wb = Box(r_.x / scale, r_.y / scale, r_.width / scale, r_.height / scale)
-                box = wb if box is None else box.union(wb)
-            out.append(OcrLine(text=line.text, box=box))
+                words.append((w.text, Box(r_.x / scale, r_.y / scale, r_.width / scale, r_.height / scale)))
+            # 三张卡的名字常被识别成同一行，按字间距拆开
+            out.extend(split_words(words))
         return out
 
 

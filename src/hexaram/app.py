@@ -130,6 +130,35 @@ def selftest(log_path: str | None = None) -> int:
                     backend = pool.submit(WindowsOcrBackend, "en-US").result(timeout=30)
                     lines = pool.submit(backend.recognize, img).result(timeout=30)
                 checks["winocr_thread"] = any("hello" in ln.text.lower() for ln in lines)
+
+                # 识别耗时：1080p 游戏窗口的默认截图区域 1613x648、以前放大 1.5 倍的做法、只看卡名那一条。只是记录，失败不影响自检结果
+                try:
+                    import time as _t
+
+                    from hexaram.vision.scanner import upscale_for
+
+                    region = Image.new("RGB", (1613, 648), (20, 24, 30))
+                    d = ImageDraw.Draw(region)
+                    small = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 24)
+                    for x, text in ((120, "Hello Mayhem"), (660, "Second Card"), (1200, "Third Option")):
+                        d.text((x, 300), text, font=small, fill=(240, 230, 200))
+                        d.text((x, 360), "some longer description text here", font=small, fill=(180, 180, 180))
+                    eng = WindowsOcrBackend("en-US")
+                    timing = {}
+                    for label, im in (
+                        ("full_1080p", region.resize((int(1613 * upscale_for(1080)), int(648 * upscale_for(1080))))),
+                        ("full_old_x1.5", region.resize((2419, 972))),
+                        ("strip", region.crop((0, 270, 1613, 350))),
+                    ):
+                        best = 1e9
+                        for _ in range(3):
+                            t0 = _t.perf_counter()
+                            eng.recognize(im)
+                            best = min(best, (_t.perf_counter() - t0) * 1000)
+                        timing[label] = round(best)
+                    checks["ocr_ms"] = timing
+                except Exception as exc:  # noqa: BLE001
+                    checks["ocr_ms"] = {"error": f"{exc.__class__.__name__}: {exc}"}
             except Exception:
                 checks["winocr"] = False
                 checks["winocr_error"] = traceback.format_exc()

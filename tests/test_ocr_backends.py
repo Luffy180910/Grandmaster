@@ -69,3 +69,24 @@ def test_rapidocr_chinese():
     lines = RapidOcrBackend().recognize(_render("鼓声暴起 低音轰鸣", cjk=True))
     m = AugmentMatcher({7: "鼓声暴起 低音轰鸣"})
     assert any(m.match_text(ln.text) == (7, 100.0) for ln in lines)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows OCR 只在 Windows 上可用")
+def test_windows_ocr_splits_far_apart_words_on_one_line():
+    """三张卡的名字在同一高度：Windows OCR 会合成一行，拆开后应该是三段。"""
+    from PIL import Image, ImageDraw, ImageFont
+
+    from hexaram.vision.ocr import OcrUnavailable, WindowsOcrBackend
+
+    try:
+        backend = WindowsOcrBackend("en-US")
+    except OcrUnavailable as exc:
+        pytest.skip(str(exc))
+    img = Image.new("RGB", (1600, 200), (20, 24, 30))
+    font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 36)
+    d = ImageDraw.Draw(img)
+    for x, text in ((80, "Hello Mayhem"), (640, "Second Card"), (1200, "Third Option")):
+        d.text((x, 80), text, font=font, fill=(240, 230, 200))
+    texts = [ln.text.lower() for ln in backend.recognize(img)]
+    assert len(texts) == 3, texts
+    assert "hello" in texts[0] and "second" in texts[1] and "third" in texts[2]

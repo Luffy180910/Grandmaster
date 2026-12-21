@@ -684,6 +684,16 @@ class MainWindow(QMainWindow):
         self.chk_overlay.toggled.connect(self._on_overlay_toggled)
         self._row(form3, "", self.chk_auto)
         self._row(form3, "", self.chk_overlay)
+        self.chk_debug = QCheckBox("保存识别不完整的截图（最近 40 张，用来排查）")
+        self.chk_debug.setChecked(s.scan_debug)
+        self.chk_debug.toggled.connect(lambda v: self._set("scan_debug", v))
+        self.btn_debug_dir = QPushButton("打开截图文件夹")
+        self.btn_debug_dir.clicked.connect(self._open_debug_dir)
+        debug_row = QHBoxLayout()
+        debug_row.addWidget(self.chk_debug)
+        debug_row.addWidget(self.btn_debug_dir)
+        debug_row.addStretch(1)
+        self._row(form3, "", debug_row)
         self.chk_hud_champ = QCheckBox("选人时在客户端上显示胜率面板")
         self.chk_hud_champ.setChecked(s.hud_champ_select)
         self.chk_hud_champ.toggled.connect(lambda v: self._set_hud("hud_champ_select", v))
@@ -790,6 +800,11 @@ class MainWindow(QMainWindow):
     def _on_ocr_detail(self, error: str) -> None:
         self.ocr_detail.setText(("OCR 没能启动：\n" + error) if error else "")
         self.ocr_detail.setVisible(bool(error))
+
+    def _open_debug_dir(self) -> None:
+        d = self.c.debug_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(d)))
 
     def _copy_ocr_diagnostics(self) -> None:
         import json

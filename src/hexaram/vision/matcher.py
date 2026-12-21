@@ -87,6 +87,39 @@ class OcrLine:
     confidence: float = 1.0
 
 
+def split_words(words: list[tuple[str, Box]], gap_ratio: float = 2.0) -> list[OcrLine]:
+    """把 OCR 的一行按字间距拆成几段。
+
+    三张卡的名字在同一高度，Windows OCR 经常把它们识别成一整行（「装甲冲击 高压锅 尖端发明家」），
+    整行去匹配就一张都对不上。同一个名字里的字挨得很近，两张卡之间隔得很远，
+    间距超过字高的 ``gap_ratio`` 倍就断开。
+    """
+    words = [(t, b) for t, b in words if t.strip()]
+    if not words:
+        return []
+    words.sort(key=lambda tb: tb[1].x)
+    heights = sorted(b.h for _, b in words)
+    h = max(heights[len(heights) // 2], 1.0)
+    out: list[OcrLine] = []
+    seg: list[tuple[str, Box]] = [words[0]]
+    for t, b in words[1:]:
+        prev = seg[-1][1]
+        if b.x - prev.right > h * gap_ratio:
+            out.append(_join(seg))
+            seg = [(t, b)]
+        else:
+            seg.append((t, b))
+    out.append(_join(seg))
+    return out
+
+
+def _join(seg: list[tuple[str, Box]]) -> OcrLine:
+    box = seg[0][1]
+    for _, b in seg[1:]:
+        box = box.union(b)
+    return OcrLine(" ".join(t for t, _ in seg), box)
+
+
 @dataclass(frozen=True)
 class DetectedCard:
     augment_id: int
