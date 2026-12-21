@@ -169,7 +169,8 @@ def test_controller_prefers_newer_manual_update(qapp, tmp_path, monkeypatch):
     newer, _, _ = make_repo(tmp_path / "n", seq=11)
     DataSource(tmp_path / "cache").import_local(newer)  # 模拟手动联网更新过
     monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(bundled))
-    settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none")
+    settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none",
+                        auto_update_data=False, auto_update_app=False)
     settings.save = lambda *a, **k: None
     c = Controller(settings)
     c.start()
@@ -213,3 +214,63 @@ def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
     assert checks["font_kai"] and checks["jpeg_plugin"] and checks["svg"]
     assert all(checks[f"page{i}"] for i in range(4))
     assert checks["dataset"] is False and code == 1  # 夹具英雄不足 100 个，按设计判为失败
+
+
+def test_controller_online_check_does_not_redownload_bundled_data(qapp, tmp_path, monkeypatch):
+    """自带数据已是最新：联网只读清单，状态显示「已是最新」，缓存目录保持为空。"""
+    import time
+
+    from hexaram.config import Settings
+    from hexaram.data import DataSource
+    from hexaram.ui.controller import Controller
+    from tests.test_source import M1, FakeHttp, make_repo, serve
+
+    root, manifest, files = make_repo(tmp_path, seq=9)
+    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
+    settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none", auto_update_app=False)
+    settings.save = lambda *a, **k: None
+    c = Controller(settings)
+    http = FakeHttp(serve(manifest, files, M1, "data-v9"))
+    c.source = DataSource(tmp_path / "cache", mirrors=[M1], session=http)
+    statuses = []
+    c.statusChanged.connect(lambda k, m: statuses.append((k, m)))
+    monkeypatch.setattr(c, "_poll_clients", lambda: None)
+    c.start()
+    try:
+        deadline = time.time() + 5
+        while time.time() < deadline and not any("已是最新" in m for k, m in statuses if k == "data"):
+            qapp.processEvents()
+            time.sleep(0.02)
+        assert any("已是最新" in m for k, m in statuses if k == "data")
+        assert http.calls == [M1.format(ref="main", path="latest.json")]
+        assert c.source.current() is None
+        assert str(c.dataset.directory).startswith(str(root))
+    finally:
+        c.shutdown()
+
+
+def test_network_jobs_do_not_block_client_polling(qapp, tmp_path, monkeypatch):
+    """联网卡住（国内连 GitHub 常见）时，读客户端仍然马上执行。"""
+    import threading
+    import time
+
+    from hexaram.config import Settings
+    from hexaram.ui.controller import Controller
+
+    settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none",
+                        auto_update_data=False, auto_update_app=False)
+    settings.save = lambda *a, **k: None
+    c = Controller(settings)
+    release = threading.Event()
+    for _ in range(4):
+        c._net.submit(release.wait, 10)  # 把联网线程全部占满
+    polled = threading.Event()
+    monkeypatch.setattr(c, "_poll_job", lambda: (polled.set(), c._clientResult.emit(c.snapshot)))
+    try:
+        t0 = time.monotonic()
+        c._poll_clients()
+        assert polled.wait(2)
+        assert time.monotonic() - t0 < 1
+    finally:
+        release.set()
+        c.shutdown()

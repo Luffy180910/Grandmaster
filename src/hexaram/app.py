@@ -7,6 +7,7 @@ import sys
 
 def main(argv: list[str] | None = None) -> int:
     try:
+        from PySide6.QtCore import QTimer
         from PySide6.QtWidgets import QApplication, QMessageBox
     except ImportError:
         print('缺少界面依赖，请运行：pip install "hex-aram-assistant[gui,winocr]"', file=sys.stderr)
@@ -44,8 +45,9 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             QMessageBox.warning(window, "热键设置有误", str(exc))
 
-    controller.start()
+    # 先把窗口显示出来，再读数据、连客户端，打开程序时不会干等
     window.show()
+    QTimer.singleShot(0, controller.start)
     code = app.exec()
     for hk in hotkeys:
         hk.stop()

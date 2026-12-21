@@ -21,6 +21,8 @@ from hexaram.lcu import ChampSelectState, LcuAccessDenied, LcuClient, find_crede
 from hexaram.live import AUGMENT_LEVELS, LiveClient, LiveState
 from hexaram.vision.matcher import AugmentMatcher, DetectedCard
 
+POLL_IDLE_MS = 1000
+POLL_CHAMP_SELECT_MS = 400
 IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
 PHASE_LABELS = {
     "Lobby": "在房间里", "Matchmaking": "排队中", "ReadyCheck": "确认对局", "ChampSelect": "选人中",
@@ -70,7 +72,10 @@ class Controller(QObject):
     def __init__(self, settings: Settings, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.settings = settings
-        self.executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="hexaram")
+        # 三个独立的线程池：联网（数据、程序更新）再慢，也不会耽误读客户端和截屏识别
+        self._net = ThreadPoolExecutor(max_workers=2, thread_name_prefix="hexaram-net")
+        self._poll = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hexaram-poll")
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hexaram-ocr")  # OCR 初始化和截屏识别
         self.source = DataSource(settings.resolved_data_dir(), mirrors=settings.manifest_mirrors or None)
 
         self.dataset: Dataset | None = None
@@ -102,7 +107,7 @@ class Controller(QObject):
         self._last_cs_key: tuple | None = None
 
         self._client_timer = QTimer(self)
-        self._client_timer.setInterval(1000)
+        self._client_timer.setInterval(POLL_IDLE_MS)
         self._client_timer.timeout.connect(self._poll_clients)
         self._scan_timer = QTimer(self)
         self._scan_timer.setInterval(300)
@@ -140,6 +145,7 @@ class Controller(QObject):
             self.check_app_update(auto=True)
         self._client_timer.start()
         self._scan_timer.start()
+        self._poll_clients()  # 不用等第一个定时周期
 
     def shutdown(self) -> None:
         self._client_timer.stop()
@@ -150,7 +156,8 @@ class Controller(QObject):
                 self.updater.apply_on_exit(self.update_state["update"])
             except Exception:
                 pass
-        self.executor.shutdown(wait=False, cancel_futures=True)
+        for pool in (self._net, self._poll, self.executor):
+            pool.shutdown(wait=False, cancel_futures=True)
 
     # ================================================================== 数据
     def _load_dataset(self, directory, manifest: dict | None = None, source: str | None = None) -> None:
@@ -181,14 +188,20 @@ class Controller(QObject):
             self._load_dataset(self.dataset.directory, getattr(self, "_manifest", None))
 
     def update_data(self) -> None:
+        # 手上的数据（例如安装包自带的）已经是线上最新一期时，只读一下 latest.json，不再下载
+        have = self.dataset.meta.seq if self.dataset is not None else None
+
         def job():
             try:
-                local = self.source.sync(progress=lambda name, i, n: self.statusChanged.emit("data", f"下载数据 {i}/{n}：{name}"))
+                local = self.source.sync(
+                    progress=lambda name, i, n: self.statusChanged.emit("data", f"下载新数据 {i}/{n}"),
+                    newer_than=have,
+                )
                 self._dataResult.emit(local, "")
             except (DataSourceError, OSError) as exc:
-                self._dataResult.emit(None, str(exc))
+                self._dataResult.emit(None, str(exc) or exc.__class__.__name__)
 
-        self.executor.submit(job)
+        self._net.submit(job)
 
     def import_local_data(self, path: str) -> None:
         def job():
@@ -197,9 +210,12 @@ class Controller(QObject):
             except (DataSourceError, OSError, ValueError, KeyError) as exc:
                 self._dataResult.emit(None, f"导入失败：{exc}")
 
-        self.executor.submit(job)
+        self._net.submit(job)
 
     def _on_data(self, local, error: str) -> None:
+        if local is None and not error and self.dataset is not None:
+            self.statusChanged.emit("data", self.dataset.describe() + "（已是最新）")
+            return
         if local is None:
             if self.dataset is not None:
                 # 连不上更新源很常见（例如国内访问 GitHub），继续用本地或安装包自带的数据
@@ -253,12 +269,12 @@ class Controller(QObject):
         if self._client_busy:
             return
         self._client_busy = True
-        self.executor.submit(self._poll_job)
+        self._poll.submit(self._poll_job)
 
     def _poll_job(self) -> None:
         snap = ClientSnapshot(owned_champions=self.snapshot.owned_champions)
         try:
-            if self._lcu is None and time.time() - self._last_cred_try > 3:
+            if self._lcu is None and time.time() - self._last_cred_try > 2:
                 self._last_cred_try = time.time()
                 try:
                     creds = find_credentials(self.settings.extra_lockfile_dirs)
@@ -297,6 +313,8 @@ class Controller(QObject):
         if snap.queue_id is not None and snap.phase == "ChampSelect":
             self._queue_checked_for_select = True
         self.snapshot = snap
+        # 选人阶段读得勤一点，换英雄、重随后胜率马上跟上
+        self._client_timer.setInterval(POLL_CHAMP_SELECT_MS if snap.phase == "ChampSelect" else POLL_IDLE_MS)
 
         if snap.phase == "ChampSelect" and prev.phase != "ChampSelect":
             self._new_game_reset()
@@ -484,13 +502,13 @@ class Controller(QObject):
             if auto:
                 self._download_job(upd)
 
-        self.executor.submit(job)
+        self._net.submit(job)
 
     def download_app_update(self) -> None:
         upd = self.update_state.get("update")
         if upd is None or self.update_state.get("state") != "available":
             return
-        self.executor.submit(self._download_job, upd)
+        self._net.submit(self._download_job, upd)
 
     def _download_job(self, upd) -> None:
         self._updateResult.emit({"state": "downloading", "text": f"正在下载 v{upd.version}…", "update": upd})
