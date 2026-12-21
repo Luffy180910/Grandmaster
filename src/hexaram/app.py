@@ -88,12 +88,22 @@ def selftest(log_path: str | None = None) -> int:
         probe.save(str(jpg), "JPG")
         checks["jpeg_plugin"] = not QImage(str(jpg)).isNull()
         checks["svg"] = not QImage(str(ASSETS / "check.svg")).isNull()
-        settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, ocr_backend="none")
+        settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, auto_update_app=False,
+                            ocr_backend="none")
         settings.save = lambda *a, **k: None
         controller = Controller(settings)
         window = MainWindow(controller, AugmentOverlay(theme=theme), theme)
         controller.start()
         checks["dataset"] = controller.dataset is not None and len(controller.dataset.champions) > 100
+        # 分段对比在后台读取，等它一会儿
+        import time as _time
+
+        deadline = _time.time() + 10
+        while controller.band_gaps is None and _time.time() < deadline:
+            app.processEvents()
+            _time.sleep(0.02)
+        bg = controller.band_gaps
+        checks["band_gaps"] = bg is not None and sum(len(bg.for_champion(c)) for c in controller.dataset.champions) > 50
         window.show()
         for i in range(4):
             window.show_page(i)

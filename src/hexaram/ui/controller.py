@@ -62,12 +62,14 @@ class Controller(QObject):
     hotkeyPressed = Signal()  # 可从任意线程发出
     ocrDetailChanged = Signal(str)  # 完整的 OCR 错误（空字符串表示正常）
     updateChanged = Signal(object)  # 程序更新状态 dict(state, text, update)
+    bandGapsChanged = Signal()  # 分段对比（前 5% vs 娱乐局）算好了
 
     _clientResult = Signal(object)
     _scanResult = Signal(object, bool)
     _dataResult = Signal(object, str)
     _ocrResult = Signal(object, str)
     _updateResult = Signal(object)
+    _bandResult = Signal(object, object)
 
     def __init__(self, settings: Settings, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -83,6 +85,8 @@ class Controller(QObject):
         self._data_source = ""
         self.model: AugmentModel | None = None
         self.advisor: ChampionAdvisor | None = None
+        self.band_gaps = None  # hexaram.engine.BandComparison，后台读取
+        self._band_dir = None
         self.scanner = None
         self._ocr_backend = None
         self.ocr_error = ""  # 完整的 OCR 错误信息，设置页显示
@@ -119,6 +123,7 @@ class Controller(QObject):
         self._ocrResult.connect(self._on_ocr)
         self.hotkeyPressed.connect(lambda: self.scan_now(manual=True))
         self._updateResult.connect(self._on_update_state)
+        self._bandResult.connect(self._on_band_gaps)
         self.updater = None  # hexaram.updater.AppUpdater，start() 时创建
         self.update_state: dict = {"state": "idle", "text": "", "update": None}
 
@@ -177,9 +182,41 @@ class Controller(QObject):
             self.scanner.matcher = AugmentMatcher(ds.augment_names())
         suffix = f"（{self._data_source}）" if getattr(self, "_data_source", "") else ""
         self.statusChanged.emit("data", ds.describe() + suffix)
+        self._load_band_gaps(ds)
         self.datasetChanged.emit(ds)
         self._refresh_champ_select()
         self._refresh_build()
+
+    def _load_band_gaps(self, ds: Dataset) -> None:
+        """后台读取前 5% 和娱乐局两个分段做对比；切换分段不用重读（同一个数据目录）。"""
+        directory = ds.directory
+        if directory is None or directory == self._band_dir:
+            return
+        self._band_dir = directory
+        self.band_gaps = None
+        excluded = tuple(ds.meta.excluded_augments)
+
+        def job():
+            from hexaram.engine.bands import BandComparison
+
+            try:
+                result = BandComparison.load(directory, excluded=excluded)
+            except (OSError, ValueError, KeyError):
+                result = None
+            self._bandResult.emit(directory, result)
+
+        self.executor.submit(job)
+
+    def _on_band_gaps(self, directory, result) -> None:
+        if directory != self._band_dir:
+            return  # 期间又换了数据
+        self.band_gaps = result
+        self.bandGapsChanged.emit()
+
+    def band_gap(self, champion_id: int | None, augment_id: int):
+        if self.band_gaps is None or champion_id is None:
+            return None
+        return self.band_gaps.get(champion_id, augment_id)
 
     def set_band(self, band: str) -> None:
         self.settings.band = band

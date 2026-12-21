@@ -13,7 +13,7 @@
 可以在任何平台上运行和测试。
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 MAYHEM_QUEUE_IDS = (2400,)
 MAYHEM_GAME_MODE = "KIWI"

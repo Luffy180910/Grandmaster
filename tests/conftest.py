@@ -117,6 +117,15 @@ def write_dataset(directory: Path, with_band: bool = True) -> Path:
             "1": {"101": rec(2000, 1400), "102": rec(2000, 1100), "103": rec(2000, 1200), "105": rec(10, 6)},
             "2": {"101": rec(2000, 1000), "102": rec(2000, 800), "103": rec(2000, 900)},
         }
+        # 娱乐局：弱英雄的 102 在娱乐局明显更好（分段对比只会标出这一个）
+        files["bands/casual/heroes.json"] = {
+            "1": {"name": "强英雄", "title": "测试一号", "games": 20000, "wins": 12000},
+            "2": {"name": "弱英雄", "title": "测试二号", "games": 20000, "wins": 8800},
+        }
+        files["bands/casual/hero_augments.json"] = {
+            "1": {"101": rec(4000, 2600), "102": rec(4000, 2200), "103": rec(4000, 2400)},
+            "2": {"101": rec(4000, 2000), "102": rec(4000, 2000), "103": rec(4000, 1800)},
+        }
     for rel, content in files.items():
         path = directory / rel
         path.parent.mkdir(parents=True, exist_ok=True)

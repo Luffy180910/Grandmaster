@@ -239,8 +239,13 @@ class AugmentCardView(QFrame):
         self.advice = QLabel()
         self.advice.setFont(theme.font("ui", 13, QFont.DemiBold))
         self.advice.setWordWrap(True)
+        self.band = QLabel()  # 分段对比：前 5% 和娱乐局差得明显时才显示
+        self.band.setFont(theme.font("ui", 12))
+        self.band.setWordWrap(True)
+        self.band.hide()
         self.reasons = label("", "faint", wrap=True)
         lay.addWidget(self.advice)
+        lay.addWidget(self.band)
         lay.addWidget(self.reasons, 1)
 
         self.btn_owned = QPushButton("我选了这张")
@@ -249,7 +254,7 @@ class AugmentCardView(QFrame):
         self.btn_owned.clicked.connect(lambda: self.augment_id is not None and self.ownedClicked.emit(self.augment_id))
         lay.addWidget(self.btn_owned, 0, Qt.AlignRight)
 
-    def set_card(self, card: CardAdvice) -> None:
+    def set_card(self, card: CardAdvice, band_gap=None) -> None:
         t, s = self.theme, card.score
         self.augment_id = s.augment.id
         self.badge.set_tier(s.tier)
@@ -262,11 +267,24 @@ class AugmentCardView(QFrame):
         self.advice.setText(card.label)
         color = t.palette.brass if card.is_best or card.action == "reroll" else t.palette.fog
         self.advice.setStyleSheet(f"color: {color};")
+        self.set_band_gap(band_gap)
         reasons = list(s.reasons) + ([f"注意：{s.unreliable}"] if s.unreliable else [])
         self.reasons.setText("\n".join(reasons))
         self.setProperty("best", "true" if card.is_best else "false")
         self.style().unpolish(self)
         self.style().polish(self)
+
+
+    def set_band_gap(self, gap) -> None:
+        """gap 为 hexaram.engine.BandGap 或 None。"""
+        if gap is None:
+            self.band.hide()
+            return
+        color = self.theme.palette.up if gap.favors_high else self.theme.palette.down
+        self.band.setText(gap.text)
+        self.band.setToolTip(gap.detail)
+        self.band.setStyleSheet(f"color: {color};")
+        self.band.show()
 
 
 class EmptyHint(QFrame):

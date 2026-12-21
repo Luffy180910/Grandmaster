@@ -145,6 +145,7 @@ class MainWindow(QMainWindow):
         c.historyChanged.connect(self._on_history)
         c.ocrDetailChanged.connect(self._on_ocr_detail)
         c.updateChanged.connect(self._on_update)
+        c.bandGapsChanged.connect(self._on_band_gaps)
 
         self.apply_profile()
         self.apply_theme()
@@ -355,8 +356,10 @@ class MainWindow(QMainWindow):
         rank_head.addStretch(1)
         rank_head.addWidget(self.rarity_seg)
         left.addLayout(rank_head)
-        self.rank_table = QTableWidget(0, 5)
-        self.rank_table.setHorizontalHeaderLabels(["", "海克斯", "档位", "Δ胜率", "依据"])
+        self.rank_table = QTableWidget(0, 6)
+        self.rank_table.setHorizontalHeaderLabels(["", "海克斯", "档位", "Δ胜率", "分段", "依据"])
+        self.rank_table.horizontalHeaderItem(4).setToolTip(
+            "前 5% 玩家和娱乐局玩家用这张卡的差别，只显示明显超出随机波动的")
         self.rank_table.verticalHeader().setVisible(False)
         self.rank_table.setShowGrid(False)
         self.rank_table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -416,9 +419,16 @@ class MainWindow(QMainWindow):
             table.setItem(r, 1, _cell(s.augment.name, t, bold=True))
             table.setItem(r, 2, _cell(s.tier, t, num=True, color=t.tier_color(s.tier), bold=True))
             table.setItem(r, 3, _cell(f"{s.delta_pp:+.1f}%", t, num=True, color=t.delta_color(s.delta_pp)))
+            gap = self.c.band_gap(cid, s.augment.id)
+            if gap is not None:
+                band = _cell(gap.short, color=t.color("up") if gap.favors_high else t.color("down"))
+                band.setToolTip(f"{gap.text}\n{gap.detail}")
+            else:
+                band = _cell("")
+            table.setItem(r, 4, band)
             reasons = "；".join(list(s.reasons) + ([f"注意：{s.unreliable}"] if s.unreliable else []))
-            table.setItem(r, 4, _cell(reasons, color=t.color("fog")))
-            table.item(r, 4).setToolTip(reasons)
+            table.setItem(r, 5, _cell(reasons, color=t.color("fog")))
+            table.item(r, 5).setToolTip(reasons)
             table.item(r, 1).setData(Qt.UserRole, s.augment.id)
 
     def _on_selection(self, view: SelectionView | None) -> None:
@@ -430,14 +440,22 @@ class MainWindow(QMainWindow):
         head, _, rest = a.summary.partition("；")
         self.aug_verdict.set_text(head, (rest.replace("；", "。") + "。") if rest else "")
         self.cards_empty.hide()
+        gaps = [self.c.band_gap(card.score.champion_id, card.score.augment.id) for card in a.cards]
         for i, v in enumerate(self.card_views):
             if i < len(a.cards):
-                v.set_card(a.cards[i])
+                v.set_card(a.cards[i], gaps[i])
                 v.show()
             else:
                 v.hide()
         if self.overlay and self.s.overlay_enabled and view.window is not None:
-            self.overlay.show_advice(view.window, a, [c.box for c in view.cards])
+            self.overlay.show_advice(view.window, a, [c.box for c in view.cards], gaps)
+
+    def _on_band_gaps(self) -> None:
+        """分段对比在后台算好后补上（启动时数据先出来，这一列稍后出现）。"""
+        self._refresh_ranking()
+        view = self.c.current_selection
+        if view is not None and not self.cards_empty.isVisible():
+            self._on_selection(view)
 
     def visible_cards(self) -> list[AugmentCardView]:
         return [v for v in self.card_views if not v.isHidden()]

@@ -29,16 +29,23 @@ class Badge:
     advice: str
     stats: str
     highlight: bool
+    band: str = ""  # 分段对比，例如「高分段 +4.7」；不明显时为空
+    band_high: bool = True
 
 
-def badges_from_advice(advice: SelectionAdvice, boxes: list[Box]) -> list[Badge]:
+def badges_from_advice(advice: SelectionAdvice, boxes: list[Box], band_gaps: list | None = None) -> list[Badge]:
     out = []
-    for card, box in zip(advice.cards, boxes):
+    gaps = list(band_gaps or [])
+    for i, (card, box) in enumerate(zip(advice.cards, boxes)):
         s = card.score
         stats = f"胜率 {s.win_rate:.1%}"
         if s.games:
             stats += f"，{_fmt_games(s.games)}局"
-        out.append(Badge(box, s.tier, f"{s.delta_pp:+.1f}%", s.delta_pp, card.label, stats, card.is_best))
+        gap = gaps[i] if i < len(gaps) else None
+        out.append(Badge(
+            box, s.tier, f"{s.delta_pp:+.1f}%", s.delta_pp, card.label, stats, card.is_best,
+            gap.short if gap is not None else "", bool(gap.favors_high) if gap is not None else True,
+        ))
     return out
 
 
@@ -80,9 +87,9 @@ class AugmentOverlay(QWidget):
         return (x - ox) / dpr, (y - oy) / dpr
 
     # ------------------------------------------------------------------ 接口
-    def show_advice(self, window: Rect, advice: SelectionAdvice, boxes: list[Box]) -> None:
+    def show_advice(self, window: Rect, advice: SelectionAdvice, boxes: list[Box], band_gaps: list | None = None) -> None:
         self._window = window
-        self._badges = badges_from_advice(advice, boxes)
+        self._badges = badges_from_advice(advice, boxes, band_gaps)
         self._summary = advice.summary
         dpr = self._dpr()
         self.setGeometry(QRect(int(window.left / dpr), int(window.top / dpr), int(window.width / dpr), int(window.height / dpr)))
@@ -132,10 +139,12 @@ class AugmentOverlay(QWidget):
         f_advice = t.font("ui", 12, QFont.DemiBold)
         f_stats = t.font("ui", 11)
         fm_d, fm_a, fm_s = QFontMetrics(f_delta), QFontMetrics(f_advice), QFontMetrics(f_stats)
-        text_w = max(fm_d.horizontalAdvance(b.delta), fm_a.horizontalAdvance(b.advice), fm_s.horizontalAdvance(b.stats))
+        text_w = max(fm_d.horizontalAdvance(b.delta), fm_a.horizontalAdvance(b.advice), fm_s.horizontalAdvance(b.stats),
+                     fm_s.horizontalAdvance(b.band))
         hex_r = 19
         width = 14 + hex_r * 2 + 12 + text_w + 16
-        height = max(hex_r * 2 + 16, fm_d.height() + fm_a.height() + fm_s.height() + 14)
+        band_h = fm_s.height() + 1 if b.band else 0
+        height = max(hex_r * 2 + 16, fm_d.height() + fm_a.height() + fm_s.height() + band_h + 14)
         rect = QRectF(cx - width / 2, bottom + self.offset_y / self._dpr(), width, height)
 
         path = QPainterPath()
@@ -161,6 +170,10 @@ class AugmentOverlay(QWidget):
         p.setFont(f_stats)
         p.setPen(t.color("fog"))
         p.drawText(QRectF(x, y, text_w + 4, fm_s.height()), Qt.AlignLeft | Qt.AlignVCenter, b.stats)
+        if b.band:
+            y += fm_s.height() + 1
+            p.setPen(t.color("up") if b.band_high else t.color("down"))
+            p.drawText(QRectF(x, y, text_w + 4, fm_s.height()), Qt.AlignLeft | Qt.AlignVCenter, b.band)
 
     def _paint_summary(self, p: QPainter) -> None:
         t = self.theme

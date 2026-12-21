@@ -274,3 +274,54 @@ def test_network_jobs_do_not_block_client_polling(qapp, tmp_path, monkeypatch):
     finally:
         release.set()
         c.shutdown()
+
+
+def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, monkeypatch):
+    """分段对比后台算好后，卡片、排行表和游戏内提示都显示「娱乐局用得更好」。"""
+    import time
+
+    from hexaram.config import Settings
+    from hexaram.ui import main_window as mw
+    from hexaram.ui.controller import ClientSnapshot, Controller
+    from hexaram.ui.main_window import MainWindow
+    from hexaram.ui.overlay import AugmentOverlay
+    from hexaram.ui.theme import Theme
+    from hexaram.vision.capture import Rect
+    from hexaram.vision.matcher import Box, DetectedCard
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
+                        ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    theme = Theme.create(settings.accent)
+    c = Controller(settings)
+    overlay = AugmentOverlay(theme=theme)
+    w = MainWindow(c, overlay, theme)
+    try:
+        c._load_dataset(mini_dir)
+        deadline = time.time() + 5
+        while c.band_gaps is None and time.time() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+        assert c.band_gaps is not None
+
+        c._on_client(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400))
+        c.set_champion(2)
+        cards = [DetectedCard(a, "", 100, Box(100 + i * 400, 300, 150, 30), "") for i, a in enumerate((102, 101, 103))]
+        c.handle_cards(cards, Rect(0, 0, 1600, 900))
+        views = {v.augment_id: v for v in w.visible_cards()}
+        assert not views[102].band.isHidden() and "娱乐局用得更好" in views[102].band.text()
+        assert views[101].band.isHidden() and views[103].band.isHidden()
+        assert [b.band for b in overlay._badges] == ["娱乐局 +10.0", "", ""]
+        overlay.grab()
+
+        w._select_champion(2)
+        rows = {}
+        for key in ("silver", "gold", "prismatic"):
+            w.rarity_seg.current = key
+            w._refresh_ranking()
+            for r in range(w.rank_table.rowCount()):
+                rows[w.rank_table.item(r, 1).data(0x0100)] = w.rank_table.item(r, 4).text()
+        assert rows[102] == "娱乐局 +10.0" and rows[101] == "" and rows[103] == ""
+    finally:
+        c.shutdown()

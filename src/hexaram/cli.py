@@ -20,7 +20,7 @@ from pathlib import Path
 
 from hexaram.config import BANDS, Settings
 from hexaram.data import ATTRIBUTION, Dataset, DataSource, DataSourceError
-from hexaram.engine import AugmentModel, ChampionAdvisor, advise_selection, build_advice
+from hexaram.engine import AugmentModel, BandComparison, ChampionAdvisor, advise_selection, build_advice
 from hexaram.vision.matcher import AugmentMatcher
 
 
@@ -105,11 +105,20 @@ def cmd_augments(args, settings: Settings) -> int:
     model = AugmentModel(ds, strength=settings.augment_prior_strength)
     champ = _champion(ds, args.champion)
     _print(f"{ds.describe()} · {champ.name} 基线胜率 {model.baseline(champ.id):.2%}")
+    bands = BandComparison.load(ds.directory, excluded=ds.meta.excluded_augments) if ds.directory else None
     for s in model.ranking(champ.id, args.rarity)[: args.top]:
+        gap = bands.get(champ.id, s.augment.id) if bands else None
+        band = f"  [{gap.short}]" if gap else ""
         _print(
             f"{s.rank:>3}. [{s.tier}] {s.augment.name:<10} {s.augment.rarity_label} Δ{s.delta_pp:+5.1f}%  "
-            f"胜率 {s.win_rate:.1%}  {s.games:>8,} 局  {'；'.join(s.reasons)}"
+            f"胜率 {s.win_rate:.1%}  {s.games:>8,} 局{band}  {'；'.join(s.reasons)}"
         )
+    if bands is not None:
+        gaps = bands.for_champion(champ.id)
+        if gaps:
+            _print(f"\n前 5% 和娱乐局差别明显的海克斯（{len(gaps)} 张，只列超出随机波动的）：")
+            for g in gaps[: args.top]:
+                _print(f"  {ds.augments[g.augment_id].name if g.augment_id in ds.augments else g.augment_id:<10} {g.text}；{g.detail}")
     return 0
 
 

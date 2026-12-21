@@ -32,7 +32,7 @@ def test_band_uses_band_stats_but_overall_pool(mini_dir):
 
 
 def test_missing_band_falls_back(mini_dir):
-    ds = Dataset.load(mini_dir, band="casual")
+    ds = Dataset.load(mini_dir, band="mid")  # 测试数据只有 high 和 casual
     assert ds.band == "all"
     assert ds.champions[1].games == 100000
 

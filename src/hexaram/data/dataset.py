@@ -137,6 +137,36 @@ def _read_optional(path: Path) -> Any | None:
         return None
 
 
+def _read_champions(path: Path) -> dict[int, Champion]:
+    return {
+        int(cid): Champion(
+            id=int(cid),
+            name=str(v.get("name", cid)),
+            title=str(v.get("title", "")),
+            games=int(v.get("games", 0)),
+            wins=int(v.get("wins", 0)),
+        )
+        for cid, v in _read_json(path).items()
+    }
+
+
+def _read_champion_augments(path: Path) -> dict[int, dict[int, Record]]:
+    return {
+        int(cid): {int(aid): Record(int(r.get("games", 0)), int(r.get("wins", 0))) for aid, r in row.items()}
+        for cid, row in _read_json(path).items()
+    }
+
+
+def read_band_records(
+    directory: str | Path, band: str
+) -> tuple[dict[int, Champion], dict[int, dict[int, Record]]] | None:
+    """只读某个分数段的英雄胜率和英雄×海克斯胜率（分段对比用）；没有这个分段返回 None。"""
+    band_dir = Path(directory) / "bands" / band
+    if not (band_dir / "heroes.json").exists() or not (band_dir / "hero_augments.json").exists():
+        return None
+    return _read_champions(band_dir / "heroes.json"), _read_champion_augments(band_dir / "hero_augments.json")
+
+
 class Dataset:
     """一个版本的统计数据（可选某个分数段）。"""
 
@@ -201,30 +231,12 @@ class Dataset:
             else:
                 band = "all"  # 该版本没有分段数据，退回全体
 
-        def read_champions(path: Path) -> dict[int, Champion]:
-            return {
-                int(cid): Champion(
-                    id=int(cid),
-                    name=str(v.get("name", cid)),
-                    title=str(v.get("title", "")),
-                    games=int(v.get("games", 0)),
-                    wins=int(v.get("wins", 0)),
-                )
-                for cid, v in _read_json(path).items()
-            }
-
-        def read_champion_augments(path: Path) -> dict[int, dict[int, Record]]:
-            return {
-                int(cid): {int(aid): Record(int(r.get("games", 0)), int(r.get("wins", 0))) for aid, r in row.items()}
-                for cid, row in _read_json(path).items()
-            }
-
-        champions = read_champions(stats_dir / "heroes.json")
-        champion_augments = read_champion_augments(stats_dir / "hero_augments.json")
+        champions = _read_champions(stats_dir / "heroes.json")
+        champion_augments = _read_champion_augments(stats_dir / "hero_augments.json")
         overall_champions = overall_champion_augments = None
         if stats_dir is not directory:
-            overall_champions = read_champions(directory / "heroes.json")
-            overall_champion_augments = read_champion_augments(directory / "hero_augments.json")
+            overall_champions = _read_champions(directory / "heroes.json")
+            overall_champion_augments = _read_champion_augments(directory / "hero_augments.json")
             # 分段数据里的英雄名可能缺失，用全体数据补齐
             for cid, champ in list(champions.items()):
                 full = overall_champions.get(cid)

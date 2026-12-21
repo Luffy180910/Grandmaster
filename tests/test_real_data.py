@@ -64,3 +64,21 @@ def test_reroll_advice_on_real_data(real):
     adv = advise_selection(model, cid, [ranking[-1].augment.id, ranking[0].augment.id, ranking[len(ranking) // 2].augment.id])
     assert adv.best_index == 1
     assert adv.cards[0].action == "keep" or adv.cards[0].gain_pp >= 0
+
+
+def test_band_gaps_are_rare_and_balanced(real):
+    """分段对比只标出少数明显的组合，前 5% 相对娱乐局没有整体的放大或压缩。"""
+    from hexaram.engine import BandComparison
+
+    ds, _ = real
+    bc = BandComparison.load(ds.directory, excluded=ds.meta.excluded_augments)
+    assert bc is not None
+    total = flagged = 0
+    for cid in ds.champions:
+        common = set(bc._high_aug.get(cid, {})) & set(bc._casual_aug.get(cid, {}))
+        total += len(common)
+        flagged += len(bc.for_champion(cid))
+    assert 0.01 < flagged / total < 0.10
+    for cid in list(ds.champions)[:20]:
+        for g in bc.for_champion(cid):
+            assert g.high_games >= 300 and g.casual_games >= 300 and abs(g.z) >= 3 and abs(g.gap_pp) >= 2
