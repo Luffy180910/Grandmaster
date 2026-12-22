@@ -264,7 +264,9 @@ def test_four_cards_waiting_and_unread_notes(qapp, mini_dir, tmp_path, monkeypat
         assert [b.augment_id for b in overlay._badges] == [102, 103, 105] and not any(b.highlight for b in overlay._badges)
 
         c.handle_cards(cards((102, 101, 401)), window)
-        assert len(w.augments.visible_cards()) == 3 and "混着稀有度" in w.augments.verdict.sub.text()
+        assert len(w.augments.visible_cards()) == 3 and "稀有度不同" in w.augments.verdict.sub.text()
+        assert w.augments.cards[2].note.text().startswith("棱彩多算 1.8%") and not w.augments.cards[0].note.text()
+        assert "棱彩多算 1.8%" in overlay._badges[2].stats
         c.handle_cards(cards((102, 101, 103))[:2], window, 1)
         assert "1 张没认出来" in w.augments.verdict.sub.text() and "1 张没认出来" in overlay._summary
 

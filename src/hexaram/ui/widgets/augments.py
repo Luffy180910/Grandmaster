@@ -12,7 +12,7 @@ from hexaram.ui.theme import Theme, hex_path, paint_facets
 from hexaram.ui.widgets.bars import delta_axis, paint_delta_bar
 from hexaram.ui.widgets.basic import label
 from hexaram.ui.widgets.icons import HexIcon, paint_hex_icon
-from hexaram.ui.wording import band_text, games_text
+from hexaram.ui.wording import band_text, edge_text, games_text
 
 
 class AugmentCardView(QFrame):
@@ -88,8 +88,10 @@ class AugmentCardView(QFrame):
         self.stats.setText(f"拿了之后胜率 {s.win_rate:.1%}，{games_text(s.games)}" if s.games else "本英雄还没有样本，按其他英雄估算")
         self.advice.setText(card.label)
         self.set_band_gap(band_gap)
-        self.note.setText(f"注意：{s.unreliable}" if s.unreliable else "")
-        self.note.setVisible(bool(s.unreliable))
+        edge = edge_text(card)
+        notes = [f"{edge}，按 {s.delta_pp + card.edge_pp:+.1f}% 比较" if edge else "", f"注意：{s.unreliable}" if s.unreliable else ""]
+        self.note.setText("\n".join(t for t in notes if t))
+        self.note.setVisible(any(notes))
         self.setToolTip("\n".join(s.reasons))
         self.setProperty("best", "true" if card.is_best else "false")
         self.recolor()

@@ -10,6 +10,7 @@ from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.augments import AugmentCardView, Chip, EmptyHint, RankList
 from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label
+from hexaram.ui.wording import mixed_text, round_text
 
 RARITIES = [("prismatic", "棱彩"), ("gold", "黄金"), ("silver", "白银")]
 MAX_CARDS = 4  # 有的城邦会给四张
@@ -107,8 +108,7 @@ class AugmentsPage(Page):
         head, _, rest = advice.summary.partition("；")
         notes = [f"还有 {view.missing} 张没认出来，下面只比较认出来的"] if view.missing else []
         notes += rest.split("；") if rest else []
-        if advice.mixed:
-            notes.append("这一局的卡会混着稀有度出，重随也可能换成别的稀有度，重随收益按三种稀有度一起估")
+        notes += [t for t in (mixed_text(advice), round_text(advice)) if t]
         self.verdict.set_text(head, "。".join(notes) + "。" if notes else "")
         self.cards_empty.hide()
         columns = 2 if len(advice.cards) == 4 else len(advice.cards)

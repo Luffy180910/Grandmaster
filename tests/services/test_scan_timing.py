@@ -1,5 +1,7 @@
 """识别的时机和显示：假时钟 + 现画的选卡界面，跑真正的控制器和识别流程。"""
 
+from dataclasses import replace
+
 import pytest
 
 pytest.importorskip("PySide6")
@@ -123,6 +125,44 @@ def test_mixed_rarity_reroll(game):
     game.screen.names = ["金色甲", "金色乙", "金色戊"]
     game.play(1)
     assert game.c.selection.advice.mixed
+
+
+def test_round_is_counted_and_narrows_the_pool(game):
+    """第几次选海克斯跟着局势走，重随卡池去掉这一轮不出的和已经出现过的。"""
+    def level(n):
+        game.c.game.snapshot = snap(replace(live(dead=True), level=n))
+
+    level(3)
+    game.screen.names = ["金色甲", "金色乙", "金色丙"]
+    game.play(1)
+    first = game.c.selection.advice
+    assert first.round_no == 1
+    game.screen.names[0] = "金色戊"  # 重随：还是第 1 次，金色甲不会再出
+    game.play(1)
+    again = game.c.selection.advice
+    assert again.round_no == 1 and again.pool_size == first.pool_size - 1
+    game.screen.names = []
+    game.play(1)
+    level(7)
+    game.screen.names = ["命运之武器", "白银之刃"] + ["升级：中娅"]
+    game.play(1)
+    assert game.c.selection.advice.round_no == 2
+    game.c._new_game()
+    game.c.set_champion(1)
+    level(3)
+    game.screen.names = ["金色甲", "金色乙", "金色丙"]
+    game.play(1)
+    assert game.c.selection.advice.round_no == 1 and game.c.selection.advice.pool_size == first.pool_size
+
+
+def test_new_game_without_the_client(game):
+    """没连上客户端：游戏时间倒退说明换了一局，轮次从头数。"""
+    game.c._rounds.see([1, 2, 3], 12)
+    before = snap(live(dead=True, t=900), phase=None)
+    game.c._on_client(before, before)
+    assert game.c._rounds.current == 3
+    game.c._on_client(snap(live(dead=False, t=5), phase=None), before)
+    assert game.c._rounds.current is None
 
 
 def test_four_cards(game):

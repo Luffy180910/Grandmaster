@@ -85,4 +85,4 @@ def test_upgrade_item_and_core_build_reason(model):
 
 def test_excluded_augment_flagged_and_not_in_pool(model):
     assert model.score(1, 999).unreliable
-    assert len(model.pool_deltas(1, "gold")) == len(model.ranking(1, "gold")) - 1
+    assert len(model.pool(1, "gold")) == len(model.ranking(1, "gold")) - 1

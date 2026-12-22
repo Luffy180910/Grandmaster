@@ -129,10 +129,11 @@ src/hexaram/
     game_watcher.py    定时读客户端和游戏
     scan_service.py    截屏识别选海克斯的界面
     card_tracker.py    认出来之后显示什么（纯规则）
+    round_tracker.py   现在是第几次选海克斯（纯规则）
     scan_policy.py     什么时候识别（纯规则）
     data_service.py    加载和更新数据
     update_service.py  程序更新的流程
-  engine/     推荐计算：stats（收缩和区间）、augments（海克斯评分）、reroll（三选一与重随）、
+  engine/     推荐计算：stats（收缩和区间）、augments（海克斯评分）、reroll（选卡与重随）、rounds（每轮会出哪些卡）、
               champions（换人与掷骰子）、items（出装）、bands（分段对比）
   vision/     截屏、找卡框、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配
   game/       lcu（客户端）、live（游戏内 127.0.0.1:2999），只读
@@ -154,6 +155,8 @@ HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   
 ## 数据来源与统计口径
 
 数据来自 [czgreat/aramhex-data](https://github.com/czgreat/aramhex-data)（国服各大区合计，每个版本数千万局），协议 **CC BY-NC 4.0**：需注明来源、**不能商用**。安装包里的 `data/` 目录附带数据原样副本、署名和协议全文；本项目和安装包都只能非商业使用（目前只给自己和朋友用）。
+
+各轮出现白银、黄金、棱彩的概率引用自 [ARAMKit](https://aramkit.cn/zh-CN/augment-rarity)（数据来源自该站）。每张海克斯在哪几轮出、稀有度之间差多少，是按国服统计自己推算的，写在 `src/hexaram/engine/rounds.py`。
 
 需要知道的局限：
 

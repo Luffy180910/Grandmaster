@@ -70,6 +70,39 @@ def test_mixed_rarity_uses_every_pool(model):
     assert mixed.pool_size == 3  # 105、3081、103；同局其他稀有度里这位英雄没有别的卡
     remembered = advise_selection(model, 1, [102, 101, 103], mixed=True)
     assert remembered.mixed and remembered.pool_size == 3  # 105、3081、401
+    assert all(c.edge_pp == 0 for c in same.cards + remembered.cards)  # 这次的几张稀有度相同，不用折算
+
+
+def test_mixed_rarity_is_compared_on_one_scale(model):
+    """棱彩 +5.0、黄金 +5.0 不一样强：同一轮里拿棱彩的人，对面也都是棱彩。第 1 轮差得最多，越往后越小。"""
+    edges = []
+    for r in (1, 2, 3, 4):
+        adv = advise_selection(model, 1, [101, 401], round_no=r)
+        gold, prismatic = adv.cards
+        assert gold.edge_pp == 0  # 以出现的最低稀有度为准
+        edges.append(round(prismatic.edge_pp, 1))
+    assert edges == [1.8, 1.2, 1.1, 0.8]
+    raw = {c.score.augment.id: c.score.delta_pp for c in adv.cards}
+    assert abs(raw[101] - raw[401]) < 0.8  # Δ 本身差不多，折算后棱彩更好
+    assert adv.best_index == 1
+
+
+def test_pool_depends_on_the_round(model):
+    """「命运之武器」（3081）只在前两轮出，后两轮的重随卡池里没有它。"""
+    sizes = [advise_selection(model, 1, [102, 101, 103], round_no=r).pool_size for r in (1, 2, 3, 4)]
+    assert sizes == [2, 2, 1, 1]
+
+
+def test_seen_augments_never_come_back(model):
+    assert advise_selection(model, 1, [102, 101, 103], seen_ids=[105, 101]).pool_size == 1
+
+
+def test_rarity_shares_weight_the_pool():
+    """按概率抽稀有度，再在里面等概率抽：不会因为某一档卡多就更容易抽到。"""
+    pools = [(0.25, [0.10]), (0.75, [0.0, 0.0, 0.0, 0.0]), (0.5, [])]
+    gains = card_reroll_gains([0.02, 0.01], pools)
+    assert gains[1] == pytest.approx(0.25 * 0.08)
+    assert card_reroll_gains([0.02, 0.01], [(1.0, [])]) == [0.0, 0.0]
 
 
 def test_four_cards(model):

@@ -15,7 +15,7 @@
 ``engine``、``vision``、``game``、``data`` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何平台上测试。
 """
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"
 
 MAYHEM_QUEUE_IDS = (2400,)
 MAYHEM_GAME_MODE = "KIWI"
