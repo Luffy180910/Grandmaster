@@ -15,14 +15,14 @@ import sys
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QGuiApplication, QPainter, QPainterPath
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from hexaram.engine import ChampSelectAdvice
 from hexaram.engine.items import BuildAdvice
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme, hex_path
-from hexaram.ui.widgets import BuildStrip, ChampionBars
+from hexaram.ui.widgets import BuildStrip, ChampionBars, reroll_text
 from hexaram.vision.capture import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, Rect, WindowInfo, window_info
 
 IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
@@ -70,7 +70,7 @@ class HudPanel(QWidget):
 
     def __init__(self, theme: Theme) -> None:
         super().__init__(None)
-        self.theme = theme
+        self.theme = theme  # 由 HudManager 传入，始终是深色
         self.setWindowFlags(
             Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
             | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
@@ -125,10 +125,8 @@ class HudPanel(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         path = QPainterPath()
-        path.addRoundedRect(r, 10, 10)
-        p.fillPath(path, QColor(19, 28, 39, 236))
-        p.setPen(QPen(t.color("hair"), 1))
-        p.drawPath(path)
+        path.addRoundedRect(r, 12, 12)
+        p.fillPath(path, t.soft("deck", 240))
         p.fillPath(hex_path(QPointF(22, 12 + self.title.height() / 2), 5), t.color("accent"))
         p.end()
 
@@ -137,11 +135,11 @@ class HudPanel(QWidget):
 class ChampSelectHud(HudPanel):
     WIDTH = 350
 
-    def __init__(self, theme: Theme) -> None:
+    def __init__(self, theme: Theme, icons: IconCache | None = None) -> None:
         super().__init__(theme)
         self.title.setText("选人建议")
         self.verdict = self._label(15, "brass", kai=True)
-        self.bars = ChampionBars(theme, compact=True)
+        self.bars = ChampionBars(theme, icons, compact=True)
         self.note = self._label(11, "fog")
         self.lay.addWidget(self.verdict)
         self.lay.addWidget(self.bars)
@@ -155,7 +153,7 @@ class ChampSelectHud(HudPanel):
         rows = [advice.current] + list(advice.bench) + list(advice.teammates)
         self.bars.set_options(rows)
         if advice.reroll_gain_pp is not None:
-            self.note.setText(f"掷骰子期望 {advice.reroll_gain_pp:+.1f}%（旧英雄能换回）；{advice.reroll_mean_pp:+.1f}%（换不回）")
+            self.note.setText(reroll_text(advice))
             self.note.show()
         else:
             self.note.hide()
@@ -179,7 +177,7 @@ class BuildHud(HudPanel):
         self.extra = self._label(12, "chalk")
         self.lay.addWidget(self.extra)
         self.footer = self._label(10, "dim", wrap=False)
-        self.footer.setText(f"{hotkey.upper()} 显示/隐藏")
+        self.footer.setText(f"按 {hotkey.upper()} 显示或隐藏")
         self.lay.addWidget(self.footer)
 
     def set_advice(self, advice: BuildAdvice | None, champion_name: str) -> bool:
@@ -216,9 +214,9 @@ class HudManager(QObject):
         super().__init__()
         self.c = controller
         self.s = controller.settings
-        self.theme = theme
+        self.theme = theme = theme.hud()  # 叠在客户端和游戏上，不跟着浅色模式变
         self.window_finder = window_finder
-        self.champ = ChampSelectHud(theme)
+        self.champ = ChampSelectHud(theme, icons)
         self.build = BuildHud(theme, icons, self.s.hud_build_hotkey)
         self._has_champ = False
         self._has_build = False
@@ -273,10 +271,9 @@ class HudManager(QObject):
         else:
             self.build.hide()
 
-    def apply_theme(self, theme: Theme) -> None:
-        self.theme = theme
+    def set_accent(self, accent: str) -> None:
+        self.theme.set_look(accent, "dark")
         for w in (self.champ, self.build):
-            w.theme = theme
             w.update()
 
     def close(self) -> None:

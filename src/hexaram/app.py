@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0  # 已经开着一个，让它显示出来
 
     settings = Settings.load()
-    theme = Theme.create(settings.accent)
+    theme = Theme.create(settings.accent, settings.appearance)
     theme.apply(app)
     controller = Controller(settings)
     overlay = AugmentOverlay(settings.overlay_offset_y, theme)
@@ -108,7 +108,7 @@ def selftest(log_path: str | None = None) -> int:
         probe.fill(0x3366AA)
         probe.save(str(jpg), "JPG")
         checks["jpeg_plugin"] = not QImage(str(jpg)).isNull()
-        checks["svg"] = not QImage(str(ASSETS / "check.svg")).isNull()
+        checks["svg"] = not QImage(str(ASSETS / "chevron.svg")).isNull()
         settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, auto_update_app=False,
                             ocr_backend="none")
         settings.save = lambda *a, **k: None

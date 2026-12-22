@@ -1,16 +1,24 @@
-"""装备图标的异步下载与磁盘缓存（图标地址来自数据里的 item_metadata）。
+"""装备、英雄、海克斯图标的异步下载与磁盘缓存。
+
+- 装备图标地址来自数据里的 item_metadata；
+- 英雄头像和海克斯图标来自 CommunityDragon（官方客户端资源），打包时已经下载进安装包，
+  平时不联网；遇到安装包里没有的新英雄、新海克斯才临时去下。
 
 下载失败时界面退回文字，不影响使用。
 """
 
 from __future__ import annotations
 
-import hashlib
+import json
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
+
+from hexaram.data.icon_urls import AUGMENT_MAP, champion_icon_url, icon_file_name
+
+__all__ = ["IconCache", "champion_icon_url"]
 
 
 class IconCache(QObject):
@@ -21,12 +29,42 @@ class IconCache(QObject):
         self.cache_dir = Path(cache_dir)
         self.bundled_dir = Path(bundled_dir) if bundled_dir else None  # 安装包自带的图标
         self._mem: dict[str, QPixmap] = {}
+        self._scaled: dict[tuple[str, int], QPixmap] = {}
         self._pending: set[str] = set()
         self._failed: set[str] = set()
         self._nam: QNetworkAccessManager | None = None
+        self._augments: dict[int, str] | None = None
 
     def _file(self, url: str) -> Path:
-        return self.cache_dir / (hashlib.sha1(url.encode("utf-8")).hexdigest() + ".png")
+        return self.cache_dir / icon_file_name(url)
+
+    # ------------------------------------------------------------------ 地址
+    def augment_url(self, augment_id: int) -> str:
+        """海克斯图标地址；安装包里没有对照表（源码运行）时返回空字符串。"""
+        if self._augments is None:
+            self._augments = {}
+            path = self.bundled_dir / AUGMENT_MAP if self.bundled_dir else None
+            if path is not None and path.exists():
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                    self._augments = {int(k): str(v) for k, v in raw.items()}
+                except (OSError, ValueError):
+                    pass
+        return self._augments.get(int(augment_id), "")
+
+    # ------------------------------------------------------------------ 取图
+    def scaled(self, url: str, px: int) -> QPixmap | None:
+        """缩小到 px 像素的图标（高质量缩放并缓存，蜂窝墙一次要画一百多个）。"""
+        key = (url, int(px))
+        pm = self._scaled.get(key)
+        if pm is None:
+            full = self.get(url)
+            if full is None:
+                return None
+            pm = full if min(full.width(), full.height()) <= px else full.scaled(
+                px, px, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            self._scaled[key] = pm
+        return pm
 
     def get(self, url: str) -> QPixmap | None:
         if not url or url in self._failed:
@@ -40,8 +78,12 @@ class IconCache(QObject):
                 continue
             path = folder / name
             if path.exists():
-                pm = QPixmap(str(path))
-                if not pm.isNull():
+                pm = QPixmap()
+                try:
+                    ok = pm.loadFromData(path.read_bytes())  # 按内容识别格式：打包的头像其实是 JPEG
+                except OSError:
+                    ok = False
+                if ok:
                     self._mem[url] = pm
                     return pm
         self._request(url)
