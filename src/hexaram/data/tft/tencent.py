@@ -50,6 +50,9 @@ TIP_LABELS = (
 )
 
 
+EMBLEM = 5
+
+
 class FormatError(ValueError):
     pass
 
@@ -171,13 +174,15 @@ def _trait(kind: str) -> Callable[[dict], Trait]:
 
 
 def _item(row: dict) -> Item:
+    trait = (_ids(row.get("raceId")) + _ids(row.get("jobId")) + ("",))[0]
     return Item(
         id=_need(row, "englishName"),
         name=_need(row, "name"),
-        kind=int(float(_need(row, "type"))),
+        # 官网把能合成的纹章归在成装里，只有不能合成的才是 5。这里统一算纹章，能不能合成看 recipe
+        kind=EMBLEM if trait else int(float(_need(row, "type"))),
         text=clean_text(row.get("effect")),
         recipe=_ids(row.get("formula")),
-        trait=(_ids(row.get("raceId")) + _ids(row.get("jobId")) + ("",))[0],
+        trait=trait,
         icon=_image("equip", row.get("imagePath")),
     )
 
@@ -223,8 +228,9 @@ def parse_catalog(files: Mapping[str, str], lineups: str | None = None) -> Catal
         **_convert(parsed["race"][1], _trait("race"), "特质", warnings),
         **_convert(parsed["job"][1], _trait("job"), "职业", warnings),
     }
-    # 弈子表里混着召唤物和训练假人，它们没有羁绊，也不能购买
-    chess = [r for r in parsed["chess"][1] if _ids(r.get("raceIds")) or _ids(r.get("jobIds"))]
+    # 弈子表里混着召唤物和训练假人：没有羁绊，或者像洛的「克隆体」那样是 0 费
+    chess = [r for r in parsed["chess"][1]
+             if (_ids(r.get("raceIds")) or _ids(r.get("jobIds"))) and str(r.get("price") or "").strip() != "0"]
     units = _convert(chess, _unit, "弈子", warnings)
     items = _convert(parsed["equip"][1], _item, "装备", warnings)
     augments = _convert(parsed["hex"][1], _augment, "强化符文", warnings)
@@ -305,8 +311,9 @@ def parse_lineups(text: str, catalog: Catalog, warnings: list[str] | None = None
     unknown: set[str] = set()
     rows = []
     for e in entries if isinstance(entries, list) else []:
+        # 赛季有两种写法：2026.S19 和 s19
         season = str(e.get("simulator_season") or catalog.season) if isinstance(e, dict) else ""
-        if season.lower() == catalog.season.lower():
+        if season.rsplit(".", 1)[-1].lower() == catalog.season.rsplit(".", 1)[-1].lower():
             rows.append(e)
     comps = list(_convert(rows, lambda e: _lineup(e, catalog, unknown), "推荐阵容", warnings).values())
     if unknown:

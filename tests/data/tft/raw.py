@@ -38,6 +38,7 @@ def catalog_rows():
         unit("DA_Seraphine19", "萨勒芬妮", 3, "DA_KDA19", "DA_Arcanist19"),
         unit("DA_SeraphineIndie19", "萨勒芬妮", 2, "DA_SeraphineIndie19_UniqueTrait"),
         unit("DA_Dummy19", "训练假人", 1),  # 没有羁绊：不是能玩的弈子
+        unit("DA_Clone19", "克隆体", 0, "DA_KDA19"),  # 0 费的召唤物
         *(unit(f"DA_Filler{chr(65 + i // 26)}{chr(65 + i % 26)}19", f"路人{i}", 1 + i % 5, "DA_KDA19") for i in range(50)),
     ]
     race = [
@@ -53,10 +54,12 @@ def catalog_rows():
         equip("DA_Component_BFSword", "暴风大剑", 1),
         equip("DA_Component_SparringGloves", "拳套", 1),
         equip("DA_InfinityEdge", "无尽之刃", 2, "DA_Component_BFSword,DA_Component_SparringGloves"),
-        equip("DA_Arcanist19_Emblem", "法师纹章", 5, job="DA_Arcanist19"),
+        equip("DA_KDA19_Emblem", "K/DA纹章", 5, race="DA_KDA19"),
+        equip("DA_Arcanist19_Emblem", "法师纹章", 2, "DA_Component_BFSword,DA_Component_SparringGloves", job="DA_Arcanist19"),
         *(equip(f"DA_Item{i}", f"装备{i}", 6) for i in range(60)),
     ]
     hexes = [hexbuff("DA_AdvancedLoan", "高级贷款", 2), hexbuff("DA_LevelUp", "升级咯！", 3),
+             hexbuff("DA_AllThatShimmers+", "闪若金鳞+", 2), hexbuff("DA_AllThatShimmers", "闪若金鳞", 2),
              *(hexbuff(f"DA_Aug{i}", f"符文{i}", 1) for i in range(80))]
     return {"chess": chess, "race": race, "job": job, "equip": items, "hex": {str(i): h for i, h in enumerate(hexes)}}
 

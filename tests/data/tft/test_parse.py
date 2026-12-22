@@ -14,9 +14,10 @@ def test_catalog_basics():
     assert (ahri.name, ahri.cost, ahri.traits) == ("阿狸", 4, ("DA_KDA19", "DA_Arcanist19"))
     assert ahri.stats.health == (850, 1530, 2754) and ahri.stats.mana_max == 30
     assert ahri.icon.endswith("/tft/champions/da_ahri19.png")
-    assert "DA_Dummy19" not in c.units  # 没有羁绊的不是能玩的弈子
+    assert not {"DA_Dummy19", "DA_Clone19"} & set(c.units)  # 假人和召唤物不是能玩的弈子
     assert c.items["DA_InfinityEdge"].recipe == ("DA_Component_BFSword", "DA_Component_SparringGloves")
-    assert c.items["DA_Arcanist19_Emblem"].trait == "DA_Arcanist19"
+    emblems = [i for i in c.items.values() if i.kind_label == "纹章"]  # 能合成的在官网归在成装里，也要算进来
+    assert [(i.trait, bool(i.recipe)) for i in emblems] == [("DA_KDA19", False), ("DA_Arcanist19", True)]
     assert c.augments["DA_LevelUp"].tier_label == "棱彩"
     assert not c.warnings
 
@@ -25,7 +26,6 @@ def test_trait_levels_sorted_by_number_and_cleaned():
     arcanist = parse_catalog(raw.files()).traits["DA_Arcanist19"]
     assert [(lv.count, lv.style) for lv in arcanist.levels] == [(2, 1), (10, 4)]  # 按人数排，不是按文字排
     assert arcanist.levels[0].text == "12% 法术强度"
-    assert arcanist.active_level(1) is None and arcanist.active_level(9).count == 2
     assert arcanist.text == "法师的说明。\n第二句。"
 
 
@@ -36,10 +36,12 @@ def test_unit_ids_match_across_sources():
     assert c.unit("DA_Seraphine19").id == "DA_Seraphine19"
     assert c.unit("DA_Nobody19") is None
     assert match_key("DA_Item190", 19) == "daitem190"  # 只去掉单独的赛季编号
+    assert c.augment("DA_19_AllThatShimmers+").name == "闪若金鳞+"  # 加号不能丢
+    assert c.augment("DA_19_AllThatShimmers").name == "闪若金鳞"
 
 
 def test_lineups():
-    c = parse_catalog(raw.files(), raw.lineups(raw.lineup("1", "普通", "A"), raw.lineup("2", "最强", "SS"),
+    c = parse_catalog(raw.files(), raw.lineups(raw.lineup("1", "普通", "A"), raw.lineup("2", "最强", "SS", season="s19"),
                                                raw.lineup("3", "上赛季", "SS", season="2026.S18")))
     assert [l.name for l in c.lineups] == ["最强", "普通"]  # 按评级排，别的赛季不要
     best = c.lineups[0]
@@ -47,8 +49,6 @@ def test_lineups():
     assert best.carries[0].items == ("DA_InfinityEdge",)
     assert best.augments == ("DA_AdvancedLoan", "DA_LevelUp") and best.author == "某作者"
     assert dict(best.tips)["前期过渡"] == "第一行\n第二行"
-    assert c.trait_counts([s.unit for s in best.final]) == {
-        "DA_KDA19": 1, "DA_Arcanist19": 1, "DA_SeraphineIndie19_UniqueTrait": 1}
 
 
 def test_unknown_ids_are_reported_not_fatal():

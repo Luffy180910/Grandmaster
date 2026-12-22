@@ -24,12 +24,13 @@ def match_key(raw_id: str, set_no: int | None = None) -> str:
 
     赛季编号的位置在各个来源里不统一：弈子表里是 ``DA_Ahri19``，官方阵容和 Riot 接口里是
     ``DA_19_Ahri``；萨勒芬妮的独立形态是 ``DA_SeraphineIndie19`` 和 ``DA_Seraphine19_Indie``。
-    去掉赛季编号和下划线再比较就一致了。
+    去掉赛季编号和下划线再比较就一致了。加号要留着：``DA_AllThatShimmers`` 和
+    ``DA_AllThatShimmers+`` 是两个不同的强化符文。
     """
     s = raw_id.strip()
     if set_no is not None:
         s = re.sub(rf"(?<!\d){set_no}(?!\d)", "", s)
-    return re.sub(r"[^0-9a-z]", "", s.lower())
+    return re.sub(r"[^0-9a-z+]", "", s.lower())
 
 
 @dataclass(frozen=True)
@@ -78,10 +79,6 @@ class Trait:
     def unique(self) -> bool:
         """单人羁绊：一个弈子自带、一个就激活。史密奇的解锁条件不算这种。"""
         return self.id.lower().endswith("_uniquetrait")
-
-    def active_level(self, count: int) -> TraitLevel | None:
-        reached = [lv for lv in self.levels if lv.count <= count]
-        return reached[-1] if reached else None
 
 
 @dataclass(frozen=True)
@@ -193,14 +190,6 @@ class Catalog:
         """按中文名找弈子。同名的会有多个（例如萨勒芬妮的两个形态）。"""
         exact = [u for u in self.units.values() if u.name == name]
         return exact or [u for u in self.units.values() if name and name in u.name]
-
-    def trait_counts(self, unit_ids: list[str] | tuple[str, ...]) -> dict[str, int]:
-        """一组弈子凑出的羁绊人数，重复的弈子只算一次。不含纹章。"""
-        counts: dict[str, int] = {}
-        for uid in dict.fromkeys(self._lookup("units", u) for u in unit_ids):
-            for t in self.units[uid].traits if uid else ():
-                counts[t] = counts.get(t, 0) + 1
-        return counts
 
     def describe(self) -> str:
         return (

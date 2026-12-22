@@ -26,7 +26,7 @@ def test_sizes(catalog):
     assert 25 <= len(catalog.traits) <= 80
     assert len(catalog.items) >= 100 and len(catalog.augments) >= 150
     costs = Counter(u.cost for u in catalog.units.values())
-    assert all(costs[c] >= 8 for c in range(1, 6)), costs
+    assert min(costs) == 1 and all(costs[c] >= 8 for c in range(1, 6)), costs
 
 
 def test_everything_is_linked(catalog):
@@ -40,6 +40,9 @@ def test_known_kinds(catalog):
     assert {a.tier for a in catalog.augments.values()} <= set(AUGMENT_TIERS)
     crafted = [i for i in catalog.items.values() if i.recipe]
     assert len(crafted) >= 36 and all(len(i.recipe) == 2 for i in crafted)
+    emblems = [i for i in catalog.items.values() if i.kind_label == "纹章"]
+    assert len(emblems) >= 15 and all(catalog.trait(i.trait) for i in emblems)
+    assert not [i.name for i in catalog.items.values() if "纹章" in i.name and i not in emblems]
 
 
 def test_text_is_clean(catalog):
@@ -61,4 +64,4 @@ def test_lineups(catalog):
         assert l.author and l.name and 6 <= len(l.final) <= 13, l.name
         assert all(1 <= s.row <= 4 and 1 <= s.col <= 7 for s in l.final), l.name
         assert len({(s.row, s.col) for s in l.final}) == len(l.final), l.name
-        assert max(catalog.trait_counts([s.unit for s in l.final]).values()) >= 2, l.name
+        assert any(s.items for s in l.final), l.name
