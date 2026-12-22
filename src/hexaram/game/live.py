@@ -11,10 +11,6 @@ from typing import Any
 
 LIVE_BASE = "https://127.0.0.1:2999/liveclientdata"
 
-# 海克斯三选一解锁的等级（开局一次，之后 3 / 7 / 11 / 15 级）；解锁后要等阵亡才能选，
-# 所以识别节奏按「是否阵亡」而不是等级来定（见 services/scan_policy.py）
-AUGMENT_LEVELS = (1, 3, 7, 11, 15)
-
 
 @dataclass(frozen=True)
 class LiveState:

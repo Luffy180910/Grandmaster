@@ -15,6 +15,7 @@ from hexaram.engine.reroll import SelectionAdvice
 from hexaram.geometry import Box, Rect
 from hexaram.ui.ingame.passthrough import PassthroughWindow
 from hexaram.ui.theme import Theme, avatar_pixmap, paint_tier_badge
+from hexaram.ui.wording import edge_text
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ def badges_from_advice(advice: SelectionAdvice, cards: Sequence, band_gaps: list
         stats = f"胜率 {s.win_rate:.1%}"
         if s.games:
             stats += f"，{_fmt_games(s.games)}局"
+        if edge_text(card):
+            stats += f"，{edge_text(card)}"
         gap = gaps[i] if i < len(gaps) else None
         out.append(Badge(
             s.augment.id, found.box, found.frame, s.tier, f"{s.delta_pp:+.1f}%", s.delta_pp, card.label, stats, card.is_best,

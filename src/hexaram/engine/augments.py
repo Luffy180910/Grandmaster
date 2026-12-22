@@ -207,10 +207,10 @@ class AugmentModel:
         self._ranking_cache[key] = ranked
         return ranked
 
-    def pool_deltas(self, champion_id: int, rarity: str, exclude: set[int] | frozenset[int] = frozenset()) -> list[float]:
+    def pool(self, champion_id: int, rarity: str, exclude: set[int] | frozenset[int] = frozenset()) -> list[AugmentScore]:
         """重随时可能出现的同稀有度海克斯（排除当前卡、已拥有和口径有偏差的）。"""
         excluded = set(exclude) | set(self.ds.meta.excluded_augments)
-        return [s.delta for s in self.ranking(champion_id, rarity) if s.augment.id not in excluded]
+        return [s for s in self.ranking(champion_id, rarity) if s.augment.id not in excluded]
 
     # ------------------------------------------------------------------ 出装联动
     def upgrade_item_name(self, aug: Augment) -> str | None:

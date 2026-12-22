@@ -128,7 +128,7 @@ def cmd_pick(args, settings: Settings) -> int:
     champ = _champion(ds, args.champion)
     ids = _augment_ids(ds, args.augments)
     owned = _augment_ids(ds, args.owned) if args.owned else []
-    advice = advise_selection(model, champ.id, ids, owned)
+    advice = advise_selection(model, champ.id, ids, owned, round_no=args.round)
     if advice is None:
         _print("没有可评估的海克斯")
         return 1
@@ -136,7 +136,8 @@ def cmd_pick(args, settings: Settings) -> int:
     for card in advice.cards:
         s = card.score
         mark = "★" if card.is_best else " "
-        _print(f" {mark} [{s.tier}] {s.augment.name:<10} Δ{s.delta_pp:+5.1f}%  胜率 {s.win_rate:.1%}  → {card.label}")
+        edge = f"（{s.augment.rarity_label}多算 {card.edge_pp:+.1f}%）" if advice.mixed and card.edge_pp else ""
+        _print(f" {mark} [{s.tier}] {s.augment.name:<10} Δ{s.delta_pp:+5.1f}%{edge}  胜率 {s.win_rate:.1%}  → {card.label}")
     _print(advice.summary)
     return 0
 
@@ -247,9 +248,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--top", type=int, default=20)
     s.set_defaults(func=cmd_augments)
 
-    s = sub.add_parser("pick", help="模拟三选一")
+    s = sub.add_parser("pick", help="比较几张海克斯")
     s.add_argument("champion")
     s.add_argument("augments", nargs="+")
+    s.add_argument("--round", type=int, choices=(1, 2, 3, 4), help="第几次选海克斯，影响重随的卡池")
     s.add_argument("--owned", nargs="*", default=[])
     s.set_defaults(func=cmd_pick)
 

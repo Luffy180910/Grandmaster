@@ -22,6 +22,7 @@ from hexaram.geometry import Box, Rect
 from hexaram.services.data_service import DataService
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES, POST_GAME_PHASES, ClientSnapshot, SelectionView
+from hexaram.services.round_tracker import RoundTracker
 from hexaram.services.scan_service import ScanService
 from hexaram.services.update_service import UpdateService
 from hexaram.services.workers import Workers
@@ -54,6 +55,8 @@ class Controller(QObject):
         self.selection: SelectionView | None = None
         self._offered: tuple | None = None  # 正在显示的卡（cards、window、missing），英雄或数据变了要重算
         self._last_advice_key: tuple | None = None
+        self._rounds = RoundTracker()
+        self._game_time = 0.0  # 上一次看到的游戏时间，倒退了就是新的一局
         self._mixed_rarity = False  # 这一局出现过几张卡稀有度不同（有的城邦会这样），重随也可能换稀有度
         self._last_build_key: tuple | None = None
         self._last_cs_key: tuple | None = None
@@ -110,6 +113,11 @@ class Controller(QObject):
             self._set_selection(None)
 
         live = snap.live
+        if live is not None:
+            if live.game_time < self._game_time - 30:  # 没连上客户端时，只能这样知道换了一局
+                self._rounds.reset()
+                self._mixed_rarity = False
+            self._game_time = live.game_time
         if self.champion_id is None and live and live.champion_name and self.dataset:
             champ = self.dataset.champion_by_live_name(live.champion_name)
             if champ:
@@ -130,6 +138,7 @@ class Controller(QObject):
         self.champion_id = None
         self.owned_augments = []
         self.history = []
+        self._rounds.reset()
         self._mixed_rarity = False
         self.scan.reset()
         self._set_selection(None)
@@ -160,19 +169,23 @@ class Controller(QObject):
         """根据识别到的卡片计算建议。missing：还有几张没认出来。"""
         self._offered = (cards, window, missing)
         self._last_advice_key = self._advice_key()
+        ids = [c.augment_id for c in cards]
+        round_no = None
+        if window is not None:  # 手动输入的不算这一局的轮次
+            round_no = self._rounds.see(ids, self.snapshot.live.level if self.snapshot.live else 0)
         if not self.data.model:
             return
         if self.champion_id is None:
             self.statusChanged.emit("scan", "识别到海克斯，但还不知道你的英雄（请在主面板手动选择）")
             return
-        advice = advise_selection(self.data.model, self.champion_id, [c.augment_id for c in cards], self.owned_augments,
-                                  mixed=self._mixed_rarity)
+        advice = advise_selection(self.data.model, self.champion_id, ids, self.owned_augments, mixed=self._mixed_rarity,
+                                  round_no=round_no, seen_ids=self._rounds.seen if round_no else ())
         if advice is None:
             return
         self._mixed_rarity = advice.mixed
         view = SelectionView(advice, tuple(cards), window, missing)
         # 计分板挡一下再关掉会重新认出同样的卡，不重复记
-        if not self.history or [c.augment_id for c in self.history[-1].cards] != [c.augment_id for c in cards]:
+        if not self.history or [c.augment_id for c in self.history[-1].cards] != ids:
             self.history.append(view)
             self.historyChanged.emit(self.history)
         self._set_selection(view)
