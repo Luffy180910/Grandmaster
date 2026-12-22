@@ -34,6 +34,8 @@ jobs:
         shell: bash
         run: |
           python tools/render_ui.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/ui" --icons "$RUNNER_TEMP/data/icons" --full
+          # 最小窗口也检查一遍，看有没有放不下的内容
+          python tools/render_ui.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/ui/min" --icons "$RUNNER_TEMP/data/icons" --width 1080 --height 640
       - uses: actions/upload-artifact@v4
         with:
           name: ui-preview

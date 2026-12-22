@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QToolTip,
     QVBoxLayout,
@@ -312,6 +313,7 @@ class Verdict(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
+        self.quiet = True
         self.main = label(placeholder, wrap=True)
         self.sub = label("", "muted", wrap=True)
         self.sub.hide()
@@ -320,23 +322,24 @@ class Verdict(QWidget):
         self.set_placeholder(placeholder)
 
     def set_placeholder(self, text: str) -> None:
-        self.main.setProperty("role", "muted")
-        self._repolish()
-        self.main.setFont(self.theme.font("kai", 20))  # 要在重新应用样式表之后设置，否则会被还原
+        self.quiet = True
         self.main.setText(text)
         self.sub.hide()
+        self.recolor()
 
     def set_text(self, main: str, sub: str = "") -> None:
-        self.main.setProperty("role", "")
-        self._repolish()
-        self.main.setFont(self.theme.font("kai", 27))
+        self.quiet = False
         self.main.setText(main)
         self.sub.setText(sub)
         self.sub.setVisible(bool(sub))
+        self.recolor()
 
-    def _repolish(self) -> None:
-        self.main.style().unpolish(self.main)
-        self.main.style().polish(self.main)
+    def recolor(self) -> None:
+        """字体和颜色都写在控件自己的样式里：用 setFont 的话，换主题重新应用样式表时会被还原。"""
+        t = self.theme
+        self.main.setStyleSheet(
+            f'font-family: "{t.fonts.kai}"; font-size: {20 if self.quiet else 27}px; '
+            f'color: {t.color("fog" if self.quiet else "chalk").name()};')
 
     def text(self) -> str:
         return self.main.text()
@@ -498,6 +501,20 @@ class HexWall(QWidget):
         else:
             return super().keyPressEvent(event)
         self._focus = i
+        area = self.parentWidget()
+        while area is not None and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area is not None:  # 用方向键移到屏幕外的英雄时跟着滚动
+            c = self.mapTo(area.widget(), self._cells[i].center.toPoint())
+            area.ensureVisible(c.x(), c.y(), 0, int(self.R * 2))
+        self.update()
+
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        if self._focus < 0 and event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason):
+            self._focus = 0
+        self.update()
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
         self.update()
 
     # ------------------------------------------------------------------ 绘制
@@ -542,13 +559,13 @@ class ChampionHeader(QWidget):
         text.setSpacing(3)
         self.name = label("还没有选择英雄")
         self.name.setFont(theme.font("kai", 26))
-        self.meta = label("在右边搜索，或者在「英雄」页点一个头像", "muted")
+        self.meta = label("在右边搜索，或者在「英雄」页点一个头像", "muted", wrap=True)
+        self.meta.setMinimumWidth(190)
         text.addStretch(1)
         text.addWidget(self.name)
         text.addWidget(self.meta)
         text.addStretch(1)
-        lay.addLayout(text)
-        lay.addStretch(1)
+        lay.addLayout(text, 1)
         self.actions = QHBoxLayout()
         self.actions.setSpacing(8)
         lay.addLayout(self.actions)
@@ -577,11 +594,11 @@ class AugmentCardView(QFrame):
         self.card: CardAdvice | None = None
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(18, 18, 18, 12)
+        lay.setContentsMargins(16, 16, 16, 12)
         lay.setSpacing(4)
 
         top = QHBoxLayout()
-        top.setSpacing(12)
+        top.setSpacing(9)
         self.icon = HexIcon(theme, icons, 56, zoom=0.86)
         names = QVBoxLayout()
         names.setSpacing(2)
@@ -707,7 +724,7 @@ class RankList(QWidget):
         self.theme, self.icons = theme, icons
         self.rows: list[tuple[object, object]] = []  # (AugmentScore, BandGap | None)
         self.total = 0
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(420)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setFixedHeight(self.HEAD_H)
@@ -724,8 +741,10 @@ class RankList(QWidget):
         w = self.width()
         num, tier, wr, games = 30, 34, 60, 84
         band = 96 if any(gap is not None for _, gap in self.rows) else 0
-        name = max(150, min(230, w * 0.27))
-        bar = max(110, w - 24 - num - name - tier - wr - games - band - 24)
+        name = max(166, min(230, w * 0.27))
+        if w - 48 - num - name - tier - wr - games - band < 130:
+            games = 0  # 地方不够时先省掉局数，悬停仍然能看到
+        bar = max(110, w - 48 - num - name - tier - wr - games - band)
         out, x = {}, 0.0
         for key, cw in (("num", num), ("name", name), ("tier", tier), ("bar", bar), ("wr", wr), ("games", games), ("band", band)):
             if not cw:
@@ -738,7 +757,7 @@ class RankList(QWidget):
         i = int((event.position().y() - self.HEAD_H) // self.ROW_H)
         if 0 <= i < len(self.rows) and event.position().y() >= self.HEAD_H:
             s, gap = self.rows[i]
-            tip = list(s.reasons) + ([f"注意：{s.unreliable}"] if s.unreliable else []) + ([gap.text, gap.detail] if gap else [])
+            tip = [f"胜率 {s.win_rate:.1%}，{games_text(s.games)}", *s.reasons] + ([f"注意：{s.unreliable}"] if s.unreliable else []) + ([gap.text, gap.detail] if gap else [])
             QToolTip.showText(event.globalPosition().toPoint(), "\n".join([s.augment.name, *tip]), self)
 
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -790,8 +809,9 @@ class RankList(QWidget):
             p.setPen(t.color("chalk"))
             p.drawText(cell("wr"), Qt.AlignRight | Qt.AlignVCenter, f"{s.win_rate:.1%}")
             p.setFont(t.font("ui", 12))
-            p.setPen(t.color("dim"))
-            p.drawText(cell("games"), Qt.AlignRight | Qt.AlignVCenter, games_text(s.games) if s.games else "无样本")
+            if "games" in col:
+                p.setPen(t.color("dim"))
+                p.drawText(cell("games"), Qt.AlignRight | Qt.AlignVCenter, games_text(s.games) if s.games else "无样本")
             if gap is not None and "band" in col:
                 p.setPen(t.color("fog"))
                 p.drawText(cell("band"), Qt.AlignRight | Qt.AlignVCenter, gap.short)
@@ -1056,7 +1076,8 @@ def wrap_names(names: list[str], fm: QFontMetrics, room: float) -> str:
             lines.append(cur)
             cur = ""
         cur += part
-    return "\n".join([*lines, cur])
+    lines.append(cur)
+    return "\n".join(lines) if len(lines) <= 2 else ""  # 太窄时只留图标，名字在悬停提示里
 
 
 class RouteRow(QWidget):

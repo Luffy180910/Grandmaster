@@ -323,6 +323,12 @@ def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, mon
             w._refresh_ranking()
             rows.update({score.augment.id: gap.short if gap else "" for score, gap in w.rank_list.rows})
         assert rows[102] == "娱乐局 +10.0" and rows[101] == "" and rows[103] == ""
+        w.rarity_seg.current = "gold"
+        w._refresh_ranking()
+        for width in (430, 560, 900):  # 窄的时候省掉「局数」一列，各种宽度都要能画出来
+            w.rank_list.resize(width, w.rank_list.height())
+            assert ("games" in w.rank_list._columns()) == (width > 600)
+            assert not w.rank_list.grab().isNull()
     finally:
         c.shutdown()
 
@@ -366,8 +372,16 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
         w._on_champ_select(None)
         assert "3 个英雄" in w.cs_verdict.text()
 
+        def fonts():
+            labels = (w.nick_label, w.cs_verdict.main, w.aug_verdict.main, w.champ_header.name, w.card_views[0].delta)
+            return [(x.font().family(), x.font().pixelSize()) for x in labels]
+
         dark = theme.color("ink").lightness()
+        before = fonts()
+        assert before[2] == (theme.fonts.kai, 20)
         w.btn_mode.click()
+        qapp.processEvents()
+        assert fonts() == before  # 换主题会重新应用样式表，字体不能被还原
         assert settings.appearance == "light" and saved[-1] == "light"
         assert theme.color("ink").lightness() > 200 > dark
         assert w.mode_seg.current == "light" and w.mode_seg.buttons["light"].isChecked()

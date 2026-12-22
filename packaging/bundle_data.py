@@ -40,6 +40,8 @@ def main() -> int:
     ap.add_argument("dest")
     ap.add_argument("--notes")
     ap.add_argument("--icons", action="store_true", help="同时下载装备、英雄、海克斯图标（失败的跳过）")
+    ap.add_argument("--strict-icons", action="store_true",
+                    help="英雄或海克斯图标缺得多时中止打包，避免自动更新把已有的图标更新没了")
     args = ap.parse_args()
 
     repo, dest = Path(args.repo), Path(args.dest)
@@ -70,6 +72,8 @@ def main() -> int:
             print(f"{name}：{ok}/{total}")
             if ok < total * 0.9:
                 print(f"::warning::{name}只下载到 {ok}/{total}，缺的部分界面会用文字代替")
+                if args.strict_icons and name != "装备图标":
+                    raise SystemExit("图标不完整，先不打包。多半是图标站点暂时连不上，重新运行一次即可")
     for name in ("LICENSE", "README.md"):
         if (repo / name).exists():
             shutil.copy2(repo / name, dest / name)

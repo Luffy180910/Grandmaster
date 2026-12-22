@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -101,7 +102,7 @@ class MainWindow(QMainWindow):
         self.route_count = 0
         self.hud = None  # HudManager，由 app.py 创建后挂上
         self.resize(1180, 800)
-        self.setMinimumSize(960, 640)
+        self.setMinimumSize(1080, 640)
 
         root = QWidget()
         h = QHBoxLayout(root)
@@ -193,7 +194,12 @@ class MainWindow(QMainWindow):
         self.champ_combo.completer().setFilterMode(Qt.MatchContains)
         self.champ_combo.completer().setCompletionMode(QCompleter.PopupCompletion)
         self.champ_combo.lineEdit().setPlaceholderText("搜索英雄")
-        self.champ_combo.setFixedWidth(210)
+        self.champ_combo.setMinimumWidth(130)  # 窗口窄时先缩它，不挤按钮
+        self.champ_combo.setMaximumWidth(210)
+        self.champ_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.champ_combo.setMinimumContentsLength(16)
+        self.champ_combo.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.champ_combo.currentIndexChanged.connect(lambda _i: self.champ_combo.lineEdit().setCursorPosition(0))
         self.champ_combo.activated.connect(self._on_champ_combo)
         self.btn_scan = QPushButton(f"识别屏幕（{self.s.hotkey.upper()}）")
         self.btn_scan.setProperty("kind", "primary")
@@ -208,6 +214,7 @@ class MainWindow(QMainWindow):
         area = self.stack.currentWidget()
         bar = area.verticalScrollBar() if area is not None else None
         extra = bar.sizeHint().width() if bar is not None and bar.maximum() > 0 else 0
+        extra = max(0, extra - max(0, self.stack.width() - self.PAGE_MAX_WIDTH))  # 页面没有占满时不受滚动条影响
         m = self.header_bar.layout().contentsMargins()
         self.header_bar.layout().setContentsMargins(m.left(), m.top(), self.PAGE_LEFT + extra, m.bottom())
 
@@ -228,7 +235,7 @@ class MainWindow(QMainWindow):
             t.apply(app)
         self.setWindowIcon(app_icon(t))
         style_titlebar(self, t)
-        for v in self.card_views:
+        for v in [*self.card_views, *self.findChildren(Verdict)]:
             v.recolor()
         self._color_enemy_label()
         for w in self.findChildren(QWidget):
@@ -332,6 +339,7 @@ class MainWindow(QMainWindow):
     # ================================================================== 英雄
     def _build_champ_page(self) -> QWidget:
         w, lay = self._page("英雄")
+        w.setMaximumWidth(1480)  # 蜂窝墙在大窗口里可以铺得更宽
         head = QHBoxLayout()
         head.setSpacing(24)
         self.cs_verdict = Verdict(self.theme, "正在读取数据")
@@ -434,7 +442,7 @@ class MainWindow(QMainWindow):
         lay.addSpacing(14)
 
         lower = QHBoxLayout()
-        lower.setSpacing(36)
+        lower.setSpacing(32)
         left = QVBoxLayout()
         left.setSpacing(6)
         rank_head = QHBoxLayout()
@@ -461,7 +469,7 @@ class MainWindow(QMainWindow):
         lower.addLayout(left, 1)
 
         self.game_box = QWidget()  # 本局记录：有内容时才占一栏
-        self.game_box.setFixedWidth(224)
+        self.game_box.setFixedWidth(210)
         right = QVBoxLayout(self.game_box)
         right.setContentsMargins(0, 4, 0, 0)
         right.setSpacing(8)
@@ -641,8 +649,8 @@ class MainWindow(QMainWindow):
         left.addWidget(self.hints_label)
         left.addStretch(1)
         right.addStretch(1)
-        cols.addLayout(left, 1)
-        cols.addLayout(right, 1)
+        cols.addLayout(left, 11)
+        cols.addLayout(right, 9)
         lay.addLayout(cols)
         lay.addStretch(1)
         self.build_note = label("前三件优先参考前 5% 玩家的顺序。其他装备的胜率是和本英雄常做的装备相比，只列至少 3% 的对局做过的。"
@@ -1063,6 +1071,10 @@ class MainWindow(QMainWindow):
             if idx >= 0:
                 self.champ_combo.setCurrentIndex(idx)
                 self._champion_changed()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._align_header()
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
