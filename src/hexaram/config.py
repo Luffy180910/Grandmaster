@@ -61,10 +61,9 @@ class Settings:
     ocr_backend: str = "auto"  # auto | windows | rapidocr | none
     ocr_language: str = "zh-Hans-CN"
     auto_scan: bool = True
-    scan_interval_ms: int = 1200  # 拿不到游戏内数据时的识别间隔
-    scan_debug: bool = True  # 保存识别不完整的截图（最多 40 张），排查用
+    scan_debug: bool = True  # 有卡没认出来时存一张截图（最多 40 张，只在本机），排查用
     hotkey: str = "ctrl+alt+h"
-    # 截屏区域（相对游戏窗口的比例）：left, top, right, bottom
+    # 标准位置上没有卡时，在这块区域里找卡框（相对游戏窗口的比例）：left, top, right, bottom
     scan_region: list[float] = field(default_factory=lambda: [0.08, 0.12, 0.92, 0.72])
 
     # 客户端

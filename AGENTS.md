@@ -4,7 +4,7 @@
 
 ## 1. 项目概览
 
-- **定位**：英雄联盟国服「海克斯大乱斗」（ARAM: Mayhem，模式代号 `KIWI`，队列 `2400`）的 Windows 桌面助手，覆盖选人（换人、骰子）→ 海克斯三选一（档位、重随）→ 出装三个场景，结果直接叠加在客户端和游戏画面上。
+- **定位**：英雄联盟国服「海克斯大乱斗」（ARAM: Mayhem，模式代号 `KIWI`，队列 `2400`）的 Windows 桌面助手，覆盖选人（换人、骰子）→ 选海克斯（三选一或四选一，档位、重随）→ 出装三个场景，结果直接叠加在客户端和游戏画面上。
 - **使用者**：作者本人和朋友，非商用。统计数据来自 `czgreat/aramhex-data`（CC BY-NC 4.0）。
 - **技术栈**：Python 3.11+、PySide6、requests、psutil、rapidfuzz、mss、Pillow、Windows OCR（pywinrt）、Velopack（自动更新）、PyInstaller。
 - **平台**：只在 Windows 10/11 运行，但 `data/`、`game/`、`engine/`、`vision/matcher.py` 必须保持跨平台、不依赖 Qt，方便在 Linux CI 上测试。
@@ -17,9 +17,9 @@
 |---|---|---|
 | `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
 | `ui/` | `window` 拼装；`pages/` 一页一个文件；`shell/` 侧栏和英雄页头；`widgets/` 自绘控件；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
-| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询；`scan_service` 识别；`scan_policy` 识别时机（纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
+| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
 | `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比 | 纯 Python |
-| `vision/` | `capture` 截屏、`ocr` 识别后端、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
+| `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
 | `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999） | **只允许只读 GET** |
 | `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、安装包自带数据、`Dataset`、图标地址规则 | 纯 Python + requests |
 | `system/` | `windows` 找窗口和防截屏、`hotkey`、`single_instance`、`updater`（Velopack） | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
@@ -40,7 +40,13 @@
 - **数据目录**：`meta.json`、`augments.json`、`heroes.json`、`hero_augments.json` 必需；`core_builds.json`、`hero_augment_items.json`、`item_metadata.json`、`bands/<casual|mid|high>/` 可选。
 - **海克斯评分**：以英雄胜率为基线，在 logit 空间估计每个海克斯跨英雄的平均效应作为先验，再做 Beta-Binomial 收缩，`Δ = 收缩胜率 − 英雄基线`。卡池阈值以下的稀疏组合不参与排名和重随期望。档位 S ≥ 3.5、A ≥ 1.5、B ≥ 0、C ≥ −3.5（百分点）。
 - **分段对比**（`engine/bands.py`）：`Δ前5% − Δ娱乐局`，只显示两边各 ≥ 300 局、差值 ≥ 随机波动 3 倍、且 ≥ 2 个百分点的组合（16.24 约占 4%）。阈值放松会把大量运气当成规律。
-- **识别节奏**（`services/scan_policy.py`）：三选一只在开局和阵亡时出现（7/11/15 级解锁后要等阵亡才能选），所以按 Live Client 的 `isDead` 和开局时间决定是否连续识别；卡片显示时只复查卡名那一条。Windows OCR 会把同一高度的三个卡名合成一行，`matcher.split_words` 按字间距拆开。识别不完整的截图保存在用户目录的 `scan-debug/`，校准截图区域和匹配时以这些真实截图为准。
+- **识别流程**（`vision/scanner.py`）：
+  - 选卡界面的位置是固定的：1080p 下卡宽 320、中心距 368、顶边 192、卡名中线 445，整排居中，随窗口高度缩放；三张和四张都有可能。平时只截卡名那一条（1440×36），看有没有成对的亮卡框，不到 1 毫秒，没有卡框就不读字。聊天框、商店、技能说明里也有海克斯名字，没有卡框所以不会误认。
+  - 每张卡的名字单独截、单独读。整张画面丢给 Windows OCR 时两个字的名字（大力、捐赠）经常被跳过；单独截出来要放大、去背景（`ink.VARIANTS`），一种读不准换下一种。用指纹判断有没有变，只重读变了的那张。
+  - 什么时候看（`services/scan_policy.py`）：整局都看，阵亡、开局、正在选时每 0.1 秒，其余 0.3 秒。显示什么（`services/card_tracker.py`）：全部认出来才推荐，有一张正在换就等，不拿剩下的凑合。
+  - 同一次的几张卡稀有度可以不同（有的城邦会这样），重随也可能换稀有度，不要按稀有度过滤或纠正识别结果。
+  - 没认出来的截图存在用户目录的 `scan-debug/`，校准位置以真实截图为准。截图里有别的玩家的名字，**不要提交到仓库或发到网上**，测试用 `tests/vision/screens.py` 现画的界面。
+  - 改了 `vision/` 后把分支命名为 `feat/scan…` 推送，`识别检查` 会在 Windows 上用真的 OCR 测一遍 238 个名字。
 - **完整出装**（`engine/items.py`）：`hero_items.json` 是对局结束时持有某件传说装备的局数，胜率只和本英雄其他成装比（向成装平均收缩），候选至少 3% 的对局做过；鞋从 `hero_item_holdings.json` 里挑，按最常做的排。对面伤害类型按对面英雄常做的法强装和物理输出装的局数比例估算，≥ 60% 偏法术、≤ 40% 偏物理时才把本英雄常做的对应防装提前。
 - **全部是相关关系**：海克斯按对局结束时持有统计，任务型和后期海克斯受对局时长影响；装备统计也有同样的偏差。文字里不要编因果解释。
 - **改算法前**先看 `tests/engine/` 下的测试，保证阈值和不变量不被破坏。

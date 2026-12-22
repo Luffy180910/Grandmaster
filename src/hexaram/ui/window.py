@@ -105,6 +105,7 @@ class MainWindow(QMainWindow):
         c.clientChanged.connect(self._on_client)
         c.champSelectChanged.connect(self._on_champ_select)
         c.selectionChanged.connect(self._on_selection)
+        c.selectionWaiting.connect(self._on_waiting)
         c.historyChanged.connect(self.augments.show_history)
         c.buildChanged.connect(self.builds.show_advice)
         c.data.bandGapsChanged.connect(self._on_band_gaps)
@@ -192,13 +193,19 @@ class MainWindow(QMainWindow):
 
     def _on_selection(self, view: SelectionView | None) -> None:
         if view is None:
+            self.augments.end_waiting()
             if self.overlay is not None:
                 self.overlay.clear()
             return
         gaps = [self.c.data.band_gap(card.score.champion_id, card.score.augment.id) for card in view.advice.cards]
         self.augments.show_selection(view, gaps)
         if self.overlay is not None and self.s.overlay_enabled and view.window is not None:
-            self.overlay.show_advice(view.window, view.advice, [c.box for c in view.cards], gaps)
+            self.overlay.show_advice(view.window, view.advice, view.cards, gaps, view.missing)
+
+    def _on_waiting(self, valid: tuple[int, ...]) -> None:
+        self.augments.show_waiting(valid)
+        if self.overlay is not None:
+            self.overlay.show_waiting(valid)
 
     def _on_band_gaps(self) -> None:
         """分段对比在后台算好后补上（启动时数据先出来，这一列稍后出现）。"""

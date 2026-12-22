@@ -1,24 +1,24 @@
-"""什么时候截屏识别。只有规则，不碰 Qt、线程和屏幕，方便单独测试和调整。
+"""什么时候看屏幕。只有规则，不碰 Qt、线程和屏幕，方便单独测试和调整。
 
-三选一只在开局和阵亡时出现（7/11/15 级解锁后要等阵亡才能选），所以：
+看一眼只截卡名那一条、比较亮暗，几毫秒，所以整局都可以看着，不用猜三选一什么时候出现：
 
-- ``fast``    开局 150 秒内、阵亡时、卡片正显示时、手动识别后的 20 秒：上一次识别完马上开始下一次
-- ``idle``    活着、没有卡片：每 3 秒看一眼
-- ``normal``  拿不到游戏内数据：按设置里的间隔
-- ``off``     不在对局中、不是海克斯大乱斗、关掉了自动识别
+- ``close``  开局 150 秒内、阵亡时、卡片正显示时、手动识别后的 20 秒：每 0.1 秒看一眼
+- ``watch``  其余时间：每 0.3 秒看一眼
+- ``off``    不在对局中、不是海克斯大乱斗、关掉了自动识别
+
+标准位置上没有卡时，``close`` 状态下每 1.5 秒在更大的区域里找一次（窗口比例或界面缩放不同时用得上）。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-TICK_MS = 100  # 多久检查一次该不该识别
-FAST_GAP_S = 0.15  # 连续识别时两次之间至少隔这么久
-IDLE_GAP_S = 3.0
+TICK_MS = 50  # 多久检查一次该不该看
+CLOSE_GAP_S = 0.1
+WATCH_GAP_S = 0.3
+DEEP_GAP_S = 1.5
 START_WINDOW_S = 150  # 开局第一次三选一
-MANUAL_BOOST_S = 20  # 手动识别之后连续看一会儿
-FULL_SCAN_EVERY = 6  # 只看卡名那一条时，每隔几次做一次完整识别
-MISSES_TO_CLEAR = 2  # 完整识别连续几次没有卡片，才算已经选完关掉
+MANUAL_BOOST_S = 20  # 手动识别之后多看一会儿
 
 
 @dataclass(frozen=True)
@@ -35,20 +35,18 @@ class ScanContext:
 def scan_mode(ctx: ScanContext) -> str:
     if not ctx.enabled or not ctx.playing:
         return "off"
-    if ctx.cards_shown or ctx.boosted:
-        return "fast"
-    if not ctx.has_live:
-        return "normal"
-    if ctx.is_dead or ctx.game_time < START_WINDOW_S:
-        return "fast"
-    return "idle"
+    if ctx.cards_shown or ctx.boosted or not ctx.has_live:
+        return "close"
+    return "close" if ctx.is_dead or ctx.game_time < START_WINDOW_S else "watch"
 
 
-def is_due(mode: str, now: float, last_start: float, last_end: float, last_ms: float, normal_gap_s: float) -> bool:
-    """到了该识别的时候没有。"""
+def is_due(mode: str, now: float, last_start: float, last_ms: float) -> bool:
+    """到了该看的时候没有。机器慢、上一次花得久时多歇一会儿，不把一个核占满。"""
     if mode == "off":
         return False
-    if mode == "fast":
-        # 机器慢、识别耗时长时多歇一会儿，不把一个核占满
-        return now - last_end >= max(FAST_GAP_S, last_ms / 1000 * 0.5)
-    return now - last_start >= (normal_gap_s if mode == "normal" else IDLE_GAP_S)
+    gap = CLOSE_GAP_S if mode == "close" else WATCH_GAP_S
+    return now - last_start >= max(gap, last_ms / 1000 * 2) - 0.005  # 定时器会差几毫秒，别因此多等一格
+
+
+def wants_deep(mode: str, cards_shown: bool, now: float, last_deep: float) -> bool:
+    return mode == "close" and not cards_shown and now - last_deep >= DEEP_GAP_S

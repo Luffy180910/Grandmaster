@@ -96,8 +96,9 @@ class DetectedCard:
     augment_id: int
     name: str
     score: float  # 0~100
-    box: Box
+    box: Box  # 名字的位置
     text: str
+    frame: Box | None = None  # 整张卡的位置
 
 
 class AugmentMatcher:
@@ -158,6 +159,27 @@ class AugmentMatcher:
         if len(top) > 1 and top[1][1] > best - self.ambiguity_margin and top[1][0] != best_name:
             return None
         return self._pick(self._exact[best_name], text), best
+
+    # ------------------------------------------------------------------ 一张卡的几次读数
+    def exact(self, text: str, repeated: bool = False) -> int | None:
+        """一字不差时返回编号。repeated：图里的名字放了两遍。"""
+        n = normalize(text)
+        bangs = text
+        if repeated and len(n) % 2 == 0 and n[: len(n) // 2] == n[len(n) // 2:]:
+            n, bangs = n[: len(n) // 2], text[: len(text) // 2 + 1]
+        return self._pick(self._exact[n], bangs) if n in self._exact else None
+
+    def combine(self, reads: list[tuple[str, bool]], min_score: float = 60.0, margin: float = 12.0) -> tuple[int, float] | None:
+        """几次都没读全时，取和各次读数平均最像的名字；和第二名差得不够多就不认，宁可不认也不认错。"""
+        found = [(n, rep) for n, rep in ((normalize(t), rep) for t, rep in reads) if n]
+        if not found:
+            return None
+        scored = sorted(((sum(_ratio(n, name * 2 if rep else name) for n, rep in found) / len(found), name) for name in self._exact),
+                        reverse=True)
+        (best, name), second = scored[0], scored[1][0] if len(scored) > 1 else 0.0
+        if best < min_score or best - second < margin:
+            return None
+        return self._pick(self._exact[name], next(t for t, _ in reads if normalize(t))), best
 
     # ------------------------------------------------------------------ 整屏
     def detect(self, lines: Iterable[OcrLine], max_cards: int = 3) -> list[DetectedCard]:

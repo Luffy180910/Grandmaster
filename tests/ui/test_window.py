@@ -220,3 +220,58 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
     finally:
         c.shutdown()
         w.close()
+
+
+def test_four_cards_waiting_and_unread_notes(qapp, mini_dir, tmp_path, monkeypatch):
+    """四选一排成两行；有卡正在换时收起它和推荐；没认出来的要说明；提示画在卡片里面。"""
+    from hexaram.config import Settings
+    from hexaram.geometry import Box, Rect
+    from hexaram.services.controller import Controller
+    from hexaram.ui import window as mw
+    from hexaram.ui.ingame.overlay import AugmentOverlay
+    from hexaram.ui.theme import Theme
+    from hexaram.ui.window import MainWindow
+    from hexaram.vision.cards import standard_layouts
+    from hexaram.vision.matcher import DetectedCard
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
+                        ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    theme = Theme.create(settings.accent)
+    c = Controller(settings)
+    overlay = AugmentOverlay(theme=theme)
+    w = MainWindow(c, overlay, theme)
+    try:
+        c.data.load(mini_dir)
+        c.set_champion(1)
+        window = Rect(0, 0, 1920, 1080)
+
+        def cards(ids):
+            layout = standard_layouts(window)[len(ids) == 4]
+            return [DetectedCard(a, "", 100, Box(layout.name(window, i).left, 430, 260, 32), "", layout.card(window, i))
+                    for i, a in enumerate(ids)]
+
+        c.handle_cards(cards((102, 101, 103, 105)), window)
+        assert len(w.augments.visible_cards()) == 4
+        grid = w.augments._card_grid
+        assert [grid.getItemPosition(grid.indexOf(v))[:2] for v in w.augments.cards] == [(0, 0), (0, 1), (1, 0), (1, 1)]
+        assert len(overlay._badges) == 4 and not overlay.grab().isNull()
+
+        c.scan.cardsChanging.emit((102, 103, 105))
+        assert [v.augment_id for v in w.augments.visible_cards()] == [102, 103, 105]
+        assert "正在换" in w.augments.verdict.text() and "正在换" in overlay._summary
+        assert [b.augment_id for b in overlay._badges] == [102, 103, 105] and not any(b.highlight for b in overlay._badges)
+
+        c.handle_cards(cards((102, 101, 401)), window)
+        assert len(w.augments.visible_cards()) == 3 and "混着稀有度" in w.augments.verdict.sub.text()
+        c.handle_cards(cards((102, 101, 103))[:2], window, 1)
+        assert "1 张没认出来" in w.augments.verdict.sub.text() and "1 张没认出来" in overlay._summary
+
+        c.scan.cardsChanging.emit(())  # 点选一张卡：先看不到，再关掉
+        assert w.augments.visible_cards() == []
+        c.scan.cardsGone.emit()
+        assert not overlay.isVisible()
+        assert len(w.augments.visible_cards()) == 2 and "推荐" in w.augments.verdict.text()  # 主界面留着最后一次比较
+    finally:
+        c.shutdown()

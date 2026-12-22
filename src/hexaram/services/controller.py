@@ -33,6 +33,7 @@ class Controller(QObject):
     clientChanged = Signal(object)  # ClientSnapshot
     champSelectChanged = Signal(object)  # ChampSelectAdvice | None
     selectionChanged = Signal(object)  # SelectionView | None
+    selectionWaiting = Signal(object)  # 有卡正在换：还没变的海克斯编号
     buildChanged = Signal(object)  # BuildAdvice | None
     historyChanged = Signal(object)  # list[SelectionView]
     statusChanged = Signal(str, str)  # key（data / lcu / ocr / scan），消息
@@ -51,6 +52,9 @@ class Controller(QObject):
         self.owned_augments: list[int] = []
         self.history: list[SelectionView] = []
         self.selection: SelectionView | None = None
+        self._offered: tuple | None = None  # 正在显示的卡（cards、window、missing），英雄或数据变了要重算
+        self._last_advice_key: tuple | None = None
+        self._mixed_rarity = False  # 这一局出现过几张卡稀有度不同（有的城邦会这样），重随也可能换稀有度
         self._last_build_key: tuple | None = None
         self._last_cs_key: tuple | None = None
 
@@ -59,8 +63,9 @@ class Controller(QObject):
         self.game.changed.connect(self._on_client)
         self.scan.status.connect(self.statusChanged)
         self.scan.cardsFound.connect(self.handle_cards)
+        self.scan.cardsChanging.connect(self._on_cards_changing)
         self.scan.cardsGone.connect(lambda: self._set_selection(None))
-        self.hotkeyPressed.connect(lambda: self.scan.scan(manual=True))
+        self.hotkeyPressed.connect(lambda: self.scan.scan())
 
     @property
     def dataset(self) -> Dataset | None:
@@ -93,6 +98,7 @@ class Controller(QObject):
         self.datasetChanged.emit(ds)
         self._refresh_champ_select()
         self._refresh_build()
+        self._refresh_selection()
 
     def _on_client(self, snap: ClientSnapshot, prev: ClientSnapshot) -> None:
         if snap.phase == "ChampSelect":
@@ -114,11 +120,17 @@ class Controller(QObject):
         if snap.phase == "ChampSelect":
             self._refresh_champ_select()
         self._refresh_build()
+        self._refresh_selection()
+
+    def _on_cards_changing(self, valid: tuple[int, ...]) -> None:
+        self._offered = None  # 等新的卡读出来
+        self.selectionWaiting.emit(valid)
 
     def _new_game(self) -> None:
         self.champion_id = None
         self.owned_augments = []
         self.history = []
+        self._mixed_rarity = False
         self.scan.reset()
         self._set_selection(None)
         self.historyChanged.emit(self.history)
@@ -143,36 +155,45 @@ class Controller(QObject):
         )
         self.champSelectChanged.emit(advice)
 
-    # ================================================================== 三选一
-    def handle_cards(self, cards: list[DetectedCard], window: Rect | None) -> None:
-        """根据识别到的卡片计算建议。"""
+    # ================================================================== 选海克斯
+    def handle_cards(self, cards: list[DetectedCard], window: Rect | None, missing: int = 0) -> None:
+        """根据识别到的卡片计算建议。missing：还有几张没认出来。"""
+        self._offered = (cards, window, missing)
+        self._last_advice_key = self._advice_key()
         if not self.data.model:
             return
         if self.champion_id is None:
             self.statusChanged.emit("scan", "识别到海克斯，但还不知道你的英雄（请在主面板手动选择）")
             return
-        advice = advise_selection(self.data.model, self.champion_id, [c.augment_id for c in cards], self.owned_augments)
+        advice = advise_selection(self.data.model, self.champion_id, [c.augment_id for c in cards], self.owned_augments,
+                                  mixed=self._mixed_rarity)
         if advice is None:
             return
-        prev = self.selection
-        view = SelectionView(advice, tuple(cards), window)
-        same_cards = prev is not None and [c.score.augment.id for c in prev.advice.cards] == [
-            c.score.augment.id for c in advice.cards
-        ]
-        if not same_cards:
+        self._mixed_rarity = advice.mixed
+        view = SelectionView(advice, tuple(cards), window, missing)
+        # 计分板挡一下再关掉会重新认出同样的卡，不重复记
+        if not self.history or [c.augment_id for c in self.history[-1].cards] != [c.augment_id for c in cards]:
             self.history.append(view)
             self.historyChanged.emit(self.history)
         self._set_selection(view)
 
+    def _advice_key(self) -> tuple:
+        return id(self.data.model), self.champion_id, tuple(self.owned_augments)
+
+    def _refresh_selection(self) -> None:
+        """卡没变，但英雄刚知道、数据换了或标记了已拿：重算一次。"""
+        if self._offered is not None and self._last_advice_key != self._advice_key():
+            self.handle_cards(*self._offered)
+
     def simulate(self, text: str) -> str:
-        """手动输入海克斯名，当作识别到的三选一。返回空字符串表示成功，否则是要告诉用户的问题。"""
+        """手动输入海克斯名，当作识别到的几张卡。返回空字符串表示成功，否则是要告诉用户的问题。"""
         if self.dataset is None:
             return "数据还没有准备好"
         if self.champion_id is None:
             return "先在右上角选好你的英雄"
         matcher = AugmentMatcher(self.dataset.augment_names())
         cards: list[DetectedCard] = []
-        for i, name in enumerate(text.replace("，", ",").replace(",", " ").split()[:3]):
+        for i, name in enumerate(text.replace("，", ",").replace(",", " ").split()[:4]):
             m = matcher.match_text(name)
             if m:
                 cards.append(DetectedCard(m[0], matcher.name_of(m[0]), m[1], Box(i * 100.0, 0, 80, 20), name))
@@ -183,23 +204,27 @@ class Controller(QObject):
 
     def _set_selection(self, view: SelectionView | None) -> None:
         self.selection = view
-        self.scan.shown = view.cards if view is not None else ()
+        if view is None:
+            self._offered = None
         self.selectionChanged.emit(view)
 
     # ================================================================== 英雄、已拿的海克斯、出装
     def set_champion(self, champion_id: int | None) -> None:
         self.champion_id = champion_id
         self._refresh_build()
+        self._refresh_selection()
 
     def mark_owned(self, augment_id: int) -> None:
         if augment_id not in self.owned_augments:
             self.owned_augments.append(augment_id)
         self._refresh_build()
+        self._refresh_selection()
 
     def unmark_owned(self, augment_id: int) -> None:
         if augment_id in self.owned_augments:
             self.owned_augments.remove(augment_id)
         self._refresh_build()
+        self._refresh_selection()
 
     def enemy_ids(self) -> tuple[int, ...]:
         """游戏内接口给的对面英雄（只用来估算对面伤害偏法术还是物理）。"""

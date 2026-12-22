@@ -10,6 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 STROKE_PX = 9  # 1080p 下比这更窄的才算笔画
+SIGNATURE_SIZE = (104, 12)  # 一个字约 8 列
+CHAR_COLUMNS = 8
 
 
 def strokes(image, scale_to_1080: float = 1.0):
@@ -65,6 +67,31 @@ def enlarged(image, scale: float):
     return image.convert("RGB").resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))), Image.LANCZOS)
 
 
+def signature(image) -> bytes:
+    """名字的指纹：只看白字在哪，缩得很小。悬停的光晕不影响它，用来判断这张卡换了没有，不用每次都读字。"""
+    from PIL import Image, ImageChops
+
+    r, g, b = image.convert("RGB").split()
+    white = ImageChops.darker(ImageChops.darker(r, g), b).point(lambda v: 255 if v > 150 else 0)
+    return white.resize(SIGNATURE_SIZE, Image.BOX).tobytes()
+
+
+def changed(a: bytes, b: bytes) -> bool:
+    """两个指纹是不是不同的名字。按一个字的宽度分块比，只差一个字也能看出来。"""
+    if a == b:  # 画面没动时完全一样，绝大多数时候走这里
+        return False
+    if len(a) != len(b):
+        return True
+    w, _ = SIGNATURE_SIZE
+    typical = max(400.0, (sum(a) + sum(b)) / 2 / max(1, sum(1 for x in range(0, w, CHAR_COLUMNS) if _block(a, x) > 200)))
+    return max(_block(bytes(abs(p - q) for p, q in zip(a, b, strict=True)), x) for x in range(0, w, CHAR_COLUMNS // 2)) > typical * 0.2
+
+
+def _block(data: bytes, x: int) -> int:
+    w, h = SIGNATURE_SIZE
+    return sum(sum(data[y * w + x:y * w + min(w, x + CHAR_COLUMNS)]) for y in range(h))
+
+
 @dataclass(frozen=True)
 class Variant:
     name: str
@@ -72,12 +99,13 @@ class Variant:
     repeated: bool = False  # 字放了两遍
 
 
-# 按「单独用时认对的多少」排，前面的先试
+# 单独用时认对的多少（tools/ocr_check.py，8 种字体、分辨率和特效 × 238 个名字）：两遍 3 倍 98.0%，两遍 2 倍 97.7%，
+# 黑白 2 倍 95.9%，黑白 3 倍 95.7%，其余 94% 多。漏掉的各不相同，依次试完合起来判断是 99.7%，平均只用试 1.1 种
 VARIANTS = (
-    Variant("黑白 3 倍", lambda im, k: framed(ink(im, 3 * k, k), 40)),
-    Variant("两遍 2 倍", lambda im, k: framed(twice(ink(im, 2 * k, k)), 20), True),
-    Variant("原色 2 倍", lambda im, k: enlarged(im, 2 * k)),
     Variant("两遍 3 倍", lambda im, k: framed(twice(ink(im, 3 * k, k)), 30), True),
+    Variant("黑白 3 倍", lambda im, k: framed(ink(im, 3 * k, k), 40)),
+    Variant("原色 2 倍", lambda im, k: enlarged(im, 2 * k)),
+    Variant("两遍 2 倍", lambda im, k: framed(twice(ink(im, 2 * k, k)), 20), True),
     Variant("原色 3 倍", lambda im, k: enlarged(im, 3 * k)),
     Variant("黑白 4 倍", lambda im, k: framed(ink(im, 4 * k, k), 40)),
     Variant("黑白 2 倍", lambda im, k: framed(ink(im, 2 * k, k), 30)),

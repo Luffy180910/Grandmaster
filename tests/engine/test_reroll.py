@@ -59,3 +59,19 @@ def test_advice_suggests_free_rerolls_when_cards_are_weak(model):
 
 def test_unknown_augments_return_none(model):
     assert advise_selection(model, 1, [123456]) is None
+
+
+def test_mixed_rarity_uses_every_pool(model):
+    """几张卡稀有度不同（有的城邦会这样）：重随可能换成任何稀有度。"""
+    same = advise_selection(model, 1, [102, 101, 103])
+    mixed = advise_selection(model, 1, [102, 101, 401])
+    assert not same.mixed and mixed.mixed
+    assert same.pool_size == 2  # 只有金色：105、3081
+    assert mixed.pool_size == 3  # 105、3081、103；同局其他稀有度里这位英雄没有别的卡
+    remembered = advise_selection(model, 1, [102, 101, 103], mixed=True)
+    assert remembered.mixed and remembered.pool_size == 3  # 105、3081、401
+
+
+def test_four_cards(model):
+    adv = advise_selection(model, 1, [102, 101, 103, 105])
+    assert len(adv.cards) == 4 and adv.best_index == 1

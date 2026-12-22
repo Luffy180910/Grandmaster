@@ -1,9 +1,9 @@
-"""海克斯页：三选一的比较、本英雄的海克斯排行、本局已拿和出现过的三选一。"""
+"""海克斯页：几张卡的比较（三选一，有时四选一）、本英雄的海克斯排行、本局已拿和出现过的三选一。"""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from hexaram.services.models import SelectionView
 from hexaram.ui.context import UiContext
@@ -12,6 +12,7 @@ from hexaram.ui.widgets.augments import AugmentCardView, Chip, EmptyHint, RankLi
 from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label
 
 RARITIES = [("prismatic", "棱彩"), ("gold", "黄金"), ("silver", "白银")]
+MAX_CARDS = 4  # 有的城邦会给四张
 RANK_TOP = 12  # 排行默认只列前几名，其余点「显示全部」
 
 
@@ -19,23 +20,24 @@ class AugmentsPage(Page):
     def __init__(self, ctx: UiContext) -> None:
         super().__init__(ctx, "海克斯", top=10)
         lay = self.body
-        self.verdict = Verdict(self.theme, "等待三选一")
+        self._shown: tuple[SelectionView, list] | None = None  # 最后一次比较
+        self.verdict = Verdict(self.theme, "等待选海克斯")
         lay.addWidget(self.verdict)
 
-        cards = QHBoxLayout()
-        cards.setSpacing(14)
-        self.cards = [AugmentCardView(self.theme, self.icons) for _ in range(3)]
-        for v in self.cards:
+        self._card_grid = QGridLayout()  # 三张排一行，四张排成两行
+        self._card_grid.setSpacing(14)
+        self.cards = [AugmentCardView(self.theme, self.icons) for _ in range(MAX_CARDS)]
+        for i, v in enumerate(self.cards):
             v.ownedClicked.connect(self._mark_owned)
             v.hide()
-            cards.addWidget(v)
-        self.cards_empty = EmptyHint(self.theme, "游戏里出现三选一时，三张卡的比较会显示在这里，也会直接叠加在游戏画面上"
+            self._card_grid.addWidget(v, 0, i)
+        self.cards_empty = EmptyHint(self.theme, "游戏里可以选海克斯时，几张卡的比较会显示在这里，也会直接叠加在游戏画面上"
                                                  "（游戏要用无边框或窗口模式）。")
-        cards.addWidget(self.cards_empty)
-        lay.addLayout(cards)
+        lay.addWidget(self.cards_empty)
+        lay.addLayout(self._card_grid)
 
         self.sim_input = QLineEdit()
-        self.sim_input.setPlaceholderText("也可以自己比：输入 2 到 3 个海克斯名，用空格分开，按回车")
+        self.sim_input.setPlaceholderText("也可以自己比：输入 2 到 4 个海克斯名，用空格分开，按回车")
         self.sim_input.returnPressed.connect(self.simulate)
         lay.addWidget(self.sim_input)
         self.scan_status = label("", "faint")
@@ -89,7 +91,7 @@ class AugmentsPage(Page):
         self.owned_box.addWidget(self.owned_empty)
         col.addLayout(self.owned_box)
         col.addSpacing(12)
-        col.addWidget(label("本局出现过的三选一", "section"))
+        col.addWidget(label("本局出现过的海克斯", "section"))
         self.history_box = QVBoxLayout()
         self.history_box.setSpacing(10)
         col.addLayout(self.history_box)
@@ -97,19 +99,37 @@ class AugmentsPage(Page):
         self.game_box.hide()
         return self.game_box
 
-    # ------------------------------------------------------------------ 三选一
+    # ------------------------------------------------------------------ 选海克斯
     def show_selection(self, view: SelectionView, gaps: list) -> None:
         """gaps：每张卡的分段对比（:class:`~hexaram.engine.BandGap` 或 None）。"""
+        self._shown = (view, gaps)
         advice = view.advice
         head, _, rest = advice.summary.partition("；")
-        self.verdict.set_text(head, (rest.replace("；", "。") + "。") if rest else "")
+        notes = [f"还有 {view.missing} 张没认出来，下面只比较认出来的"] if view.missing else []
+        notes += rest.split("；") if rest else []
+        if advice.mixed:
+            notes.append("这一局的卡会混着稀有度出，重随也可能换成别的稀有度，重随收益按三种稀有度一起估")
+        self.verdict.set_text(head, "。".join(notes) + "。" if notes else "")
         self.cards_empty.hide()
+        columns = 2 if len(advice.cards) == 4 else len(advice.cards)
+        for i in range(MAX_CARDS):  # 用到的列平分宽度，正在换的卡收起来时别的卡不挪位置
+            self._card_grid.setColumnStretch(i, 1 if i < columns else 0)
         for i, v in enumerate(self.cards):
+            self._card_grid.addWidget(v, i // columns, i % columns)
             if i < len(advice.cards):
                 v.set_card(advice.cards[i], gaps[i])
-                v.show()
-            else:
-                v.hide()
+            v.setVisible(i < len(advice.cards))
+
+    def show_waiting(self, valid: tuple[int, ...]) -> None:
+        """有卡正在换（或被挡住）：先收起变了的卡和推荐。"""
+        self.verdict.set_placeholder("有卡正在换，读到新的以后重新比较")
+        for v in self.visible_cards():
+            v.setVisible(v.augment_id in valid)
+
+    def end_waiting(self) -> None:
+        """已经选完（或界面关掉了）：留着最后一次的比较，方便回头看。"""
+        if self._shown is not None:
+            self.show_selection(*self._shown)
 
     def visible_cards(self) -> list[AugmentCardView]:
         return [v for v in self.cards if not v.isHidden()]

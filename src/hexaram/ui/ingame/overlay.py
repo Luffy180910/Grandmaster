@@ -1,8 +1,12 @@
-"""海克斯三选一的提示：在每张卡片下方显示档位、胜率变化和重随建议，顶端一句总结。"""
+"""选海克斯时的提示：每张卡底部显示档位、胜率变化和重随建议，顶端一句总结。
+
+提示画在卡片底部的空白处，不挡卡名和说明文字。
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath, QPen
@@ -15,7 +19,9 @@ from hexaram.ui.theme import Theme, avatar_pixmap, paint_tier_badge
 
 @dataclass(frozen=True)
 class Badge:
+    augment_id: int
     box: Box  # 卡片名字的位置（屏幕物理像素）
+    frame: Box | None  # 整张卡的位置；不知道时画在名字下面
     tier: str
     delta: str
     delta_pp: float
@@ -25,17 +31,18 @@ class Badge:
     band: str = ""  # 分段对比，例如「高分段 +4.7」；不明显时为空
 
 
-def badges_from_advice(advice: SelectionAdvice, boxes: list[Box], band_gaps: list | None = None) -> list[Badge]:
+def badges_from_advice(advice: SelectionAdvice, cards: Sequence, band_gaps: list | None = None) -> list[Badge]:
+    """cards：识别到的卡（:class:`~hexaram.vision.matcher.DetectedCard`），和 advice.cards 顺序一致。"""
     out = []
     gaps = list(band_gaps or [])
-    for i, (card, box) in enumerate(zip(advice.cards, boxes)):
+    for i, (card, found) in enumerate(zip(advice.cards, cards)):
         s = card.score
         stats = f"胜率 {s.win_rate:.1%}"
         if s.games:
             stats += f"，{_fmt_games(s.games)}局"
         gap = gaps[i] if i < len(gaps) else None
         out.append(Badge(
-            box, s.tier, f"{s.delta_pp:+.1f}%", s.delta_pp, card.label, stats, card.is_best,
+            s.augment.id, found.box, found.frame, s.tier, f"{s.delta_pp:+.1f}%", s.delta_pp, card.label, stats, card.is_best,
             gap.short if gap is not None else "",
         ))
     return out
@@ -65,14 +72,21 @@ class AugmentOverlay(PassthroughWindow):
         return (x - ox) / dpr, (y - oy) / dpr
 
     # ------------------------------------------------------------------ 接口
-    def show_advice(self, window: Rect, advice: SelectionAdvice, boxes: list[Box], band_gaps: list | None = None) -> None:
+    def show_advice(self, window: Rect, advice: SelectionAdvice, cards: Sequence, band_gaps: list | None = None,
+                    missing: int = 0) -> None:
         self._window = window
-        self._badges = badges_from_advice(advice, boxes, band_gaps)
-        self._summary = advice.summary
+        self._badges = badges_from_advice(advice, cards, band_gaps)
+        self._summary = (f"有 {missing} 张没认出来，只比较其他的；" if missing else "") + advice.summary
         dpr = self.dpr()
         self.setGeometry(QRect(int(window.left / dpr), int(window.top / dpr), int(window.width / dpr), int(window.height / dpr)))
         if not self.isVisible():
             self.show()
+        self.update()
+
+    def show_waiting(self, valid: Sequence[int]) -> None:
+        """有卡正在换：收起变了的那张和推荐，等读到新的再比较。"""
+        self._badges = [replace(b, highlight=False, advice="等其他卡") for b in self._badges if b.augment_id in valid]
+        self._summary = "有卡正在换，读到后重新比较" if self._badges else ""
         self.update()
 
     def set_profile(self, nickname: str, avatar_path: str) -> None:
@@ -102,7 +116,6 @@ class AugmentOverlay(PassthroughWindow):
 
     def _paint_badge(self, p: QPainter, b: Badge) -> None:
         t = self.theme
-        cx, bottom = self._to_logical(b.box.cx, b.box.bottom)
         f_delta = t.font("num", 22, QFont.DemiBold)
         f_advice = t.font("ui", 12, QFont.DemiBold)
         f_stats = t.font("ui", 11)
@@ -113,7 +126,12 @@ class AugmentOverlay(PassthroughWindow):
         width = 14 + hex_r * 2 + 12 + text_w + 16
         band_h = fm_s.height() + 1 if b.band else 0
         height = max(hex_r * 2 + 16, fm_d.height() + fm_a.height() + fm_s.height() + band_h + 14)
-        rect = QRectF(cx - width / 2, bottom + self.offset_y / self.dpr(), width, height)
+        if b.frame is not None:
+            cx, bottom = self._to_logical(b.frame.cx, b.frame.bottom - b.frame.h * 0.045)  # 让开卡框
+            rect = QRectF(cx - width / 2, bottom - height, width, height)
+        else:
+            cx, bottom = self._to_logical(b.box.cx, b.box.bottom)
+            rect = QRectF(cx - width / 2, bottom + self.offset_y / self.dpr(), width, height)
 
         path = QPainterPath()
         path.addRoundedRect(rect, 10, 10)
