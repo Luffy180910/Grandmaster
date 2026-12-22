@@ -81,6 +81,7 @@ hexaram ocr-test 截图.png --crop
 - 推送到 `main` 触发发布；每天定时检查新数据，有新一期就自动发 `v主.次.新期数`。
 - 发布用 Velopack：CI 先下载上一个版本，生成增量包（通常几百 KB），再上传安装版 `Setup.exe`、免安装版 `Portable.zip`、完整包和增量包。**不要删除最新的几个 Release**，已安装的用户靠它们增量更新。
 - **不要改程序图标**（`theme.py` 的 `ICON_PALETTE`、`app_icon`）：图标写在「海斗助手_ExecutionStub.exe」里，这个文件一变，Velopack 生成增量包时会因为中文文件名失败，CI 会退回只发完整包（约 50 MB）。非改不可时要知道这个代价。
+- Velopack 的请求默认没有超时，国内会永远卡在「正在检查」：检查和下载都要经过 `updater.run_limited`，并且先查 GitHub 接口、再查 `releases/latest/download`。连不上要报失败，不能显示「已是最新」。`tests/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了这些情况。
 - 打包时英雄头像或海克斯图标缺一成以上会中止（`--strict-icons`）：多半是 CommunityDragon 暂时连不上，重新运行即可。
 - 每次发布要同时更新 `packaging/RELEASE_NOTES.md` 的「这一版的变化」。
 - 当前会话不能删除 Release 和 tag，需要时请作者在 GitHub 网页上操作。

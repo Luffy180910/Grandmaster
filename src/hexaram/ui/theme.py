@@ -63,7 +63,7 @@ ACCENT_PAIRS: dict[str, tuple[str, str]] = {
 }
 ACCENTS: dict[str, str] = {name: pair[0] for name, pair in ACCENT_PAIRS.items()}
 DEFAULT_ACCENT = ACCENTS["三蓝"]
-MODES = {"dark": "深色", "light": "浅色"}
+MODES = {"light": "浅色", "dark": "深色"}
 
 TIER_COLORS: dict[str, str] = {
     "S": "#F2C35E",
@@ -188,8 +188,8 @@ class Theme:
         return f
 
     def color(self, name: str) -> QColor:
-        if name == "brass" and QColor(self.palette.accent).name().lower() == self.palette.brass.lower():
-            return self.tier_color("S")  # 强调色选了黄铜时，「推荐」改用金色以便区分
+        if name == "brass" and self.accent_setting.lower() == ACCENTS["黄铜"].lower():
+            return QColor(_accent_for(ACCENTS["三蓝"], self.mode))  # 强调色选了黄铜时，「推荐」改用蓝色，两者才分得开
         return QColor(getattr(self.palette, name))
 
     def tier_color(self, tier: str) -> QColor:
@@ -274,6 +274,9 @@ QPushButton[kind="primary"] {{ background: {p.accent}; color: {self.on_accent()}
 QPushButton[kind="primary"]:hover {{ background: {hover}; border-color: {hover}; color: {self.on_accent()}; }}
 QPushButton[kind="link"] {{ background: transparent; border: none; color: {p.fog}; padding: 3px 0px; text-align: left; }}
 QPushButton[kind="link"]:hover, QPushButton[kind="link"]:focus {{ color: {p.accent}; }}
+QPushButton[kind="version"] {{ background: transparent; border: none; color: {p.dim}; font-size: 12px; padding: 3px 0px; text-align: left; }}
+QPushButton[kind="version"][alert="true"] {{ color: {p.down}; }}
+QPushButton[kind="version"]:hover, QPushButton[kind="version"]:focus {{ color: {p.accent}; }}
 QPushButton[kind="seg"] {{ background: transparent; border: none; border-radius: 7px; padding: 5px 14px; color: {p.fog}; }}
 QPushButton[kind="seg"]:hover {{ color: {p.chalk}; }}
 QPushButton[kind="seg"]:focus {{ color: {p.accent}; }}

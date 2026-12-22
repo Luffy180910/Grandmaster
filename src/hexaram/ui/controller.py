@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
@@ -139,6 +140,10 @@ class Controller(QObject):
         self._bandResult.connect(self._on_band_gaps)
         self.updater = None  # hexaram.updater.AppUpdater，start() 时创建
         self.update_state: dict = {"state": "idle", "text": "", "update": None}
+        self._update_failures = 0
+        self._update_timer = QTimer(self)  # 程序常常一开一整天，只在启动时查一次会错过新版本
+        self._update_timer.setSingleShot(True)
+        self._update_timer.timeout.connect(self._auto_check_update)
 
     # ================================================================== 启动
     def start(self) -> None:
@@ -168,6 +173,7 @@ class Controller(QObject):
     def shutdown(self) -> None:
         self._client_timer.stop()
         self._scan_timer.stop()
+        self._update_timer.stop()
         # 已经下载好但还没安装的更新：退出后静默安装，下次打开就是新版本
         if self.update_state.get("state") == "ready" and self.updater is not None:
             try:
@@ -607,8 +613,9 @@ class Controller(QObject):
 
     def check_app_update(self, auto: bool = False) -> None:
         """检查新版本；auto=True 时发现更新直接在后台下载。"""
-        if self.update_state.get("state") in ("checking", "downloading"):
-            return
+        if self.update_state.get("state") in ("checking", "downloading", "ready"):
+            return  # 已经下载好的等重启安装，不重复下载
+        self._update_timer.stop()
         self._on_update_state({"state": "checking", "text": "正在检查新版本…", "update": None})
         updater = self._updater()
 
@@ -621,10 +628,14 @@ class Controller(QObject):
                 self._updateResult.emit({"state": "unavailable", "text": str(exc), "update": None})
                 return
             except Exception as exc:
-                self._updateResult.emit({"state": "error", "text": f"检查更新失败：{exc}", "update": None})
+                self._updateResult.emit({
+                    "state": "error", "update": None,
+                    "text": f"检查更新失败，可能是连不上 GitHub，过几分钟会自动再试。详细原因：{exc}",
+                })
                 return
             if upd is None:
-                self._updateResult.emit({"state": "none", "text": "已是最新版本", "update": None})
+                now = datetime.now().strftime("%H:%M")
+                self._updateResult.emit({"state": "none", "text": f"已是最新版本（{now} 检查）", "update": None})
                 return
             kind = "增量" if upd.is_delta else "完整"
             text = f"发现新版本 v{upd.version}（{kind}更新 {upd.download_text}）"
@@ -647,7 +658,8 @@ class Controller(QObject):
             self._updater().download(
                 upd,
                 lambda pct: self._updateResult.emit(
-                    {"state": "downloading", "text": f"正在下载 v{upd.version}：{int(pct)}%", "update": upd}
+                    {"state": "downloading", "text": f"正在下载 v{upd.version}：{int(pct)}%", "update": upd,
+                     "percent": int(pct)}
                 ),
             )
         except Exception as exc:
@@ -671,8 +683,29 @@ class Controller(QObject):
         except Exception as exc:
             self._on_update_state({"state": "error", "text": f"安装更新失败：{exc}", "update": upd})
 
+    UPDATE_RETRY_MIN = (2, 10, 30)  # 检查或下载失败后隔几分钟再试
+    UPDATE_EVERY_MIN = 120
+    BUSY_PHASES = {"ChampSelect", "GameStart", "InProgress", "Reconnect"}
+
+    def _auto_check_update(self) -> None:
+        if not self.settings.auto_update_app:
+            return
+        if self.snapshot.phase in self.BUSY_PHASES:  # 对局中不占网络，过一会儿再看
+            self._update_timer.start(5 * 60_000)
+            return
+        self.check_app_update(auto=True)
+
     def _on_update_state(self, state: dict) -> None:
         self.update_state = state
+        kind = state.get("state")
+        if kind == "error":
+            self._update_failures += 1
+        elif kind in ("none", "ready"):  # 「发现新版本」不算成功，不然下载反复失败时会每两分钟重来一次
+            self._update_failures = 0
+        if self.settings.auto_update_app and kind in ("none", "error"):
+            step = min(self._update_failures, len(self.UPDATE_RETRY_MIN)) - 1
+            minutes = self.UPDATE_RETRY_MIN[step] if kind == "error" else self.UPDATE_EVERY_MIN
+            self._update_timer.start(minutes * 60_000)
         self.updateChanged.emit(state)
 
     # ================================================================== 手动操作

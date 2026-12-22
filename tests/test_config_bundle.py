@@ -30,6 +30,12 @@ def test_auto_update_default_restored_after_upgrade(tmp_path):
     path.write_text(json.dumps({"auto_update_data": True, "profile_version": 2}), encoding="utf-8")
     assert Settings.load(path).auto_update_data is True
     # 新版本里自己关掉的不动
+    # 0.10 默认深色，0.11 起默认浅色：旧默认值换成新的；之后自己选的深色不动
+    assert Settings().appearance == "light"
+    path.write_text(json.dumps({"appearance": "dark", "profile_version": 4}), encoding="utf-8")
+    assert Settings.load(path).appearance == "light"
+    path.write_text(json.dumps({"appearance": "dark", "profile_version": 5}), encoding="utf-8")
+    assert Settings.load(path).appearance == "dark"
     path.write_text(json.dumps({"auto_update_data": False, "profile_version": PROFILE_VERSION}), encoding="utf-8")
     assert Settings.load(path).auto_update_data is False
 

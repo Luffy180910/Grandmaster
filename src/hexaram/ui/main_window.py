@@ -317,11 +317,15 @@ class MainWindow(QMainWindow):
         lay.addLayout(home)
         foot = QHBoxLayout()
         foot.setContentsMargins(24, 0, 12, 0)
-        self.version_label = label(f"v{app_version()}", "faint")
+        self.version_btn = QPushButton(f"v{app_version()}")  # 旁边写更新状态，点一下就检查
+        self.version_btn.setProperty("kind", "version")
+        self.version_btn.setCursor(Qt.PointingHandCursor)
+        self.version_btn.setToolTip("点一下检查新版本")
+        self.version_btn.clicked.connect(lambda: self.c.check_app_update(auto=True))
         self.btn_mode = ModeButton(t)
         self.btn_mode.clicked.connect(
             lambda: self._set_appearance("light" if self.theme.mode == "dark" else "dark"))
-        foot.addWidget(self.version_label)
+        foot.addWidget(self.version_btn)
         foot.addStretch(1)
         foot.addWidget(self.btn_mode)
         lay.addLayout(foot)
@@ -965,6 +969,14 @@ class MainWindow(QMainWindow):
     def _on_update(self, state: dict) -> None:
         st = state.get("state")
         self.update_text.setText(state.get("text", ""))
+        pct = state.get("percent")
+        brief = {"checking": "，正在检查", "none": "，已是最新", "available": "，有新版本", "error": "，更新没成功",
+                 "downloading": "，下载更新" + (f" {pct}%" if pct is not None else "")}.get(st, "")
+        self.version_btn.setText(f"v{app_version()}{brief}")
+        self.version_btn.setToolTip((state.get("text") or "") + ("" if st in ("checking", "downloading", "ready") else "\n点一下检查新版本"))
+        self.version_btn.setProperty("alert", "true" if st == "error" else "false")
+        self.version_btn.style().unpolish(self.version_btn)
+        self.version_btn.style().polish(self.version_btn)
         upd0 = state.get("update")
         self.btn_download_update.setVisible(st == "available" or (st == "error" and upd0 is not None))
         self.btn_download_update.setText("重试下载" if st == "error" else "下载更新")

@@ -5,6 +5,10 @@ Velopack 会在 GitHub 上按版本找增量包：只改了代码的版本通常
 的完整包。国内连 GitHub 下载大文件经常断，所以完整包由这里自己断点续传地下好放进 packages 目录，
 Velopack 看到文件已经在了就直接用（文件按清单里的 SHA-256 校验过）。
 
+Velopack 的网络请求默认没有超时：国内连 GitHub 经常「连上了但收不到数据」，检查会永远停在那里。所以检查
+和下载都放在单独的线程里限时等待，GitHub 接口（api.github.com，匿名每小时每个 IP 60 次）不通时改用
+Release 的直接下载地址再查一次。
+
 只有通过 Velopack 安装包或免安装包运行的程序才能自动更新；源码运行或旧版手动解压包会得到
 :class:`UpdaterUnavailable`。
 """
@@ -14,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +30,8 @@ DOWNLOAD_URL = REPO_URL + "/releases/download/v{version}/{file}"
 DOWNLOAD_TIMEOUT = (8.0, 30.0)  # (连接, 两次收到数据之间)
 DOWNLOAD_ATTEMPTS = 6
 CHUNK = 256 * 1024
+CHECK_TIMEOUT = 20.0  # 每个地址检查新版本最多等多久
+STALL_TIMEOUT = 180.0  # 下载时多久没有任何进展算卡住
 
 
 def install_root() -> Path | None:
@@ -106,6 +113,37 @@ class UpdaterUnavailable(RuntimeError):
     pass
 
 
+class UpdateCheckFailed(RuntimeError):
+    """所有地址都没连上，不知道有没有新版本（不能当成「已是最新」）。"""
+
+
+def run_limited(fn: Callable[[], object], idle: float, last_activity: Callable[[], float] | None = None):
+    """在单独的线程里运行 fn，超过 idle 秒没有结果（或没有进展）就抛 TimeoutError。
+
+    卡住的线程没法强行结束，只能留在后台；它是守护线程，不影响程序退出。
+    """
+    done = threading.Event()
+    box: dict[str, object] = {}
+
+    def job() -> None:
+        try:
+            box["value"] = fn()
+        except BaseException as exc:  # noqa: BLE001  原样交给调用者
+            box["error"] = exc
+        finally:
+            done.set()
+
+    started = time.monotonic()
+    threading.Thread(target=job, name="hexaram-update", daemon=True).start()
+    while not done.wait(min(0.5, idle)):
+        since = max(started, last_activity() if last_activity else 0.0)
+        if time.monotonic() - since > idle:
+            raise TimeoutError(f"{idle:.0f} 秒没有响应")
+    if "error" in box:
+        raise box["error"]  # type: ignore[misc]
+    return box.get("value")
+
+
 @dataclass(frozen=True)
 class AvailableUpdate:
     version: str
@@ -145,21 +183,31 @@ def summarize(info) -> AvailableUpdate:
 
 
 class AppUpdater:
-    def __init__(self, repo_url: str = REPO_URL) -> None:
-        self.repo_url = repo_url
-        self._manager = None
+    def __init__(self, repo_url: str = REPO_URL, check_timeout: float = CHECK_TIMEOUT,
+                 stall_timeout: float = STALL_TIMEOUT, sources: list | None = None, locator=None) -> None:
+        self.check_timeout, self.stall_timeout = check_timeout, stall_timeout
+        self._sources = sources or [
+            # 接口能一次看到最近十个版本，隔几个版本也能用增量包，所以优先
+            lambda v: v.GithubSource(repo_url, None, False),
+            # 直接下载地址只看得到最新一版，但不受接口次数限制
+            lambda v: v.HttpSource(repo_url + "/releases/latest/download"),
+        ]
+        self._locator = locator  # 测试用
+        self._managers: dict[int, object] = {}
+        self._active = 0  # 上次检查成功的是哪个地址，下载也用它
 
-    def manager(self):
-        if self._manager is None:
+    def manager(self, index: int | None = None):
+        index = self._active if index is None else index
+        if index not in self._managers:
             try:
                 import velopack
             except ImportError as exc:
                 raise UpdaterUnavailable("没有安装 velopack") from exc
             try:
-                self._manager = velopack.UpdateManager(velopack.GithubSource(self.repo_url, None, False))
+                self._managers[index] = velopack.UpdateManager(self._sources[index](velopack), None, self._locator)
             except Exception as exc:  # 未通过 Velopack 安装（源码运行、旧版手动解压包）
                 raise UpdaterUnavailable("当前不是用安装包或免安装包运行的，无法自动更新") from exc
-        return self._manager
+        return self._managers[index]
 
     def current_version(self) -> str | None:
         try:
@@ -168,8 +216,19 @@ class AppUpdater:
             return None
 
     def check(self) -> AvailableUpdate | None:
-        info = self.manager().check_for_updates()
-        return summarize(info) if info else None
+        """有新版本时返回它，确实是最新时返回 None；所有地址都没连上时抛 :class:`UpdateCheckFailed`。"""
+        errors = []
+        for index in range(len(self._sources)):
+            manager = self.manager(index)
+            try:
+                info = run_limited(manager.check_for_updates, self.check_timeout)
+            except Exception as exc:  # noqa: BLE001  换下一个地址
+                errors.append(str(exc))
+                self._managers.pop(index, None)  # 卡住的那个不再用
+                continue
+            self._active = index
+            return summarize(info) if info else None
+        raise UpdateCheckFailed("；".join(errors))
 
     def download(self, update: AvailableUpdate, progress: Callable[[int], None] | None = None) -> None:
         if not update.is_delta:
@@ -178,10 +237,15 @@ class AppUpdater:
                 prefetch_full_package(update, progress)
             except Exception:
                 pass
-        if progress is None:
-            self.manager().download_updates(update.info)
-        else:
-            self.manager().download_updates(update.info, progress)
+        beat = [time.monotonic()]
+
+        def on_progress(pct: int) -> None:
+            beat[0] = time.monotonic()
+            if progress is not None:
+                progress(pct)
+
+        manager = self.manager()
+        run_limited(lambda: manager.download_updates(update.info, on_progress), self.stall_timeout, lambda: beat[0])
 
     def apply_and_restart(self, update: AvailableUpdate) -> None:
         self.manager().apply_updates_and_restart(update.info)

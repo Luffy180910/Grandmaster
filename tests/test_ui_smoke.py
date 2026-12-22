@@ -93,8 +93,9 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w._set_profile("avatar_path", "monogram")
     assert w.avatar.image_path == ""
     w._set_accent("#D4A35E")
-    assert theme.palette.accent == "#D4A35E"
-    assert theme.color("brass").name().lower() != "#d4a35e"  # 推荐色避开强调色
+    assert theme.accent_setting == "#D4A35E" and theme.palette.accent == theme.accent_for("#D4A35E")
+    for t in (theme, overlay.theme):  # 推荐色避开强调色：色相要差得明显
+        assert abs(t.color("brass").hue() - t.color("accent").hue()) > 60
     for i in range(4):
         w.show_page(i)
         w.grab()
@@ -344,7 +345,7 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
-                        ocr_backend="none")
+                        ocr_backend="none", appearance="dark")
     saved = []
     settings.save = lambda *a, **k: saved.append(settings.appearance)
     theme = Theme.create(settings.accent, settings.appearance)

@@ -11,11 +11,12 @@ from pathlib import Path
 APP_DIR_NAME = "HexAram"
 
 # 设置默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
-PROFILE_VERSION = 4
+PROFILE_VERSION = 5
 _OLD_PROFILE_DEFAULTS = {
     1: {"nickname": "Luffy180910", "motto": "期望值优先，方差随缘"},
     2: {"auto_update_data": True},
     3: {"auto_update_data": False},  # 0.3.2 曾默认关闭联网更新，0.3.3 起恢复默认打开
+    4: {"appearance": "dark"},  # 0.10 默认深色，0.11 起默认浅色
 }
 
 BANDS = {
@@ -81,7 +82,7 @@ class Settings:
     motto: str = "lpl救世主-✌️神"
     avatar_path: str = ""  # 空：程序自带头像；"monogram"：六边形字母徽记；其他：图片路径
     accent: str = "#58C4DD"
-    appearance: str = "dark"  # 界面深浅：dark / light（游戏画面上的提示始终是深色）
+    appearance: str = "light"  # 界面深浅：light / dark（游戏画面上的提示始终是深色）
     homepage: str = "https://luffy180910.github.io"
     fan_group: str = "1012710508"  # QQ 粉丝群
     profile_version: int = PROFILE_VERSION
