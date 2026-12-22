@@ -21,7 +21,7 @@ def draw_name(name: str, font_path: str, height: int, glow: bool):
     from PIL import Image, ImageDraw, ImageFont
 
     k = height / 1080
-    size = (round(280 * k), round(34 * k))
+    size = (round(260 * k), round(32 * k))
     img = Image.new("RGB", size, PAPER)
     ImageDraw.Draw(img).text((size[0] / 2, size[1] / 2), name, font=ImageFont.truetype(font_path, round(20 * k)), fill=INK, anchor="mm")
     if glow:

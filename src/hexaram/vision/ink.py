@@ -9,20 +9,31 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-NAME_PX = 20  # 1080p 下卡名的字高
+STROKE_PX = 9  # 1080p 下比这更窄的才算笔画
 
 
-def ink(image, scale: float):
-    """白字深底 → 黑字白底。
+def strokes(image, scale_to_1080: float = 1.0):
+    """只留下名字的笔画，去掉背景：返回灰度图，字亮、底黑。
 
-    取三个颜色通道里最小的一个：重随时的金色特效蓝色很低，会被压暗，白字三个通道都亮，不受影响。
+    1. 取三个颜色通道里最小的一个：重随时的金色特效蓝色很低，会被压暗，白字三个通道都亮，不受影响；
+    2. 减去「抹掉细线之后的画面」：光晕、特效是大片渐变，会被减掉，只剩笔画。
     """
-    from PIL import Image, ImageChops, ImageOps
+    from PIL import ImageChops, ImageFilter
 
     r, g, b = image.convert("RGB").split()
     low = ImageChops.darker(ImageChops.darker(r, g), b)
-    low = low.resize((max(1, round(low.width * scale)), max(1, round(low.height * scale))), Image.LANCZOS)
-    return ImageOps.invert(ImageOps.autocontrast(low, cutoff=(0, 1)))
+    size = max(3, round(STROKE_PX / scale_to_1080) | 1)
+    background = low.filter(ImageFilter.MinFilter(size)).filter(ImageFilter.MaxFilter(size))
+    return ImageChops.subtract(low, background)
+
+
+def ink(image, scale: float, scale_to_1080: float = 1.0):
+    """黑字白底，放大 scale 倍。"""
+    from PIL import Image, ImageOps
+
+    s = strokes(image, scale_to_1080)
+    s = s.resize((max(1, round(s.width * scale)), max(1, round(s.height * scale))), Image.LANCZOS)
+    return ImageOps.invert(ImageOps.autocontrast(s, cutoff=(0, 0.5)))
 
 
 def framed(image, px: int):
@@ -63,11 +74,11 @@ class Variant:
 
 # 按「单独用时认对的多少」排，前面的先试
 VARIANTS = (
-    Variant("黑白 3 倍", lambda im, k: framed(ink(im, 3 * k), 40)),
-    Variant("两遍 2 倍", lambda im, k: framed(twice(ink(im, 2 * k)), 20), True),
+    Variant("黑白 3 倍", lambda im, k: framed(ink(im, 3 * k, k), 40)),
+    Variant("两遍 2 倍", lambda im, k: framed(twice(ink(im, 2 * k, k)), 20), True),
     Variant("原色 2 倍", lambda im, k: enlarged(im, 2 * k)),
-    Variant("两遍 3 倍", lambda im, k: framed(twice(ink(im, 3 * k)), 30), True),
+    Variant("两遍 3 倍", lambda im, k: framed(twice(ink(im, 3 * k, k)), 30), True),
     Variant("原色 3 倍", lambda im, k: enlarged(im, 3 * k)),
-    Variant("黑白 4 倍", lambda im, k: framed(ink(im, 4 * k), 40)),
-    Variant("黑白 2 倍", lambda im, k: framed(ink(im, 2 * k), 30)),
+    Variant("黑白 4 倍", lambda im, k: framed(ink(im, 4 * k, k), 40)),
+    Variant("黑白 2 倍", lambda im, k: framed(ink(im, 2 * k, k), 30)),
 )
