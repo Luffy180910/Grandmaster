@@ -81,6 +81,7 @@ class Settings:
     motto: str = "lpl救世主-✌️神"
     avatar_path: str = ""  # 空：程序自带头像；"monogram"：六边形字母徽记；其他：图片路径
     accent: str = "#58C4DD"
+    appearance: str = "dark"  # 界面深浅：dark / light（游戏画面上的提示始终是深色）
     homepage: str = "https://luffy180910.github.io"
     fan_group: str = "1012710508"  # QQ 粉丝群
     profile_version: int = PROFILE_VERSION

@@ -46,7 +46,7 @@ Copy-Item README.md, LICENSE dist\HexAram\
 
 # 设置了 HEXARAM_DATA_REPO（aramhex-data 的本地克隆）时，把最新对局数据打进安装包
 if ($env:HEXARAM_DATA_REPO) {
-    python packaging\bundle_data.py $env:HEXARAM_DATA_REPO dist\HexAram\data --notes dist\data_notes.md --icons
+    python packaging\bundle_data.py $env:HEXARAM_DATA_REPO dist\HexAram\data --notes dist\data_notes.md --icons --strict-icons
     if ($LASTEXITCODE -ne 0) { throw "bundle_data.py failed" }
 }
 Compress-Archive -Path dist\HexAram\* -DestinationPath dist\HexAram-windows.zip -Force

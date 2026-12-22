@@ -43,7 +43,8 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     c._on_client(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
     assert "强英雄" in w.cs_verdict.text()
     assert len(w.cs_bars.options) == 2
-    assert "E[max(当前, X)]" in w.cs_reroll.text()
+    assert "掷一次骰子" in w.cs_reroll.text() and "E[" not in w.cs_reroll.text()
+    assert not w.cs_box.isHidden()
     assert c.champion_id == 2
     assert "选人中" in w.st_lcu.text.text()
 
@@ -53,7 +54,7 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     c.handle_cards(cards, Rect(0, 0, 1600, 900))
     assert "金色甲" in w.aug_verdict.text()
     assert len(w.visible_cards()) == 3
-    assert w.history_list.count() == 1
+    assert w.history_box.count() == 1
     assert overlay.isVisible()
     w.grab()  # 触发一次绘制，确保自绘控件不报错
     overlay.grab()
@@ -320,8 +321,113 @@ def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, mon
         for key in ("silver", "gold", "prismatic"):
             w.rarity_seg.current = key
             w._refresh_ranking()
-            for r in range(w.rank_table.rowCount()):
-                rows[w.rank_table.item(r, 1).data(0x0100)] = w.rank_table.item(r, 4).text()
+            rows.update({score.augment.id: gap.short if gap else "" for score, gap in w.rank_list.rows})
         assert rows[102] == "娱乐局 +10.0" and rows[101] == "" and rows[103] == ""
+        w.rarity_seg.current = "gold"
+        w._refresh_ranking()
+        for width in (430, 560, 900):  # 窄的时候省掉「局数」一列，各种宽度都要能画出来
+            w.rank_list.resize(width, w.rank_list.height())
+            assert ("games" in w.rank_list._columns()) == (width > 600)
+            assert not w.rank_list.grab().isNull()
     finally:
         c.shutdown()
+
+
+def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, monkeypatch):
+    """首页蜂窝墙：按胜率排序、搜索、点一下切到该英雄的海克斯；深浅切换马上生效，游戏内提示保持深色。"""
+    from hexaram.config import Settings
+    from hexaram.ui import main_window as mw
+    from hexaram.ui.controller import ClientSnapshot, Controller
+    from hexaram.ui.main_window import MainWindow
+    from hexaram.ui.overlay import AugmentOverlay
+    from hexaram.ui.theme import Theme
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
+                        ocr_backend="none")
+    saved = []
+    settings.save = lambda *a, **k: saved.append(settings.appearance)
+    theme = Theme.create(settings.accent, settings.appearance)
+    c = Controller(settings)
+    overlay = AugmentOverlay(theme=theme)
+    w = MainWindow(c, overlay, theme)
+    try:
+        c._load_dataset(mini_dir)
+        w.resize(1000, 700)
+        w.show()
+        qapp.processEvents()
+        rates = [x.win_rate for x in w.wall.champions]
+        assert len(rates) == 3 and rates == sorted(rates, reverse=True)
+        assert len(w.wall._cells) == 3 and w.cs_box.isHidden()
+        assert w.header_bar.isHidden()  # 首页不显示英雄页头
+
+        w.wall_search.setText("强")
+        assert w.wall.first_match().name == "强英雄"
+        w._open_first_match()
+        assert c.champion_id == w.wall.first_match().id == w.wall.selected
+        assert w.stack.currentIndex() == 1 and not w.header_bar.isHidden()
+        assert w.champ_header.name.text() == "强英雄"
+
+        # 选人结束后恢复首页标题
+        w._on_champ_select(None)
+        assert "3 个英雄" in w.cs_verdict.text()
+
+        def fonts():
+            labels = (w.nick_label, w.cs_verdict.main, w.aug_verdict.main, w.champ_header.name, w.card_views[0].delta)
+            return [(x.font().family(), x.font().pixelSize()) for x in labels]
+
+        dark = theme.color("ink").lightness()
+        before = fonts()
+        assert before[2] == (theme.fonts.kai, 20)
+        w.btn_mode.click()
+        qapp.processEvents()
+        assert fonts() == before  # 换主题会重新应用样式表，字体不能被还原
+        assert settings.appearance == "light" and saved[-1] == "light"
+        assert theme.color("ink").lightness() > 200 > dark
+        assert w.mode_seg.current == "light" and w.mode_seg.buttons["light"].isChecked()
+        assert overlay.theme.mode == "dark" and overlay.theme.color("deck").lightness() < 60
+        for i in range(4):
+            w.show_page(i)
+            w.grab()
+        w._set_appearance("dark")
+        assert theme.color("ink").lightness() == dark
+        c._on_client(ClientSnapshot())
+    finally:
+        c.shutdown()
+        w.close()
+
+
+def test_delta_axis_uses_full_width_when_all_positive(qapp):
+    from PySide6.QtCore import QRectF
+
+    from hexaram.ui.widgets import BAR_NUM_W, delta_axis
+
+    r = QRectF(10, 0, 300, 40)
+    zero, per = delta_axis(r, [6.0, 2.0])
+    assert zero == 11 and zero + 6.0 * per + 7 + BAR_NUM_W <= r.right() + 1
+    zero, per = delta_axis(r, [6.0, -3.0])
+    assert zero - 3.0 * per - 7 - BAR_NUM_W >= r.left() - 1 and zero + 6.0 * per + 7 + BAR_NUM_W <= r.right() + 1
+
+
+def test_text_contrast_in_both_themes():
+    """两套配色里，正文和次要文字在页面、侧栏、卡片上的对比度都要够（WCAG AA：4.5）。"""
+    from hexaram.ui.theme import ACCENTS, Theme
+
+    def lum(c):
+        v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in (c.redF(), c.greenF(), c.blueF())]
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+
+    def ratio(a, b):
+        hi, lo = sorted((lum(a), lum(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    low = []
+    for mode in ("dark", "light"):
+        for name, accent in ACCENTS.items():
+            t = Theme.create(accent, mode)
+            for bg in ("ink", "deck", "panel"):
+                for fg in ("chalk", "fog", "dim", "brass", "up", "down", "accent"):
+                    r = ratio(t.color(fg), t.color(bg))
+                    if r < 4.5:
+                        low.append((mode, name, fg, bg, round(r, 2)))
+    assert not low

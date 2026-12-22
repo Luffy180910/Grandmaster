@@ -1,0 +1,43 @@
+name: 界面预览
+
+# 改界面时用：在 Windows 机器上用真实字体和官方图标把每个页面渲染成图片，下载 ui-preview 就能看效果。
+# 推送到 feat/ui 开头的分支时自动运行，也可以手动触发。图片只作为临时产物保存几天，不提交到仓库。
+on:
+  push:
+    branches: ["feat/ui**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: windows-latest
+    env:
+      PYTHONIOENCODING: utf-8
+      QT_QPA_PLATFORM: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装
+        run: python -m pip install -e ".[gui]"
+      - name: 准备数据和图标
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+          python packaging/bundle_data.py "$RUNNER_TEMP/aramhex-data" "$RUNNER_TEMP/data" --icons
+          du -sh "$RUNNER_TEMP/data/icons"
+          ls -la /c/Windows/Fonts | grep -i -E "msyh|bahn" || true
+      - name: 渲染
+        shell: bash
+        run: |
+          python tools/render_ui.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/ui" --icons "$RUNNER_TEMP/data/icons" --full
+          # 最小窗口也检查一遍，看有没有放不下的内容
+          python tools/render_ui.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/ui/min" --icons "$RUNNER_TEMP/data/icons" --width 1080 --height 640
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-preview
+          path: ${{ runner.temp }}/ui
+          retention-days: 5

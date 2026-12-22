@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 from hexaram.engine.reroll import SelectionAdvice
@@ -30,7 +30,6 @@ class Badge:
     stats: str
     highlight: bool
     band: str = ""  # 分段对比，例如「高分段 +4.7」；不明显时为空
-    band_high: bool = True
 
 
 def badges_from_advice(advice: SelectionAdvice, boxes: list[Box], band_gaps: list | None = None) -> list[Badge]:
@@ -44,7 +43,7 @@ def badges_from_advice(advice: SelectionAdvice, boxes: list[Box], band_gaps: lis
         gap = gaps[i] if i < len(gaps) else None
         out.append(Badge(
             box, s.tier, f"{s.delta_pp:+.1f}%", s.delta_pp, card.label, stats, card.is_best,
-            gap.short if gap is not None else "", bool(gap.favors_high) if gap is not None else True,
+            gap.short if gap is not None else "",
         ))
     return out
 
@@ -57,7 +56,7 @@ class AugmentOverlay(QWidget):
     def __init__(self, offset_y: int = 36, theme: Theme | None = None) -> None:
         super().__init__(None)
         self.offset_y = offset_y
-        self.theme = theme or Theme.create()
+        self.theme = (theme or Theme.create()).hud()  # 叠在游戏画面上，始终用深色
         self._badges: list[Badge] = []
         self._summary = ""
         self._window: Rect | None = None
@@ -99,6 +98,10 @@ class AugmentOverlay(QWidget):
 
     def set_profile(self, nickname: str, avatar_path: str) -> None:
         self._nickname, self._avatar = nickname, avatar_path
+        self.update()
+
+    def set_accent(self, accent: str) -> None:
+        self.theme.set_look(accent, "dark")
         self.update()
 
     def clear(self) -> None:
@@ -148,11 +151,11 @@ class AugmentOverlay(QWidget):
         rect = QRectF(cx - width / 2, bottom + self.offset_y / self._dpr(), width, height)
 
         path = QPainterPath()
-        path.addRoundedRect(rect, 8, 8)
-        p.fillPath(path, QColor(19, 28, 39, 228))
-        edge = t.color("brass") if b.highlight else t.color("line")
-        p.setPen(QPen(edge, 2.5 if b.highlight else 1.2))
-        p.drawPath(path)
+        path.addRoundedRect(rect, 10, 10)
+        p.fillPath(path, t.soft("deck", 236))
+        if b.highlight:
+            p.setPen(QPen(t.color("brass"), 2.2))
+            p.drawPath(path)
 
         paint_tier_badge(p, t, QPointF(rect.left() + 14 + hex_r, rect.center().y()), hex_r, b.tier)
 
@@ -172,7 +175,7 @@ class AugmentOverlay(QWidget):
         p.drawText(QRectF(x, y, text_w + 4, fm_s.height()), Qt.AlignLeft | Qt.AlignVCenter, b.stats)
         if b.band:
             y += fm_s.height() + 1
-            p.setPen(t.color("up") if b.band_high else t.color("down"))
+            p.setPen(t.color("fog"))
             p.drawText(QRectF(x, y, text_w + 4, fm_s.height()), Qt.AlignLeft | Qt.AlignVCenter, b.band)
 
     def _paint_summary(self, p: QPainter) -> None:
@@ -182,10 +185,8 @@ class AugmentOverlay(QWidget):
         width = min(self.width() - 40, fm.horizontalAdvance(self._summary) + 64)
         rect = QRectF((self.width() - width) / 2, 14, width, fm.height() + 16)
         path = QPainterPath()
-        path.addRoundedRect(rect, 6, 6)
-        p.fillPath(path, QColor(19, 28, 39, 215))
-        p.setPen(QPen(t.color("line"), 1))
-        p.drawPath(path)
+        path.addRoundedRect(rect, 10, 10)
+        p.fillPath(path, t.soft("deck", 228))
         size = int(rect.height() - 8)
         p.drawPixmap(int(rect.left() + 6), int(rect.top() + 4),
                      avatar_pixmap(t, size, self._nickname, self._avatar, self._dpr()))

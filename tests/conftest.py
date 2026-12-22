@@ -177,3 +177,13 @@ def model(mini_ds):
     from hexaram.engine import AugmentModel
 
     return AugmentModel(mini_ds, strength=300, champion_strength=2000, pool_filter_min=3)
+
+
+@pytest.fixture(autouse=True)
+def _no_icon_download(monkeypatch):
+    """界面测试不下载图标：没有图标时显示文字，正好也检查了这条退路。"""
+    try:
+        from hexaram.ui.icons import IconCache
+    except ImportError:  # 没装 PySide6
+        return
+    monkeypatch.setattr(IconCache, "_request", lambda self, url: None)
