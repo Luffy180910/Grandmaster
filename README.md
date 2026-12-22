@@ -98,6 +98,8 @@ hexaram build 亚索 --owned 命运之武器            # 出装建议
 hexaram --band high augments 金克丝              # 只看前 5% 玩家
 hexaram ocr-test 截图.png                       # 用一张游戏截图试试识别
 hexaram lcu                                     # 检查客户端连接
+hexaram tft update                              # 下载云顶之弈资料（弈子、羁绊、装备、强化符文、官方推荐阵容）
+hexaram tft show 阿狸                            # 按名字查云顶资料
 ```
 
 示例输出（16.24 国服数据）：

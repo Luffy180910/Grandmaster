@@ -22,6 +22,7 @@
 | `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
 | `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999） | **只允许只读 GET** |
 | `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、安装包自带数据、`Dataset`、图标地址规则 | 纯 Python + requests |
+| `data/tft/` | 云顶资料：`source` 下载和缓存、`tencent` 解析官网文件、`model` 数据结构和查找 | 同上；只有资料，没有胜率 |
 | `system/` | `windows` 找窗口和防截屏、`hotkey`、`single_instance`、`updater`（Velopack） | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
 | `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
 
@@ -50,6 +51,11 @@
   - 改了 `vision/` 后把分支命名为 `feat/scan…` 推送，`识别检查` 会在 Windows 上用真的 OCR 测一遍 238 个名字。
 - **完整出装**（`engine/items.py`）：`hero_items.json` 是对局结束时持有某件传说装备的局数，胜率只和本英雄其他成装比（向成装平均收缩），候选至少 3% 的对局做过；鞋从 `hero_item_holdings.json` 里挑，按最常做的排。对面伤害类型按对面英雄常做的法强装和物理输出装的局数比例估算，≥ 60% 偏法术、≤ 40% 偏物理时才把本英雄常做的对应防装提前。
 - **全部是相关关系**：海克斯按对局结束时持有统计，任务型和后期海克斯受对局时长影响；装备统计也有同样的偏差。文字里不要编因果解释。
+- **云顶资料**（`data/tft/`）：弈子、羁绊、装备、强化符文、官方推荐阵容，来自国服官网资料站公开的静态文件，运行时下载，不提交到仓库。
+  - 同一个弈子在不同来源里编号写法不同（`DA_Ahri19` / `DA_19_Ahri`），查找一律用 `Catalog.unit()` 这类方法，不要直接拿编号当字典键。
+  - 推荐阵容的评级（SS / S / A）是作者人工评的，不是胜率。打法文字归作者，显示时要带作者名，不要打包进安装包。
+  - 官网的胜率阵容用的是没有公开的内部接口（`mlol.qt.qq.com`），按第 3 节第 2 条不用。
+  - 文件格式变了时 `sync` 会报错并保留旧资料；推送到 `feat/tft…` 分支，`云顶资料检查` 会用真实文件测一遍。
 - **改算法前**先看 `tests/engine/` 下的测试，保证阈值和不变量不被破坏。
 
 ## 5. 以前试过、没有合并的方向
@@ -71,6 +77,9 @@ hexaram champs --top 20
 hexaram augments 亚索 --rarity gold                  # 含分段对比
 hexaram pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预
 hexaram ocr-test 截图.png --crop
+hexaram tft update                                   # 云顶资料：下载、查询、官方推荐阵容
+hexaram tft show 阿狸
+hexaram tft lineups --unit 阿狸
 ```
 
 - 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，两套外观、最小窗口（`--width 1080 --height 640`）都看一遍，「放不下的文字」要是 0 处。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。

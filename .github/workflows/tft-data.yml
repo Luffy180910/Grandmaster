@@ -1,0 +1,33 @@
+name: 云顶资料检查
+
+# 用国服官网资料站的真实文件跑一遍下载和解析，确认格式没变、编号都对得上。结果写在日志里，不保存也不发布资料。
+on:
+  push:
+    branches: ["feat/tft**"]
+    paths: ["src/hexaram/data/tft/**", "src/hexaram/app/cli_tft.py", "tests/data/tft/**", ".github/workflows/tft-data.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONIOENCODING: utf-8
+      HEXARAM_REAL_TFT: ${{ github.workspace }}/.tft-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q -e ".[dev]"
+      - name: 下载并解析
+        run: hexaram tft --dir "$HEXARAM_REAL_TFT" update
+      - name: 抽查
+        run: |
+          hexaram tft --dir "$HEXARAM_REAL_TFT" units
+          for name in 阿狸 法师 无尽之刃 高级贷款; do hexaram tft --dir "$HEXARAM_REAL_TFT" show "$name"; done
+          hexaram tft --dir "$HEXARAM_REAL_TFT" lineups --top 5
+      - name: 检查
+        run: pytest -rs tests/data/tft/test_real_tft.py

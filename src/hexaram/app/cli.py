@@ -9,6 +9,7 @@
     hexaram build 亚索 --owned 命运之武器
     hexaram ocr-test 截图.png
     hexaram lcu
+    hexaram tft update
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import json
 import sys
 from pathlib import Path
 
+from hexaram.app import cli_tft
 from hexaram.config import BANDS, Settings
 from hexaram.data import ATTRIBUTION, Dataset, DataSource, DataSourceError
 from hexaram.engine import AugmentModel, BandComparison, ChampionAdvisor, advise_selection, build_advice
@@ -268,6 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_ocr_test)
 
     sub.add_parser("lcu", help="检查客户端连接").set_defaults(func=cmd_lcu)
+    cli_tft.add_parser(sub)
     return p
 
 
