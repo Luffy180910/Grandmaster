@@ -1,1 +1,1 @@
-"""PySide6 界面。导入本包需要安装 gui 依赖：pip install "hex-aram-assistant[gui]"。"""
+"""界面：只负责显示和接收操作，不直接联网、截屏或算推荐，都通过 :mod:`hexaram.services`。"""

@@ -17,6 +17,8 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Iterable
 
+from hexaram.geometry import Box
+
 try:
     from rapidfuzz import fuzz, process
 
@@ -47,37 +49,6 @@ def normalize(text: str) -> str:
 def bang_count(text: str) -> int:
     """感叹号个数。有的海克斯只差一个「！」（例如「罪恶快感」和「罪恶快感！」）。"""
     return unicodedata.normalize("NFKC", text).count("!")
-
-
-@dataclass(frozen=True)
-class Box:
-    x: float
-    y: float
-    w: float
-    h: float
-
-    @property
-    def cx(self) -> float:
-        return self.x + self.w / 2
-
-    @property
-    def cy(self) -> float:
-        return self.y + self.h / 2
-
-    @property
-    def right(self) -> float:
-        return self.x + self.w
-
-    @property
-    def bottom(self) -> float:
-        return self.y + self.h
-
-    def union(self, other: "Box") -> "Box":
-        x, y = min(self.x, other.x), min(self.y, other.y)
-        return Box(x, y, max(self.right, other.right) - x, max(self.bottom, other.bottom) - y)
-
-    def scaled(self, s: float, dx: float = 0.0, dy: float = 0.0) -> "Box":
-        return Box(self.x * s + dx, self.y * s + dy, self.w * s, self.h * s)
 
 
 @dataclass(frozen=True)

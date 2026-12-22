@@ -43,10 +43,10 @@ dev = [
 ]
 
 [project.scripts]
-hexaram = "hexaram.cli:main"
+hexaram = "hexaram.app.cli:main"
 
 [project.gui-scripts]
-hexaram-gui = "hexaram.app:main"
+hexaram-gui = "hexaram.app.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

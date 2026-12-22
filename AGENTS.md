@@ -7,22 +7,25 @@
 - **定位**：英雄联盟国服「海克斯大乱斗」（ARAM: Mayhem，模式代号 `KIWI`，队列 `2400`）的 Windows 桌面助手，覆盖选人（换人、骰子）→ 海克斯三选一（档位、重随）→ 出装三个场景，结果直接叠加在客户端和游戏画面上。
 - **使用者**：作者本人和朋友，非商用。统计数据来自 `czgreat/aramhex-data`（CC BY-NC 4.0）。
 - **技术栈**：Python 3.11+、PySide6、requests、psutil、rapidfuzz、mss、Pillow、Windows OCR（pywinrt）、Velopack（自动更新）、PyInstaller。
-- **平台**：只在 Windows 10/11 运行，但 `data/`、`engine/`、`vision/matcher.py` 必须保持跨平台、不依赖 Qt，方便在 Linux CI 上测试。
+- **平台**：只在 Windows 10/11 运行，但 `data/`、`game/`、`engine/`、`vision/matcher.py` 必须保持跨平台、不依赖 Qt，方便在 Linux CI 上测试。
 
-## 2. 目录与模块边界
+## 2. 分层与模块边界
 
-| 目录 / 文件 | 职责 | 约束 |
+依赖只能从上往下：`app → ui → services → engine / vision / game / data / system → geometry、config、version`。`tests/test_architecture.py` 会检查引用方向、哪些层不能用 Qt，以及单个文件不超过 450 行。
+
+| 目录（`src/hexaram/` 下） | 职责 | 约束 |
 |---|---|---|
-| `src/hexaram/data/` | 下载与校验数据（多镜像并发、SHA-256、`data-v<seq>`）、安装包自带数据、`Dataset` | 纯 Python + requests |
-| `src/hexaram/engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 三件套与命运之武器、`bands` 前 5% 与娱乐局对比 | 纯 Python，不依赖 Qt |
-| `src/hexaram/lcu/`、`live/` | 客户端 LCU、游戏内 Live Client（127.0.0.1:2999） | **只允许只读 GET** |
-| `src/hexaram/vision/` | 截屏、OCR 后端、卡名匹配 | `matcher.py` 保持纯 Python |
-| `src/hexaram/ui/` | 主窗口、游戏内提示、选人和出装面板（HUD）、热键、后台控制器 | 只有这里能用 PySide6 和 Win32 API |
-| `src/hexaram/updater.py` | Velopack 自动更新 | 不是用安装包运行时要优雅降级 |
-| `src/hexaram/config.py` | 设置与默认值迁移 | 改默认值要递增 `PROFILE_VERSION` 并写迁移 |
-| `tools/render_ui.py` | 把每个页面渲染成图片，并检查有没有放不下的文字 | 不联网、不连客户端 |
-| `packaging/` | Windows 打包、内置数据和图标、发布说明 | 改资源路径要同步打包脚本 |
-| `.github/workflows/` | `ci.yml` 测试，`release.yml` 打包和发布 | 发布流程改动后要看一次 CI 结果 |
+| `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
+| `ui/` | `window` 拼装；`pages/` 一页一个文件；`shell/` 侧栏和英雄页头；`widgets/` 自绘控件；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
+| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询；`scan_service` 识别；`scan_policy` 识别时机（纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
+| `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比 | 纯 Python |
+| `vision/` | `capture` 截屏、`ocr` 识别后端、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
+| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999） | **只允许只读 GET** |
+| `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、安装包自带数据、`Dataset`、图标地址规则 | 纯 Python + requests |
+| `system/` | `windows` 找窗口和防截屏、`hotkey`、`single_instance`、`updater`（Velopack） | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
+| `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
+
+其他目录：`packaging/` 打包、内置数据和图标、发布说明（改资源路径要同步）；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
 
 ## 3. 不能碰的线
 
@@ -30,17 +33,17 @@
 2. **不查别人**：没有作者明确同意，不做队友战绩查询；不保存其他玩家的身份信息；不批量抓取腾讯的非公开接口。
 3. **数据协议**：aramhex-data 不可商用，分发时保留署名和协议文件（`packaging/bundle_data.py` 已处理）。
 4. **仓库是公开的**：不提交版权图片（作者头像只在本机设置里选；英雄头像、海克斯和装备图标只在打包时下载进安装包；带官方图标的截图也不提交）、密钥和个人信息。
-5. **网络**：使用者在国内，GitHub 经常连不上。任何联网都必须在后台线程、有短的连接超时，并且不能阻塞读客户端和截屏识别（控制器里联网、读客户端、截屏识别是三个独立线程池）。
+5. **网络**：使用者在国内，GitHub 经常连不上。任何联网都必须在后台线程、有短的连接超时，并且不能阻塞读客户端和截屏识别（`services/workers.py` 里联网、读客户端、截屏识别是三个独立线程池）。
 
 ## 4. 数据与统计口径
 
 - **数据目录**：`meta.json`、`augments.json`、`heroes.json`、`hero_augments.json` 必需；`core_builds.json`、`hero_augment_items.json`、`item_metadata.json`、`bands/<casual|mid|high>/` 可选。
 - **海克斯评分**：以英雄胜率为基线，在 logit 空间估计每个海克斯跨英雄的平均效应作为先验，再做 Beta-Binomial 收缩，`Δ = 收缩胜率 − 英雄基线`。卡池阈值以下的稀疏组合不参与排名和重随期望。档位 S ≥ 3.5、A ≥ 1.5、B ≥ 0、C ≥ −3.5（百分点）。
 - **分段对比**（`engine/bands.py`）：`Δ前5% − Δ娱乐局`，只显示两边各 ≥ 300 局、差值 ≥ 随机波动 3 倍、且 ≥ 2 个百分点的组合（16.24 约占 4%）。阈值放松会把大量运气当成规律。
-- **识别节奏**：三选一只在开局和阵亡时出现（7/11/15 级解锁后要等阵亡才能选），所以按 Live Client 的 `isDead` 和开局时间决定是否连续识别；卡片显示时只复查卡名那一条。Windows OCR 会把同一高度的三个卡名合成一行，`matcher.split_words` 按字间距拆开。识别不完整的截图保存在用户目录的 `scan-debug/`，校准截图区域和匹配时以这些真实截图为准。
+- **识别节奏**（`services/scan_policy.py`）：三选一只在开局和阵亡时出现（7/11/15 级解锁后要等阵亡才能选），所以按 Live Client 的 `isDead` 和开局时间决定是否连续识别；卡片显示时只复查卡名那一条。Windows OCR 会把同一高度的三个卡名合成一行，`matcher.split_words` 按字间距拆开。识别不完整的截图保存在用户目录的 `scan-debug/`，校准截图区域和匹配时以这些真实截图为准。
 - **完整出装**（`engine/items.py`）：`hero_items.json` 是对局结束时持有某件传说装备的局数，胜率只和本英雄其他成装比（向成装平均收缩），候选至少 3% 的对局做过；鞋从 `hero_item_holdings.json` 里挑，按最常做的排。对面伤害类型按对面英雄常做的法强装和物理输出装的局数比例估算，≥ 60% 偏法术、≤ 40% 偏物理时才把本英雄常做的对应防装提前。
 - **全部是相关关系**：海克斯按对局结束时持有统计，任务型和后期海克斯受对局时长影响；装备统计也有同样的偏差。文字里不要编因果解释。
-- **改算法前**先看 `tests/test_stats.py`、`test_augment_model.py`、`test_reroll.py`、`test_bands.py`、`test_real_data.py`，保证阈值和不变量不被破坏。
+- **改算法前**先看 `tests/engine/` 下的测试，保证阈值和不变量不被破坏。
 
 ## 5. 以前试过、没有合并的方向
 
@@ -81,11 +84,12 @@ hexaram ocr-test 截图.png --crop
 - 推送到 `main` 触发发布；每天定时检查新数据，有新一期就自动发 `v主.次.新期数`。
 - 发布用 Velopack：CI 先下载上一个版本，生成增量包（通常几百 KB），再上传安装版 `Setup.exe`、免安装版 `Portable.zip`、完整包和增量包。**不要删除最新的几个 Release**，已安装的用户靠它们增量更新。
 - **不要改程序图标**（`theme.py` 的 `ICON_PALETTE`、`app_icon`）：图标写在「海斗助手_ExecutionStub.exe」里，这个文件一变，Velopack 生成增量包时会因为中文文件名失败，CI 会退回只发完整包（约 50 MB）。非改不可时要知道这个代价。
-- Velopack 的请求默认没有超时，国内会永远卡在「正在检查」：检查和下载都要经过 `updater.run_limited`，并且先查 GitHub 接口、再查 `releases/latest/download`。连不上要报失败，不能显示「已是最新」。`tests/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了这些情况。
+- Velopack 的请求默认没有超时，国内会永远卡在「正在检查」：检查和下载都要经过 `system/updater.run_limited`，并且先查 GitHub 接口、再查 `releases/latest/download`。连不上要报失败，不能显示「已是最新」。`tests/system/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了这些情况。
 - 打包时英雄头像或海克斯图标缺一成以上会中止（`--strict-icons`）：多半是 CommunityDragon 暂时连不上，重新运行即可。
 - 每次发布要同时更新 `packaging/RELEASE_NOTES.md` 的「这一版的变化」。
+- 只整理代码、使用者看不出变化时可以不升版本号：推送后 CI 会跳过发布，改动跟着下一期数据一起发出去。
 - 当前会话不能删除 Release 和 tag，需要时请作者在 GitHub 网页上操作。
-- 免安装版（Portable.zip）里没有完整包，第一次更新只能下完整包；`updater.prefetch_full_package` 负责断点续传，Velopack 看到 packages 目录里已有完整包就直接用。程序只能开一个（`ui/single_instance.py`），退出时 `os._exit`，避免后台线程拖住进程导致 Velopack 迟迟不能安装。排查更新问题先让作者点「复制更新日志」。
+- 免安装版（Portable.zip）里没有完整包，第一次更新只能下完整包；`updater.prefetch_full_package` 负责断点续传，Velopack 看到 packages 目录里已有完整包就直接用。程序只能开一个（`system/single_instance.py`），退出时 `os._exit`，避免后台线程拖住进程导致 Velopack 迟迟不能安装。排查更新问题先让作者点「复制更新日志」。
 
 ## 8. 多智能体协作
 

@@ -16,9 +16,7 @@ from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
-from hexaram.data.icon_urls import AUGMENT_MAP, champion_icon_url, icon_file_name
-
-__all__ = ["IconCache", "champion_icon_url"]
+from hexaram.data.icon_urls import AUGMENT_MAP, icon_file_name
 
 
 class IconCache(QObject):

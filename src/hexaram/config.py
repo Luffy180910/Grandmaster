@@ -8,6 +8,8 @@ import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+from hexaram import MAYHEM_QUEUE_IDS
+
 APP_DIR_NAME = "HexAram"
 
 # 设置默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
@@ -66,7 +68,7 @@ class Settings:
     scan_region: list[float] = field(default_factory=lambda: [0.08, 0.12, 0.92, 0.72])
 
     # 客户端
-    queue_ids: list[int] = field(default_factory=lambda: [2400])
+    queue_ids: list[int] = field(default_factory=lambda: list(MAYHEM_QUEUE_IDS))
     extra_lockfile_dirs: list[str] = field(default_factory=list)
 
     # 界面

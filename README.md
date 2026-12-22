@@ -112,25 +112,42 @@ hexaram lcu                                     # 检查客户端连接
 
 ## 项目结构
 
+上面的层可以用下面的，反过来不行（`tests/test_architecture.py` 会检查）：
+
 ```
 src/hexaram/
-  data/      数据下载（多镜像 + SHA-256 校验 + 不可变 tag）与加载
-  engine/    推荐引擎：stats（收缩/区间）、augments（海克斯评分）、reroll（三选一与重随）、
-             champions（换人与掷骰子）、items（出装）
-  lcu/       客户端凭证发现（进程命令行 / lockfile）、只读 REST、选人会话解析
-  live/      游戏内 Live Client Data API（127.0.0.1:2999）
-  vision/    截屏（mss）、OCR（Windows OCR / RapidOCR）、卡名模糊匹配
-  ui/        PySide6 主面板、点击穿透的悬浮窗、后台调度、全局热键
-  cli.py     命令行工具
-tests/       单元测试 + 界面冒烟测试 + 真实数据检查
+  app/        程序入口：gui（桌面程序）、cli（命令行）、selftest（打包后的自检）
+  ui/         界面，只管显示和接收操作
+    window.py    主窗口：拼装侧栏和页面，把服务的变化分发出去
+    shell/       侧栏、英雄页头
+    pages/       英雄、海克斯、出装、设置，一个文件一页
+    widgets/     自绘控件，按用途分文件
+    ingame/      叠在客户端和游戏上的提示
+    theme/       配色、字体、样式表、六边形绘制
+  services/   后台服务：线程、定时器和信号都在这里
+    controller.py      一局游戏的进展，把下面几个服务接起来
+    game_watcher.py    定时读客户端和游戏
+    scan_service.py    截屏识别三选一
+    scan_policy.py     什么时候识别（纯规则）
+    data_service.py    加载和更新数据
+    update_service.py  程序更新的流程
+  engine/     推荐计算：stats（收缩和区间）、augments（海克斯评分）、reroll（三选一与重随）、
+              champions（换人与掷骰子）、items（出装）、bands（分段对比）
+  vision/     截屏、文字识别（Windows OCR / RapidOCR）、卡名匹配
+  game/       lcu（客户端）、live（游戏内 127.0.0.1:2999），只读
+  data/       数据下载（多镜像 + SHA-256 校验）与加载
+  system/     找窗口、全局热键、只开一个程序、Velopack 自动更新
+tests/        按上面的层分目录
+tools/        render_ui.py：把每个页面渲染成图片
+packaging/    Windows 打包、内置数据和图标
 ```
 
-核心模块（data / engine / lcu / live / vision.matcher）不依赖 Qt 和 Windows，可以在任何系统上测试：
+`engine`、`vision`、`game`、`data` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何系统上测试：
 
 ```bash
 pip install -e ".[dev,gui]"
 pytest
-HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/test_real_data.py   # 用真实数据检查
+HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   # 用真实数据检查
 ```
 
 ## 数据来源与统计口径
