@@ -39,7 +39,7 @@ class ChampionBar(QWidget):
         self.btn_scan = QPushButton(f"识别屏幕（{ctx.settings.hotkey.upper()}）")
         self.btn_scan.setProperty("kind", "primary")
         self.btn_scan.setCursor(Qt.PointingHandCursor)
-        self.btn_scan.clicked.connect(lambda: ctx.controller.scan.scan(manual=True))
+        self.btn_scan.clicked.connect(lambda: ctx.controller.scan.scan())
         self.header.actions.addWidget(self.combo)
         self.header.actions.addWidget(self.btn_scan)
 

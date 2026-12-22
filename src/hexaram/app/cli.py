@@ -172,26 +172,35 @@ def cmd_build(args, settings: Settings) -> int:
 
 
 def cmd_ocr_test(args, settings: Settings) -> int:
+    """把一张游戏截图当作屏幕，走一遍和程序里一样的识别流程。"""
     from PIL import Image
 
+    from hexaram.geometry import Rect
     from hexaram.vision.ocr import create_backend
-    from hexaram.vision.scanner import AugmentScanner
+    from hexaram.vision.scanner import CardScanner
 
     ds = _load(args, settings)
     backend = create_backend(args.backend, settings.ocr_language)
-    scanner = AugmentScanner(backend, AugmentMatcher(ds.augment_names()))
-    image = Image.open(args.image)
-    if args.crop:
+    image = Image.open(args.image).convert("RGB")
+    if args.debug_shot:  # scan-debug 里的截图只有中间一块，补回整个窗口的大小
         l, t, r, b = settings.scan_region
-        image = image.crop((int(image.width * l), int(image.height * t), int(image.width * r), int(image.height * b)))
-    cards, lines = scanner.scan_image(image)
-    _print(f"OCR 后端：{backend.name}，读到 {len(lines)} 行：")
-    for ln in lines:
-        _print(f"  {ln.text!r}  @({ln.box.x:.0f},{ln.box.y:.0f},{ln.box.w:.0f}x{ln.box.h:.0f})")
-    _print(f"匹配到 {len(cards)} 张卡：")
-    for c in cards:
-        _print(f"  {c.name}（id={c.augment_id}，相似度 {c.score:.0f}，原文 {c.text!r}）")
-    return 0 if cards else 2
+        full = Image.new("RGB", (round(image.width / (r - l)), round(image.height / (b - t))))
+        full.paste(image, (round(full.width * l), round(full.height * t)))
+        image = full
+    window = Rect(0, 0, image.width, image.height)
+    scanner = CardScanner(backend, AugmentMatcher(ds.augment_names()), settings.scan_region,
+                          window_finder=lambda: window, grabber=lambda r: image.crop((r.left, r.top, r.right, r.bottom)))
+    result = scanner.scan(deep=True)
+    _print(f"OCR 后端：{backend.name}，{result.elapsed_ms:.0f} ms")
+    if not result.slots:
+        _print("没有看到选海克斯的界面")
+        return 2
+    for i, slot in enumerate(result.slots, 1):
+        if slot.card is not None:
+            _print(f"  第 {i} 张：{slot.card.name}（id={slot.card.augment_id}，相似度 {slot.card.score:.0f}）")
+        else:
+            _print(f"  第 {i} 张：" + (f"没认出来，读到 {slot.texts}" if slot.visible else "看不到"))
+    return 0 if any(s.card for s in result.slots) else 2
 
 
 def cmd_lcu(args, settings: Settings) -> int:
@@ -250,10 +259,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--enemies", nargs="*", default=[], help="对面英雄名（估算对面伤害类型，调整防装）")
     s.set_defaults(func=cmd_build)
 
-    s = sub.add_parser("ocr-test", help="对一张截图做 OCR 和海克斯匹配")
+    s = sub.add_parser("ocr-test", help="用一张游戏截图试试识别")
     s.add_argument("image")
     s.add_argument("--backend", default="auto", choices=["auto", "windows", "rapidocr"])
-    s.add_argument("--crop", action="store_true", help="按设置里的识别区域裁剪（输入为整屏截图时使用）")
+    s.add_argument("--debug-shot", action="store_true", help="图片是程序存在 scan-debug 里的截图")
     s.set_defaults(func=cmd_ocr_test)
 
     sub.add_parser("lcu", help="检查客户端连接").set_defaults(func=cmd_lcu)

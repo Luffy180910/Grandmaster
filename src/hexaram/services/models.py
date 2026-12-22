@@ -54,9 +54,10 @@ class ClientSnapshot:
 
 @dataclass
 class SelectionView:
-    """一次三选一：识别到的卡片和对应的建议。"""
+    """一次选海克斯：识别到的卡片和对应的建议。"""
 
     advice: SelectionAdvice
     cards: tuple[DetectedCard, ...]
     window: Rect | None  # 游戏窗口的位置；手动模拟时为空
+    missing: int = 0  # 有几张没认出来
     timestamp: float = field(default_factory=time.time)

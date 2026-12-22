@@ -5,7 +5,7 @@
 | 时刻 | 做什么 | 显示在哪 |
 |---|---|---|
 | **选人** | 当前英雄 vs 替补席：换谁、胜率差多少；掷骰子的期望 | **客户端右侧的悬浮面板**（读取客户端本地接口，只读） |
-| **海克斯三选一** | 每张卡的档位、相对本英雄的 Δ胜率；**哪些卡可以无损重随**、最优卡值不值得赌；前 5% 玩家和娱乐局差别明显的卡会单独标出 | **游戏画面上每张卡下方**（截屏 + OCR 识别卡名） |
+| **选海克斯** | 每张卡的档位、相对本英雄的 Δ胜率；**哪些卡可以无损重随**、最优卡值不值得赌；前 5% 玩家和娱乐局差别明显的卡会单独标出 | **游戏画面上每张卡的底部**（截屏 + OCR 识别卡名，三选一和四选一都支持） |
 | **出装** | 完整六件（三件套 + 鞋 + 后两件）、第四到六件的候选；游戏里按对面阵容偏法术还是物理，先推荐对应的防装；命运之武器首件参考、「升级：X」类海克斯联动 | **游戏画面左侧的悬浮面板**，阵亡时自动显示，`Ctrl+Alt+B` 随时显示/隐藏 |
 
 不用切到助手窗口，三个时刻的建议都直接叠在客户端或游戏画面上；面板点击穿透，只在客户端或游戏处于最前面时显示。
@@ -20,7 +20,7 @@
 
 （仓库里不放官方图片，所以截图上的头像用文字代替；安装版里是官方头像和图标。）
 
-![海克斯三选一](docs/screenshot-augments.png)
+![海克斯页](docs/screenshot-augments.png)
 
 ![完整出装](docs/screenshot-build.png)
 
@@ -75,7 +75,7 @@ hexaram-gui                          # 或 python -m hexaram
 - 游戏设置 → 视频 → 窗口模式选 **无边框** 或 **窗口**（全屏独占模式下悬浮窗显示不出来）。
 - OCR 用 Windows 自带的识别引擎，需要系统装有中文（简体）的「光学字符识别」组件。如果提示 OCR 不可用，「设置 → 识别与提示」会显示原因；缺中文组件时可以在 设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项 里下载「光学字符识别」，或用管理员 PowerShell 运行 `Add-WindowsCapability -Online -Name "Language.OCR~~~zh-CN~0.0.1.0"`。
 - 国服客户端由 WeGame 以管理员权限启动时，本程序可能需要**右键 → 以管理员身份运行**才能连上客户端。
-- 识别有问题时：在游戏里按 `Ctrl+Alt+H` 手动识别一次，状态栏会显示 OCR 读到的文字；或者截图后用 `hexaram ocr-test 截图.png --crop` 调试。
+- 识别有问题时：在选海克斯的界面按 `Ctrl+Alt+H`，程序会存一张截图到「设置 → 识别 → 打开截图文件夹」；整屏截图可以用 `hexaram ocr-test 截图.png` 试，文件夹里的截图加上 `--debug-shot`。
 
 ## 个性化
 
@@ -93,10 +93,10 @@ hexaram-gui                          # 或 python -m hexaram
 hexaram update                                  # 下载 / 更新数据
 hexaram champs --top 20                         # 英雄胜率排行
 hexaram augments 亚索 --rarity gold             # 某英雄的海克斯排行（含前 5% 与娱乐局对比）
-hexaram pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预   # 模拟三选一（含重随建议）
+hexaram pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预   # 比较几张海克斯（含重随建议）
 hexaram build 亚索 --owned 命运之武器            # 出装建议
 hexaram --band high augments 金克丝              # 只看前 5% 玩家
-hexaram ocr-test 截图.png --crop                # 调试截图识别
+hexaram ocr-test 截图.png                       # 用一张游戏截图试试识别
 hexaram lcu                                     # 检查客户端连接
 ```
 
@@ -127,13 +127,14 @@ src/hexaram/
   services/   后台服务：线程、定时器和信号都在这里
     controller.py      一局游戏的进展，把下面几个服务接起来
     game_watcher.py    定时读客户端和游戏
-    scan_service.py    截屏识别三选一
+    scan_service.py    截屏识别选海克斯的界面
+    card_tracker.py    认出来之后显示什么（纯规则）
     scan_policy.py     什么时候识别（纯规则）
     data_service.py    加载和更新数据
     update_service.py  程序更新的流程
   engine/     推荐计算：stats（收缩和区间）、augments（海克斯评分）、reroll（三选一与重随）、
               champions（换人与掷骰子）、items（出装）、bands（分段对比）
-  vision/     截屏、文字识别（Windows OCR / RapidOCR）、卡名匹配
+  vision/     截屏、找卡框、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配
   game/       lcu（客户端）、live（游戏内 127.0.0.1:2999），只读
   data/       数据下载（多镜像 + SHA-256 校验）与加载
   system/     找窗口、全局热键、只开一个程序、Velopack 自动更新

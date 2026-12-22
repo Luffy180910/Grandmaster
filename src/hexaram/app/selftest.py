@@ -140,24 +140,19 @@ def _check_windows_ocr(checks: dict[str, object]) -> None:
 
 
 def _measure_ocr() -> dict[str, int]:
-    """识别耗时（毫秒）：1080p 的完整截图区域、以前放大 1.5 倍的做法、只看卡名那一条。只是记录，不影响结果。"""
+    """识别耗时（毫秒）：整块区域、一张卡的名字。只是记录，不影响结果。"""
     from PIL import Image, ImageDraw, ImageFont
 
+    from hexaram.vision.ink import VARIANTS
     from hexaram.vision.ocr import WindowsOcrBackend
-    from hexaram.vision.scanner import upscale_for
 
-    region = Image.new("RGB", (1613, 648), (20, 24, 30))
+    region = Image.new("RGB", (1613, 648), (1, 15, 16))
     d = ImageDraw.Draw(region)
     small = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 24)
-    for x, text in ((120, "Hello Mayhem"), (660, "Second Card"), (1200, "Third Option")):
-        d.text((x, 300), text, font=small, fill=(240, 230, 200))
-        d.text((x, 360), "some longer description text here", font=small, fill=(180, 180, 180))
-    scale = upscale_for(1080)
-    images = {
-        "full_1080p": region.resize((int(1613 * scale), int(648 * scale))),
-        "full_old_x1.5": region.resize((2419, 972)),
-        "strip": region.crop((0, 270, 1613, 350)),
-    }
+    for x, text in ((250, "Hello Mayhem"), (800, "Second Card"), (1350, "Third Option")):
+        d.text((x, 312), text, font=small, fill=(240, 236, 222), anchor="mm")
+        d.text((x, 360), "some longer description text here", font=small, fill=(180, 180, 180), anchor="mm")
+    images = {"region": region, "one_name": VARIANTS[0].make(region.crop((120, 296, 380, 328)), 1.0).convert("RGB")}
     engine = WindowsOcrBackend("en-US")
     timing = {}
     for name, image in images.items():

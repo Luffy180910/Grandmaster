@@ -60,6 +60,25 @@ def cramped(root, theme, where: str) -> list[str]:
     return out
 
 
+def overlay_shot(overlay, layout, window, path: Path) -> None:
+    """游戏内的提示叠在几张空白卡片上，看位置合不合适。"""
+    from PySide6.QtGui import QColor, QImage, QPainter
+
+    img = QImage(window.width, window.height, QImage.Format_RGB32)
+    img.fill(QColor("#2C2038"))
+    p = QPainter(img)
+    for i in range(layout.count):
+        c = layout.card(window, i)
+        p.fillRect(int(c.x), int(c.y), int(c.w), int(c.h), QColor("#8B8B8B"))
+        p.fillRect(int(c.x) + 21, int(c.y) + 21, int(c.w) - 42, int(c.h) - 42, QColor("#010F10"))
+        p.fillRect(int(c.cx) - 50, 435, 100, 20, QColor("#F0ECDE"))  # 名字
+        for k in range(3):  # 说明文字
+            p.fillRect(int(c.cx) - 115, 500 + k * 24, 230, 10, QColor("#7A8A88"))
+    p.drawPixmap(0, 0, overlay.grab())
+    p.end()
+    img.copy(230, 0, 1460, 760).save(str(path))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("data", type=Path)
@@ -87,6 +106,7 @@ def main() -> int:
     from hexaram.ui.ingame.hud import HudManager
     from hexaram.ui.ingame.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
+    from hexaram.vision.cards import standard_layouts
     from hexaram.vision.matcher import DetectedCard
 
     IconCache._request = lambda self, url: None  # 不联网
@@ -145,8 +165,28 @@ def main() -> int:
         c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400, live=live))
         c.set_champion(cid("盖伦"))
         ids = [ds.augment_by_name(n).id for n in ("装甲冲击", "高压锅", "尖端发明家")]
-        boxes = [Box(300 + k * 520, 380, 200, 34) for k in range(3)]
-        c.handle_cards([DetectedCard(a, "", 100, b, "") for a, b in zip(ids, boxes)], Rect(0, 0, 1920, 1080))
+        window = Rect(0, 0, 1920, 1080)
+        layouts = {lay.count: lay for lay in standard_layouts(window)}
+
+        def offer(ids: list[int], missing: int = 0, c=c, layouts=layouts, window=window) -> None:
+            lay = layouts[len(ids) + missing]
+            c.handle_cards([DetectedCard(a, "", 100, Box(lay.name(window, k).left, 429, 260, 32), "", lay.card(window, k))
+                            for k, a in enumerate(ids)], window, missing)
+
+        four = [*ids, ds.augment_by_name("水果化").id]  # 四选一，稀有度混着
+        offer(four)
+        shot("4-augments-four", 1)
+        if mode == "dark":
+            overlay_shot(overlay, layouts[4], window, args.out / "hud-overlay-four.png")
+        c.scan.cardsChanging.emit(tuple(four[:2] + four[3:]))
+        shot("4-augments-waiting", 1)
+        if mode == "dark":
+            overlay_shot(overlay, layouts[4], window, args.out / "hud-overlay-waiting.png")
+        offer(ids[:2], 1)
+        shot("4-augments-missing", 1)
+        c.history.clear()
+        c._mixed_rarity = False
+        offer(ids)
         c.mark_owned(ids[0])
         w.augments.refresh_owned()
         shot("4-augments", 1)
@@ -155,11 +195,11 @@ def main() -> int:
 
         if mode == "dark":  # 游戏内的提示始终是深色，只出一份
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
-            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-overlay", overlay)):
-                if panel is not overlay:
-                    panel.adjustSize()
-                    panel.show()
-                    problems.extend(cramped(panel, theme, name))
+            overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
+            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build)):
+                panel.adjustSize()
+                panel.show()
+                problems.extend(cramped(panel, theme, name))
                 settle()
                 size = panel.size()
                 img = QImage(size.width() + 40, size.height() + 40, QImage.Format_RGB32)
@@ -167,8 +207,6 @@ def main() -> int:
                 p = QPainter(img)
                 p.drawPixmap(20, 20, panel.grab())
                 p.end()
-                if panel is overlay:
-                    img = img.copy(200, 0, 1560, 640)
                 img.save(str(args.out / f"{name}.png"))
         hud.close()
         c.shutdown()

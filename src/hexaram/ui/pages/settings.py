@@ -245,9 +245,9 @@ class SettingsPage(Page):
         form.setRowVisible(self.ocr_detail, False)
         self.btn_ocr_diag = _button("复制诊断信息", self._copy_ocr_diagnostics)
         self._row(form, "", _in_row(_button("重新启动识别", scan.init_ocr), self.btn_ocr_diag))
-        self._row(form, "", self._toggle("游戏中自动识别三选一", "auto_scan"))
+        self._row(form, "", self._toggle("游戏中自动识别海克斯", "auto_scan"))
         debug = QHBoxLayout()
-        debug.addWidget(self._toggle("保存没认全的截图，最近 40 张，用来排查", "scan_debug"))
+        debug.addWidget(self._toggle("有卡没认出来时存一张截图，用来排查", "scan_debug"))
         debug.addStretch(1)
         debug.addWidget(_button("打开截图文件夹", lambda: _open_folder(scan.debug_dir())))
         self._row(form, "", debug)
@@ -265,7 +265,7 @@ class SettingsPage(Page):
     # ================================================================== 游戏内显示
     def _build_ingame(self) -> None:
         form = self._section("游戏内显示")
-        self.chk_overlay = self._toggle("在三张卡下面显示海克斯建议", "overlay_enabled",
+        self.chk_overlay = self._toggle("在每张卡上显示海克斯建议", "overlay_enabled",
                                         lambda: self.overlayToggled.emit(self.s.overlay_enabled))
         self._row(form, "", self.chk_overlay)
         self._row(form, "", self._toggle("选人时在客户端旁边显示胜率", "hud_champ_select", self.hudChanged.emit))

@@ -1,7 +1,10 @@
-"""海克斯三选一与重随决策。
+"""海克斯三选一（有时四选一）与重随决策。
 
-规则假设（来自英雄联盟 Wiki，2026 年）：每轮给 3 张同稀有度的卡，每张卡可以重随 1 次，
+规则假设（来自英雄联盟 Wiki，2026 年）：每轮给几张同稀有度的卡，每张卡可以重随 1 次，
 重随后换成一张同稀有度、当前未出现的卡；最后从场上的卡里选 1 张。
+
+有的城邦里几张卡的稀有度不一样，重随也可能换成别的稀有度（实际截图：白银「水果化」重随成黄金「小蜜蜂」）。
+这时重随的卡池按三种稀有度合在一起算。各稀有度的概率没有公开，按卡的数量等概率估计。
 
 在这个规则下：
 
@@ -22,6 +25,7 @@ from typing import Iterable
 from hexaram.engine.augments import AugmentModel, AugmentScore
 from hexaram.engine.stats import expected_max
 
+RARITIES = ("silver", "gold", "prismatic")
 MIN_GAIN_PP = 0.1  # 期望收益低于 0.1 个百分点时不提示
 
 
@@ -37,7 +41,8 @@ class CardAdvice:
 @dataclass(frozen=True)
 class SelectionAdvice:
     champion_id: int
-    rarity: str
+    rarity: str  # 出现最多的稀有度
+    mixed: bool  # 几张卡稀有度不同，重随可能换成别的稀有度
     cards: tuple[CardAdvice, ...]  # 与输入顺序一致（从左到右）
     best_index: int
     pool_size: int
@@ -68,13 +73,16 @@ def advise_selection(
     offered_ids: Iterable[int],
     owned_ids: Iterable[int] = (),
     min_gain_pp: float = MIN_GAIN_PP,
+    mixed: bool = False,
 ) -> SelectionAdvice | None:
+    """mixed：这一局已经出现过稀有度混着给的情况；这次几张卡稀有度不同时自动算作是。"""
     scores = [s for s in (model.score(champion_id, aid) for aid in offered_ids) if s is not None]
     if not scores:
         return None
     rarity = Counter(s.augment.rarity for s in scores).most_common(1)[0][0]
     exclude = {s.augment.id for s in scores} | {int(a) for a in owned_ids}
-    pool = model.pool_deltas(champion_id, rarity, exclude)
+    mixed = mixed or len({s.augment.rarity for s in scores}) > 1
+    pool = [d for r in (RARITIES if mixed else (rarity,)) for d in model.pool_deltas(champion_id, r, exclude)]
     deltas = [s.delta for s in scores]
     gains = card_reroll_gains(deltas, pool)
     best = max(range(len(scores)), key=lambda i: deltas[i])
@@ -104,4 +112,4 @@ def advise_selection(
     if cards[best].action == "reroll":
         summary += f"；重随完其余卡后若「{b.augment.name}」仍是最好，可考虑赌一下"
     pool_mean = sum(pool) / len(pool) * 100.0 if pool else 0.0
-    return SelectionAdvice(champion_id, rarity, tuple(cards), best, len(pool), pool_mean, summary)
+    return SelectionAdvice(champion_id, rarity, mixed, tuple(cards), best, len(pool), pool_mean, summary)
