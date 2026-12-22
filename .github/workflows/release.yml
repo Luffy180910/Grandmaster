@@ -87,10 +87,18 @@ jobs:
           vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases
           if ($LASTEXITCODE -ne 0) { Write-Host "没有找到可用的旧版本，这次只生成完整包" }
           Get-Content packaging\RELEASE_NOTES.md, dist\data_notes.md | Set-Content -Encoding utf8 dist\release_notes.md
-          vpk pack -u $env:PACK_ID -v $env:APP_VERSION -p dist\HexAram -e HexAram.exe `
-            --packTitle "海斗助手" --packAuthors Luffy180910 -i packaging\app.ico `
-            --releaseNotes dist\release_notes.md -o releases
-          if ($LASTEXITCODE -ne 0) { throw "vpk pack 失败" }
+          $pack = @("pack", "-u", $env:PACK_ID, "-v", $env:APP_VERSION, "-p", "dist\HexAram", "-e", "HexAram.exe",
+            "--packTitle", "海斗助手", "--packAuthors", "Luffy180910", "-i", "packaging\app.ico",
+            "--releaseNotes", "dist\release_notes.md", "-o", "releases")
+          vpk @pack
+          if ($LASTEXITCODE -ne 0) {
+            # 增量包可能单独失败（例如「海斗助手_ExecutionStub.exe」变了，vpk 自带的 zstd 打不开中文文件名）。
+            # 这时只发完整包，用户仍然能更新，只是要多下载一些
+            Write-Host "::warning::增量包生成失败，改为只发完整包"
+            Remove-Item "releases\*$env:APP_VERSION*" -ErrorAction SilentlyContinue
+            vpk @pack --delta none
+            if ($LASTEXITCODE -ne 0) { throw "vpk pack 失败" }
+          }
           Get-ChildItem releases | ForEach-Object { "{0,-50} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) }
       - uses: actions/upload-artifact@v4
         with:

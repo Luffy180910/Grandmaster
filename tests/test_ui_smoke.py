@@ -431,3 +431,14 @@ def test_text_contrast_in_both_themes():
                     if r < 4.5:
                         low.append((mode, name, fg, bg, round(r, 2)))
     assert not low
+
+
+def test_app_icon_does_not_follow_ui_palette(qapp):
+    """程序图标固定：它一变，增量更新包就生成不了（见 theme.ICON_PALETTE）。"""
+    from hexaram.ui.theme import Theme, app_icon
+
+    dark, light = (app_icon(Theme.create(mode=m)).pixmap(256, 256).toImage() for m in ("dark", "light"))
+    assert dark == light
+    assert dark.pixelColor(40, 128).name() == "#131c27"  # 底色
+    ring = dark.pixelColor(128, 8)  # 顶端的描边
+    assert abs(ring.red() - 0xD4) < 12 and abs(ring.green() - 0xA3) < 12

@@ -80,6 +80,7 @@ hexaram ocr-test 截图.png --crop
 - **代码有改动就要升「次」版本号**：同一个「主.次」配同一期数据的 tag 已存在时，CI 会跳过发布。
 - 推送到 `main` 触发发布；每天定时检查新数据，有新一期就自动发 `v主.次.新期数`。
 - 发布用 Velopack：CI 先下载上一个版本，生成增量包（通常几百 KB），再上传安装版 `Setup.exe`、免安装版 `Portable.zip`、完整包和增量包。**不要删除最新的几个 Release**，已安装的用户靠它们增量更新。
+- **不要改程序图标**（`theme.py` 的 `ICON_PALETTE`、`app_icon`）：图标写在「海斗助手_ExecutionStub.exe」里，这个文件一变，Velopack 生成增量包时会因为中文文件名失败，CI 会退回只发完整包（约 50 MB）。非改不可时要知道这个代价。
 - 打包时英雄头像或海克斯图标缺一成以上会中止（`--strict-icons`）：多半是 CommunityDragon 暂时连不上，重新运行即可。
 - 每次发布要同时更新 `packaging/RELEASE_NOTES.md` 的「这一版的变化」。
 - 当前会话不能删除 Release 和 tag，需要时请作者在 GitHub 网页上操作。

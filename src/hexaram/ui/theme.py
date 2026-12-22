@@ -106,6 +106,11 @@ LIGHT = Palette(
 )
 
 
+# 程序图标专用的底色，不要跟着界面配色一起改：图标会写进「海斗助手_ExecutionStub.exe」，这个文件一变，
+# Velopack 生成增量包时会因为中文文件名失败，大家就只能下载完整包
+ICON_PALETTE = Palette(ink="#131C27", deck="#182433", brass="#D4A35E")
+
+
 def _accent_for(accent: str, mode: str) -> str:
     if mode != "light":
         return accent
@@ -419,7 +424,8 @@ def avatar_pixmap(theme: Theme, size: int, nickname: str, image_path: str = "", 
 
 
 def app_icon(theme: Theme) -> QIcon:
-    theme = theme.hud()  # 程序图标不随深浅模式变
+    theme = theme.hud()  # 程序图标不随深浅模式变，也不随界面配色变
+    theme.palette = replace(ICON_PALETTE, accent=theme.palette.accent)
     icon = QIcon()
     for size in (16, 24, 32, 48, 64, 128, 256):
         pm = QPixmap(size, size)
