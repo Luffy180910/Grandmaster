@@ -31,7 +31,8 @@ def cramped(root, theme, where: str) -> list[str]:
     from PySide6.QtGui import QFontMetrics
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
-    from hexaram.ui.widgets import ElidedLabel, RankList
+    from hexaram.ui.widgets.augments import RankList
+    from hexaram.ui.widgets.basic import ElidedLabel
 
     out = []
     for area in root.findChildren(QScrollArea):
@@ -75,16 +76,18 @@ def main() -> int:
 
     from hexaram.config import Settings
     from hexaram.engine import build_advice
-    from hexaram.lcu.champ_select import ChampSelectState
-    from hexaram.live import LiveState
-    from hexaram.ui import main_window as mw
-    from hexaram.ui.controller import ClientSnapshot, Controller
-    from hexaram.ui.hud import HudManager
+    from hexaram.game.lcu import ChampSelectState
+    from hexaram.game.live import LiveState
+    from hexaram.geometry import Box, Rect
+    from hexaram.services.controller import Controller
+    from hexaram.services.models import ClientSnapshot
+    from hexaram.system.windows import WindowInfo
+    from hexaram.ui import window as mw
     from hexaram.ui.icons import IconCache
-    from hexaram.ui.overlay import AugmentOverlay
+    from hexaram.ui.ingame.hud import HudManager
+    from hexaram.ui.ingame.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
-    from hexaram.vision.capture import Rect, WindowInfo
-    from hexaram.vision.matcher import Box, DetectedCard
+    from hexaram.vision.matcher import DetectedCard
 
     IconCache._request = lambda self, url: None  # 不联网
     app = QApplication([])
@@ -107,9 +110,9 @@ def main() -> int:
         c = Controller(s)
         overlay = AugmentOverlay(theme=theme)
         w = mw.MainWindow(c, overlay, theme)
-        c._load_dataset(data_dir_of(args.data))
+        c.data.load(data_dir_of(args.data))
         end = time.time() + 15
-        while c.band_gaps is None and time.time() < end:
+        while c.data.band_gaps is None and time.time() < end:
             settle(0.02)
         ds = c.dataset
 
@@ -132,26 +135,26 @@ def main() -> int:
         # 选人
         cs = ChampSelectState(0, cid("盖伦"), (cid("金克丝"), cid("拉克丝"), cid("锤石")),
                               (cid("墨菲特"), cid("亚索")), True, 1)
-        c._on_client(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
+        c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
         shot("3-champ-select", 0)
         hud = HudManager(c, theme, w.icons, window_finder=lambda _c: WindowInfo(Rect(0, 0, 1600, 900), True))
-        hud.champ.set_advice(c.advisor.advise(cs.my_champion_id, cs.bench_champion_ids, cs.teammate_champion_ids,
+        hud.champ.set_advice(c.data.advisor.advise(cs.my_champion_id, cs.bench_champion_ids, cs.teammate_champion_ids,
                                               rerolls_remaining=1))
         # 游戏中
         live = LiveState("KIWI", 600.0, "盖伦", "", 11, (), False, ("拉克丝", "安妮", "辛德拉", "金克丝", "墨菲特"))
-        c._on_client(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400, live=live))
+        c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400, live=live))
         c.set_champion(cid("盖伦"))
         ids = [ds.augment_by_name(n).id for n in ("装甲冲击", "高压锅", "尖端发明家")]
         boxes = [Box(300 + k * 520, 380, 200, 34) for k in range(3)]
         c.handle_cards([DetectedCard(a, "", 100, b, "") for a, b in zip(ids, boxes)], Rect(0, 0, 1920, 1080))
         c.mark_owned(ids[0])
-        w._refresh_owned()
+        w.augments.refresh_owned()
         shot("4-augments", 1)
         shot("5-build", 2)
         shot("6-settings", 3)
 
         if mode == "dark":  # 游戏内的提示始终是深色，只出一份
-            hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.model, enemy_ids=c.enemy_ids()), "盖伦")
+            hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-overlay", overlay)):
                 if panel is not overlay:
                     panel.adjustSize()

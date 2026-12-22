@@ -5,10 +5,11 @@ name: Release
 #
 # 版本号：<pyproject 的主.次>.<数据更新序号>，例如 0.5.28。
 # - 推送到 main：版本号或数据有变化（对应标签还没发布过）才打包发布；改了代码要发新版就把 pyproject 的次版本号加 1
+# - 推送到 refactor/ 开头的分支：只打包和自检，不生成安装包也不发布，用来在合并前确认挪动文件没有弄坏安装包
 # - 每天定时检查一次 aramhex-data，有新数据就自动发一个带新数据的版本（对已安装的用户只是一个很小的增量更新）
 on:
   push:
-    branches: [main]
+    branches: [main, "refactor/**"]
   schedule:
     - cron: "23 2 * * *" # 每天 UTC 02:23（北京时间 10:23）
   workflow_dispatch:
@@ -36,7 +37,7 @@ jobs:
           SEQ=$(curl -fsSL https://raw.githubusercontent.com/czgreat/aramhex-data/main/latest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["seq"])')
           TAG="v${MM}.${SEQ}"
           echo "目标版本：$TAG"
-          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && [ "$GITHUB_REF" = "refs/heads/main" ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "build=0" >> "$GITHUB_OUTPUT"   # 已发布过，不重复打包
           else
             echo "build=1" >> "$GITHUB_OUTPUT"
@@ -78,6 +79,7 @@ jobs:
           if (Test-Path $log) { Get-Content $log }
           if ($p.ExitCode -ne 0) { throw "界面自检失败：$($p.ExitCode)" }
       - name: 生成安装包、免安装包和增量包（Velopack）
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,6 +103,7 @@ jobs:
           }
           Get-ChildItem releases | ForEach-Object { "{0,-50} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) }
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
         with:
           name: HexAram-velopack
           path: releases/*

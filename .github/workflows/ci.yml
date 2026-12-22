@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**", "fix/**", "refactor/**"] # 分支先测过再合并
   pull_request:
 
 jobs:
@@ -39,4 +39,4 @@ jobs:
         shell: bash
         run: |
           git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
-          HEXARAM_REAL_DATA="$RUNNER_TEMP/aramhex-data" pytest -rs tests/test_real_data.py
+          HEXARAM_REAL_DATA="$RUNNER_TEMP/aramhex-data" pytest -rs tests/engine/test_real_data.py

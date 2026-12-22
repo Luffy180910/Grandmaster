@@ -1,0 +1,222 @@
+"""主窗口（无窗口模式）。没有安装 PySide6 时跳过。"""
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+
+def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
+    from hexaram.config import Settings
+    from hexaram.game.lcu.champ_select import ChampSelectState
+    from hexaram.geometry import Box, Rect
+    from hexaram.services.controller import Controller
+    from hexaram.services.models import ClientSnapshot
+    from hexaram.ui import window as mw
+    from hexaram.ui.ingame.overlay import AugmentOverlay
+    from hexaram.ui.theme import Theme
+    from hexaram.ui.window import MainWindow
+    from hexaram.vision.matcher import DetectedCard
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
+    settings.save = lambda *a, **k: None  # 不写用户目录
+    theme = Theme.create(settings.accent)
+    c = Controller(settings)
+    overlay = AugmentOverlay(theme=theme)
+    w = MainWindow(c, overlay, theme)
+    c.data.load(mini_dir)
+    assert w.champion_bar.combo.count() == 3
+    assert w.windowTitle() == "Luffy 的海斗助手"
+    assert w.sidebar.nick_label.text() == "Luffy"
+    assert w.sidebar.motto_label.text() == "lpl救世主-✌️神"
+    assert w.sidebar.avatar.image_path == ""  # 默认字母徽记（不再自带头像图片）
+    assert overlay._avatar == ""
+
+    # 选人阶段：当前弱英雄，替补席有强英雄（冷门英雄留在池子里，用来算掷骰子期望）
+    cs = ChampSelectState(0, 2, (), (1,), True, 1)
+    c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
+    assert "强英雄" in w.heroes.verdict.text()
+    assert len(w.heroes.bars.options) == 2
+    assert "掷一次骰子" in w.heroes.reroll.text() and "E[" not in w.heroes.reroll.text()
+    assert not w.heroes.select_box.isHidden()
+    assert c.champion_id == 2
+    assert "选人中" in w.sidebar.st_lcu.text.text()
+
+    # 进入游戏，识别到三张卡
+    c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400))
+    cards = [DetectedCard(a, "", 100, Box(100 + i * 400, 300, 150, 30), "") for i, a in enumerate((102, 101, 103))]
+    c.handle_cards(cards, Rect(0, 0, 1600, 900))
+    assert "金色甲" in w.augments.verdict.text()
+    assert len(w.augments.visible_cards()) == 3
+    assert w.augments.history_box.count() == 1
+    assert overlay.isVisible()
+    w.grab()  # 触发一次绘制，确保自绘控件不报错
+    overlay.grab()
+
+    # 在卡片上标记已拿、出装联动
+    w.augments.cards[1].btn_owned.click()
+    assert c.owned_augments == [101]
+    assert w.augments.owned_box.count() == 2  # 提示文字 + 一个已拿标签
+
+    # 手动模拟
+    w.augments.sim_input.setText("金色乙，金色丙")
+    w.augments.simulate()
+    assert len(w.augments.visible_cards()) == 2
+
+    # 出装页
+    c.set_champion(1)
+    assert w.builds.route_count == 2
+
+    # QQ 粉丝群
+    assert w.settings_page.fan_group_label.text() == "1012710508"
+    w.settings_page.btn_copy_group.click()
+    assert qapp.clipboard().text() == "1012710508"
+    assert w.settings_page.btn_copy_group.text() == "已复制"
+
+    # 个人设置：昵称、主题色
+    w.settings_page.ed_nick.setText("测试玩家")
+    w.settings_page.set_profile("nickname", w.settings_page.ed_nick.text())
+    assert w.windowTitle() == "测试玩家 的海斗助手"
+    from PySide6.QtGui import QImage
+    pic = tmp_path / "me.jpg"
+    img = QImage(32, 32, QImage.Format_RGB32)
+    img.fill(0xFF8800)
+    img.save(str(pic))
+    w.settings_page.set_profile("avatar_path", str(pic))
+    assert w.sidebar.avatar.image_path == str(pic) and overlay._avatar == str(pic)
+    w.settings_page.set_profile("avatar_path", "monogram")
+    assert w.sidebar.avatar.image_path == ""
+    w.settings_page.set_accent("#D4A35E")
+    assert theme.accent_setting == "#D4A35E" and theme.palette.accent == theme.accent_for("#D4A35E")
+    for t in (theme, overlay.theme):  # 推荐色避开强调色：色相要差得明显
+        assert abs(t.color("brass").hue() - t.color("accent").hue()) > 60
+    for i in range(4):
+        w.show_page(i)
+        w.grab()
+
+    # 游戏结束清除悬浮窗
+    c.game.apply(ClientSnapshot(lcu_connected=True, phase="EndOfGame"))
+    assert not overlay.isVisible()
+    c.shutdown()
+
+
+def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, monkeypatch):
+    """分段对比后台算好后，卡片、排行表和游戏内提示都显示「娱乐局用得更好」。"""
+    import time
+
+    from hexaram.config import Settings
+    from hexaram.geometry import Box, Rect
+    from hexaram.services.controller import Controller
+    from hexaram.services.models import ClientSnapshot
+    from hexaram.ui import window as mw
+    from hexaram.ui.ingame.overlay import AugmentOverlay
+    from hexaram.ui.theme import Theme
+    from hexaram.ui.window import MainWindow
+    from hexaram.vision.matcher import DetectedCard
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
+                        ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    theme = Theme.create(settings.accent)
+    c = Controller(settings)
+    overlay = AugmentOverlay(theme=theme)
+    w = MainWindow(c, overlay, theme)
+    try:
+        c.data.load(mini_dir)
+        deadline = time.time() + 5
+        while c.data.band_gaps is None and time.time() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+        assert c.data.band_gaps is not None
+
+        c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400))
+        c.set_champion(2)
+        cards = [DetectedCard(a, "", 100, Box(100 + i * 400, 300, 150, 30), "") for i, a in enumerate((102, 101, 103))]
+        c.handle_cards(cards, Rect(0, 0, 1600, 900))
+        views = {v.augment_id: v for v in w.augments.visible_cards()}
+        assert not views[102].band.isHidden() and "娱乐局用得更好" in views[102].band.text()
+        assert views[101].band.isHidden() and views[103].band.isHidden()
+        assert [b.band for b in overlay._badges] == ["娱乐局 +10.0", "", ""]
+        overlay.grab()
+
+        w.select_champion(2)
+        rows = {}
+        for key in ("silver", "gold", "prismatic"):
+            w.augments.rarity_seg.current = key
+            w.augments.refresh_ranking()
+            rows.update({score.augment.id: gap.short if gap else "" for score, gap in w.augments.rank_list.rows})
+        assert rows[102] == "娱乐局 +10.0" and rows[101] == "" and rows[103] == ""
+        w.augments.rarity_seg.current = "gold"
+        w.augments.refresh_ranking()
+        for width in (430, 560, 900):  # 窄的时候省掉「局数」一列，各种宽度都要能画出来
+            w.augments.rank_list.resize(width, w.augments.rank_list.height())
+            assert ("games" in w.augments.rank_list._columns()) == (width > 600)
+            assert not w.augments.rank_list.grab().isNull()
+    finally:
+        c.shutdown()
+
+
+def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, monkeypatch):
+    """首页蜂窝墙：按胜率排序、搜索、点一下切到该英雄的海克斯；深浅切换马上生效，游戏内提示保持深色。"""
+    from hexaram.config import Settings
+    from hexaram.services.controller import Controller
+    from hexaram.services.models import ClientSnapshot
+    from hexaram.ui import window as mw
+    from hexaram.ui.ingame.overlay import AugmentOverlay
+    from hexaram.ui.theme import Theme
+    from hexaram.ui.window import MainWindow
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
+                        ocr_backend="none", appearance="dark")
+    saved = []
+    settings.save = lambda *a, **k: saved.append(settings.appearance)
+    theme = Theme.create(settings.accent, settings.appearance)
+    c = Controller(settings)
+    overlay = AugmentOverlay(theme=theme)
+    w = MainWindow(c, overlay, theme)
+    try:
+        c.data.load(mini_dir)
+        w.resize(1000, 700)
+        w.show()
+        qapp.processEvents()
+        rates = [x.win_rate for x in w.heroes.wall.champions]
+        assert len(rates) == 3 and rates == sorted(rates, reverse=True)
+        assert len(w.heroes.wall._cells) == 3 and w.heroes.select_box.isHidden()
+        assert w.champion_bar.isHidden()  # 首页不显示英雄页头
+
+        w.heroes.search.setText("强")
+        assert w.heroes.wall.first_match().name == "强英雄"
+        w.heroes.open_first_match()
+        assert c.champion_id == w.heroes.wall.first_match().id == w.heroes.wall.selected
+        assert w.stack.currentIndex() == 1 and not w.champion_bar.isHidden()
+        assert w.champion_bar.header.name.text() == "强英雄"
+
+        # 选人结束后恢复首页标题
+        w._on_champ_select(None)
+        assert "3 个英雄" in w.heroes.verdict.text()
+
+        def fonts():
+            labels = (w.sidebar.nick_label, w.heroes.verdict.main, w.augments.verdict.main, w.champion_bar.header.name, w.augments.cards[0].delta)
+            return [(x.font().family(), x.font().pixelSize()) for x in labels]
+
+        dark = theme.color("ink").lightness()
+        before = fonts()
+        assert before[2] == (theme.fonts.kai, 20)
+        w.sidebar.btn_mode.click()
+        qapp.processEvents()
+        assert fonts() == before  # 换主题会重新应用样式表，字体不能被还原
+        assert settings.appearance == "light" and saved[-1] == "light"
+        assert theme.color("ink").lightness() > 200 > dark
+        assert w.settings_page.mode_seg.current == "light" and w.settings_page.mode_seg.buttons["light"].isChecked()
+        assert overlay.theme.mode == "dark" and overlay.theme.color("deck").lightness() < 60
+        for i in range(4):
+            w.show_page(i)
+            w.grab()
+        w.settings_page.set_appearance("dark")
+        assert theme.color("ink").lightness() == dark
+        c.game.apply(ClientSnapshot())
+    finally:
+        c.shutdown()
+        w.close()

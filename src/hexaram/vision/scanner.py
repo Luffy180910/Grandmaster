@@ -6,8 +6,10 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from hexaram.vision.capture import Rect, find_game_window, grab, primary_monitor
-from hexaram.vision.matcher import AugmentMatcher, Box, DetectedCard, OcrLine
+from hexaram.geometry import Box, Rect
+from hexaram.system.windows import find_game_window
+from hexaram.vision.capture import grab, primary_monitor
+from hexaram.vision.matcher import AugmentMatcher, DetectedCard, OcrLine
 from hexaram.vision.ocr import OcrBackend
 
 

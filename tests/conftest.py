@@ -179,6 +179,14 @@ def model(mini_ds):
     return AugmentModel(mini_ds, strength=300, champion_strength=2000, pool_filter_min=3)
 
 
+@pytest.fixture(scope="session")
+def qapp():
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
 @pytest.fixture(autouse=True)
 def _no_icon_download(monkeypatch):
     """界面测试不下载图标：没有图标时显示文字，正好也检查了这条退路。"""

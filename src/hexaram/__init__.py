@@ -1,16 +1,18 @@
 """海克斯大乱斗（ARAM: Mayhem）国服桌面助手。
 
-模块划分：
+分层（上面的可以用下面的，反过来不行，``tests/test_architecture.py`` 会检查）：
 
-- ``hexaram.data``    数据下载、校验与加载（数据来自 github.com/czgreat/aramhex-data）
-- ``hexaram.engine``  推荐引擎：贝叶斯收缩评分、重随期望值、换人与出装建议
-- ``hexaram.lcu``     英雄联盟客户端本地接口（只读）
-- ``hexaram.live``    游戏内 Live Client Data API（只读）
-- ``hexaram.vision``  截屏 + OCR 识别海克斯三选一
-- ``hexaram.ui``      PySide6 主面板与悬浮窗
+- ``app``       程序入口：桌面程序、命令行、打包后的自检
+- ``ui``        界面：主窗口、四个页面、控件、主题、叠在游戏上的提示
+- ``services``  后台服务：读客户端、截屏识别的时机、数据和程序更新、一局游戏的进展
+- ``engine``    推荐计算：海克斯评分、重随期望、换人、出装
+- ``vision``    截屏、文字识别、卡名匹配
+- ``game``      客户端和游戏内的本地接口（只读）
+- ``data``      统计数据的下载、校验与加载（来自 github.com/czgreat/aramhex-data）
+- ``system``    操作系统：找窗口、热键、只开一个程序、自动更新
+- ``geometry``、``config``、``version``  各层共用的基础
 
-核心模块（data / engine / lcu / live / vision.matcher）不依赖 Qt 和 Windows，
-可以在任何平台上运行和测试。
+``engine``、``vision``、``game``、``data`` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何平台上测试。
 """
 
 __version__ = "0.11.0"

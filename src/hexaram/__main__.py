@@ -1,8 +1,8 @@
 import sys
 
 if len(sys.argv) > 1:
-    from hexaram.cli import main
+    from hexaram.app.cli import main
 else:
-    from hexaram.app import main
+    from hexaram.app.gui import main
 
 raise SystemExit(main())

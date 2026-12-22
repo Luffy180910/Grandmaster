@@ -1,0 +1,62 @@
+"""服务层对外给出的状态：客户端快照、一次三选一。"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from hexaram import MAYHEM_GAME_MODE
+from hexaram.engine import SelectionAdvice
+from hexaram.game.lcu import ChampSelectState
+from hexaram.game.live import LiveState
+from hexaram.geometry import Rect
+from hexaram.vision.matcher import DetectedCard
+
+IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
+POST_GAME_PHASES = {"WaitingForStats", "PreEndOfGame", "EndOfGame", "Lobby", "None", None}
+PHASE_LABELS = {
+    "Lobby": "在房间里", "Matchmaking": "排队中", "ReadyCheck": "确认对局", "ChampSelect": "选人中",
+    "GameStart": "进入游戏", "InProgress": "游戏中", "Reconnect": "重新连接", "WaitingForStats": "结算中",
+    "PreEndOfGame": "结算中", "EndOfGame": "对局结束", "None": "空闲",
+}
+
+
+@dataclass
+class ClientSnapshot:
+    """某一刻客户端和游戏的状态。"""
+
+    lcu_connected: bool = False
+    lcu_message: str = "未连接客户端"
+    phase: str | None = None
+    queue_id: int | None = None
+    champ_select: ChampSelectState | None = None
+    live: LiveState | None = None
+    owned_champions: set[int] | None = None
+
+    @property
+    def in_game(self) -> bool:
+        """正在对局中。客户端被关掉时读不到阶段，但游戏内接口还在，也算。"""
+        return self.phase in IN_GAME_PHASES or (self.phase is None and self.live is not None)
+
+    @property
+    def status_text(self) -> str:
+        phase = PHASE_LABELS.get(self.phase or "", self.phase or "")
+        return self.lcu_message + (f"，{phase}" if phase else "")
+
+    def is_mayhem(self, queue_ids: list[int]) -> bool:
+        """当前对局是否为海克斯大乱斗：游戏模式为 KIWI，或队列在给定的列表里；都不知道时当作是。"""
+        if self.live and self.live.game_mode == MAYHEM_GAME_MODE:
+            return True
+        if self.queue_id is not None:
+            return self.queue_id in queue_ids
+        return not (self.live and self.live.game_mode)
+
+
+@dataclass
+class SelectionView:
+    """一次三选一：识别到的卡片和对应的建议。"""
+
+    advice: SelectionAdvice
+    cards: tuple[DetectedCard, ...]
+    window: Rect | None  # 游戏窗口的位置；手动模拟时为空
+    timestamp: float = field(default_factory=time.time)

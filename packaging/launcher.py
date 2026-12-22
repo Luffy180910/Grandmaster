@@ -11,14 +11,14 @@ if __name__ == "__main__":
     except Exception:
         pass
 
-    from hexaram.app import main
-
     if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
-        from hexaram.app import selftest
+        from hexaram.app.selftest import selftest
 
         raise SystemExit(selftest(sys.argv[2] if len(sys.argv) > 2 else None))
     if len(sys.argv) > 1 and sys.argv[1] not in ("--gui",):
-        from hexaram.cli import main as cli_main
+        from hexaram.app.cli import main as cli_main
 
         raise SystemExit(cli_main(sys.argv[1:]))
+    from hexaram.app.gui import main
+
     raise SystemExit(main())

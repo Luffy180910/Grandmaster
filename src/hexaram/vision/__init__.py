@@ -1,5 +1,4 @@
-"""截屏识别。matcher 不依赖截屏/OCR 库；capture、ocr、scanner 需要 gui/winocr 依赖。"""
+"""截屏识别三选一：截图（capture）→ 文字识别（ocr）→ 匹配卡名（matcher），由 scanner 串起来。
 
-from hexaram.vision.matcher import AugmentMatcher, Box, DetectedCard, OcrLine, normalize
-
-__all__ = ["AugmentMatcher", "Box", "DetectedCard", "OcrLine", "normalize"]
+``debug`` 保存没认全的截图，排查用。什么时候识别由 :mod:`hexaram.services.scan_policy` 决定。
+"""
