@@ -35,6 +35,10 @@ def cramped(root, theme, where: str) -> list[str]:
 
     from hexaram.ui.widgets.aram.augments import RankList
     from hexaram.ui.widgets.basic import ElidedLabel
+    from hexaram.ui.widgets.gear import GearRow
+    from hexaram.ui.widgets.tft.comps import CompRow
+    from hexaram.ui.widgets.tft.items import ITEM_COLUMNS, StrengthRow
+    from hexaram.ui.widgets.tft.table import GroupLabel, PAD
 
     out = []
     for area in root.findChildren(QScrollArea):
@@ -59,6 +63,28 @@ def cramped(root, theme, where: str) -> list[str]:
             fm = QFontMetrics(theme.font("ui", 14))
             out += [f"{where}：排行里的名字要省略：{s.augment.name}" for s, _ in r.rows
                     if fm.horizontalAdvance(s.augment.name) > room]
+
+    def tight(what: str, text: str, role: str, px: int, room: float) -> None:
+        if QFontMetrics(theme.font(role, px)).horizontalAdvance(text) > room:
+            out.append(f"{where}：{what}要省略：{text}")
+
+    for row in root.findChildren(CompRow):
+        if row.isVisible():
+            tight("阵容名", row.info.title, "kai", 18, row.NAME_W - 14)
+            tight("阵容名", row.info.sub, "ui", 12, row.NAME_W - 14)
+    for row in root.findChildren(GearRow):
+        if row.isVisible():
+            tight("装备名", row.gear.name, "ui", 14, row.width() - 118 - row.value_w)
+    for row in root.findChildren(StrengthRow):
+        if row.isVisible():
+            room = ITEM_COLUMNS.place(row.width())[0][1].x() - PAD - (36 if row.show_badge else 0) - 55
+            tight("装备名", row.item.name, "ui", 14, room)
+            tight("配方", row.recipe, "ui", 12, room)
+    for tag in root.findChildren(GroupLabel):
+        if tag.isVisible():
+            tight("组名", tag.title, "ui", 14, tag.W - 4)
+            for line in tag.lines:
+                tight("组名", line, "ui", 12, tag.W - 4)
     return out
 
 
@@ -123,6 +149,8 @@ def main() -> int:
     def settle(sec: float = 0.05) -> None:
         end = time.time() + sec
         while time.time() < end:
+            app.processEvents()
+        for _ in range(3):  # 换过内容后要排几轮才排得好，机器慢时也要等它排完再截图
             app.processEvents()
 
     problems: list[str] = []
@@ -196,22 +224,33 @@ def main() -> int:
         w.augments.refresh_owned()
         shot("4-augments", 1)
         shot("5-build", 2)
-        shot("6-settings", mw.SETTINGS)
+        for key in w.settings_page.groups:
+            w.settings_page.show_group(key)
+            shot(f"6-settings-{key}", mw.SETTINGS)
         if args.tft:
             w.set_game_mode("tft")
             end = time.time() + 15
             while c.tft.stats is None and time.time() < end:
                 settle(0.02)
             shot("7-tft-comps", mw.TFT_COMPS)
-            w.tft_comps.rows[0].clicked.emit()
+            w.tft_comps.entries[0].toggle()
             shot("7-tft-comps-open", mw.TFT_COMPS)
+            w.tft_comps.entries[0].toggle()
+            next(e for e in w.tft_comps.entries if len(e.rating.comp.flex) > 2).toggle()
+            shot("7-tft-comps-flex", mw.TFT_COMPS)
+            w.tft_comps.search.setText("阿狸")
+            shot("7-tft-comps-search", mw.TFT_COMPS)
             shot("8-tft-units", mw.TFT_UNITS)
             w.tft_units.open_unit(c.tft.catalog.units_named("阿狸")[0].id)
             shot("8-tft-unit", mw.TFT_UNITS)
             shot("9-tft-items", mw.TFT_ITEMS)
-            w.tft_items.show_group("artifact")
+            w.tft_items.show_kind("artifact")
             shot("9-tft-artifacts", mw.TFT_ITEMS)
+            w.tft_items.search.setText("反曲之弓")
+            shot("9-tft-items-search", mw.TFT_ITEMS)
             shot("9-tft-augments", mw.TFT_AUGMENTS)
+            w.tft_augments.search.setText("金币")
+            shot("9-tft-augments-search", mw.TFT_AUGMENTS)
             w.set_game_mode("aram")
 
         if mode == "dark":  # 游戏内的提示始终是深色，只出一份

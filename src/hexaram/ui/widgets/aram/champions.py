@@ -12,7 +12,7 @@ from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.widgets.bars import delta_axis, paint_delta_bar
 from hexaram.ui.widgets.basic import label
-from hexaram.ui.widgets.icons import HexIcon, paint_hex_icon
+from hexaram.ui.widgets.icons import HexIcon, IconWidget, paint_hex_icon
 from hexaram.ui.wording import games_text
 
 
@@ -54,23 +54,21 @@ class ChampionHeader(QWidget):
         self.meta.setText(f"{champ.title}，{wr}" if champ.title else wr)
 
 
-class ChampionBars(QWidget):
+class ChampionBars(IconWidget):
     """当前英雄、替补席、队友的胜率对比：每行一个头像和一条以「当前英雄」为零点的横条。"""
 
     SOURCE = {"current": "你现在的英雄", "bench": "替补席", "teammate": "队友"}
     SHORT = {"current": "当前", "bench": "替补席", "teammate": "队友"}
 
     def __init__(self, theme: Theme, icons: IconCache | None = None, compact: bool = False) -> None:
-        super().__init__()
-        self.theme, self.icons, self.compact = theme, icons, compact
+        super().__init__(theme, icons)
+        self.compact = compact
         self.ROW_H = 38 if compact else 60  # 紧凑模式用于叠在客户端上的悬浮面板
         self.options: list[ChampionOption] = []
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setMinimumHeight(self.ROW_H)
         if not compact:
             self.setMaximumWidth(720)
-        if icons is not None:
-            icons.loaded.connect(lambda _url: self.update())
 
     def set_options(self, options: list[ChampionOption]) -> None:
         self.options = options

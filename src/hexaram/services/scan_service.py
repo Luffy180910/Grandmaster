@@ -88,7 +88,7 @@ class ScanService(QObject):
         self.ocr_error = error
         if backend is None:
             self.scanner = None
-            self.status.emit("ocr", "OCR 不可用，详情见「设置 → 识别」")
+            self.status.emit("ocr", "OCR 不可用，详情见「设置 → 大乱斗」")
             self.ocrErrorChanged.emit(error)
             return
         self.ocrErrorChanged.emit("")

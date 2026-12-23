@@ -8,11 +8,12 @@ from hexaram.config import Settings
 from hexaram.data.tft import Catalog, TftDataError, TftSource
 from hexaram.data.tft.stats import StatsFormatError, TftStats
 from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
+from hexaram.engine.tft import CompRating, rate_comps
 from hexaram.services.workers import Workers
 
 
 class TftService(QObject):
-    changed = Signal()  # 资料或统计数据变了
+    changed = Signal()  # 资料或统计数据变了，或者没下载下来（看 problem）
     status = Signal(str)
 
     _loaded = Signal(object, object, str)  # 资料、统计、说明
@@ -25,6 +26,8 @@ class TftService(QObject):
         self.stats_source = StatsSource(root / "stats")
         self.catalog: Catalog | None = None
         self.stats: TftStats | None = None
+        self.ratings: list[CompRating] = []  # 阵容从好到坏，阵容页和弈子页都用
+        self.problem = ""  # 资料或统计没下载下来的原因，正常时为空
         self._started = False
         self._loaded.connect(self._on_loaded)
 
@@ -38,13 +41,17 @@ class TftService(QObject):
     def update(self) -> None:
         """重新联网检查。"""
         self.status.emit("正在检查云顶新数据…")
+        if self.problem:  # 上次没下载下来：页面先改成「正在下载」
+            self.problem = ""
+            self.changed.emit()
         self.workers.net.submit(self._sync)
 
     def _load(self) -> None:
         catalog = self.source.load()
+        stats = self.stats_source.load(catalog) if catalog is not None else None
         if catalog is not None:
-            self._loaded.emit(catalog, self.stats_source.load(catalog), "")
-        if catalog is None or self.settings.auto_update_data:
+            self._loaded.emit(catalog, stats, "")
+        if stats is None or self.settings.auto_update_data:  # 关了自动更新，第一次也要下载
             self._sync()
 
     def _sync(self) -> None:
@@ -62,11 +69,15 @@ class TftService(QObject):
         self._loaded.emit(catalog, stats, "" if stats else "统计数据下载失败")
 
     def _on_loaded(self, catalog: Catalog | None, stats: TftStats | None, problem: str) -> None:
+        same = problem == self.problem
+        self.problem = problem
         if catalog is not None:
-            same = catalog == self.catalog and stats == self.stats
+            same = same and catalog == self.catalog and stats == self.stats
             self.catalog, self.stats = catalog, stats
             if not same:
-                self.changed.emit()
+                self.ratings = rate_comps(stats, catalog) if stats else []
+        if not same:
+            self.changed.emit()
         if problem and self.stats is None:
             self.status.emit(problem)
         elif self.stats is not None:

@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import re
+
 from hexaram.engine import CardAdvice, SelectionAdvice
+from hexaram.engine.tft import ITEM_TIERS, TIERS
 
 
 def games_text(n: int) -> str:
     return f"{n / 10000:.1f} 万局" if n >= 10000 else f"{n} 局"
+
+
+def search_key(text: str) -> str:
+    """搜索时不管大小写和标点：输 kda 也能找到 K/DA。"""
+    return re.sub(r"[\W_]", "", text).lower()
 
 
 def reroll_text(advice, bold: bool = False) -> str:
@@ -42,3 +50,25 @@ def mixed_text(advice: SelectionAdvice) -> str:
 def edge_text(card: CardAdvice) -> str:
     """「棱彩多算 1.9%」；不用折算时为空。"""
     return f"{card.score.augment.rarity_label}多算 {card.edge_pp:.1f}%" if card.edge_pp >= 0.05 else ""
+
+
+# ---------------------------------------------------------------------- 云顶
+def gain_text(gain: float) -> str:
+    """比平均好多少名。差不到 0.01 名就不写正负号，免得出现「-0.00」。"""
+    return "0.00 名" if abs(gain) < 0.005 else f"{gain:+.2f} 名"
+
+
+def tier_range(tier: str) -> str:
+    """这一档的平均名次在什么范围，写在阵容列表左边。"""
+    limits = [limit for limit, _ in TIERS]
+    names = [name for _, name in TIERS]
+    if tier not in names:
+        return f"{limits[-1]:.2f} 以后"
+    i = names.index(tier)
+    return f"{limits[i]:.2f} 以内" if i == 0 else f"{limits[i - 1]:.2f}–{limits[i]:.2f}"
+
+
+def gain_range(tier: str) -> str:
+    """这一档的装备比同类高多少名，写在装备列表左边。"""
+    limits = {name: limit for limit, name in ITEM_TIERS}
+    return f"{limits[tier]:+.2f} 以上" if tier in limits else f"不到 {ITEM_TIERS[-1][0]:+.2f}"

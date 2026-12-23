@@ -1,75 +1,55 @@
-"""云顶的海克斯页：按白银、黄金、棱彩列出全部海克斯和效果，可以搜索。
+"""云顶的海克斯页：棱彩、黄金、白银各一份，按主要给什么分组。搜索时三种一起找。
 
 这里没有强度：Riot 的对局数据不含海克斯，能统计的只有自己收集对局的网站，所以给一个链接去它们那里看。
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QCollator, QLocale, Qt, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout
 
 from hexaram.data.tft import AUGMENT_TIERS, Augment
+from hexaram.engine.tft_augments import GROUPS, augment_group
 from hexaram.ui.context import UiContext
-from hexaram.ui.pages.base import Page
-from hexaram.ui.pages.tft.comps import CREDIT
-from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label
-from hexaram.ui.widgets.icons import paint_item_icon
+from hexaram.ui.pages.tft.common import CREDIT, TftPage
+from hexaram.ui.widgets.basic import Segmented, clear_layout, link_button, search_box
+from hexaram.ui.widgets.tft.augments import RARITY, AugmentCell
+from hexaram.ui.widgets.tft.table import PAD, GroupLabel
+from hexaram.ui.wording import search_key
 
 STRENGTH_URL = "https://metabot.gg/en/TFT/{set_no}/augments"
 MAX_FOUND = 60
+TIERS = sorted(AUGMENT_TIERS, reverse=True)  # 和大乱斗的海克斯页一个顺序：棱彩、黄金、白银
+NOTE = "分组看的是效果里先提到的奖励，个别会分得不准，找不到时直接搜索。"
 
 
-class AugmentIcon(QWidget):
-    SIZE = 40
-
-    def __init__(self, page: Page, augment: Augment) -> None:
-        super().__init__()
-        self.theme, self.icons, self.augment = page.theme, page.icons, augment
-        self.setFixedSize(QSize(self.SIZE, self.SIZE))
-        self.icons.loaded.connect(lambda _url: self.update())
-
-    def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        paint_item_icon(p, self.theme, self.icons, QRectF(0, 0, self.SIZE, self.SIZE), self.augment.name, self.augment.icon, False, 7)
-        p.end()
-
-
-class TftAugmentsPage(Page):
+class TftAugmentsPage(TftPage):
     def __init__(self, ctx: UiContext) -> None:
         super().__init__(ctx, "海克斯")
-        self.shown: list[Augment] = []
+        self.tier = TIERS[0]
+        self.cells: list[AugmentCell] = []
+        self._order = QCollator(QLocale(QLocale.Chinese))  # 按拼音排
         lay = self.body
-        head = QHBoxLayout()
-        head.setSpacing(16)
-        self.verdict = Verdict(self.theme, "正在读取云顶数据")
-        self.tabs = Segmented([(str(k), text) for k, text in AUGMENT_TIERS.items()], "1")
-        self.tabs.changed.connect(lambda _: self._pick_tier())
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索名字或效果")
-        self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(200)
-        self.search.textChanged.connect(lambda _: self.show_list())
-        head.addWidget(self.verdict, 1)
-        head.addWidget(self.tabs, 0, Qt.AlignTop)
-        head.addWidget(self.search, 0, Qt.AlignTop)
-        lay.addLayout(head)
-        link = QHBoxLayout()
-        link.setSpacing(12)
-        link.addWidget(label("Riot 的对局数据里没有海克斯，所以这里只有效果，没有强度。", "faint"))
-        self.btn_strength = QPushButton("去 MetaBot.gg 看强度排行（英文网页）")
-        self.btn_strength.setProperty("kind", "link")
-        self.btn_strength.setCursor(Qt.PointingHandCursor)
+        self.search = search_box("搜索名字或效果")
+        self.search.textChanged.connect(lambda _text: self._fill())
+        self.add_head(self.verdict, self.search)
+        self.tabs = Segmented([(str(t), AUGMENT_TIERS[t]) for t in TIERS], str(self.tier))
+        self.tabs.changed.connect(self.show_tier)
+        self.btn_strength = link_button("去英文网站 MetaBot.gg 看强度排行")
         self.btn_strength.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.strength_url())))
-        link.addWidget(self.btn_strength)
-        link.addStretch(1)
-        lay.addLayout(link)
-        self.list_box = QVBoxLayout()
-        self.list_box.setSpacing(18)
-        lay.addLayout(self.list_box)
+        bar = QHBoxLayout()
+        bar.addWidget(self.tabs)
+        bar.addStretch(1)
+        bar.addWidget(self.btn_strength)
         lay.addSpacing(6)
-        lay.addWidget(label(CREDIT, "faint", wrap=True))
+        lay.addLayout(bar)
+        lay.addSpacing(4)
+        lay.addLayout(self.groups)
+        self.groups.setSpacing(26)
+        lay.addSpacing(6)
+        self.add_note(NOTE)
+        self.add_note(CREDIT)
         lay.addStretch(1)
 
     def strength_url(self) -> str:
@@ -77,44 +57,66 @@ class TftAugmentsPage(Page):
         return STRENGTH_URL.format(set_no=catalog.set_no if catalog else 19)
 
     def refresh(self) -> None:
-        if self.c.tft.catalog is not None:
-            self.show_list()
+        if self.has_catalog():
+            self._fill()
 
-    def _pick_tier(self) -> None:
-        self.search.blockSignals(True)  # 点了分类就是要看整类，把搜索清掉
+    def show_tier(self, tier: str) -> None:
+        """点了一种就是要看整类，把搜索清掉。"""
+        self.tier = int(tier)
+        self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
-        self.show_list()
+        self._fill()
 
-    def show_list(self) -> None:
-        catalog = self.c.tft.catalog
+    def _fill(self) -> None:
+        catalog, query = self.c.tft.catalog, self.search.text().strip()
         if catalog is None:
             return
-        query = self.search.text().strip().lower()
-        tier = int(self.tabs.current)
-        rows = sorted(catalog.augments.values(), key=lambda a: a.name)
-        if query:  # 搜索时三类一起找，名字对上的排前面
-            rows = [a for a in rows if query in a.name.lower() or query in a.text.lower()]
-            rows.sort(key=lambda a: query not in a.name.lower())
-            more = f"，先列 {MAX_FOUND} 个" if len(rows) > MAX_FOUND else ""
-            self.verdict.set_text(f"找到 {len(rows)} 个海克斯{more}" if rows else "没有找到")
-        else:
-            rows = [a for a in rows if a.tier == tier]
-            self.verdict.set_text(f"{len(rows)} 个{AUGMENT_TIERS[tier]}海克斯")
-        self.shown = rows[:MAX_FOUND] if query else rows
-        clear_layout(self.list_box)
-        for a in self.shown:
-            self.list_box.addWidget(self._row(a, bool(query)))
+        clear_layout(self.groups)
+        self.cells = []
+        self.tabs.set_current("" if query else str(self.tier))
+        everything = sorted(catalog.augments.values(), key=lambda a: self._order.sortKey(a.name))
+        if query:
+            self._show_found(everything, query)
+            return
+        rows = [a for a in everything if a.tier == self.tier]
+        groups = {a.id: augment_group(a, catalog) for a in rows}
+        for key, name in GROUPS.items():
+            found = [a for a in rows if groups[a.id] == key]
+            if found:
+                self._add(GroupLabel(self.theme, [f"{len(found)} 个"], title=name), found)
+        self.verdict.set_text(f"{len(rows)} 个{AUGMENT_TIERS[self.tier]}海克斯",
+                              "这里只有效果，没有强度：Riot 的对局数据里没有海克斯。")
 
-    def _row(self, a: Augment, with_tier: bool) -> QWidget:
-        box = QWidget()
-        lay = QHBoxLayout(box)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(14)
-        lay.addWidget(AugmentIcon(self, a), 0, Qt.AlignTop)
-        text = QVBoxLayout()
-        text.setSpacing(3)
-        text.addWidget(label(f"{a.name}（{a.tier_label}）" if with_tier else a.name))
-        text.addWidget(label(a.text, "muted", wrap=True))
-        lay.addLayout(text, 1)
-        return box
+    def _show_found(self, everything: list[Augment], query: str) -> None:
+        """三种一起找，名字对上的排在效果对上的前面。"""
+        key = search_key(query)
+        named = [a for a in everything if key in search_key(a.name)]
+        found = named + [a for a in everything if a not in named and key in search_key(a.text)]
+        if not found or not key:
+            self.verdict.set_placeholder(f"没有找到「{query}」", "可以搜名字，也可以搜效果，比如「金币」「纹章」。")
+            return
+        shown = found[:MAX_FOUND]
+        for tier in TIERS:
+            rows = [a for a in shown if a.tier == tier]
+            if rows:
+                tag = GroupLabel(self.theme, [f"{len(rows)} 个"], title=AUGMENT_TIERS[tier], color=f"rarity:{RARITY[tier]}")
+                self._add(tag, rows)
+        self.verdict.set_text(f"找到 {len(found)} 个海克斯", f"先列 {MAX_FOUND} 个，再多写几个字可以缩小范围。" if len(found) > MAX_FOUND else "")
+
+    def _add(self, tag: GroupLabel, rows: list[Augment]) -> None:
+        """一行放两个，从左到右、从上到下看。"""
+        grid = QGridLayout()
+        grid.setContentsMargins(PAD, 0, 0, 0)
+        grid.setHorizontalSpacing(28)
+        grid.setVerticalSpacing(14)
+        for col in (0, 1):
+            grid.setColumnStretch(col, 1)
+        same: dict[str, list[Augment]] = {}  # 「金字塔骗局」等级 3 到 8 效果一样，写成一格
+        for a in rows:
+            same.setdefault(a.text, []).append(a)
+        cells = [AugmentCell(self.theme, self.icons, group) for group in same.values()]
+        for i, cell in enumerate(cells):
+            grid.addWidget(cell, i // 2, i % 2, Qt.AlignTop)
+        self.cells += cells
+        self.add_group(tag, grid)

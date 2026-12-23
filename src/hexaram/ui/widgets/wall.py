@@ -1,4 +1,4 @@
-"""首页的英雄蜂窝墙。"""
+"""蜂窝墙：大乱斗首页的英雄，云顶的弈子也用它排（见 ``tft/units.py``）。"""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from hexaram.data.icon_urls import champion_icon_url
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme, hex_path
 from hexaram.ui.widgets.icons import paint_hex_icon
-from hexaram.ui.wording import games_text
+from hexaram.ui.wording import games_text, search_key
 
 
 @dataclass(frozen=True)
@@ -64,7 +64,7 @@ class HexWall(QWidget):
         self._layout_cells()
 
     def set_query(self, text: str) -> None:
-        self.query = text.strip()
+        self.query = search_key(text)
         self.update()
 
     def set_selected(self, champion_id: int | None) -> None:
@@ -72,7 +72,7 @@ class HexWall(QWidget):
         self.update()
 
     def matches(self, champ: WallChampion) -> bool:
-        return not self.query or self.query in champ.name or self.query in champ.title
+        return not self.query or self.query in search_key(champ.name) or self.query in search_key(champ.title)
 
     def first_match(self) -> WallChampion | None:
         return next((c for c in self.champions if self.matches(c)), None) if self.query else None
@@ -95,6 +95,9 @@ class HexWall(QWidget):
     def ring(self, _champ: WallChampion) -> QColor | None:
         """平时的边框颜色。"""
         return None
+
+    def paint_over(self, p: QPainter, champ: WallChampion, center: QPointF) -> None:
+        """画在头像上面的东西，例如名字。"""
 
     def _layout_cells(self) -> None:
         rg = self.R + self.GAP / 2 + 0.6
@@ -223,6 +226,9 @@ class HexWall(QWidget):
                 ring = t.color("accent")
             elif self.query and self.matches(c):
                 ring = t.color("brass")
-            paint_hex_icon(p, t, self.icons, self.icon_url(c), cell.center, self.R, c.name, ring, 2.2,
-                           alpha=1.0 if self.matches(c) else 0.18, zoom=1.1)
+            alpha = 1.0 if self.matches(c) else 0.18
+            paint_hex_icon(p, t, self.icons, self.icon_url(c), cell.center, self.R, c.name, ring, 2.2, alpha=alpha, zoom=1.1)
+            p.setOpacity(alpha)
+            self.paint_over(p, c, cell.center)
+            p.setOpacity(1.0)
         p.end()

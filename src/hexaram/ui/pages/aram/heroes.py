@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from hexaram.data import Dataset
 from hexaram.engine import ChampSelectAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
-from hexaram.ui.widgets.basic import Verdict, label, rule
+from hexaram.ui.widgets.basic import Verdict, label, rule, search_box
 from hexaram.ui.widgets.aram.champions import ChampionBars
 from hexaram.ui.widgets.wall import HexWall, WallChampion
 from hexaram.ui.wording import games_text, reroll_text
@@ -21,16 +21,9 @@ class HeroesPage(Page):
     def __init__(self, ctx: UiContext) -> None:
         super().__init__(ctx, "英雄", max_width=1480)  # 蜂窝墙在大窗口里可以铺得更宽
         lay = self.body
-        head = QHBoxLayout()
-        head.setSpacing(24)
         self.verdict = Verdict(self.theme, "正在读取数据")
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索英雄，按回车打开")
-        self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(220)
-        head.addWidget(self.verdict, 1)
-        head.addWidget(self.search, 0, Qt.AlignTop)
-        lay.addLayout(head)
+        self.search = search_box("搜索英雄，按回车打开")
+        self.add_head(self.verdict, self.search)
         lay.addSpacing(8)
 
         self.select_box = QWidget()  # 选人阶段才出现：当前英雄、替补席、队友
@@ -52,7 +45,7 @@ class HeroesPage(Page):
         self.search.returnPressed.connect(self.open_first_match)
         lay.addWidget(self.wall)
         lay.addSpacing(6)
-        lay.addWidget(label("胜率已经按局数修正过，冷门英雄不会因为样本少而排得很高。", "faint", wrap=True))
+        self.add_note("胜率已经按局数修正过，冷门英雄不会因为样本少而排得很高。")
         lay.addStretch(1)
 
     def set_dataset(self, ds: Dataset) -> None:

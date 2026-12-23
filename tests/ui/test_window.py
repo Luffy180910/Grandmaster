@@ -277,3 +277,58 @@ def test_four_cards_waiting_and_unread_notes(qapp, mini_dir, tmp_path, monkeypat
         assert len(w.augments.visible_cards()) == 2 and "推荐" in w.augments.verdict.text()  # 主界面留着最后一次比较
     finally:
         c.shutdown()
+
+
+def test_settings_are_grouped_by_mode(qapp, tmp_path, monkeypatch):
+    """设置分成通用、大乱斗、云顶三组，一次只显示一组；两边数据的状态都能看到。"""
+    from hexaram.config import Settings
+    from hexaram.services.controller import Controller
+    from hexaram.ui import window as mw
+    from hexaram.ui.widgets.basic import Toggle
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    c = Controller(settings)
+    w = mw.MainWindow(c)
+    try:
+        page = w.settings_page
+        shown = lambda: [k for k, box in page.groups.items() if not box.isHidden()]  # noqa: E731
+        assert shown() == ["common"]
+        for key in ("aram", "tft", "common"):
+            page.tabs.buttons[key].click()
+            assert shown() == [key]
+        toggles = {k: [t.text() for t in box.findChildren(Toggle)] for k, box in page.groups.items()}
+        assert any("跟着切过去" in t for t in toggles["common"]) and any("自动识别海克斯" in t for t in toggles["aram"])
+        assert toggles["tft"] == []  # 云顶不做局内提示，也就没有开关
+        c.statusChanged.emit("data", "16.99 版本")
+        c.statusChanged.emit("tft", "云顶 19.2")
+        assert page.data_text.text() == "16.99 版本" and page.tft_text.text() == "云顶 19.2"
+    finally:
+        c.shutdown()
+        w.close()
+
+
+def test_manual_compare_sits_next_to_the_verdict(qapp, tmp_path, monkeypatch):
+    """不在选卡时，海克斯页只留一句说明，排行紧跟在下面。"""
+    from hexaram.config import Settings
+    from hexaram.services.controller import Controller
+    from hexaram.ui import window as mw
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    c = Controller(settings)
+    w = mw.MainWindow(c)
+    try:
+        w.resize(1180, 800)
+        w.show()
+        w.show_page(1)
+        qapp.processEvents()
+        page = w.augments
+        y = lambda x: x.mapTo(page, x.rect().topLeft()).y()  # noqa: E731
+        assert abs(y(page.sim_input) - y(page.verdict)) < 4 and page.sim_input.x() > page.verdict.x()
+        assert y(page.rarity_seg) < 150 and not page.rank_empty.isHidden() and "选好英雄" in page.rank_empty.text.text()
+    finally:
+        c.shutdown()
+        w.close()

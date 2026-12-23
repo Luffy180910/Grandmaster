@@ -1,20 +1,21 @@
-"""海克斯页：几张卡的比较（三选一，有时四选一）、本英雄的海克斯排行、本局已拿和出现过的三选一。"""
+"""海克斯页。上面是这一次的几张卡（三选一，有时四选一），下面是本英雄的海克斯排行，右边是本局拿过和出现过的。"""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.services.models import SelectionView
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.augments import AugmentCardView, Chip, EmptyHint, RankList
-from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label
+from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label, link_button, search_box
 from hexaram.ui.wording import mixed_text, round_text
 
 RARITIES = [("prismatic", "棱彩"), ("gold", "黄金"), ("silver", "白银")]
 MAX_CARDS = 4  # 有的城邦会给四张
 RANK_TOP = 12  # 排行默认只列前几名，其余点「显示全部」
+NO_CHAMPION = "选好英雄后，这里列出适合他的海克斯。"
 
 
 class AugmentsPage(Page):
@@ -22,8 +23,12 @@ class AugmentsPage(Page):
         super().__init__(ctx, "海克斯", top=10)
         lay = self.body
         self._shown: tuple[SelectionView, list] | None = None  # 最后一次比较
-        self.verdict = Verdict(self.theme, "等待选海克斯")
-        lay.addWidget(self.verdict)
+        self.verdict = Verdict(self.theme, "")
+        self.sim_input = search_box("自己比：输入 2 到 4 个名字")
+        self.sim_input.setToolTip("海克斯的名字，用空格分开，按回车")
+        self.sim_input.returnPressed.connect(self.simulate)
+        self.add_head(self.verdict, self.sim_input)
+        self.verdict.set_placeholder("等待选海克斯", "可以选的时候，比较会显示在这里和游戏画面上（游戏要用无边框或窗口模式）。")
 
         self._card_grid = QGridLayout()  # 三张排一行，四张排成两行
         self._card_grid.setSpacing(14)
@@ -32,19 +37,11 @@ class AugmentsPage(Page):
             v.ownedClicked.connect(self._mark_owned)
             v.hide()
             self._card_grid.addWidget(v, 0, i)
-        self.cards_empty = EmptyHint(self.theme, "游戏里可以选海克斯时，几张卡的比较会显示在这里，也会直接叠加在游戏画面上"
-                                                 "（游戏要用无边框或窗口模式）。")
-        lay.addWidget(self.cards_empty)
         lay.addLayout(self._card_grid)
-
-        self.sim_input = QLineEdit()
-        self.sim_input.setPlaceholderText("也可以自己比：输入 2 到 4 个海克斯名，用空格分开，按回车")
-        self.sim_input.returnPressed.connect(self.simulate)
-        lay.addWidget(self.sim_input)
         self.scan_status = label("", "faint")
         self.scan_status.hide()
         lay.addWidget(self.scan_status)
-        lay.addSpacing(14)
+        lay.addSpacing(8)
 
         lower = QHBoxLayout()
         lower.setSpacing(32)
@@ -63,12 +60,10 @@ class AugmentsPage(Page):
         head.addStretch(1)
         head.addWidget(self.rarity_seg)
         col.addLayout(head)
-        self.rank_empty = label("选好英雄后，这里列出适合他的海克斯。", "muted")
+        self.rank_empty = EmptyHint(self.theme, NO_CHAMPION)
         self.rank_list = RankList(self.theme, self.icons)
         self.rank_list.hide()
-        self.btn_rank_all = QPushButton()
-        self.btn_rank_all.setProperty("kind", "link")
-        self.btn_rank_all.setCursor(Qt.PointingHandCursor)
+        self.btn_rank_all = link_button()
         self.btn_rank_all.clicked.connect(self._toggle_rank_all)
         self.btn_rank_all.hide()
         self._rank_expanded = False
@@ -110,7 +105,6 @@ class AugmentsPage(Page):
         notes += rest.split("；") if rest else []
         notes += [t for t in (mixed_text(advice), round_text(advice)) if t]
         self.verdict.set_text(head, "。".join(notes) + "。" if notes else "")
-        self.cards_empty.hide()
         columns = 2 if len(advice.cards) == 4 else len(advice.cards)
         for i in range(MAX_CARDS):  # 用到的列平分宽度，正在换的卡收起来时别的卡不挪位置
             self._card_grid.setColumnStretch(i, 1 if i < columns else 0)
@@ -160,7 +154,7 @@ class AugmentsPage(Page):
         extra = len(rows) - RANK_TOP
         self.rank_list.set_rows(rows if self._rank_expanded or extra <= 2 else rows[:RANK_TOP], len(rows))
         self.rank_empty.setVisible(not rows)
-        self.rank_empty.setText("这个稀有度暂时没有足够的数据。" if ready else "选好英雄后，这里列出适合他的海克斯。")
+        self.rank_empty.text.setText("这个稀有度暂时没有足够的数据。" if ready else NO_CHAMPION)
         self.btn_rank_all.setVisible(extra > 2)
         self.btn_rank_all.setText(f"只看前 {RANK_TOP} 个" if self._rank_expanded else f"显示全部 {len(rows)} 个")
 

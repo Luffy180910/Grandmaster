@@ -16,6 +16,7 @@ from hexaram.ui.theme.assets import ASSETS
 from hexaram.ui.theme.palette import (
     ACCENTS,
     COST_COLORS,
+    DARK,
     DEFAULT_ACCENT,
     LIGHT,
     MODES,
@@ -99,6 +100,10 @@ class Theme:
         if name == "brass" and self.accent_setting.lower() == ACCENTS["黄铜"].lower():
             return QColor(accent_for(ACCENTS["三蓝"], self.mode))  # 强调色选了黄铜时，「推荐」改用蓝色，两者才分得开
         return QColor(getattr(self.palette, name))
+
+    def on_image(self, name: str) -> QColor:
+        """压在图片上的字和底色：图片有深有浅，两种外观都用深色那一套。"""
+        return QColor(getattr(DARK, name))
 
     def tier_color(self, tier: str) -> QColor:
         table = TIER_COLORS_LIGHT if self.mode == "light" else TIER_COLORS

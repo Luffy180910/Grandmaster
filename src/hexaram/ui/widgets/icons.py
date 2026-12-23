@@ -57,6 +57,23 @@ def paint_item_icon(p: QPainter, theme: Theme, icons: IconCache | None, box: QRe
         p.drawRoundedRect(box.adjusted(1.2, 1.2, -1.2, -1.2), radius - 1, radius - 1)
 
 
+class IconWidget(QWidget):
+    """会画图标的控件：图标下载好时重画。
+
+    要连到自己的方法上，控件删掉时才会自动断开。连到 lambda 的话不会断，换过几次列表后，
+    删掉的行还占着内存，每下载好一个图标都要报一次错。
+    """
+
+    def __init__(self, theme: Theme, icons: IconCache | None) -> None:
+        super().__init__()
+        self.theme, self.icons = theme, icons
+        if icons is not None:
+            icons.loaded.connect(self._on_icon)
+
+    def _on_icon(self, _url: str) -> None:
+        self.update()
+
+
 class HexAvatar(QWidget):
     """用户自己的头像。"""
 
@@ -79,18 +96,20 @@ class HexAvatar(QWidget):
         p.end()
 
 
-class HexIcon(QWidget):
+class HexIcon(IconWidget):
     """一个英雄或海克斯的六边形图标。"""
 
     def __init__(self, theme: Theme, icons: IconCache | None, size: int, zoom: float = 1.12) -> None:
-        super().__init__()
-        self.theme, self.icons, self.zoom = theme, icons, zoom
+        super().__init__(theme, icons)
+        self.zoom = zoom
         self.url = self.text = ""
         self.ring: str | None = None  # 主题颜色名，或 "rarity:gold"（海克斯稀有度）、"cost:4"（云顶费用）
         self.empty = True
         self.setFixedSize(size, size)
-        if icons is not None:
-            icons.loaded.connect(lambda url: url == self.url and self.update())
+
+    def _on_icon(self, url: str) -> None:
+        if url == self.url:
+            self.update()
 
     def set_icon(self, url: str, text: str, ring: str | None = None) -> None:
         self.url, self.text, self.ring, self.empty = url, text, ring, False

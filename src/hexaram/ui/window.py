@@ -14,6 +14,9 @@ from hexaram.services.models import ClientSnapshot, SelectionView
 from hexaram.ui.context import UiContext
 from hexaram.ui.icons import IconCache
 from hexaram.ui.ingame.overlay import AugmentOverlay
+from hexaram.ui.modes import (
+    ARAM, AUGMENTS, BUILDS, HEROES, MODE_PAGES, SETTINGS, TFT, TFT_AUGMENTS, TFT_COMPS, TFT_ITEMS, TFT_UNITS,
+)
 from hexaram.ui.pages.aram.augments import AugmentsPage
 from hexaram.ui.pages.aram.builds import BuildsPage
 from hexaram.ui.pages.aram.heroes import HeroesPage
@@ -24,12 +27,8 @@ from hexaram.ui.pages.tft.comps import TftCompsPage
 from hexaram.ui.pages.tft.items import TftItemsPage
 from hexaram.ui.pages.tft.units import TftUnitsPage
 from hexaram.ui.shell.champion_bar import ChampionBar
-from hexaram.ui.shell.sidebar import ARAM, TFT, Sidebar
+from hexaram.ui.shell.sidebar import Sidebar
 from hexaram.ui.theme import Theme, app_icon, resolve_avatar, style_titlebar
-
-HEROES, AUGMENTS, BUILDS, TFT_COMPS, TFT_UNITS, TFT_ITEMS, TFT_AUGMENTS, SETTINGS = range(8)
-PAGE_MODES = (ARAM, ARAM, ARAM, TFT, TFT, TFT, TFT, "")  # 设置页两个模式都有
-HOME = {ARAM: HEROES, TFT: TFT_COMPS}
 
 
 def _scrollable(page: Page) -> QScrollArea:
@@ -62,9 +61,11 @@ class MainWindow(QMainWindow):
         self.tft_items = TftItemsPage(ctx)
         self.tft_augments = TftAugmentsPage(ctx)
         self.settings_page = SettingsPage(ctx)
-        pages: list[Page] = [self.heroes, self.augments, self.builds, self.tft_comps, self.tft_units,
-                             self.tft_items, self.tft_augments, self.settings_page]
-        self.sidebar = Sidebar(ctx, [(p.accessibleName(), mode) for p, mode in zip(pages, PAGE_MODES)])
+        by_index = {HEROES: self.heroes, AUGMENTS: self.augments, BUILDS: self.builds, TFT_COMPS: self.tft_comps,
+                    TFT_UNITS: self.tft_units, TFT_ITEMS: self.tft_items, TFT_AUGMENTS: self.tft_augments,
+                    SETTINGS: self.settings_page}
+        pages: list[Page] = [by_index[i] for i in sorted(by_index)]
+        self.sidebar = Sidebar(ctx, [p.accessibleName() for p in pages])
         self.game_mode = ""
         self._client_mode: str | None = None  # 客户端里上一次看到的模式
         self.champion_bar = ChampionBar(ctx)
@@ -101,11 +102,16 @@ class MainWindow(QMainWindow):
             self._on_dataset(controller.dataset)
 
     def _connect_pages(self) -> None:
-        self.sidebar.pageClicked.connect(self.show_page)
+        self.sidebar.pageClicked.connect(self._on_nav)
         self.sidebar.gameModeClicked.connect(self._pick_game_mode)
         self.sidebar.modeClicked.connect(
             lambda: self.settings_page.set_appearance("light" if self.theme.mode == "dark" else "dark"))
         self.heroes.picked.connect(self._open_champion)
+        self.tft_comps.unitPicked.connect(lambda unit: self._open_unit(unit, TFT_COMPS))
+        self.tft_items.unitPicked.connect(lambda unit: self._open_unit(unit, TFT_ITEMS))
+        self.tft_units.compPicked.connect(self._open_comp)
+        self.tft_units.compsSearched.connect(self._search_comps)
+        self.tft_units.backTo.connect(self.show_page)
         self.champion_bar.picked.connect(self.select_champion)
         self.settings_page.lookChanged.connect(self.apply_look)
         self.settings_page.profileChanged.connect(self.apply_profile)
@@ -131,12 +137,12 @@ class MainWindow(QMainWindow):
 
     # ================================================================== 模式
     def set_game_mode(self, mode: str) -> None:
-        mode = mode if mode in HOME else ARAM
+        mode = mode if mode in MODE_PAGES else ARAM
         if mode == self.game_mode:
             return
         self.game_mode = mode
         self.sidebar.set_game_mode(mode)
-        self.show_page(HOME[mode])
+        self.show_page(MODE_PAGES[mode][0])
         if mode == TFT:
             self.c.tft.start()
 
@@ -149,10 +155,15 @@ class MainWindow(QMainWindow):
         """客户端进了另一个模式的房间就跟过去。只在变化的那一下切，之后自己点回来不会又被切走。"""
         if mode != self._client_mode:
             self._client_mode = mode
-            if self.s.follow_client and mode in HOME:
+            if self.s.follow_client and mode in MODE_PAGES:
                 self.set_game_mode(mode)
 
     # ================================================================== 翻页和外观
+    def _on_nav(self, index: int) -> None:
+        if index == TFT_UNITS == self.stack.currentIndex():  # 正在看一个弈子时再点一次「弈子」，回到全部弈子
+            self.tft_units.show_wall()
+        self.show_page(index)
+
     def show_page(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         self.champion_bar.setVisible(index in (AUGMENTS, BUILDS))
@@ -207,12 +218,26 @@ class MainWindow(QMainWindow):
         self.heroes.wall.set_selected(cid)
         self.augments.refresh_ranking()
 
+    # ================================================================== 云顶：几页之间互相跳转
+    def _open_unit(self, unit_id: str, origin: int) -> None:
+        self.tft_units.open_unit(unit_id, origin)
+        self.show_page(TFT_UNITS)
+
+    def _open_comp(self, key: str) -> None:
+        self.show_page(TFT_COMPS)
+        self.tft_comps.open_comp(key)
+
+    def _search_comps(self, name: str) -> None:
+        self.show_page(TFT_COMPS)
+        self.tft_comps.search_unit(name)
+
     # ================================================================== 服务的变化
     def _on_status(self, key: str, message: str) -> None:
         if key == "scan":
             self.augments.show_scan_status(message)
         else:
             self.sidebar.show_status(key, message)
+            self.settings_page.show_status(key, message)
 
     def _on_dataset(self, ds: Dataset) -> None:
         self.champion_bar.set_dataset(ds, self.c.champion_id)

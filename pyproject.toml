@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hex-aram-assistant"
-version = "0.15.0"
+version = "0.16.0"
 description = "海克斯大乱斗（ARAM: Mayhem）国服 Windows 桌面助手：选人、海克斯、出装推荐"
 readme = "README.md"
 requires-python = ">=3.11"

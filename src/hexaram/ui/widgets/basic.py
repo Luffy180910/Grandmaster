@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLayout,
+    QLineEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -33,6 +34,23 @@ def rule() -> QFrame:
     f = QFrame()
     f.setObjectName("rule")
     return f
+
+
+def search_box(placeholder: str) -> QLineEdit:
+    """页面右上角的搜索框，每页一样宽。"""
+    ed = QLineEdit()
+    ed.setPlaceholderText(placeholder)
+    ed.setClearButtonEnabled(True)
+    ed.setFixedWidth(220)
+    return ed
+
+
+def link_button(text: str = "") -> QPushButton:
+    """没有边框的文字按钮。"""
+    b = QPushButton(text)
+    b.setProperty("kind", "link")
+    b.setCursor(Qt.PointingHandCursor)
+    return b
 
 
 def clear_layout(box: QLayout, keep: int = 0) -> None:
@@ -78,10 +96,12 @@ class Verdict(QWidget):
         lay.addWidget(self.sub)
         self.set_placeholder(placeholder)
 
-    def set_placeholder(self, text: str) -> None:
+    def set_placeholder(self, text: str, sub: str = "") -> None:
+        """还没有结论时：写现在是什么情况，下面一行写可以怎么做。"""
         self.quiet = True
         self.main.setText(text)
-        self.sub.hide()
+        self.sub.setText(sub)
+        self.sub.setVisible(bool(sub))
         self.recolor()
 
     def set_text(self, main: str, sub: str = "") -> None:
@@ -102,27 +122,62 @@ class Verdict(QWidget):
         return self.main.text()
 
 
+class Figures(QWidget):
+    """并排的几个数字：上面是数，下面写是什么。分成几组，组之间用竖线隔开；第一个数字最醒目。"""
+
+    COL, GAP = 74, 22
+
+    def __init__(self, theme: Theme, groups: list[list[tuple[str, str]]]) -> None:
+        super().__init__()
+        self.theme, self.groups = theme, [g for g in groups if g]
+        self.setFixedSize(sum(len(g) for g in self.groups) * self.COL + self.GAP * max(0, len(self.groups) - 1), 52)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        t = self.theme
+        p = QPainter(self)
+        x = 0.0
+        for k, group in enumerate(self.groups):
+            if k:
+                p.setPen(QPen(t.color("line"), 1))
+                p.drawLine(QPointF(x + self.GAP - 0.5, 8), QPointF(x + self.GAP - 0.5, 46))
+                x += self.GAP
+            for i, (value, caption) in enumerate(group):
+                lead = k == 0 and i == 0
+                p.setFont(t.font("num", 22 if lead else 16, QFont.DemiBold))
+                p.setPen(t.color("chalk" if lead else "fog"))
+                p.drawText(QRectF(x, 2, self.COL, 28), Qt.AlignRight | Qt.AlignVCenter, value)
+                p.setFont(t.font("ui", 12))
+                p.setPen(t.color("dim"))
+                p.drawText(QRectF(x, 31, self.COL, 18), Qt.AlignRight | Qt.AlignVCenter, caption)
+                x += self.COL
+        p.end()
+
+
 class Segmented(QWidget):
     changed = Signal(str)
 
-    def __init__(self, options: list[tuple[str, str]], current: str) -> None:
+    def __init__(self, options: list[tuple[str, str]], current: str, track: bool = False) -> None:
+        """track：几个按钮平分整行，放在一条底槽里，用来切换整个界面。"""
         super().__init__()
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setContentsMargins(*((3, 3, 3, 3) if track else (0, 0, 0, 0)))
         lay.setSpacing(2)
+        if track:
+            self.setObjectName("track")
+            self.setAttribute(Qt.WA_StyledBackground, True)
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.buttons: dict[str, QPushButton] = {}
         for key, text in options:
             b = QPushButton(text)
-            b.setProperty("kind", "seg")
+            b.setProperty("kind", "track" if track else "seg")
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
             b.setChecked(key == current)
             b.clicked.connect(lambda _=False, k=key: self._pick(k))
             self.group.addButton(b)
             self.buttons[key] = b
-            lay.addWidget(b)
+            lay.addWidget(b, 1 if track else 0)
         self.current = current
 
     def _pick(self, key: str) -> None:
@@ -130,9 +185,14 @@ class Segmented(QWidget):
         self.changed.emit(key)
 
     def set_current(self, key: str) -> None:
+        """key 是空的时候一个都不选中，比如搜索时几类一起列。"""
         self.current = key
         if key in self.buttons:
             self.buttons[key].setChecked(True)
+        elif self.group.checkedButton() is not None:
+            self.group.setExclusive(False)
+            self.group.checkedButton().setChecked(False)
+            self.group.setExclusive(True)
 
 
 class Toggle(QCheckBox):

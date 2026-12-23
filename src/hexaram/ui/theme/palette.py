@@ -67,6 +67,7 @@ class Palette:
     accent: str = DEFAULT_ACCENT
 
 
+DARK = Palette()
 LIGHT = Palette(
     ink="#F1F5F8", deck="#E4ECF1", panel="#FFFFFF", line="#C3D0D9", hair="#DBE4EA",
     chalk="#15212C", fog="#4C5D6B", dim="#5B6977", brass="#895E07", up="#107557", down="#B63E2D",

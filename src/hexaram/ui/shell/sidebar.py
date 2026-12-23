@@ -1,4 +1,4 @@
-"""侧栏：头像和昵称、页面导航、运行状态、版本和更新。"""
+"""侧栏：头像和昵称、模式切换、这个模式的页面；下面是运行状态、设置、版本和更新。"""
 
 from __future__ import annotations
 
@@ -7,12 +7,11 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from hexaram.ui.context import UiContext
-from hexaram.ui.widgets.basic import Segmented, label
+from hexaram.ui.modes import ARAM, MODE_NAMES, MODE_PAGES, SETTINGS, TFT
+from hexaram.ui.widgets.basic import Segmented, label, link_button
 from hexaram.ui.widgets.icons import HexAvatar
 from hexaram.ui.widgets.rail import ModeButton, NavButton, StatusRow
 from hexaram.version import app_version
-
-ARAM, TFT = "aram", "tft"
 
 
 class Sidebar(QWidget):
@@ -20,8 +19,8 @@ class Sidebar(QWidget):
     modeClicked = Signal()  # 深浅切换
     gameModeClicked = Signal(str)  # 大乱斗 / 云顶
 
-    def __init__(self, ctx: UiContext, pages: list[tuple[str, str]]) -> None:
-        """pages：每页的名字和所属的模式，模式为空表示两边都有。"""
+    def __init__(self, ctx: UiContext, page_names: list[str]) -> None:
+        """page_names：每页的名字，下标是页面编号。"""
         super().__init__()
         self.c = ctx.controller
         self.s = ctx.settings
@@ -52,24 +51,24 @@ class Sidebar(QWidget):
         lay.addLayout(profile)
         lay.addSpacing(20)
 
-        self.game_mode = Segmented([(ARAM, "大乱斗"), (TFT, "云顶")], ARAM)
+        self.game_mode = Segmented(list(MODE_NAMES.items()), ARAM, track=True)
         self.game_mode.changed.connect(self.gameModeClicked)
         switch = QHBoxLayout()
-        switch.setContentsMargins(16, 0, 12, 0)
+        switch.setContentsMargins(14, 0, 14, 0)
         switch.addWidget(self.game_mode)
-        switch.addStretch(1)
         lay.addLayout(switch)
-        lay.addSpacing(12)
+        lay.addSpacing(14)
 
-        nav = QVBoxLayout()
-        nav.setSpacing(2)
         self.nav_buttons: list[NavButton] = []
-        self.page_modes = [mode for _, mode in pages]
-        for i, (name, _) in enumerate(pages):
+        for i, name in enumerate(page_names):
             btn = NavButton(t, name)
             btn.clicked.connect(lambda _=False, k=i: self.pageClicked.emit(k))
-            nav.addWidget(btn)
             self.nav_buttons.append(btn)
+        nav = QVBoxLayout()
+        nav.setSpacing(2)
+        for pages in MODE_PAGES.values():
+            for i in pages:
+                nav.addWidget(self.nav_buttons[i])
         lay.addLayout(nav)
         lay.addStretch(1)
 
@@ -79,11 +78,11 @@ class Sidebar(QWidget):
         self.st_ocr = StatusRow(t, "截屏识别")
         for row in (self.st_data, self.st_tft, self.st_lcu, self.st_ocr):
             lay.addWidget(row)
-        lay.addSpacing(12)
+        lay.addSpacing(10)
+        lay.addWidget(self.nav_buttons[SETTINGS])  # 设置不属于哪个模式，和页面分开放
+        lay.addSpacing(4)
 
-        self.home_btn = QPushButton()
-        self.home_btn.setProperty("kind", "link")
-        self.home_btn.setCursor(Qt.PointingHandCursor)
+        self.home_btn = link_button()
         self.home_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.s.homepage)))
         home = QHBoxLayout()
         home.setContentsMargins(24, 0, 12, 0)
@@ -118,8 +117,8 @@ class Sidebar(QWidget):
     def set_game_mode(self, mode: str) -> None:
         """只显示这个模式的页面和状态。"""
         self.game_mode.set_current(mode)
-        for b, owner in zip(self.nav_buttons, self.page_modes):
-            b.setVisible(owner in ("", mode))
+        for i, b in enumerate(self.nav_buttons):
+            b.setVisible(i == SETTINGS or i in MODE_PAGES[mode])
         self.st_tft.setVisible(mode == TFT)
         for row in (self.st_data, self.st_ocr):
             row.setVisible(mode == ARAM)

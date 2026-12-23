@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QSizePolicy, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QSizePolicy, QToolTip, QVBoxLayout
 
 from hexaram.engine import CardAdvice
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme, hex_path, paint_facets
 from hexaram.ui.widgets.bars import delta_axis, paint_delta_bar
 from hexaram.ui.widgets.basic import label
-from hexaram.ui.widgets.icons import HexIcon, paint_hex_icon
+from hexaram.ui.widgets.icons import HexIcon, IconWidget, paint_hex_icon
 from hexaram.ui.wording import band_text, edge_text, games_text
 
 
@@ -118,7 +118,7 @@ class AugmentCardView(QFrame):
 
 
 class EmptyHint(QFrame):
-    """还没有三选一时：三个空的六边形，加一句话说明会发生什么。"""
+    """还没有内容可看时：三种稀有度的空六边形，加一句话说明这里会出现什么。"""
 
     def __init__(self, theme: Theme, text: str) -> None:
         super().__init__()
@@ -146,23 +146,24 @@ class EmptyHint(QFrame):
         p.end()
 
 
-class RankList(QWidget):
+class RankList(IconWidget):
     """本英雄某个稀有度的海克斯排行。变化用以 0 为中心的横条表示，长短可以直接比。"""
 
     ROW_H = 40
     HEAD_H = 30
 
     def __init__(self, theme: Theme, icons: IconCache | None) -> None:
-        super().__init__()
-        self.theme, self.icons = theme, icons
+        super().__init__(theme, icons)
         self.rows: list[tuple[object, object]] = []  # (AugmentScore, BandGap | None)
         self.total = 0
         self.setMinimumWidth(420)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setFixedHeight(self.HEAD_H)
-        if icons is not None:
-            icons.loaded.connect(lambda url: "augments" in url and self.update())
+
+    def _on_icon(self, url: str) -> None:
+        if "augments" in url:
+            self.update()
 
     def set_rows(self, rows: list[tuple[object, object]], total: int) -> None:
         self.rows, self.total = rows, total
