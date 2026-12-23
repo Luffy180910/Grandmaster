@@ -1,5 +1,6 @@
 """云顶界面：切换模式、四个页面、几页之间互相跳转、没有数据时的提示。"""
 
+import time
 from dataclasses import replace
 
 import pytest
@@ -13,16 +14,12 @@ from tests.helpers import FakeHttp, wait_for  # noqa: E402
 @pytest.fixture
 def window(qapp, tmp_path, monkeypatch):
     from hexaram.config import Settings
-    from hexaram.data.tft import TftSource
-    from hexaram.data.tft.stats_source import StatsSource
     from hexaram.services.controller import Controller
     from hexaram.ui import window as mw
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     monkeypatch.setattr("hexaram.ui.icons.IconCache._request", lambda self, url: None)
-    root = tmp_path / "data" / "tft"
-    catalog = TftSource(root, FakeHttp(raw.serve())).sync().catalog
-    StatsSource(root / "stats", FakeHttp(stats_raw.serve())).sync(catalog)
+    stats_raw.write_tft(tmp_path / "data" / "tft")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
     saved = []
     settings.save = lambda *a, **k: saved.append(settings.mode)
@@ -297,7 +294,7 @@ def test_item_holders_can_be_clicked(window):
 def test_without_stats(window):
     w = window
     open_tft(w)
-    w.c.tft._loaded.emit(w.c.tft.catalog, None, "统计数据下载失败")
+    w.c.tft._use(w.c.tft.catalog, None, "统计数据下载失败")
     for page in (w.tft_comps, w.tft_items):
         assert "外服统计没有下载下来" in page.verdict.text() and not page.retry.isHidden()
         assert page.groups.count() == 0 and page.names.isHidden() and page.note.isHidden()
@@ -310,9 +307,9 @@ def test_nothing_downloaded_offers_retry(window, monkeypatch):
     w = window
     pages = (w.tft_comps, w.tft_units, w.tft_items, w.tft_augments)
     tries = []
-    monkeypatch.setattr(w.c.tft, "_sync", lambda: tries.append(1))
+    monkeypatch.setattr(w.c.tft, "_sync", lambda *args: tries.append(1))
     for _ in range(2):  # 第二次也没下载下来，还要再说一遍
-        w.c.tft._loaded.emit(None, None, "云顶资料下载失败，检查一下网络")
+        w.c.tft._use(None, None, "云顶资料下载失败，检查一下网络")
         for page in pages:
             assert "云顶资料没有下载下来" in page.verdict.text() and "重新下载" in page.verdict.sub.text()
             assert not page.retry.isHidden()
@@ -341,3 +338,44 @@ def test_replaced_rows_stop_listening_for_icons(window, capfd):
     assert [r() for r in old] == [None] * 4
     w.icons.loaded.emit("https://img.example/x.png")
     assert "already deleted" not in capfd.readouterr().err
+
+
+def test_bundled_data_shows_without_network(qapp, tmp_path, monkeypatch):
+    """刚装好、连不上网：切到云顶就有数据和图标，一次网络请求都没有。"""
+    from PySide6.QtGui import QImage
+
+    from hexaram.config import Settings
+    from hexaram.data.icon_urls import icon_file_name
+    from hexaram.services.controller import Controller
+    from hexaram.ui import window as mw
+
+    package = tmp_path / "package"
+    catalog = stats_raw.write_tft(package / "tft")
+    (package / "latest.json").write_text("{}", encoding="utf-8")
+    (package / "icons").mkdir()
+    picture = QImage(8, 8, QImage.Format_RGB32)
+    picture.fill(0x336699)
+    for unit in catalog.units.values():
+        assert picture.save(str(package / "icons" / icon_file_name(unit.icon)), "PNG")
+    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(package))
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    asked = []
+    monkeypatch.setattr("hexaram.ui.icons.IconCache._request", lambda self, url: asked.append(url))
+    settings = Settings(data_dir=str(tmp_path / "data"), ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    controller = Controller(settings)
+    controller.checks.packaged_at = time.time() - 3600
+    http = FakeHttp({})
+    controller.tft.source.session = controller.tft.stats_source.session = http
+    w = mw.MainWindow(controller)
+    w.show()
+    open_tft(w)
+    for page in (3, 4, 5):  # 阵容、弈子、装备：把用到的图标都画一遍
+        w.show_page(page)
+        w.grab()
+    assert "19.2" in w.sidebar.st_tft.text.text() and controller.tft.stats.games == 28153
+    wait_for(lambda: False, timeout=0.3)
+    items = {i.icon for i in catalog.items.values()}
+    assert http.calls == [] and asked and set(asked) <= items  # 弈子头像都用自带的，只有没带的装备图标才去下载
+    controller.shutdown()
+    w.close()

@@ -1,7 +1,7 @@
 """下载并缓存云顶统计数据。
 
-直接读 tftstats 网站的公开文件（已征得作者同意），只缓存在使用者自己的电脑上，显示时注明来源。
-每次先看 ``meta.json``，没更新就不再下载，少占用对方的流量。
+直接读 tftstats 网站的公开文件（已征得作者同意），显示时注明来源。每次先看 ``meta.json``，没更新就不再下载，
+少占用对方的流量。
 """
 
 from __future__ import annotations
@@ -30,16 +30,19 @@ class StatsSource:
             session.headers["User-Agent"] = "hex-aram-assistant"
         self.session, self.timeout = session, timeout
 
-    def sync(self, catalog: Catalog) -> TftStats:
-        """联网更新。连不上报 :class:`StatsUnavailable`，读不懂报 :class:`StatsFormatError`，都不会动原来的缓存。"""
+    def sync(self, catalog: Catalog, have: TftStats | None = None) -> TftStats:
+        """联网更新。连不上报 :class:`StatsUnavailable`，读不懂报 :class:`StatsFormatError`，都不会动原来的缓存。
+
+        have：手上已经有的（比如安装包自带的），不给就看缓存。对方没有更新时直接返回它。
+        """
         meta_bytes = self._get("meta.json")
         meta = _json(meta_bytes)
         combo, patch = tftstats_combo(meta)
         if patch_key(patch)[:1] != (catalog.set_no,):
             raise StatsUnavailable(f"统计数据是 {patch} 版本，资料是 S{catalog.set_no}，等对方更新")
-        have, cached = self._read("meta.json"), self.load(catalog)
-        if cached is not None and have is not None and have.get("updated") == meta.get("updated"):
-            return cached
+        have = have or self.load(catalog)
+        if have is not None and have.updated == str(meta.get("updated")):
+            return have
         stats, units = self._get(f"stats_{combo}.json"), self._get(f"units_{combo}.json")
         result = parse_tftstats(meta, _json(stats), _json(units), catalog)  # 读得懂才写进缓存
         self._write("stats.json", stats)
@@ -48,13 +51,7 @@ class StatsSource:
         return result
 
     def load(self, catalog: Catalog) -> TftStats | None:
-        """读缓存，不联网。没有、读不懂或不是这个赛季的都返回 ``None``。"""
-        try:
-            parts = [self._read(f"{n}.json") for n in ("meta", "stats", "units")]
-            stats = parse_tftstats(*parts, catalog) if all(parts) else None
-        except StatsFormatError:
-            return None
-        return stats if stats is not None and patch_key(stats.patch)[:1] == (catalog.set_no,) else None
+        return load_stats(self.cache_dir, catalog)
 
     # ------------------------------------------------------------------ 读写
     def _get(self, name: str) -> bytes:
@@ -73,11 +70,22 @@ class StatsSource:
         tmp.write_bytes(data)
         tmp.replace(self.cache_dir / name)
 
-    def _read(self, name: str) -> dict | None:
-        try:
-            return _json((self.cache_dir / name).read_bytes())
-        except (OSError, StatsFormatError):
-            return None
+
+def load_stats(folder: Path, catalog: Catalog) -> TftStats | None:
+    """读缓存或安装包自带的统计，不联网。没有、读不懂或不是这个赛季的都返回 ``None``。"""
+    parts = [_read(folder / f"{n}.json") for n in ("meta", "stats", "units")]
+    try:
+        stats = parse_tftstats(*parts, catalog) if all(parts) else None
+    except StatsFormatError:
+        return None
+    return stats if stats is not None and patch_key(stats.patch)[:1] == (catalog.set_no,) else None
+
+
+def _read(path: Path) -> dict | None:
+    try:
+        return _json(path.read_bytes())
+    except (OSError, StatsFormatError):
+        return None
 
 
 def _json(data: bytes) -> dict:

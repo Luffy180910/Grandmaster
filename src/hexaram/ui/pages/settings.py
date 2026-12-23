@@ -13,9 +13,11 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QLabel,
     QLayout,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -43,7 +45,7 @@ ABOUT = (
 )
 TFT_SOURCES = (
     "弈子、羁绊、装备和海克斯来自国服官网 lol.qq.com/tft。阵容和装备的名次来自 tftstats（stats.tftsimulator.app），"
-    "是韩服、欧服、美服大师以上的排位，已征得作者同意，只存在这台电脑上。<br>"
+    "是韩服、欧服、美服大师以上的排位，已征得作者同意。<br>"
     "云顶只在赛前查，不会在游戏画面上显示提示。"
 )
 
@@ -136,6 +138,10 @@ class SettingsPage(Page):
         """固定标签宽度，让所有输入框、开关、按钮左边对齐成一条线。"""
         if isinstance(field, QHBoxLayout):
             field.setSpacing(spacing)
+        elif isinstance(field, QLabel) and field.wordWrap():  # 说明文字占满一行，不然右边空着也会提前换行
+            policy = field.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Expanding)
+            field.setSizePolicy(policy)
         lb = label(text, "muted")
         lb.setFixedWidth(92)
         lb.setMinimumHeight(30)
@@ -351,8 +357,8 @@ class SettingsPage(Page):
         self._row(form, "", _in_row(self.btn_check_update, self.btn_download_update, self.btn_apply_update, self.btn_update_log))
         self.btn_download_update.hide()
         self.btn_apply_update.hide()
-        self._row(form, "自动更新", self._toggle("启动后检查新版本，在后台下载", "auto_update_app"))
-        self._row(form, "", self._toggle("启动后检查新数据，大乱斗和云顶都查", "auto_update_data"))
+        self._row(form, "自动更新", self._toggle("每天检查一次新版本，在后台下载，新数据也在里面", "auto_update_app"))
+        self._row(form, "", self._toggle("数据一周没更新、又没有新版本时，单独联网查一次", "auto_update_data"))
 
     def show_update(self, state: dict) -> None:
         st = state.get("state")

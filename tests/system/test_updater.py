@@ -134,3 +134,45 @@ def test_download_stall_is_reported():
     with pytest.raises(TimeoutError):  # 有进展就一直等，没进展才算卡住
         u.download(AvailableUpdate("0.10.28", 1, True, "", object()), seen.append)
     assert seen == [10, 20, 30]
+
+
+def test_broken_delta_falls_back_to_resumable_full_download(monkeypatch):
+    """中间有一版没有增量包：装不上，Velopack 自己下完整包又断了，改成断点续传地下，下好再交给它。"""
+    from hexaram.system import updater
+
+    class Manager:
+        calls, ready = 0, False
+
+        def download_updates(self, info, progress):
+            self.calls += 1
+            if not self.ready:
+                raise RuntimeError("network error")
+
+    def prefetch(update, progress=None):
+        manager.ready = True
+        return "HaidouAssistant-0.16.30-full.nupkg"
+
+    manager = Manager()
+    u = AppUpdater(sources=[None])
+    u._managers[0] = manager
+    monkeypatch.setattr(updater, "prefetch_full_package", prefetch)
+    delta = AvailableUpdate("0.16.30", 1, True, "", object())
+    u.download(delta)
+    assert manager.calls == 2
+    u.download(delta)
+    assert manager.calls == 3  # 正常的增量更新不碰完整包
+
+
+def test_stalled_delta_asks_for_a_restart(monkeypatch):
+    """卡住的线程还占着更新包目录：完整包下好以后，要重新打开程序才能装。"""
+    from hexaram.system import updater
+
+    class Manager:
+        def download_updates(self, info, progress):
+            time.sleep(30)
+
+    u = AppUpdater(sources=[None], stall_timeout=0.3)
+    u._managers[0] = Manager()
+    monkeypatch.setattr(updater, "prefetch_full_package", lambda update, progress=None: "full.nupkg")
+    with pytest.raises(OSError, match="再打开"):
+        u.download(AvailableUpdate("0.16.30", 1, True, "", object()))

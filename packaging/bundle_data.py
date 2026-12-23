@@ -1,8 +1,12 @@
 """把 aramhex-data 的最新数据复制进安装包，并生成发布说明里的数据段落。
 
-用法：python packaging/bundle_data.py <aramhex-data 仓库根目录> <输出目录> [--notes 输出.md] [--icons]
+用法：python packaging/bundle_data.py <aramhex-data 仓库根目录> <输出目录> [--notes 输出.md] [--icons] [--previous 目录]
 
 ``--icons`` 会下载装备图标、英雄头像和海克斯图标。这些图片归 Riot Games 所有，只放进安装包，不提交到仓库。
+``--previous`` 是上一个版本的数据目录：图标站点暂时连不上时，用上一版里的。
+云顶的资料和图标由 ``bundle_tft.py`` 放进同一个目录。
+
+放进安装包的文件名只能用英文：Velopack 1.2 生成增量包时打不开中文名的文件。
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ def main() -> int:
     ap.add_argument("--icons", action="store_true", help="同时下载装备、英雄、海克斯图标（失败的跳过）")
     ap.add_argument("--strict-icons", action="store_true",
                     help="英雄或海克斯图标缺得多时中止打包，避免自动更新把已有的图标更新没了")
+    ap.add_argument("--previous", type=Path, help="上一个版本的数据目录，下载失败的图标从这里拿")
     args = ap.parse_args()
 
     repo, dest = Path(args.repo), Path(args.dest)
@@ -66,9 +71,10 @@ def main() -> int:
     if args.icons:
         out_dir = dest / "icons"
         out_dir.mkdir(parents=True, exist_ok=True)
-        for name, (ok, total) in (("装备图标", bundle_items(src / "item_metadata.json", out_dir)),
-                                  ("英雄头像", bundle_champions(src / "heroes.json", out_dir)),
-                                  ("海克斯图标", bundle_augments(src / "augments.json", out_dir))):
+        old = args.previous / "icons" if args.previous else None
+        for name, (ok, total) in (("装备图标", bundle_items(src / "item_metadata.json", out_dir, old)),
+                                  ("英雄头像", bundle_champions(src / "heroes.json", out_dir, old)),
+                                  ("海克斯图标", bundle_augments(src / "augments.json", out_dir, old))):
             print(f"{name}：{ok}/{total}")
             if ok < total * 0.9:
                 print(f"::warning::{name}只下载到 {ok}/{total}，缺的部分界面会用文字代替")
@@ -85,8 +91,8 @@ def main() -> int:
     info = (
         f"{label}，第 {manifest.get('seq')} 次更新，{int(matches) / 1e4:.0f} 万局，数据时间 {snapshot}"
     )
-    (dest / "数据说明.txt").write_text(
-        "本目录是打包时最新的海克斯大乱斗国服统计数据：\n"
+    (dest / NOTE_FILE).write_text(
+        "大乱斗：打包时最新的国服统计数据\n"
         f"{info}\n\n"
         "来源：https://github.com/czgreat/aramhex-data\n"
         "协议：CC BY-NC 4.0（署名、非商业使用），协议全文见 LICENSE。\n",
@@ -95,8 +101,7 @@ def main() -> int:
     if args.notes:
         Path(args.notes).write_text(
             "\n### 自带数据\n"
-            f"安装包里打包了一份对局数据：{info}。启动时直接读取，不需要联网。\n"
-            "数据来源 github.com/czgreat/aramhex-data，协议 CC BY-NC 4.0，仅限非商业使用。\n",
+            f"- **大乱斗**：{info}。来源 github.com/czgreat/aramhex-data，协议 CC BY-NC 4.0，仅限非商业使用\n",
             encoding="utf-8",
         )
     print(f"已打包 {len(files)} 个数据文件：{info}")
@@ -106,6 +111,8 @@ def main() -> int:
 
 
 ICON_PX = 128  # 界面里最大画到 72 逻辑像素，留出高分屏的余量
+GIVE_UP = 32  # 八个线程一起下，这么多张连着失败就当站点连不上
+NOTE_FILE = "DATA.txt"  # 数据从哪来、什么协议
 
 
 def fetch(url: str, tries: int = 3) -> bytes | None:
@@ -149,16 +156,37 @@ def shrink(data: bytes, px: int) -> bytes:
     return buf.getvalue()
 
 
-def save_all(jobs: dict[str, list[str]], out_dir: Path, px: int | None = ICON_PX) -> dict[str, str]:
-    """jobs：键 → 候选地址，依次尝试。返回成功的键 → 实际用的地址。文件名与程序的图标缓存一致。"""
+def save_all(jobs: dict[str, list[str]], out_dir: Path, px: int | None = ICON_PX, previous: Path | None = None,
+             reuse: bool = False) -> dict[str, str]:
+    """jobs：键 → 候选地址，依次尝试，都下不到就用上一版安装包里的。返回成功的键 → 实际用的地址。
+
+    reuse：反过来，上一版里有就不再下载。文件名与程序的图标缓存一致。
+    """
+    misses = 0  # 连着多少张没下到。站点连不上时不再一张张等到超时
+
+    def download(url: str) -> bool:
+        nonlocal misses
+        data = fetch(url) if misses < GIVE_UP else None
+        if not is_image(data):
+            misses += 1
+            return False
+        misses = 0
+        (out_dir / icon_file_name(url)).write_bytes(shrink(data, px) if px else data)
+        return True
+
+    def copy_old(url: str) -> bool:
+        old = previous / icon_file_name(url) if previous else None
+        if old is None or not old.exists():
+            return False
+        shutil.copy2(old, out_dir / old.name)
+        return True
 
     def one(item: tuple[str, list[str]]) -> tuple[str, str] | None:
         key, urls = item
-        for url in urls:
-            data = fetch(url)
-            if is_image(data):
-                (out_dir / icon_file_name(url)).write_bytes(shrink(data, px) if px else data)
-                return key, url
+        for get in (copy_old, download) if reuse else (download, copy_old):
+            for url in urls:
+                if get(url):
+                    return key, url
         return None
 
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -169,17 +197,17 @@ def _read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
 
 
-def bundle_items(metadata: Path, out_dir: Path) -> tuple[int, int]:
+def bundle_items(metadata: Path, out_dir: Path, previous: Path | None = None) -> tuple[int, int]:
     urls = sorted({v.get("icon") for v in _read(metadata).values() if v.get("icon")})
-    return len(save_all({u: [u] for u in urls}, out_dir, px=None)), len(urls)
+    return len(save_all({u: [u] for u in urls}, out_dir, None, previous)), len(urls)
 
 
-def bundle_champions(heroes: Path, out_dir: Path) -> tuple[int, int]:
+def bundle_champions(heroes: Path, out_dir: Path, previous: Path | None = None) -> tuple[int, int]:
     ids = sorted(_read(heroes), key=int)
-    return len(save_all({i: [champion_icon_url(int(i))] for i in ids}, out_dir)), len(ids)
+    return len(save_all({i: [champion_icon_url(int(i))] for i in ids}, out_dir, previous=previous)), len(ids)
 
 
-def bundle_augments(augments: Path, out_dir: Path) -> tuple[int, int]:
+def bundle_augments(augments: Path, out_dir: Path, previous: Path | None = None) -> tuple[int, int]:
     """海克斯图标：先从客户端资源清单里查编号对应的图标路径，优先用大图，并写一份对照表给程序用。"""
     ids = set(_read(augments))
     raw = fetch(AUGMENT_LIST)
@@ -194,7 +222,9 @@ def bundle_augments(augments: Path, out_dir: Path) -> tuple[int, int]:
         if key in ids and small:
             large = small.replace("_small.", "_large.")
             jobs[key] = [large, small] if large != small else [small]
-    done = save_all(jobs, out_dir)
+    if not jobs and previous:  # 清单下不到，用上一版的对照表
+        jobs = {key: [url] for key, url in _read(previous / AUGMENT_MAP).items() if key in ids}
+    done = save_all(jobs, out_dir, previous=previous)
     (out_dir / AUGMENT_MAP).write_text(json.dumps(dict(sorted(done.items())), indent=0), encoding="utf-8")
     return len(done), len(ids)
 

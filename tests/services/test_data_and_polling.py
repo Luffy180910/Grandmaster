@@ -5,15 +5,15 @@ import pytest
 pytest.importorskip("PySide6")
 
 
-def test_controller_uses_bundled_data_then_checks_online(qapp, tmp_path, monkeypatch):
+def test_controller_uses_bundled_data_first(qapp, tmp_path, monkeypatch):
     from hexaram.config import Settings
     from hexaram.services.controller import Controller
     from tests.helpers import make_repo
 
     root, _, _ = make_repo(tmp_path, seq=9)
     monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
-    settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none")
-    assert settings.auto_update_data is True  # 默认后台联网更新
+    settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none", auto_update_app=False)
+    assert settings.auto_update_data is True
     settings.save = lambda *a, **k: None
     c = Controller(settings)
     calls = []
@@ -25,7 +25,7 @@ def test_controller_uses_bundled_data_then_checks_online(qapp, tmp_path, monkeyp
         assert c.dataset is not None and c.dataset.meta.seq == 9
         assert str(c.dataset.directory).startswith(str(root))  # 直接读取，不复制
         assert c.data.source.current() is None
-        assert calls == [1]  # 先用自带数据，再在后台检查更新
+        assert calls == [1]  # 不知道是什么时候打包的（源码运行），先用自带的，再查一次
         assert any("安装包自带" in m for k, m in statuses if k == "data")
         c.data.set_band("high")
         assert c.dataset.band == "high" and c.dataset.meta.seq == 9

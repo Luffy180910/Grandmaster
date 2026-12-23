@@ -1,0 +1,128 @@
+"""把云顶的资料、统计和图标放进安装包，装好不联网就能用。
+
+用法：python packaging/bundle_tft.py <数据目录> [--tftstats 仓库目录] [--previous 目录] [--notes 输出.md]
+
+数据目录就是 ``bundle_data.py`` 的输出目录，要在它之后运行（它会先清空目录）。放进去的有：
+
+- ``tft/<赛季-版本>/*.js``：弈子、羁绊、装备、海克斯的资料，来自国服官网，和程序自己下载的缓存一个格式；
+- ``tft/stats/``：阵容和装备的统计，来自 ``--tftstats``（github.com/carsonhu/tftstats-site 的本地克隆，已征得作者同意）。
+  只带程序用到的那一份：最新版本、大师以上、三个服合计；
+- ``icons/``：弈子、装备、海克斯的图标，和大乱斗的图标放在一起。
+
+``--previous`` 是上一个版本的数据目录。GitHub 的机器在海外，连腾讯偶尔会超时，下不到的就用上一版里的，
+不会因为云顶拖住大乱斗的更新。这些内容归 Riot Games、腾讯和 tftstats 作者所有，只放进安装包，不提交到仓库。
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from bundle_data import NOTE_FILE, save_all  # noqa: E402
+
+from hexaram.data.tft import Catalog, TftDataError, TftSource  # noqa: E402
+from hexaram.data.tft.source import load_catalog  # noqa: E402
+from hexaram.data.tft.stats import SOURCE_LABEL, StatsFormatError, TftStats  # noqa: E402
+from hexaram.data.tft.stats_source import BASE_URL, StatsSource, StatsUnavailable  # noqa: E402
+
+UNIT_PX, ITEM_PX, AUGMENT_PX = 128, 72, 80  # 界面里最大画到 68、36、46 逻辑像素，留出高分屏的余量
+WAITS = (10, 30, 60)  # 没下载下来，隔几秒再试
+
+
+class RepoFiles:
+    """用本地克隆代替 tftstats 的网站，这样打包和程序联网更新走同一套检查和解析。"""
+
+    def __init__(self, repo: Path) -> None:
+        self.repo = repo
+
+    def get(self, url: str, timeout=None):
+        path = self.repo / "data" / url.removeprefix(BASE_URL)
+        return SimpleNamespace(status_code=200, content=path.read_bytes()) if path.is_file() else SimpleNamespace(status_code=404)
+
+
+def bundle_catalog(dest: Path, previous: Path | None, session=None) -> Catalog:
+    source = TftSource(dest / "tft", session, timeout=(15.0, 60.0))
+    for wait in (*WAITS, None):
+        try:
+            return source.sync().catalog
+        except (TftDataError, OSError) as exc:
+            print(f"云顶资料下载失败：{exc}", flush=True)
+            if wait is not None:
+                time.sleep(wait)
+    if previous and (previous / "tft").is_dir():
+        shutil.copytree(previous / "tft", dest / "tft", dirs_exist_ok=True, ignore=shutil.ignore_patterns("stats"))
+    catalog = source.load()  # 用程序自己的读法再读一遍，确认放进去的能用
+    if catalog is None:
+        raise SystemExit("没有云顶资料，先不打包。多半是腾讯的站点暂时连不上，重新运行一次即可")
+    print("::warning::云顶资料下载失败，沿用上一版安装包里的")
+    return catalog
+
+
+def bundle_stats(repo: Path, dest: Path, previous: Path | None, catalog: Catalog) -> TftStats | None:
+    folder = dest / "tft" / "stats"
+    source = StatsSource(folder, RepoFiles(repo))
+    try:
+        return source.sync(catalog)
+    except (StatsUnavailable, StatsFormatError, OSError) as exc:  # 例如国服先换了赛季
+        print(f"::warning::云顶统计用不了，看看上一版安装包里的行不行：{exc}")
+    if previous and (previous / "tft" / "stats").is_dir():
+        shutil.copytree(previous / "tft" / "stats", folder, dirs_exist_ok=True)
+    stats = source.load(catalog)
+    if stats is None:
+        print("::warning::这个安装包不带云顶统计，程序第一次打开云顶时会自己下载")
+        shutil.rmtree(folder, ignore_errors=True)
+    return stats
+
+
+def bundle_icons(dest: Path, previous: Path | None, catalog: Catalog) -> None:
+    out_dir = dest / "icons"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # 版本没变，图标就不会变：直接用上一版里的，不用再下载几百张
+    old = load_catalog(previous / "tft") if previous else None
+    same = old is not None and (old.set_no, old.patch) == (catalog.set_no, catalog.patch)
+    for name, rows, px in (("弈子头像", catalog.units, UNIT_PX), ("云顶装备图标", catalog.items, ITEM_PX),
+                           ("云顶海克斯图标", catalog.augments, AUGMENT_PX)):
+        urls = sorted({r.icon for r in rows.values() if r.icon})
+        ok = len(save_all({u: [u] for u in urls}, out_dir, px, previous / "icons" if previous else None, reuse=same))
+        print(f"{name}：{ok}/{len(urls)}")
+        if ok < len(urls) * 0.9:
+            raise SystemExit(f"{name}不完整，先不打包。多半是腾讯的站点暂时连不上，重新运行一次即可")
+
+
+def main(argv: list[str] | None = None, session=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # GitHub 的 Windows 机器默认 cp1252，打印中文会报错
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dest", type=Path)
+    ap.add_argument("--tftstats", type=Path, help="tftstats-site 的本地克隆，不给就不带统计")
+    ap.add_argument("--previous", type=Path, help="上一个版本的数据目录，下载失败时从这里拿")
+    ap.add_argument("--notes", type=Path, help="把说明加到这个文件末尾")
+    args = ap.parse_args(argv)
+
+    catalog = bundle_catalog(args.dest, args.previous, session)
+    bundle_icons(args.dest, args.previous, catalog)
+    stats = bundle_stats(args.tftstats, args.dest, args.previous, catalog) if args.tftstats else None
+
+    info = f"S{catalog.set_no} 的弈子、装备、海克斯资料和图标（{catalog.patch} 版本，更新于 {catalog.updated[:10]}）"
+    ranked = f"{stats.patch} 版本 {stats.games:,} 局的阵容和装备统计（更新于 {stats.updated[:10]}）" if stats else ""
+    with (args.dest / NOTE_FILE).open("a", encoding="utf-8") as f:
+        f.write(f"\n云顶：{info}\n来源：国服官网 lol.qq.com/tft，内容归腾讯和 Riot Games\n")
+        if ranked:
+            f.write(f"统计：{ranked}，韩服、欧服、美服大师以上的排位，不含国服\n来源：{SOURCE_LABEL}，"
+                    "https://github.com/carsonhu/tftstats-site，已征得作者同意\n")
+    if args.notes:
+        with args.notes.open("a", encoding="utf-8") as f:
+            f.write(f"- **云顶**：{info}" + (f"，{ranked}。统计来自 {SOURCE_LABEL}，已征得作者同意" if ranked else "") + "\n")
+            f.write("\n启动时直接读取安装包里的数据，不需要联网。\n")
+    print(f"已打包云顶：{info}" + (f"；{ranked}" if ranked else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

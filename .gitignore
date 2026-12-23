@@ -16,7 +16,6 @@ venv/
 /data/
 /screenshots/
 /*.png
-/packaging/app.ico
 /packaging/app_icon.png
 /bundled-data/
 /src/hexaram/ui/assets/avatar.jpg

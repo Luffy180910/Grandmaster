@@ -1,8 +1,13 @@
 ## 海斗助手（海克斯大乱斗国服桌面助手）
 
-**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意，联网读取，不在安装包里。
+**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意。
 
 ### 这一版的变化
+**更新变小，平时几乎不用联网**
+- 修好了增量更新：0.15 的更新都要下载 50 多 MB，从这一版起只下载变化的部分。如果现在用的就是上一个版本，这次已经是增量更新；更早的版本这次还要下载一次完整包
+- 云顶的资料、统计和图标也放进了安装包，和大乱斗一样装好就能看，不用等下载
+- 平时每天只检查一次新版本，新数据跟着新版本一起来；一周都没有新版本才单独查一次数据
+
 **重新整理界面，大乱斗和云顶用同一套版式**
 - **侧栏**：「大乱斗 / 云顶」的切换更显眼；设置单独放到下面，里面分成通用、大乱斗、云顶三组
 - **云顶阵容**：按档位分组，C、D 档默认收起；主 C 画得更大；可以搜弈子和羁绊，可以只看赌三星或运营；点开看固定成员、谁带什么、可以换谁

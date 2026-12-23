@@ -92,18 +92,7 @@ class TftSource:
 
     # ------------------------------------------------------------------ 本地
     def load(self) -> Catalog | None:
-        """读取缓存的资料，不联网。没有或损坏时返回 ``None``。"""
-        name = (_read(self.cache_dir / "current.txt") or "").strip()
-        if not re.fullmatch(r"[\w.]+-[\d.]+", name):
-            return None
-        d = self.cache_dir / name
-        texts = {n: _read(d / f"{n}.js") for n in CATALOG_FILES}
-        if any(t is None for t in texts.values()):
-            return None
-        try:
-            return parse_catalog(texts)  # type: ignore[arg-type]
-        except FormatError:
-            return None
+        return load_catalog(self.cache_dir)
 
     def _store(self, target: Path, files: dict[str, str]) -> None:
         tmp = target.with_name(target.name + ".partial")
@@ -118,6 +107,20 @@ class TftSource:
     def _set_current(self, target: Path) -> None:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         (self.cache_dir / "current.txt").write_text(target.name, encoding="utf-8")
+
+
+def load_catalog(folder: Path) -> Catalog | None:
+    """读取缓存或安装包自带的资料，不联网。没有或损坏时返回 ``None``。"""
+    name = (_read(folder / "current.txt") or "").strip()
+    if not re.fullmatch(r"[\w.]+-[\d.]+", name):
+        return None
+    texts = {n: _read(folder / name / f"{n}.js") for n in CATALOG_FILES}
+    if any(t is None for t in texts.values()):
+        return None
+    try:
+        return parse_catalog(texts)  # type: ignore[arg-type]
+    except FormatError:
+        return None
 
 
 def _read(path: Path) -> str | None:
