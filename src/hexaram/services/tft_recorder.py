@@ -185,7 +185,7 @@ def make_scanner(backend, catalog: Catalog, grabber=grab) -> tuple[TftScanner, l
 def augment_names(catalog: Catalog) -> tuple[list[str], dict[int, str]]:
     """识别用的名单。名字一模一样的只留第一个：画面上分不出来。
 
-    官网的叫法也认，除非和游戏里的只差一个罗马数字（「盲盒」和「盲盒 I」）：那多半是数字没读到，认了会记错。
+    别名也认，除非和某个名字只差罗马数字（「盲盒」和「盲盒 I」）：那多半是数字没读到，认了会记错。
     """
     first: dict[str, str] = {}
     for a in catalog.augments.values():

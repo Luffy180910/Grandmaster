@@ -4,7 +4,7 @@
 
 ``chess.js`` 弈子、``race.js`` / ``job.js`` 羁绊、``equip.js`` 装备、``hex.js`` 强化符文。
 
-海克斯的名字再按 Riot 的公开静态资料换成游戏里的叫法（:mod:`~hexaram.data.tft.game_names`），拿不到也不影响别的。
+海克斯的别名来自 Riot 的公开静态资料（:mod:`~hexaram.data.tft.game_names`），拿不到也不影响别的。
 
 只读这几个文件，不碰官网统计用的接口（那是没有公开的内部接口，见 AGENTS.md 第 3 节）。
 
@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from hexaram.data.tft.game_names import NAMES_FILE, NAMES_URL, pick_names, with_game_names
+from hexaram.data.tft.game_names import NAMES_FILE, NAMES_URL, pick_names, with_aliases
 from hexaram.data.tft.model import Catalog
 from hexaram.data.tft.tencent import CATALOG_FILES, FormatError, parse_catalog, parse_file
 
@@ -90,7 +90,7 @@ class TftSource:
         names = self._names(catalog) or _read(target / NAMES_FILE)
         if names:
             files[NAMES_FILE] = names
-            catalog = with_game_names(catalog, names)
+            catalog = with_aliases(catalog, names)
         changed = any(_read(target / name) != text for name, text in files.items())
         if changed:
             self._store(target, files)
@@ -98,7 +98,7 @@ class TftSource:
         return TftSync(catalog, target, changed)
 
     def _names(self, catalog: Catalog) -> str | None:
-        """海克斯在游戏里的名字。只是锦上添花，拿不到就算了。"""
+        """海克斯的别名。只是锦上添花，拿不到就算了。"""
         try:
             return pick_names(self._get(NAMES_URL.format(patch=catalog.patch)), catalog)
         except (TftDataError, ValueError):
@@ -132,7 +132,7 @@ def load_catalog(folder: Path) -> Catalog | None:
     if any(t is None for t in texts.values()):
         return None
     try:
-        return with_game_names(parse_catalog(texts), _read(folder / name / NAMES_FILE))  # type: ignore[arg-type]
+        return with_aliases(parse_catalog(texts), _read(folder / name / NAMES_FILE))  # type: ignore[arg-type]
     except FormatError:
         return None
 

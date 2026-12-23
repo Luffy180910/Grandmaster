@@ -63,8 +63,8 @@ def cmd_update(args, settings: Settings) -> int:
     print("  弈子：" + "、".join(f"{k} 费 {sum(u.cost == k for u in c.units.values())}" for k in costs))
     print("  装备：" + _count((i.kind for i in c.items.values()), ITEM_KINDS))
     print("  强化符文：" + _count((a.tier for a in c.augments.values()), AUGMENT_TIERS))
-    renamed = [f"{a.aka} → {a.name}" for a in c.augments.values() if a.aka]
-    print(f"  按游戏里的叫法改名：{len(renamed)} 个" + ("（" + "、".join(renamed[:60]) + "）" if renamed else ""))
+    aliases = [f"{a.name} / {a.aka}" for a in c.augments.values() if a.aka]
+    print(f"  有别名的强化符文：{len(aliases)} 个" + ("（" + "、".join(aliases[:60]) + "）" if aliases else ""))
     for w in c.warnings:
         print("  注意：" + w)
     try:

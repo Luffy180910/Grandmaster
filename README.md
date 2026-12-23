@@ -188,7 +188,7 @@ HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   
 
 ### 云顶
 
-- **资料**（弈子、羁绊、装备、海克斯）：国服官网 lol.qq.com/tft 的公开文件，海克斯的名字按 Riot 的 Data Dragon 换成游戏里的叫法，内容归腾讯和 Riot Games。
+- **资料**（弈子、羁绊、装备、海克斯）：国服官网 lol.qq.com/tft 的公开文件，海克斯的别名来自 Riot 的 Data Dragon，内容归腾讯和 Riot Games。
 - **统计**：来自 [tftstats](https://stats.tftsimulator.app)（[carsonhu/tftstats-site](https://github.com/carsonhu/tftstats-site)），已征得作者同意。它用 Riot 官方接口收集韩服、欧服、美服的高分段排位，侧栏可以选大师以上、宗师以上或王者；阵容档位和同段位的平均名次比。每次发布时把最新的一份放进安装包，数据不提交到这个仓库。
 - Riot 官方接口不含国服，也不提供海克斯的数据，所以海克斯只有效果，没有强度。
 - **自己的对局**：名次和阵容来自本机的云顶客户端，只读登录账号自己的；选过的海克斯来自读屏，选了哪张是按鼠标位置猜的，可以改。只存在本机，不上传，同局别人的信息不存。一个人的局数少，不到 20 局的海克斯看不出好坏。

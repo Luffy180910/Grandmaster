@@ -1,7 +1,8 @@
-"""海克斯在游戏里的叫法。
+"""海克斯的另一个叫法。
 
-国服官网资料站的名字有时和游戏里不一样：官网写「节拍」「盲盒」，游戏里是「Drop」「盲盒 I」。读屏和玩家看到的都是游戏里的，
-所以用 Riot 公开的静态资料（Data Dragon）按编号换过来，官网的名字留作别名。拿不到时照旧用官网的。
+国服官网资料站的名字有时比游戏慢一步：游戏里已经叫「Drop」，官网过了几天才从「节拍」改过来。读屏看到的是游戏里的，
+所以再拿一份 Riot 公开的静态资料（Data Dragon）按编号对照，不一样的记成别名：显示还是用官网的，识别和搜索两个都认。
+哪份更准说不准（两份都有过时的时候），所以不互相替换。拿不到时就没有别名。
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from dataclasses import replace
 from hexaram.data.tft.model import Catalog
 
 NAMES_URL = "https://ddragon.leagueoflegends.com/cdn/{patch}.1/data/zh_CN/tft-augments.json"
-NAMES_FILE = "names.json"  # 缓存里只存用得上的：官网编号 → 游戏里的名字
+NAMES_FILE = "names.json"  # 缓存里只存用得上的：官网编号 → Data Dragon 里的名字
 
 
 def pick_names(text: str, catalog: Catalog) -> str:
@@ -30,13 +31,13 @@ def pick_names(text: str, catalog: Catalog) -> str:
     return json.dumps(out, ensure_ascii=False, sort_keys=True)
 
 
-def with_game_names(catalog: Catalog, text: str | None) -> Catalog:
+def with_aliases(catalog: Catalog, text: str | None) -> Catalog:
     try:
         names = json.loads(text) if text else None
     except ValueError:
         names = None
     if not isinstance(names, dict):
         return catalog
-    augments = {i: replace(a, name=names[i], aka=a.name) if isinstance(names.get(i), str) and names[i] != a.name else a
+    augments = {i: replace(a, aka=names[i]) if isinstance(names.get(i), str) and names[i] != a.name else a
                 for i, a in catalog.augments.items()}
     return replace(catalog, augments=augments, _index={})
