@@ -147,7 +147,7 @@ src/hexaram/
   data/       数据下载（多镜像 + SHA-256 校验）与加载；tft/ 是云顶的资料和统计
   system/     找窗口、全局热键、只开一个程序、Velopack 自动更新
 tests/        按上面的层分目录
-tools/        render_ui.py：把每个页面渲染成图片；tft_collect/：采集云顶对局
+tools/        render_ui.py：把每个页面渲染成图片
 packaging/    Windows 打包、内置数据和图标
 ```
 
@@ -177,12 +177,9 @@ HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   
 ### 云顶
 
 - **资料**（弈子、羁绊、装备、强化符文、官方推荐阵容）：国服官网 lol.qq.com/tft 的公开文件，内容归腾讯和 Riot Games，推荐阵容归各位作者。
-- **统计**：两个来源，都来自 Riot 官方接口，都是韩服、欧服、美服大师以上的排位，**对局大量重复，不能相加**，程序自动选一个用，也可以在设置里指定。
-  - 自己采集的：`tools/tft_collect`，GitHub Actions 每天跑两次，汇总后放在 `tft-stats` 分支，只有计数，没有玩家信息。需要在仓库的 Secrets 里配置 `RIOT_API_KEY`。
-  - [tftstats](https://stats.tftsimulator.app)：作者没有写使用许可，所以只在使用者自己的电脑上联网读取，不提交到仓库，也不放进安装包。
+- **统计**：来自 [tftstats](https://stats.tftsimulator.app)（[carsonhu/tftstats-site](https://github.com/carsonhu/tftstats-site)），已征得作者同意。它用 Riot 官方接口收集韩服、欧服、美服大师以上的排位。程序直接从它的网站读取，只缓存在使用者自己的电脑上，不提交到仓库，也不放进安装包。
 - Riot 官方接口不含国服，也不提供强化符文的数据。
 - 名次是**对局结束时的盘面**的相关关系：高费弈子、三星、三件套本来就更容易出现在活得久的对局里。所以阵容不按有没有凑成来分，装备只和同一个弈子常做的同类装备比。
-- Riot 的个人密钥只能用于自己和小圈子；要公开推广，得先申请正式密钥（Production Key）。
 
 海斗助手没有得到 Riot Games 的认可，也不代表 Riot Games 或任何参与制作、管理其产品的人的观点。Riot Games 及其所有相关产品是 Riot Games, Inc. 的商标或注册商标。
 

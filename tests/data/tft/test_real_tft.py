@@ -72,9 +72,9 @@ def test_lineups(catalog):
 def stats(catalog):
     from pathlib import Path
 
-    from hexaram.data.tft.stats_source import StatsSource, choose
+    from hexaram.data.tft.stats_source import StatsSource
 
-    found = choose(StatsSource(Path(os.environ["HEXARAM_REAL_TFT"]) / "stats").load_all(catalog), catalog)
+    found = StatsSource(Path(os.environ["HEXARAM_REAL_TFT"]) / "stats").load(catalog)
     assert found is not None
     return found
 

@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft import Catalog, Lineup
-from hexaram.data.tft.stats import SOURCE_LABELS
+from hexaram.data.tft.stats import SOURCE_LABEL
 from hexaram.engine.tft import CompRating, lineup_results, rate_comps
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
@@ -69,7 +69,7 @@ class TftCompsPage(Page):
             self._show_stats(catalog)
         else:
             self._show_official(catalog)
-        credit = [f"阵容统计：{SOURCE_LABELS[stats.source]}"] if stats else []
+        credit = [f"阵容统计：{SOURCE_LABEL}"] if stats else []
         credit.append("弈子资料和推荐阵容：国服官网 lol.qq.com/tft，推荐阵容归各位作者")
         self.credit.setText("。".join(credit) + "。海斗助手没有得到 Riot Games 的认可，也不代表它的观点。")
 

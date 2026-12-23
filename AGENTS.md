@@ -22,7 +22,7 @@
 | `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
 | `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶 | **只允许只读 GET** |
 | `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、安装包自带数据、`Dataset`、图标地址规则 | 纯 Python + requests |
-| `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统一两个统计来源的格式，`stats_source` 下载和选用 | 同上 |
+| `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存 | 同上 |
 | `system/` | `windows` 找窗口和防截屏、`hotkey`、`single_instance`、`updater`（Velopack） | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
 | `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
 
@@ -57,11 +57,9 @@
   - 推荐阵容的评级（SS / S / A）是作者人工评的，不是胜率。打法文字归作者，显示时要带作者名，不要打包进安装包。
   - 官网的胜率阵容用的是没有公开的内部接口（`mlol.qt.qq.com`），按第 3 节第 2 条不用。
   - 文件格式变了时 `sync` 会报错并保留旧资料；推送到 `feat/tft…` 分支，`云顶资料检查` 会用真实文件测一遍。
-- **云顶统计**（`data/tft/stats*.py`、`engine/tft.py`、`tools/tft_collect/`）：
-  - 自己采集的和 tftstats 是**同一批高分段对局，绝不能相加**，只能选一个。`choose()`：自己的满 3000 局、版本不落后时优先。
-  - tftstats 没有写使用许可：只在使用者电脑上联网读取和缓存，不提交、不打包、不经镜像转存，测试里用编的数字。
-  - 采集只留计数和对局编号，不留玩家编号和名字（有测试）。密钥只从环境变量 `RIOT_API_KEY` 读，不写进日志和文件。
-  - 接口不告诉一局是哪个版本，只能看时间。**云顶每出一个新版本，都要在 `tools/tft_collect/patches.json` 加一行**，开始时间留出一两天给各大区更新；忘了加时满 20 天自动停采。
+- **云顶统计**（`data/tft/stats*.py`、`engine/tft.py`）：
+  - 只有 tftstats 一个来源，已征得作者同意使用。只在使用者电脑上联网读取和缓存，每次先看 `meta.json`，没更新就不下载；同意的范围没有说到转存，所以不提交、不打包、不经镜像转存，测试里用编的数字。界面和文档要注明来源。
+  - 用 Riot 接口自己采集的程序在 `feat/tft-data` 分支，没有合并：个人密钥不能用于公开发布的程序，要先拿到正式密钥。它和 tftstats 是**同一批高分段对局，绝不能相加**。
   - 阵容按弈子构成分，不看星级、等级、名次，否则「凑成了的」会自成一组，名次虚高。装备只和同一弈子常做的（≥ 5%）同类装备比：少见的装备多半是后期顺手挂的，名次好看不代表强。
   - 档位按修正后的平均名次：S ≤ 4.30、A ≤ 4.45、B ≤ 4.60、C ≤ 4.85。
 - **改算法前**先看 `tests/engine/` 下的测试，保证阈值和不变量不被破坏。
@@ -89,7 +87,6 @@ hexaram tft update                                   # 云顶资料：下载、�
 hexaram tft show 阿狸
 hexaram tft lineups --unit 阿狸
 hexaram tft comps                                    # 云顶阵容排行；items 阿狸 看装备
-RIOT_API_KEY=... python -m tools.tft_collect --out stats --minutes 10   # 采集云顶对局
 ```
 
 - 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，两套外观、最小窗口（`--width 1080 --height 640`）都看一遍，「放不下的文字」要是 0 处。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。

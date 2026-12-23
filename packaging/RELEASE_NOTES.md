@@ -1,6 +1,6 @@
 ## 海斗助手（海克斯大乱斗国服桌面助手）
 
-**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 Riot 官方接口和 tftstats（stats.tftsimulator.app），联网读取，不在安装包里。
+**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意，联网读取，不在安装包里。
 
 ### 这一版的变化
 **新增云顶之弈**

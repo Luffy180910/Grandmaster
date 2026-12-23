@@ -6,8 +6,8 @@ from PySide6.QtCore import QObject, Signal
 
 from hexaram.config import Settings
 from hexaram.data.tft import Catalog, TftDataError, TftSource
-from hexaram.data.tft.stats import TftStats
-from hexaram.data.tft.stats_source import StatsSource, choose
+from hexaram.data.tft.stats import StatsFormatError, TftStats
+from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
 from hexaram.services.workers import Workers
 
 
@@ -15,7 +15,7 @@ class TftService(QObject):
     changed = Signal()  # 资料或统计数据变了
     status = Signal(str)
 
-    _loaded = Signal(object, object, str)  # 资料、各来源的统计、说明
+    _loaded = Signal(object, object, str)  # 资料、统计、说明
 
     def __init__(self, settings: Settings, workers: Workers, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -24,14 +24,9 @@ class TftService(QObject):
         self.source = TftSource(root)
         self.stats_source = StatsSource(root / "stats")
         self.catalog: Catalog | None = None
-        self.available: dict[str, TftStats] = {}
+        self.stats: TftStats | None = None
         self._started = False
         self._loaded.connect(self._on_loaded)
-
-    @property
-    def stats(self) -> TftStats | None:
-        """正在用的那一份。两个来源是同一批高分段对局，不能相加，只能选一个。"""
-        return choose(self.available, self.catalog, self.settings.tft_stats_source) if self.catalog else None
 
     def start(self) -> None:
         if self._started:
@@ -48,7 +43,7 @@ class TftService(QObject):
     def _load(self) -> None:
         catalog = self.source.load()
         if catalog is not None:
-            self._loaded.emit(catalog, self.stats_source.load_all(catalog), "")
+            self._loaded.emit(catalog, self.stats_source.load(catalog), "")
         if catalog is None or self.settings.auto_update_data:
             self._sync()
 
@@ -58,19 +53,21 @@ class TftService(QObject):
         except (TftDataError, OSError):
             catalog = self.source.load()
         if catalog is None:
-            self._loaded.emit(None, {}, "云顶资料下载失败，检查一下网络")
+            self._loaded.emit(None, None, "云顶资料下载失败，检查一下网络")
             return
-        available, errors = self.stats_source.sync(catalog)
-        self._loaded.emit(catalog, available, "统计数据下载失败" if errors and not available else "")
+        try:
+            stats = self.stats_source.sync(catalog)
+        except (StatsUnavailable, StatsFormatError, OSError):
+            stats = self.stats_source.load(catalog)  # 连不上时用缓存里的
+        self._loaded.emit(catalog, stats, "" if stats else "统计数据下载失败")
 
-    def _on_loaded(self, catalog: Catalog | None, available: dict, problem: str) -> None:
+    def _on_loaded(self, catalog: Catalog | None, stats: TftStats | None, problem: str) -> None:
         if catalog is not None:
-            same = catalog == self.catalog and available == self.available
-            self.catalog, self.available = catalog, available
+            same = catalog == self.catalog and stats == self.stats
+            self.catalog, self.stats = catalog, stats
             if not same:
                 self.changed.emit()
-        stats = self.stats
-        if problem and stats is None:
+        if problem and self.stats is None:
             self.status.emit(problem)
-        elif stats is not None:
-            self.status.emit(f"云顶 {stats.patch}，{stats.games:,} 局")
+        elif self.stats is not None:
+            self.status.emit(f"云顶 {self.stats.patch}，{self.stats.games:,} 局")

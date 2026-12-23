@@ -74,7 +74,6 @@ class Settings:
     # 云顶
     mode: str = "aram"  # 打开时显示哪个模式：aram | tft
     follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
-    tft_stats_source: str = "auto"  # auto | riot（自己采集的）| tftstats
 
     # 界面
     overlay_enabled: bool = True  # 局内海克斯三选一提示

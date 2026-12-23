@@ -1,10 +1,7 @@
-"""云顶统计数据：阵容、弈子、羁绊的名次。两个来源整理成同一种结构 :class:`TftStats`。
+"""云顶统计数据：阵容、弈子、羁绊的名次，整理成 :class:`TftStats`。
 
-- ``riot``：本项目自己用 Riot 官方接口采集、汇总的（``tools/tft_collect``）；
-- ``tftstats``：stats.tftsimulator.app 公开页面用的数据。
-
-两边都来自 Riot 官方接口，都是韩服、欧服、美服大师以上的排位，**有大量重复的对局，不能相加**，
-只能选一个用，或者互相对照。
+来源是 tftstats（stats.tftsimulator.app），已征得作者同意。它用 Riot 官方接口收集韩服、欧服、美服大师以上的排位，
+不含国服。
 """
 
 from __future__ import annotations
@@ -14,9 +11,7 @@ from typing import Mapping
 
 from hexaram.data.tft.model import Catalog
 
-RIOT, TFTSTATS = "riot", "tftstats"
-SOURCE_LABELS = {RIOT: "Riot 官方接口采集", TFTSTATS: "tftstats（stats.tftsimulator.app）"}
-SCHEMA = 1
+SOURCE_LABEL = "tftstats（stats.tftsimulator.app）"
 CORE_SHARE = 0.5  # 一半以上的对局都有，算阵容的固定成员
 FLEX_SHARE = 0.2
 
@@ -88,7 +83,6 @@ class CompRecord:
 
 @dataclass(frozen=True)
 class TftStats:
-    source: str
     set_no: int
     patch: str  # 云顶自己的版本号，例如 19.2
     updated: str
@@ -99,7 +93,7 @@ class TftStats:
     comps: tuple[CompRecord, ...]
 
     def describe(self) -> str:
-        return f"{SOURCE_LABELS.get(self.source, self.source)}，{self.patch} 版本，{self.games:,} 局，更新于 {self.updated[:10]}"
+        return f"{SOURCE_LABEL}，{self.patch} 版本，{self.games:,} 局，更新于 {self.updated[:10]}"
 
 
 def patch_key(patch: str) -> tuple[int, ...]:
@@ -111,42 +105,6 @@ def _trait_count(catalog: Catalog, trait_id: str, tier: int) -> int:
     trait = catalog.trait(trait_id)
     levels = trait.levels if trait else ()
     return levels[tier - 1].count if 0 < tier <= len(levels) else tier
-
-
-# ---------------------------------------------------------------------- 自己采集的
-def parse_riot(raw: dict, catalog: Catalog) -> TftStats:
-    """``latest.json``：格式见 ``tools/tft_collect/tally.py`` 的 ``publish``。编号采集时已经统一过。"""
-    try:
-        if raw["schema"] != SCHEMA:
-            raise StatsFormatError(f"统计数据的格式版本是 {raw['schema']}，这个程序只认得 {SCHEMA}")
-        boards = int(raw["boards"])
-        units = {
-            uid: UnitRecord(
-                uid, Place.of(u["r"]),
-                {int(s): Place.of(c) for s, c in u["stars"].items()},
-                {i: Place.of(c) for i, c in u["items"].items()},
-                {tuple(b.split("+")): Place.of(c) for b, c in u["builds"].items()},
-            )
-            for uid, u in raw["units"].items() if uid in catalog.units
-        }
-        traits = tuple(TraitRecord(t, int(count), Place.of(c)) for key, c in raw["traits"].items()
-                       for t, _, count in [key.rpartition(":")] if t in catalog.traits)
-        comps = tuple(
-            CompRecord(
-                c["key"], tuple(c["carries"]), c["trait"], place := Place.of(c["r"]), place.n / max(1, boards),
-                float(c["level"]), bool(c["reroll"]),
-                tuple(CompUnit(u, n / place.n, stars / n, total / n) for u, (n, total, stars) in c["units"].items()
-                      if n and u in catalog.units),
-                {u: tuple(items) for u, items in c["items"].items()},
-            )
-            for c in raw["comps"]
-        )
-        return TftStats(RIOT, int(raw["set"]), str(raw["patch"]), str(raw["updated"]), int(raw["games"]), boards,
-                        units, traits, comps)
-    except StatsFormatError:
-        raise
-    except (KeyError, TypeError, ValueError, AttributeError, ZeroDivisionError) as exc:
-        raise StatsFormatError(f"自己采集的统计数据读不懂：{exc.__class__.__name__} {exc}") from exc
 
 
 # ---------------------------------------------------------------------- tftstats
@@ -200,8 +158,8 @@ def parse_tftstats(meta: dict, stats: dict, details: dict, catalog: Catalog) -> 
                       for k, share, star, avg in [*c["core"], *c["flex"]] if (u := catalog.unit(k))),
                 {u.id: tuple(map(item_id, items)) for k, items in c["items"].items() if (u := catalog.unit(k))},
             ))
-        return TftStats(TFTSTATS, catalog.set_no or 0, patch, str(meta["updated"]), int(stats["games"]),
-                        int(stats["boards"]), units, traits, tuple(comps))
+        return TftStats(catalog.set_no or 0, patch, str(meta["updated"]), int(stats["games"]), int(stats["boards"]),
+                        units, traits, tuple(comps))
     except StatsFormatError:
         raise
     except (KeyError, TypeError, ValueError, AttributeError) as exc:

@@ -20,7 +20,7 @@ def window(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr("hexaram.ui.icons.IconCache._request", lambda self, url: None)
     root = tmp_path / "data" / "tft"
     catalog = TftSource(root, FakeHttp(raw.serve(comps=raw.lineups()))).sync().catalog
-    StatsSource(root / "stats", FakeHttp(stats_raw.serve())).sync_tftstats(catalog)
+    StatsSource(root / "stats", FakeHttp(stats_raw.serve())).sync(catalog)
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
     saved = []
     settings.save = lambda *a, **k: saved.append(settings.mode)
@@ -111,7 +111,7 @@ def test_units_page(window):
 def test_without_stats_only_official(qapp, window):
     w = window
     open_tft(w)
-    w.c.tft._loaded.emit(w.c.tft.catalog, {}, "统计数据下载失败")
+    w.c.tft._loaded.emit(w.c.tft.catalog, None, "统计数据下载失败")
     assert w.tft_comps.view == "official" and w.tft_comps.tabs.isHidden()
     assert w.tft_comps.rows[0].numbers == [("—", "外服少见")]
     assert "失败" in w.sidebar.st_tft.text.text()

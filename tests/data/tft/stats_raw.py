@@ -2,7 +2,7 @@
 
 import json
 
-from hexaram.data.tft.stats_source import TFTSTATS_BASE
+from hexaram.data.tft.stats_source import BASE_URL
 
 
 def rec(key, n, avg, **extra):
@@ -46,6 +46,6 @@ def units():
 def serve(m=None, s=None, u=None):
     m = m or meta()
     combo = "19.2_master_all" if m["combos"][0]["boards"] >= 3000 else "19.1_master_all"
-    return {TFTSTATS_BASE + "meta.json": json.dumps(m).encode(),
-            f"{TFTSTATS_BASE}stats_{combo}.json": json.dumps(s or stats()).encode(),
-            f"{TFTSTATS_BASE}units_{combo}.json": json.dumps(u or units()).encode()}
+    return {BASE_URL + "meta.json": json.dumps(m).encode(),
+            f"{BASE_URL}stats_{combo}.json": json.dumps(s or stats()).encode(),
+            f"{BASE_URL}units_{combo}.json": json.dumps(u or units()).encode()}

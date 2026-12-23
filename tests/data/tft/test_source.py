@@ -75,7 +75,7 @@ def test_cli(tmp_path, capsys):
 
 def test_cli_stats(tmp_path, capsys):
     catalog = TftSource(tmp_path, FakeHttp(raw.serve(comps=raw.lineups()))).sync().catalog
-    StatsSource(tmp_path / "stats", FakeHttp(stats_raw.serve())).sync_tftstats(catalog)
+    StatsSource(tmp_path / "stats", FakeHttp(stats_raw.serve())).sync(catalog)
     base = ["tft", "--dir", str(tmp_path)]
     assert main([*base, "comps"]) == 0
     out = capsys.readouterr().out

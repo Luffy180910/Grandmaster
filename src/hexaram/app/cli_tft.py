@@ -8,8 +8,8 @@ from pathlib import Path
 from hexaram.config import Settings
 from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, Lineup, TftDataError, TftSource, Unit
 from hexaram.data.tft.source import ATTRIBUTION
-from hexaram.data.tft.stats import SOURCE_LABELS, TftStats
-from hexaram.data.tft.stats_source import StatsSource, choose
+from hexaram.data.tft.stats import StatsFormatError, TftStats
+from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
 from hexaram.engine.tft import rate_builds, rate_comps, rate_items
 
 
@@ -23,14 +23,10 @@ def _source(args, settings: Settings) -> TftSource:
 
 def _stats(args, settings: Settings, catalog: Catalog) -> TftStats:
     source = StatsSource(_root(args, settings) / "stats")
-    prefer = args.source or settings.tft_stats_source
-    stats = choose(source.load_all(catalog), catalog, prefer)
-    if stats is None:
-        got, errors = source.sync(catalog)
-        stats = choose(got, catalog, prefer)
-        if stats is None:
-            raise SystemExit("没有统计数据：\n" + "\n".join(errors.values()))
-    return stats
+    try:
+        return source.load(catalog) or source.sync(catalog)
+    except (StatsUnavailable, StatsFormatError) as exc:
+        raise SystemExit(f"没有统计数据：{exc}") from exc
 
 
 def _catalog(args, settings: Settings) -> Catalog:
@@ -64,13 +60,11 @@ def cmd_update(args, settings: Settings) -> int:
     print("  强化符文：" + _count((a.tier for a in c.augments.values()), AUGMENT_TIERS))
     for w in c.warnings:
         print("  注意：" + w)
-    got, errors = StatsSource(_root(args, settings) / "stats").sync(c)
-    used = choose(got, c, settings.tft_stats_source)
-    for name, s in got.items():
-        note = "，连不上，用的是缓存" if name in errors else ""
-        print(f"统计：{s.describe()}（{len(s.comps)} 套阵容、{len(s.units)} 个弈子{note}）" + ("  ← 正在用" if s is used else ""))
-    for name in errors.keys() - got.keys():
-        print(f"统计：{SOURCE_LABELS[name]}还没有数据，或者连不上")
+    try:
+        s = StatsSource(_root(args, settings) / "stats").sync(c)
+        print(f"统计：{s.describe()}（{len(s.comps)} 套阵容、{len(s.units)} 个弈子）")
+    except (StatsUnavailable, StatsFormatError) as exc:
+        print(f"统计没有更新：{exc}")
     print(f"目录：{result.directory}\n{ATTRIBUTION}")
     return 0
 
@@ -183,7 +177,6 @@ def cmd_items(args, settings: Settings) -> int:
 def add_parser(sub) -> None:
     p: argparse.ArgumentParser = sub.add_parser("tft", help="云顶之弈资料")
     p.add_argument("--dir", help="资料缓存目录（默认在程序数据目录的 tft 下）")
-    p.add_argument("--source", choices=list(SOURCE_LABELS), help="用哪个来源的统计数据（默认读设置）")
     tft = p.add_subparsers(dest="tft_cmd", required=True)
     tft.add_parser("update", help="下载 / 更新云顶资料").set_defaults(func=cmd_update)
     s = tft.add_parser("units", help="弈子列表")
