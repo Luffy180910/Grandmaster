@@ -12,7 +12,9 @@ def rec(key, n, avg, **extra):
 def meta(updated="2026-12-22 14:05 UTC", boards=225224):
     return {"updated": updated, "patches": ["19.2", "19.1"],
             "combos": [{"id": "19.2_master_all", "boards": boards, "games": boards // 8},
-                       {"id": "19.1_master_all", "boards": 900000, "games": 112500}]}
+                       {"id": "19.1_master_all", "boards": 900000, "games": 112500},
+                       {"id": "19.2_gm_all", "boards": 46518, "games": 14725}, {"id": "19.1_gm_all", "boards": 90000, "games": 30000},
+                       {"id": "19.2_chal_all", "boards": 900, "games": 400}, {"id": "19.1_chal_all", "boards": 40000, "games": 20000}]}
 
 
 def comp(cid, carries, trait, n, avg, core, **extra):
@@ -44,9 +46,19 @@ def units():
     }}
 
 
+def higher(games=14725, better=0.3):
+    """宗师以上、王者：同样的阵容，但只算高分玩家自己的盘面，名次整体更好。"""
+    s = stats()
+    for c in s["comps"]:
+        c["avg"] = round(c["avg"] - better, 2)
+    return {**s, "games": games, "boards": games * 3}
+
+
 def serve(m=None, s=None, u=None):
     m = m or meta()
-    combo = "19.2_master_all" if m["combos"][0]["boards"] >= 3000 else "19.1_master_all"
-    return {BASE_URL + "meta.json": json.dumps(m).encode(),
-            f"{BASE_URL}stats_{combo}.json": json.dumps(s or stats()).encode(),
-            f"{BASE_URL}units_{combo}.json": json.dumps(u or units()).encode()}
+    out = {BASE_URL + "meta.json": json.dumps(m).encode()}
+    for combo in (c["id"] for c in m["combos"]):
+        data = higher() if "_gm_" in combo else higher(20000, 0.45) if "_chal_" in combo else s or stats()
+        out[f"{BASE_URL}stats_{combo}.json"] = json.dumps(data).encode()
+        out[f"{BASE_URL}units_{combo}.json"] = json.dumps(u or units()).encode()
+    return out

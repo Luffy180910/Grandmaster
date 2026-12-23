@@ -71,7 +71,7 @@ def _run(checks: dict[str, object]) -> None:
         catalog, stats = controller.tft.catalog, controller.tft.stats
         checks["tft_catalog"] = catalog is not None and len(catalog.units) > 40
         if tft is not None and (tft / "stats").is_dir():  # 国服先换赛季时，打包脚本会只带资料
-            checks["tft_stats"] = stats is not None and bool(stats.comps and stats.items)
+            checks["tft_stats"] = stats is not None and all(s.comps and s.items for s in controller.tft.by_rank.values())
     window.show()
     for i in range(window.stack.count()):
         window.show_page(i)

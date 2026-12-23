@@ -2,8 +2,8 @@
 
 用法：python packaging/bundle_tft.py <tftstats-site 仓库根目录> <安装包的 data 目录> [--notes 发布说明.md]
 
-- 统计数据和图标来自 github.com/carsonhu/tftstats-site，已征得作者同意；只带程序用到的那一份（最新版本、
-  大师以上、三个服合计），不带其他分组。
+- 统计数据和图标来自 github.com/carsonhu/tftstats-site，已征得作者同意；只带程序用到的（最新版本、
+  三个服合计，大师以上、宗师以上、王者各一份），不带按大区和旧版本分的。
 - 中文名和效果来自国服官网资料站，打包时下载。
 - 都只放进安装包，不提交到仓库。
 """
@@ -84,20 +84,20 @@ def bundle_icons(repo: Path, catalog: Catalog, out_dir: Path) -> tuple[int, int]
     return len(done), len(wanted)
 
 
-def bundle(repo: Path, dest: Path, session=None, waits=(10, 30, 60, 120)) -> tuple[Catalog, TftStats | None]:
+def bundle(repo: Path, dest: Path, session=None, waits=(10, 30, 60, 120)) -> tuple[Catalog, dict[str, TftStats]]:
     catalog = fetch_catalog(dest / "tft", session, waits)
     try:
         stats = StatsSource(dest / "tft" / "stats", RepoFiles(repo)).sync(catalog)
     except (StatsUnavailable, StatsFormatError) as exc:
-        stats = None  # 例如国服先换了赛季。已经装过的人本地还有数据，不值得为这个停掉大乱斗的更新
+        stats = {}  # 例如国服先换了赛季。已经装过的人本地还有数据，不值得为这个停掉大乱斗的更新
         print(f"::warning::这个安装包不带云顶统计：{exc}")
     ok, total = bundle_icons(repo, catalog, dest / "icons")
     print(f"云顶图标：{ok}/{total}")
     (dest / "tft" / "数据说明.txt").write_text(
         f"云顶资料：{catalog.describe()}\n来源：国服官网 lol.qq.com/tft，内容归腾讯和 Riot Games。\n\n"
-        + (f"云顶统计：{stats.describe()}\n" if stats else "")
+        + "".join(f"云顶统计：{s.describe()}\n" for s in stats.values())
         + "来源：https://github.com/carsonhu/tftstats-site（stats.tftsimulator.app），已征得作者同意。\n"
-        "统计用 Riot 官方接口收集韩服、欧服、美服大师以上的排位，不含国服。\n",
+        "统计用 Riot 官方接口收集韩服、欧服、美服的高分段排位，不含国服。\n",
         encoding="utf-8",
     )
     return catalog, stats
@@ -112,10 +112,14 @@ def main() -> int:
     ap.add_argument("--notes", type=Path, help="在这个文件后面加一段云顶数据的说明")
     args = ap.parse_args()
     catalog, stats = bundle(args.repo, args.dest)
-    print(f"已打包云顶数据：{catalog.describe()}；{stats.describe() if stats else '没有统计'}")
+    print(f"已打包云顶数据：{catalog.describe()}")
+    for s in stats.values():
+        print(f"  {s.describe()}")
     if args.notes and stats:
         with args.notes.open("a", encoding="utf-8") as f:
-            f.write(f"\n云顶也带了一份：{stats.patch} 版本，{stats.games:,} 局，更新于 {stats.updated[:10]}。"
+            first = next(iter(stats.values()))
+            f.write(f"\n云顶也带了一份：{first.patch} 版本，" + "、".join(f"{s.rank_label} {s.games:,} 局" for s in stats.values())
+                    + f"，更新于 {first.updated[:10]}。"
                     "来源 github.com/carsonhu/tftstats-site，已征得作者同意。\n")
     return 0
 

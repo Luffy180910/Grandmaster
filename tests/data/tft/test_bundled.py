@@ -23,7 +23,7 @@ def make(folder, updated=OLD, catalog=None):
 
 
 def updated(folder):
-    return StatsSource(folder / "stats", FakeHttp({})).load(TftSource(folder, FakeHttp({})).load()).updated
+    return StatsSource(folder / "stats", FakeHttp({})).load(TftSource(folder, FakeHttp({})).load())["master"].updated
 
 
 def test_first_start_works_offline(tmp_path):
@@ -48,10 +48,20 @@ def test_catalog_only_moves_forward(tmp_path):
 
 def test_broken_or_missing_bundle_is_ignored(tmp_path):
     cache, bundled = make(tmp_path / "cache"), make(tmp_path / "app", NEW)
-    (bundled / "stats" / "units.json").unlink()
+    (bundled / "stats" / "units_master.json").unlink()
     (bundled / "current.txt").write_text("../../etc", encoding="utf-8")
     assert not install_bundled(cache, bundled) and updated(cache) == OLD
     assert not install_bundled(cache, tmp_path / "nothing")
+
+
+def test_old_cache_layout_is_replaced(tmp_path):
+    """v0.15 的缓存只有大师以上一份，文件名也不同：换成自带的，旧文件清掉。"""
+    cache, bundled = make(tmp_path / "cache", NEW), make(tmp_path / "app", OLD)
+    old = cache / "stats"
+    for kind in ("stats", "units"):
+        (old / f"{kind}_master.json").rename(old / f"{kind}.json")
+    assert install_bundled(cache, bundled) and updated(cache) == OLD
+    assert not (old / "stats.json").exists()
 
 
 # ---------------------------------------------------------------------- 打包脚本
@@ -82,12 +92,12 @@ def repo(tmp_path):
 def test_bundle_script(tmp_path, repo, script, monkeypatch):
     dest = tmp_path / "data"
     catalog, stats = script.bundle(repo, dest, FakeHttp(raw.serve()), waits=())
-    assert stats.games == 28153
+    assert [s.games for s in stats.values()] == [28153, 14725, 20000]
     ahri = catalog.unit("DA_19_Ahri")
     if ahri.icon:
         assert (dest / "icons" / icon_file_name(ahri.icon)).exists()
     note = (dest / "tft" / "数据说明.txt").read_text(encoding="utf-8")
-    assert "carsonhu/tftstats-site" in note and "Riot Games" in note
+    assert "carsonhu/tftstats-site" in note and "Riot Games" in note and "王者，20,000 局" in note
     (dest / "latest.json").write_text("{}", encoding="utf-8")
     monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(dest))
     assert bundled_tft_dir() == dest / "tft"
@@ -101,7 +111,7 @@ def test_bundle_without_matching_stats(tmp_path, repo, script, capsys):
     meta["combos"] = [{"id": "18.9_master_all", "boards": 90000, "games": 11250}]
     (repo / "data" / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     catalog, stats = script.bundle(repo, tmp_path / "data", FakeHttp(raw.serve()), waits=())
-    assert catalog.units and stats is None and "::warning::" in capsys.readouterr().out
+    assert catalog.units and stats == {} and "::warning::" in capsys.readouterr().out
 
 
 def test_bundle_stops_when_catalog_is_unreachable(tmp_path, repo, script):

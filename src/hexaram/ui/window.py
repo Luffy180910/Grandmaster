@@ -125,6 +125,7 @@ class MainWindow(QMainWindow):
         c.data.bandGapsChanged.connect(self._on_band_gaps)
         for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments):
             c.tft.changed.connect(page.refresh)
+        c.tft.changed.connect(self.sidebar.show_ranks)
         c.scan.ocrErrorChanged.connect(self.settings_page.show_ocr_error)
         c.updates.changed.connect(self.sidebar.show_update)
         c.updates.changed.connect(self.settings_page.show_update)

@@ -3,7 +3,8 @@
 **下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意。
 
 ### 这一版的变化
-**云顶数据放进了安装包**
+**云顶数据放进安装包，可以按段位看**
+- 侧栏可以选**大师以上、宗师以上、王者**，阵容、弈子、装备三页一起变。档位和同段位的平均比，王者对局少，不到 200 局的阵容不列
 - 阵容、弈子、装备的统计，国服中文资料，弈子和装备图标都带在安装包里，装好不联网就能看，切到云顶马上显示
 - 能连上 tftstats 时，后台会自动换成更新的数据；连不上就用自带的
 

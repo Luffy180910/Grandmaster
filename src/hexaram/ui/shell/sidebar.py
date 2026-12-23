@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
+from hexaram.data.tft.stats import RANKS
 from hexaram.ui.context import UiContext
 from hexaram.ui.widgets.basic import Segmented, label
 from hexaram.ui.widgets.icons import HexAvatar
@@ -60,6 +61,17 @@ class Sidebar(QWidget):
         switch.addStretch(1)
         lay.addLayout(switch)
         lay.addSpacing(12)
+
+        self.rank_box = QComboBox()  # 云顶统计看哪个段位，阵容、弈子、装备三页一起变
+        self.rank_box.setAccessibleName("云顶统计的段位")
+        self.rank_box.setToolTip("阵容、弈子、装备用哪个段位的对局来算")
+        self.rank_box.activated.connect(lambda _: self.c.tft.set_rank(self.rank_box.currentData()))
+        self.rank_wrap = QWidget()
+        ranks = QHBoxLayout(self.rank_wrap)
+        ranks.setContentsMargins(18, 0, 18, 12)
+        ranks.addWidget(self.rank_box)
+        self.rank_wrap.hide()
+        lay.addWidget(self.rank_wrap)
 
         nav = QVBoxLayout()
         nav.setSpacing(2)
@@ -121,8 +133,18 @@ class Sidebar(QWidget):
         for b, owner in zip(self.nav_buttons, self.page_modes):
             b.setVisible(owner in ("", mode))
         self.st_tft.setVisible(mode == TFT)
+        self.rank_wrap.setVisible(mode == TFT and self.rank_box.count() > 0)
         for row in (self.st_data, self.st_ocr):
             row.setVisible(mode == ARAM)
+
+    def show_ranks(self) -> None:
+        """云顶数据读好了：列出有数据的段位。"""
+        tft = self.c.tft
+        self.rank_box.clear()
+        for rank in tft.by_rank:
+            self.rank_box.addItem(RANKS[rank], rank)
+        self.rank_box.setCurrentIndex(self.rank_box.findData(tft.rank))
+        self.rank_wrap.setVisible(self.game_mode.current == TFT and self.rank_box.count() > 0)
 
     def set_page(self, index: int) -> None:
         for i, b in enumerate(self.nav_buttons):

@@ -61,7 +61,7 @@ class TftItemsPage(Page):
             return
         best = ranks[0]
         self.verdict.set_text(f"{GROUPS[group]}里{catalog.items[best.item].name}最强",
-                              f"共 {len(ranks)} 件。同一个弈子带它，比带别的{GROUPS[group]}平均高 {best.gain:.2f} 名")
+                              f"{self.c.tft.stats.rank_label}，共 {len(ranks)} 件。同一个弈子带它，比带别的{GROUPS[group]}平均高 {best.gain:.2f} 名")
         gains = [r.gain for r in ranks]
         for i, r in enumerate(ranks, 1):
             row = StrengthRow(self.theme, self.icons, catalog, i, r, gains)

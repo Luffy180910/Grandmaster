@@ -102,7 +102,7 @@ hexaram ocr-test 截图.png                       # 用一张游戏截图试试�
 hexaram lcu                                     # 检查客户端连接
 hexaram tft update                              # 下载云顶之弈资料（弈子、羁绊、装备、海克斯）
 hexaram tft show 阿狸                            # 按名字查云顶资料
-hexaram tft comps                               # 云顶阵容排行（外服高分段）
+hexaram tft comps --rank gm                     # 云顶阵容排行：master 大师以上，gm 宗师以上，chal 王者
 hexaram tft items 阿狸                           # 某个弈子的装备排行
 ```
 
@@ -177,7 +177,7 @@ HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   
 ### 云顶
 
 - **资料**（弈子、羁绊、装备、海克斯）：国服官网 lol.qq.com/tft 的公开文件，内容归腾讯和 Riot Games。
-- **统计**：来自 [tftstats](https://stats.tftsimulator.app)（[carsonhu/tftstats-site](https://github.com/carsonhu/tftstats-site)），已征得作者同意。它用 Riot 官方接口收集韩服、欧服、美服大师以上的排位。每次发布时把最新的一份放进安装包，装好不联网就能用；能连上它的网站时再自动换成更新的。数据不提交到这个仓库。
+- **统计**：来自 [tftstats](https://stats.tftsimulator.app)（[carsonhu/tftstats-site](https://github.com/carsonhu/tftstats-site)），已征得作者同意。它用 Riot 官方接口收集韩服、欧服、美服的高分段排位，侧栏可以选大师以上、宗师以上或王者；档位和同段位的平均名次比。每次发布时把最新的一份放进安装包，装好不联网就能用；能连上它的网站时再自动换成更新的。数据不提交到这个仓库。
 - Riot 官方接口不含国服，也不提供海克斯的数据，所以海克斯只有效果，没有强度。
 - **装备强度**：同一个弈子带这件，比带别的同类装备平均名次好多少，再把所有弈子合起来。直接比平均名次，比出来的是谁在带它，不是装备强不强。
 - 名次是**对局结束时的盘面**的相关关系：高费弈子、三星、三件套本来就更容易出现在活得久的对局里。所以阵容不按有没有凑成来分，装备只和同一个弈子常做的同类装备比。

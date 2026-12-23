@@ -16,11 +16,12 @@ from typing import Iterable, Mapping
 from hexaram.data.tft.model import Catalog, Item
 from hexaram.data.tft.stats import CompRecord, ItemRecord, Place, TftStats, UnitRecord
 
-AVG_PLACE = 4.5
+AVG_PLACE = 4.5  # 一局八个人的平均
 PLACE_SD = 2.29  # 1 到 8 名均匀分布的标准差，单局名次的随机波动
-# 修正后的平均名次 → 档位。19.2 的 48 套阵容里 S 约占一成
-TIERS = ((4.30, "S"), (4.45, "A"), (4.60, "B"), (4.85, "C"))
-COMP_PRIOR = 50.0  # 名次向 4.5 收缩的强度（局数），由 19.2 各阵容之间的真实差异估出来
+# 修正后的名次和这个段位的平均差多少 → 档位。大师以上约等于 4.30 / 4.45 / 4.60 / 4.85；
+# 宗师以上平均第 4.20 名、王者第 4.05 名（19.2），用固定的线会几乎全是 S
+TIERS = ((-0.20, "S"), (-0.05, "A"), (0.10, "B"), (0.35, "C"))
+COMP_PRIOR = 50.0  # 名次向平均收缩的强度（局数），由 19.2 各阵容之间的真实差异估出来
 MIN_COMP_GAMES = 200
 MIN_ITEM_GAMES = 30
 # 只排常做的。少见的装备名次往往特别好，但那是后期顺手挂上去的（19.2 里 3.5% 的泽丽带窃贼手套，平均第 2.9 名），
@@ -38,8 +39,14 @@ def shrink(place: Place, prior: float, strength: float) -> float:
     return (place.n * place.avg + strength * prior) / (place.n + strength)
 
 
-def tier_of(avg: float) -> str:
-    return next((t for limit, t in TIERS if avg <= limit), "D")
+def tier_of(avg: float, base: float = AVG_PLACE) -> str:
+    return next((t for limit, t in TIERS if avg - base <= limit + 1e-9), "D")
+
+
+def average_place(stats: TftStats) -> float:
+    """这个段位的玩家平均第几名。"""
+    n = sum(c.place.n for c in stats.comps)
+    return sum(c.place.n * c.place.avg for c in stats.comps) / n if n else AVG_PLACE
 
 
 @dataclass(frozen=True)
@@ -70,13 +77,14 @@ def comp_name(comp: CompRecord, catalog: Catalog) -> str:
 
 
 def rate_comps(stats: TftStats, catalog: Catalog, min_games: int = MIN_COMP_GAMES) -> list[CompRating]:
-    """阵容从好到坏。"""
+    """阵容从好到坏。档位和同段位的平均比。"""
+    base = average_place(stats)
     rows = []
     for comp in stats.comps:
         if comp.place.n < min_games:
             continue
-        avg = shrink(comp.place, AVG_PLACE, COMP_PRIOR)
-        rows.append(CompRating(comp, comp_name(comp, catalog), avg, tier_of(avg)))
+        avg = shrink(comp.place, base, COMP_PRIOR)
+        rows.append(CompRating(comp, comp_name(comp, catalog), avg, tier_of(avg, base)))
     return sorted(rows, key=lambda r: r.avg)
 
 

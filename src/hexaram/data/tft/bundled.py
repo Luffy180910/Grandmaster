@@ -6,14 +6,13 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from hexaram.data.bundled import bundled_data_root
 from hexaram.data.tft.model import Catalog
 from hexaram.data.tft.source import TftSource
 from hexaram.data.tft.stats import patch_key
-from hexaram.data.tft.stats_source import FILES
+from hexaram.data.tft.stats_source import StatsSource
 
 
 def bundled_tft_dir() -> Path | None:
@@ -35,27 +34,12 @@ def install_bundled(cache_dir: str | Path, bundled: Path | None = None) -> bool:
         if new is not None and (have is None or _age(new) > _age(have)):
             source.write_raw(raw)
             changed = True
-    ours, theirs = Path(cache_dir) / "stats", bundled / "stats"
-    if _updated(theirs) > _updated(ours):
-        parts = [(name, (theirs / name).read_bytes()) for name in FILES]
-        ours.mkdir(parents=True, exist_ok=True)
-        for name, data in parts:
-            tmp = ours / (name + ".tmp")
-            tmp.write_bytes(data)
-            tmp.replace(ours / name)
+    ours, theirs = StatsSource(Path(cache_dir) / "stats"), StatsSource(bundled / "stats")
+    if theirs.updated() > ours.updated():
+        ours.write_files(theirs.read_files())
         changed = True
     return changed
 
 
 def _age(c: Catalog) -> tuple:
     return c.set_no or 0, patch_key(c.patch), c.updated
-
-
-def _updated(stats_dir: Path) -> str:
-    """统计数据的更新时间，例如 ``2026-12-22 14:05 UTC``，可以直接比大小。缺文件或损坏时是空字符串。"""
-    try:
-        if any(not (stats_dir / name).exists() for name in FILES):
-            return ""
-        return str(json.loads((stats_dir / "meta.json").read_text(encoding="utf-8-sig"))["updated"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return ""

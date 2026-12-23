@@ -12,6 +12,8 @@ from typing import Mapping
 from hexaram.data.tft.model import Catalog
 
 SOURCE_LABEL = "tftstats（stats.tftsimulator.app）"
+# 段位分组，从低到高。大师以上含同一局里的全部玩家；后两档只算这些高分玩家自己的盘面，所以平均名次本来就比 4.5 好
+RANKS = {"master": "大师以上", "gm": "宗师以上", "chal": "王者"}
 CORE_SHARE = 0.5  # 一半以上的对局都有，算阵容的固定成员
 FLEX_SHARE = 0.2
 
@@ -87,6 +89,7 @@ class CompRecord:
 
 @dataclass(frozen=True)
 class TftStats:
+    rank: str  # RANKS 里的编号
     set_no: int
     patch: str  # 云顶自己的版本号，例如 19.2
     updated: str
@@ -97,8 +100,12 @@ class TftStats:
     comps: tuple[CompRecord, ...]
     items: Mapping[str, ItemRecord]
 
+    @property
+    def rank_label(self) -> str:
+        return RANKS.get(self.rank, self.rank)
+
     def describe(self) -> str:
-        return f"{SOURCE_LABEL}，{self.patch} 版本，{self.games:,} 局，更新于 {self.updated[:10]}"
+        return f"{SOURCE_LABEL}，{self.patch} 版本，{self.rank_label}，{self.games:,} 局，更新于 {self.updated[:10]}"
 
 
 def patch_key(patch: str) -> tuple[int, ...]:
@@ -113,12 +120,12 @@ def _trait_count(catalog: Catalog, trait_id: str, tier: int) -> int:
 
 
 # ---------------------------------------------------------------------- tftstats
-def tftstats_combo(meta: dict, min_boards: int = 3000) -> tuple[str, str]:
-    """选用哪一份：最新版本、大师以上、全部大区；新版本刚出、对局还太少时用上一个版本。返回 (编号, 版本)。"""
+def tftstats_combo(meta: dict, rank: str = "master", min_boards: int = 3000) -> tuple[str, str]:
+    """一个段位选用哪一份：最新版本、全部大区；新版本刚出、对局还太少时用上一个版本。返回 (编号, 版本)。"""
     try:
         boards = {c["id"]: int(c["boards"]) for c in meta["combos"]}
         for patch in meta["patches"]:
-            combo = f"{patch}_master_all"
+            combo = f"{patch}_{rank}_all"
             if boards.get(combo, 0) >= min_boards:
                 return combo, str(patch)
     except (KeyError, TypeError, ValueError) as exc:
@@ -126,7 +133,7 @@ def tftstats_combo(meta: dict, min_boards: int = 3000) -> tuple[str, str]:
     raise StatsFormatError("tftstats 还没有对局足够多的版本")
 
 
-def parse_tftstats(meta: dict, stats: dict, details: dict, catalog: Catalog) -> TftStats:
+def parse_tftstats(meta: dict, stats: dict, details: dict, catalog: Catalog, rank: str = "master") -> TftStats:
     def place(r: dict) -> Place:
         return Place(int(r["n"]), float(r["avg"]), float(r["top4"]), float(r["win"]))
 
@@ -135,7 +142,7 @@ def parse_tftstats(meta: dict, stats: dict, details: dict, catalog: Catalog) -> 
         return item.id if item else raw
 
     try:
-        _, patch = tftstats_combo(meta)
+        _, patch = tftstats_combo(meta, rank)
         units: dict[str, UnitRecord] = {}
         for r in stats["units"]:
             unit = catalog.unit(r["key"])
@@ -168,7 +175,7 @@ def parse_tftstats(meta: dict, stats: dict, details: dict, catalog: Catalog) -> 
                       for k, share, star, avg in [*c["core"], *c["flex"]] if (u := catalog.unit(k))),
                 {u.id: tuple(map(item_id, items)) for k, items in c["items"].items() if (u := catalog.unit(k))},
             ))
-        return TftStats(catalog.set_no or 0, patch, str(meta["updated"]), int(stats["games"]), int(stats["boards"]),
+        return TftStats(rank, catalog.set_no or 0, patch, str(meta["updated"]), int(stats["games"]), int(stats["boards"]),
                         units, traits, tuple(comps), items)
     except StatsFormatError:
         raise
