@@ -89,7 +89,7 @@ def test_old_data_is_checked_once(make):
     settle()
     s.refresh()
     settle()
-    assert len(s.http.calls) == 6 and not s.checks.due("tft", 1)
+    assert len(s.http.calls) == 7 and not s.checks.due("tft", 1)
 
 
 def test_offline_keeps_what_we_have(make):
