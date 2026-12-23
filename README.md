@@ -51,12 +51,14 @@
 
 ### 直接使用（推荐）
 
-到 [Releases](../../releases/latest) 下载，二选一：
+到 [Releases](../../releases/latest) 下载。打不开 GitHub 时用国内的地址，文件一样：[安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。
+
+二选一：
 
 - `HaidouAssistant-win-Setup.exe`：安装版，装在当前用户目录下，不需要管理员权限，会建开始菜单和桌面快捷方式。
 - `HaidouAssistant-win-Portable.zip`：免安装版，解压后运行 `HexAram.exe`。
 
-两种都会**自动更新**：每天检查一次新版本，在后台只下载变化的部分（增量包，通常几百 KB 到两三 MB），关闭程序时自动装好，也可以点侧栏的「重启更新」立即生效。
+两种都会**自动更新**：每天检查一次新版本，先走国内的地址，连不上再走 GitHub，在后台只下载变化的部分（增量包，通常几百 KB 到两三 MB），关闭程序时自动装好，也可以点侧栏的「重启更新」立即生效。
 
 大乱斗和云顶的数据、图标都在安装包里，装好不联网就能用。新数据跟着新版本一起更新；一周都没有新版本时，程序才会单独联网查一次数据。
 
@@ -66,6 +68,7 @@
 
 - 版本号是 `主.次.数据期数`，例如 `0.5.28` 表示程序 0.5、对局数据第 28 期。
 - 每天北京时间 10:23 检查一次 aramhex-data，有新数据就自动发一个新版本；对已安装的用户只是一个很小的增量更新。
+- 发布以后自动同步一份到国内的 [CNB](https://cnb.cool/Luffy180910/hex-aram-assistant)。
 - 改了代码要发新版：把 `pyproject.toml` 和 `src/hexaram/__init__.py` 的次版本号加 1（例如 0.5 → 0.6）再推送到 main。
 - GitHub 会停用 60 天没有任何提交的仓库里的定时任务，到时在 Actions 页面重新启用即可。
 

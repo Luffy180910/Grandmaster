@@ -56,6 +56,15 @@ def test_missing_delta(check):
     assert check([NEW_FULL])[0] == 0  # 第一次发布，本来就没有
 
 
+def test_download_links_match_the_software():
+    """说明里写的国内下载地址，要和软件更新用的是同一个仓库。"""
+    from hexaram.system.update_sources import CNB_REPO
+
+    for name in ("README.md", "packaging/RELEASE_NOTES.md"):
+        links = re.findall(r"https://cnb\.cool/[^/\s)]+/[^/\s)]+", (ROOT / name).read_text(encoding="utf-8"))
+        assert links and set(links) == {f"https://cnb.cool/{CNB_REPO}"}, name
+
+
 def test_updater_versions_match():
     """程序里的 velopack、打包用的 vpk 要是同一个版本，不然打出来的包可能更新不了。"""
     found = {

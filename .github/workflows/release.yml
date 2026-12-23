@@ -1,12 +1,13 @@
 name: Release
 
-# 用 Velopack 发布：安装包（Setup.exe）、免安装包（Portable.zip）、完整包和增量包（.nupkg）都放在 GitHub Releases。
-# 程序会自动从这里下载更新，并且只下载变化的部分（增量包）。两个模式的数据和图标都在包里，跟着版本一起更新。
+# 用 Velopack 发布：安装包（Setup.exe）、免安装包（Portable.zip）、完整包和增量包（.nupkg）都放在 GitHub Releases，
+# 再同步一份到国内的 CNB。程序先从 CNB 更新，不行再从 GitHub，并且只下载变化的部分（增量包）。
+# 两个模式的数据和图标都在包里，跟着版本一起更新。
 #
 # 版本号：<pyproject 的主.次>.<数据更新序号>，例如 0.5.28。
 # - 推送到 main：版本号或数据有变化（对应标签还没发布过）才打包发布；改了代码要发新版就把 pyproject 的次版本号加 1
-# - 推送到 refactor/ 开头的分支：照正式发布的步骤打包、自检、生成并试装增量包，但不发布。改了打包、更新或者
-#   挪动了很多文件，合并前先在这里跑一遍
+# - 推送到 refactor/ 开头的分支：照正式发布的步骤打包、自检、生成并试装增量包，但不发布；再用这个分支的更新代码，
+#   从国内和 GitHub 各更新一次。改了打包、更新或者挪动了很多文件，合并前先在这里跑一遍
 # - 每天定时检查一次 aramhex-data，有新数据就自动发一个带新数据的版本（对已安装的用户只是一个很小的增量更新）
 on:
   push:
@@ -142,3 +143,46 @@ jobs:
             --tag "v$env:APP_VERSION" --targetCommitish $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw "vpk upload 失败" }
           gh release edit "v$env:APP_VERSION" --notes-file dist\release_notes.md
+
+  china:
+    # 每次都跑，不管这次有没有发新版本：上次没同步成的，第二天会自动补上。没同步成会报错，GitHub 会发邮件
+    # refactor/ 分支上也跑，同步的是已经发布的版本，不影响使用者
+    name: 同步到国内（CNB）
+    needs: [plan, windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: mirror-cnb
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: 把最新版本同步到 CNB
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }} # 过期了要重新建一个，见 AGENTS.md 第 7 节
+        run: python3 packaging/mirror_cnb.py
+
+  try-update:
+    # 改了更新代码，合并前真的更新一次：它要是坏了，装出去的软件就再也收不到更新，没法远程修好
+    name: 演练：从国内和 GitHub 各更新一次
+    needs: china
+    if: ${{ !cancelled() && needs.china.result == 'success' && github.ref != 'refs/heads/main' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 装着上一个版本，更新到最新版本
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install -c packaging\constraints.txt velopack requests
+          if ($LASTEXITCODE -ne 0) { throw "依赖没装上" }
+          python packaging\try_update.py
+          if ($LASTEXITCODE -ne 0) { throw "更新没成功" }

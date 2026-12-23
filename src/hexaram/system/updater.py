@@ -1,16 +1,15 @@
-"""程序自动更新（Velopack，更新包放在 GitHub Releases）。
+"""程序自动更新（Velopack）。从哪里下见 :mod:`hexaram.system.update_sources`：先查国内，不行再查 GitHub。
 
-Velopack 会在 GitHub 上按版本找增量包：只改了代码的版本通常几百 KB，每周新数据只差数据文件。
+Velopack 会按版本找增量包：只改了代码的版本通常几百 KB，每周新数据只差数据文件。
 增量包要在本地已有上一版完整包时才能用；免安装版解压后本地没有完整包，第一次更新要下载 50 多 MB
-的完整包。国内连 GitHub 下载大文件经常断，所以完整包由这里自己断点续传地下好放进 packages 目录，
+的完整包。大文件下到一半经常断，所以完整包由这里自己断点续传地下好放进 packages 目录，
 Velopack 看到文件已经在了就直接用（文件按清单里的 SHA-256 校验过）。
 
 中间有哪一版没有增量包时，Velopack 不会发现，会先下载增量包、装不上，再自己去下完整包，那一步不能续传。
 所以它失败以后也改由这里下完整包。
 
 Velopack 的网络请求默认没有超时：国内连 GitHub 经常「连上了但收不到数据」，检查会永远停在那里。所以检查
-和下载都放在单独的线程里限时等待，GitHub 接口（api.github.com，匿名每小时每个 IP 60 次）不通时改用
-Release 的直接下载地址再查一次。
+和下载都放在单独的线程里限时等待，这个地址不行就换下一个。
 
 只有通过 Velopack 安装包或免安装包运行的程序才能自动更新；源码运行或旧版手动解压包会得到
 :class:`UpdaterUnavailable`。
@@ -25,15 +24,16 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 
-REPO_URL = "https://github.com/Luffy180910/hex-aram-assistant"
+from hexaram.system.update_sources import CNB_RELEASES, GITHUB_RELEASES, SOURCES, UpdateSource
+
 PACK_ID = "HaidouAssistant"
-DOWNLOAD_URL = REPO_URL + "/releases/download/v{version}/{file}"
 DOWNLOAD_TIMEOUT = (8.0, 30.0)  # (连接, 两次收到数据之间)
-DOWNLOAD_ATTEMPTS = 6
+DOWNLOAD_ATTEMPTS = 8
 CHUNK = 256 * 1024
 CHECK_TIMEOUT = 20.0  # 每个地址检查新版本最多等多久
+CONFIRM_TIMEOUT = 5.0  # 国内已经说没有新版本，再向 GitHub 确认时每个地址最多等多久
 STALL_TIMEOUT = 180.0  # 下载时多久没有任何进展算卡住
 
 
@@ -80,14 +80,16 @@ def velopack_log() -> Path | None:
     return None
 
 
-def update_diagnostics(state: dict | None = None, lines: int = 120) -> str:
-    """「复制更新日志」用：版本、安装方式、packages 目录里有什么、Velopack 日志最后几行。"""
+def update_diagnostics(state: dict | None = None, trace: Sequence[str] = (), lines: int = 120) -> str:
+    """「复制更新日志」用：版本、上次检查时每个地址的结果、安装方式、packages 目录里有什么、Velopack 日志最后几行。"""
     from hexaram.version import app_version
 
     root = install_root()
     out = [f"程序版本：{app_version()}"]
     if state:
         out.append(f"更新状态：{state.get('state')}，{state.get('text', '')}")
+    if trace:
+        out.append("上次检查：" + "；".join(trace))
     if root is None:
         out.append("安装方式：不是安装包或免安装包（源码运行或旧版手动解压），不能自动更新")
     else:
@@ -186,18 +188,14 @@ def summarize(info) -> AvailableUpdate:
 
 
 class AppUpdater:
-    def __init__(self, repo_url: str = REPO_URL, check_timeout: float = CHECK_TIMEOUT,
-                 stall_timeout: float = STALL_TIMEOUT, sources: list | None = None, locator=None) -> None:
-        self.check_timeout, self.stall_timeout = check_timeout, stall_timeout
-        self._sources = sources or [
-            # 接口能一次看到最近十个版本，隔几个版本也能用增量包，所以优先
-            lambda v: v.GithubSource(repo_url, None, False),
-            # 直接下载地址只看得到最新一版，但不受接口次数限制
-            lambda v: v.HttpSource(repo_url + "/releases/latest/download"),
-        ]
+    def __init__(self, sources: Sequence[UpdateSource] = SOURCES, locator=None, check_timeout: float = CHECK_TIMEOUT,
+                 confirm_timeout: float = CONFIRM_TIMEOUT, stall_timeout: float = STALL_TIMEOUT) -> None:
+        self.check_timeout, self.confirm_timeout, self.stall_timeout = check_timeout, confirm_timeout, stall_timeout
+        self.trace: list[str] = []  # 上次检查时每个地址的结果
+        self._sources = tuple(sources)
         self._locator = locator  # 测试用
         self._managers: dict[int, object] = {}
-        self._active = 0  # 上次检查成功的是哪个地址，下载也用它
+        self._active = 0  # 上次检查有结果的是哪个地址，下载也用它
 
     def manager(self, index: int | None = None):
         index = self._active if index is None else index
@@ -207,7 +205,8 @@ class AppUpdater:
             except ImportError as exc:
                 raise UpdaterUnavailable("没有安装 velopack") from exc
             try:
-                self._managers[index] = velopack.UpdateManager(self._sources[index](velopack), None, self._locator)
+                source = self._sources[index].make(velopack)
+                self._managers[index] = velopack.UpdateManager(source, None, self._locator)
             except Exception as exc:  # 未通过 Velopack 安装（源码运行、旧版手动解压包）
                 raise UpdaterUnavailable("当前不是用安装包或免安装包运行的，无法自动更新") from exc
         return self._managers[index]
@@ -219,34 +218,47 @@ class AppUpdater:
             return None
 
     def check(self) -> AvailableUpdate | None:
-        """有新版本时返回它，确实是最新时返回 None；所有地址都没连上时抛 :class:`UpdateCheckFailed`。"""
-        errors = []
-        for index in range(len(self._sources)):
+        """有新版本时返回它，确实是最新时返回 None；所有地址都没连上时抛 :class:`UpdateCheckFailed`。
+
+        国内那份是从 GitHub 同步过去的，万一哪次没同步成，它会一直说没有新版本。所以这时再问一下 GitHub；
+        GitHub 连不上就以国内的为准，不算失败。
+        """
+        self.trace = []
+        mirror_answered = False
+        for index, source in enumerate(self._sources):
             manager = self.manager(index)
             try:
-                info = run_limited(manager.check_for_updates, self.check_timeout)
+                info = run_limited(manager.check_for_updates, self.confirm_timeout if mirror_answered else self.check_timeout)
             except Exception as exc:  # noqa: BLE001  换下一个地址
-                errors.append(str(exc))
+                self.trace.append(f"{source.name}：没查成（{exc}）")
                 self._managers.pop(index, None)  # 卡住的那个不再用
                 continue
             self._active = index
-            return summarize(info) if info else None
-        raise UpdateCheckFailed("；".join(errors))
+            found = summarize(info) if info else None
+            self.trace.append(f"{source.name}：" + (f"有新版本 {found.version}" if found else "没有新版本"))
+            if found or not source.mirror:
+                return found
+            mirror_answered = True
+        if mirror_answered:
+            return None
+        raise UpdateCheckFailed("；".join(self.trace))
 
     def download(self, update: AvailableUpdate, progress: Callable[[int], None] | None = None) -> None:
+        # 完整包先从查到新版本的那个地址下，不行再换别的
+        releases = list(dict.fromkeys(s.releases for s in (self._sources[self._active], *self._sources)))
         if update.is_delta:
             try:
                 self._velopack_download(update, progress)
                 return
             except Exception as exc:  # noqa: BLE001  增量包用不了，它自己下完整包也没下完
-                if prefetch_full_package(update, progress) is None:
+                if prefetch_full_package(update, progress, releases) is None:
                     raise
                 if isinstance(exc, TimeoutError):  # 卡住的线程还占着更新包目录，这次打开期间装不了
                     raise OSError("完整包已经下好，关掉程序再打开就会装上") from exc
         else:
             # 没有增量包可用：先自己断点续传地下载完整包；失败了再交给 Velopack 自己下
             try:
-                prefetch_full_package(update, progress)
+                prefetch_full_package(update, progress, releases)
             except Exception:
                 pass
         self._velopack_download(update, progress)
@@ -278,16 +290,27 @@ def _file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _reject_wrong_page(resp, have: int, size: int) -> None:
+    """有些网络会把下载换成一个登录页或者出错页：看类型和大小就知道，不要写进文件里。"""
+    headers = getattr(resp, "headers", None) or {}
+    length = headers.get("Content-Length", "")
+    whole = have + int(length) if length.isdigit() else size
+    if "text/html" in headers.get("Content-Type", "") or (size and whole != size and not headers.get("Content-Encoding")):
+        raise OSError("拿到的不是更新包")
+
+
 def prefetch_full_package(
     update: AvailableUpdate,
     progress: Callable[[int], None] | None = None,
+    releases: Sequence[str] = (CNB_RELEASES, GITHUB_RELEASES),
     session=None,
     directory: Path | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Path | None:
     """断点续传地把完整包下载到 packages 目录，按清单里的 SHA-256 校验；成功返回文件路径。
 
-    网络断了会接着已经下好的部分继续（这次没下完，下次打开程序还能接着下）。
+    网络断了会接着已经下好的部分继续（这次没下完，下次打开程序还能接着下）。releases 是几个发布页地址，文件都一样：
+    一个地址一点都下不到就换下一个，下到一半换了地址也能接着下。
     """
     asset = _asset(update.info)
     file_name = str(_attr(asset, "FileName", "file_name", default="") or "")
@@ -303,7 +326,6 @@ def prefetch_full_package(
     if final.exists() and _file_sha256(final) == sha256:
         return final
     part = folder / (file_name + ".hexdl")  # Velopack 会清理 *.partial，这里用自己的后缀
-    url = DOWNLOAD_URL.format(version=update.version, file=file_name)
     if session is None:
         import requests
 
@@ -311,34 +333,41 @@ def prefetch_full_package(
         session.headers["User-Agent"] = "hex-aram-assistant"
 
     last_error: Exception | None = None
+    turn = 0
     for attempt in range(DOWNLOAD_ATTEMPTS):
         have = part.stat().st_size if part.exists() else 0
         if size and have >= size:
             break
-        headers = {"Range": f"bytes={have}-"} if have else {}
+        got = 0
         try:
+            url = f"{releases[turn % len(releases)]}/download/v{update.version}/{file_name}"
+            headers = {"Range": f"bytes={have}-"} if have else {}
             with session.get(url, headers=headers, stream=True, timeout=DOWNLOAD_TIMEOUT) as resp:
                 status = getattr(resp, "status_code", 200)
                 if status == 416:  # 已经下完
                     break
                 if status not in (200, 206):
                     raise OSError(f"HTTP {status}")
-                mode = "ab" if status == 206 and have else "wb"
-                if mode == "wb":
+                if status == 200:
                     have = 0
-                with open(part, mode) as f:
+                _reject_wrong_page(resp, have, size)
+                with open(part, "ab" if have else "wb") as f:
                     for chunk in resp.iter_content(CHUNK):
                         if not chunk:
                             continue
                         f.write(chunk)
-                        have += len(chunk)
+                        got += len(chunk)
                         if progress and size:
-                            progress(min(99, int(have * 100 / size)))
-            if not size or have >= size:
+                            progress(min(99, int((have + got) * 100 / size)))
+            if not size or have + got >= size:
                 break
-        except Exception as exc:  # 断线、超时：等一会儿接着下
+            raise OSError("下到一半断了")
+        except Exception as exc:  # noqa: BLE001
             last_error = exc
-            sleep(min(30.0, 2.0 * (attempt + 1)))
+            if not got:  # 一点都没下到就换个地址；下到一半断的接着用原来的
+                turn += 1
+            if got or turn % len(releases) == 0:  # 还有没试过的地址就马上试，不用等
+                sleep(min(30.0, 2.0 * (attempt + 1)))
     if not part.exists() or (size and part.stat().st_size < size):
         raise OSError(f"完整包没有下完：{last_error}")
     if _file_sha256(part) != sha256:

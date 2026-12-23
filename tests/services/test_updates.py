@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.system.updater import AvailableUpdate  # noqa: E402
+from hexaram.system.updater import AvailableUpdate, UpdateCheckFailed  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 
 
@@ -100,7 +100,7 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
         assert c.updates._timer.isActive() and c.updates._timer.interval() == 20 * 60 * 60_000  # 一天查一次
 
         def boom():
-            raise RuntimeError("连不上")
+            raise UpdateCheckFailed("国内（CNB）：没查成（os error 111）")
 
         fake.check = boom
         waits = []
@@ -111,6 +111,8 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
             c.updates.state = {"state": "idle"}
         assert waits == [2, 10, 30, 20 * 60]  # 连着三次不行就等明天，不一直去连
         assert "没成功" in w.sidebar.version_btn.text()
+        shown = w.settings_page.update_text.text()  # 具体原因只放在更新日志里
+        assert "国内和 GitHub 的下载地址都没连上" in shown and "os error" not in shown
 
         c.game.snapshot = ClientSnapshot(phase="InProgress")
         c.updates.state = {"state": "idle"}

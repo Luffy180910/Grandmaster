@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from hexaram.system.updater import AppUpdater, AvailableUpdate, UpdaterUnavailable, summarize
+from hexaram.system.update_sources import UpdateSource
+from hexaram.system.updater import AppUpdater, AvailableUpdate, UpdateCheckFailed, UpdaterUnavailable, summarize
+
+
+def source(url, name="GitHub", mirror=False):
+    return UpdateSource(name, url, lambda v: v.HttpSource(url), mirror)
 
 
 def asset(version, size, kind="Full"):
@@ -51,26 +56,36 @@ def installed_app(tmp_path, version):
 
 
 @pytest.fixture
-def feed_url():
+def serve():
+    """本机服务器：serve(内容或返回内容的函数) → 地址，每次请求的路径记在 serve.seen 里。"""
     import json
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
-            body = json.dumps(FEED).encode()
-            self.send_response(200)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+    servers, seen = [], []
 
-        def log_message(self, *args):
-            pass
+    def start(content=FEED, status=200):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                seen.append(self.path)
+                body = content.encode() if isinstance(content, str) else json.dumps(content).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_port}"
-    server.shutdown()
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return f"http://127.0.0.1:{server.server_port}"
+
+    start.seen = seen
+    yield start
+    for server in servers:
+        server.shutdown()
 
 
 @pytest.fixture
@@ -98,26 +113,47 @@ def silent_url():
     s.close()
 
 
-def test_0_9_recognises_0_10(tmp_path, feed_url):
+def test_0_9_recognises_0_10(tmp_path, serve):
     """版本号按数字比较：0.10 比 0.9 新，不是按字母顺序。"""
-    source = [lambda v: v.HttpSource(feed_url)]
-    upd = AppUpdater(sources=source, locator=installed_app(tmp_path, "0.9.28")).check()
+    sources = [source(serve())]
+    upd = AppUpdater(sources, installed_app(tmp_path, "0.9.28")).check()
     assert upd is not None and upd.version == "0.10.28"
     for version in ("0.10.28", "0.11.28"):
-        assert AppUpdater(sources=source, locator=installed_app(tmp_path, version)).check() is None
+        assert AppUpdater(sources, installed_app(tmp_path, version)).check() is None
 
 
-def test_stalled_connection_falls_back_then_fails_loudly(tmp_path, feed_url, silent_url):
-    from hexaram.system.updater import UpdateCheckFailed
-
+def test_stalled_connection_falls_back_then_fails_loudly(tmp_path, serve, silent_url):
     locator = installed_app(tmp_path, "0.9.28")
-    stalled, good = (lambda v: v.HttpSource(silent_url)), (lambda v: v.HttpSource(feed_url))
     t0 = time.monotonic()
-    u = AppUpdater(sources=[stalled, good], locator=locator, check_timeout=1.0)
+    u = AppUpdater([source(silent_url), source(serve())], locator, check_timeout=1.0)
     assert u.check().version == "0.10.28"  # 第一个地址卡住，换第二个
     assert u._active == 1 and time.monotonic() - t0 < 5
-    with pytest.raises(UpdateCheckFailed):  # 全都卡住：报失败，不能说「已是最新」
-        AppUpdater(sources=[stalled, stalled], locator=locator, check_timeout=0.5).check()
+    with pytest.raises(UpdateCheckFailed, match="国内.*GitHub"):  # 全都卡住：报失败，不能说「已是最新」
+        AppUpdater([source(silent_url, "国内", True), source(silent_url)], locator, check_timeout=0.5).check()
+
+
+def test_mirror_first(tmp_path, serve, silent_url):
+    """先查国内：它有新版本就用它，不去连 GitHub；它是空的、出错了或者给了个网页，都换 GitHub。"""
+    locator = installed_app(tmp_path, "0.9.28")
+    github = serve({"Assets": []})
+    u = AppUpdater([source(serve(), "国内", True), source(github)], locator)
+    assert u.check().version == "0.10.28" and u._active == 0 and len(serve.seen) == 1
+    for broken in (serve("not found", 404), serve("<html>请先登录</html>"), serve({"Assets": []}), silent_url):
+        u = AppUpdater([source(broken, "国内", True), source(serve())], locator, check_timeout=1.0)
+        assert u.check().version == "0.10.28" and u._active == 1, u.trace
+
+
+def test_mirror_without_a_new_version_is_checked_against_github(tmp_path, serve, silent_url):
+    """国内那份可能没同步成：它说没有新版本时再问 GitHub。GitHub 连不上就信国内的，很快有结果，也不算失败。"""
+    locator = installed_app(tmp_path, "0.9.28")
+    old = {"Assets": [{**FEED["Assets"][0], "Version": "0.9.28"}]}
+    u = AppUpdater([source(serve(old), "国内", True), source(serve())], locator)
+    assert u.check().version == "0.10.28" and u._active == 1
+    assert AppUpdater([source(serve(old), "国内", True), source(serve(old))], locator).check() is None
+    t0 = time.monotonic()
+    u = AppUpdater([source(serve(old), "国内", True), source(silent_url), source(silent_url)], locator, confirm_timeout=0.5)
+    assert u.check() is None and time.monotonic() - t0 < 5
+    assert len(u.trace) == 3 and "没有新版本" in u.trace[0] and "没查成" in u.trace[2]
 
 
 def test_download_stall_is_reported():
@@ -128,7 +164,7 @@ def test_download_stall_is_reported():
                 progress(pct)
             time.sleep(30)
 
-    u = AppUpdater(sources=[None], stall_timeout=0.8)
+    u = AppUpdater([source("")], stall_timeout=0.8)
     u._managers[0] = Manager()
     seen = []
     with pytest.raises(TimeoutError):  # 有进展就一直等，没进展才算卡住
@@ -148,13 +184,15 @@ def test_broken_delta_falls_back_to_resumable_full_download(monkeypatch):
             if not self.ready:
                 raise RuntimeError("network error")
 
-    def prefetch(update, progress=None):
+    def prefetch(update, progress, releases):
         manager.ready = True
+        assert releases == ["https://github", "https://cnb"]  # 先用查到新版本的那个地址，再用别的
         return "HaidouAssistant-0.16.30-full.nupkg"
 
     manager = Manager()
-    u = AppUpdater(sources=[None])
-    u._managers[0] = manager
+    u = AppUpdater([source("https://cnb", "国内", True), source("https://github"), source("https://github")])
+    u._active = 1
+    u._managers[1] = manager
     monkeypatch.setattr(updater, "prefetch_full_package", prefetch)
     delta = AvailableUpdate("0.16.30", 1, True, "", object())
     u.download(delta)
@@ -171,8 +209,8 @@ def test_stalled_delta_asks_for_a_restart(monkeypatch):
         def download_updates(self, info, progress):
             time.sleep(30)
 
-    u = AppUpdater(sources=[None], stall_timeout=0.3)
+    u = AppUpdater([source("")], stall_timeout=0.3)
     u._managers[0] = Manager()
-    monkeypatch.setattr(updater, "prefetch_full_package", lambda update, progress=None: "full.nupkg")
+    monkeypatch.setattr(updater, "prefetch_full_package", lambda update, progress, releases: "full.nupkg")
     with pytest.raises(OSError, match="再打开"):
         u.download(AvailableUpdate("0.16.30", 1, True, "", object()))

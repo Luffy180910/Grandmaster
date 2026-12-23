@@ -11,8 +11,9 @@ DATA = bytes(range(256)) * 4000  # 约 1 MB
 
 
 class Resp:
-    def __init__(self, status, body, fail_after=None):
+    def __init__(self, status, body, fail_after=None, kind="application/octet-stream"):
         self.status_code, self.body, self.fail_after = status, body, fail_after
+        self.headers = {"Content-Type": kind, "Content-Length": str(len(body))}
 
     def __enter__(self):
         return self
@@ -66,6 +67,29 @@ def test_prefetch_resumes_after_disconnects(tmp_path):
     assert sess.calls == []
 
 
+def test_prefetch_switches_address(tmp_path):
+    """一个地址下不到就马上换下一个；下到一半断了接着用原来的；换了地址也从断的地方接着下。"""
+    calls, waits = [], []
+
+    class Session:
+        def get(self, url, headers=None, stream=False, timeout=None):
+            start = int((headers or {}).get("Range", "bytes=0-").split("=")[1].rstrip("-"))
+            calls.append((url.split("/")[2], start > 0))
+            answer = {
+                1: Resp(404, b"not found"),
+                2: Resp(200, DATA, fail_after=300 * 1024),  # GitHub 下到一半断了
+                3: Resp(503, b"busy"),
+                4: Resp(200, b"<html>login</html>", kind="text/html; charset=utf-8"),  # 换成了登录页
+                5: Resp(200, b"x" * 10),  # 大小不对
+            }
+            return answer.get(len(calls)) or Resp(206, DATA[start:])
+
+    path = prefetch_full_package(make_update(), None, ["https://cnb", "https://github"], Session(), tmp_path, waits.append)
+    assert path.read_bytes() == DATA
+    assert calls == [("cnb", False), ("github", False), ("github", True), ("cnb", True), ("github", True), ("cnb", True)]
+    assert len(waits) == 3  # 第 2、3、5 次以后：下到一半断了，或者两个地址都试过一遍了；还有没试过的地址就不等
+
+
 def test_prefetch_rejects_bad_checksum(tmp_path):
     class Good(FlakySession):
         def get(self, url, headers=None, stream=False, timeout=None):
@@ -77,5 +101,5 @@ def test_prefetch_rejects_bad_checksum(tmp_path):
 
 
 def test_update_diagnostics_when_not_installed():
-    text = update_diagnostics({"state": "error", "text": "下载更新失败：超时"})
-    assert "不能自动更新" in text and "下载更新失败" in text
+    text = update_diagnostics({"state": "error", "text": "下载更新失败：超时"}, ["国内（CNB）：没查成（超时）", "GitHub：没有新版本"])
+    assert "不能自动更新" in text and "下载更新失败" in text and "国内（CNB）：没查成（超时）；GitHub" in text
