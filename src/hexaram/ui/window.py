@@ -15,7 +15,8 @@ from hexaram.ui.context import UiContext
 from hexaram.ui.icons import IconCache
 from hexaram.ui.ingame.overlay import AugmentOverlay
 from hexaram.ui.modes import (
-    ARAM, AUGMENTS, BUILDS, HEROES, MODE_PAGES, SETTINGS, TFT, TFT_AUGMENTS, TFT_COMPS, TFT_ITEMS, TFT_UNITS,
+    ARAM, AUGMENTS, BUILDS, HEROES, MODE_PAGES, SETTINGS, TFT, TFT_AUGMENTS, TFT_COMPS, TFT_GAMES, TFT_ITEMS,
+    TFT_UNITS,
 )
 from hexaram.ui.pages.aram.augments import AugmentsPage
 from hexaram.ui.pages.aram.builds import BuildsPage
@@ -24,6 +25,7 @@ from hexaram.ui.pages.base import PAGE_MAX_WIDTH, Page
 from hexaram.ui.pages.settings import SettingsPage
 from hexaram.ui.pages.tft.augments import TftAugmentsPage
 from hexaram.ui.pages.tft.comps import TftCompsPage
+from hexaram.ui.pages.tft.games import TftGamesPage
 from hexaram.ui.pages.tft.items import TftItemsPage
 from hexaram.ui.pages.tft.units import TftUnitsPage
 from hexaram.ui.shell.champion_bar import ChampionBar
@@ -60,10 +62,11 @@ class MainWindow(QMainWindow):
         self.tft_units = TftUnitsPage(ctx)
         self.tft_items = TftItemsPage(ctx)
         self.tft_augments = TftAugmentsPage(ctx)
+        self.tft_games = TftGamesPage(ctx)
         self.settings_page = SettingsPage(ctx)
         by_index = {HEROES: self.heroes, AUGMENTS: self.augments, BUILDS: self.builds, TFT_COMPS: self.tft_comps,
                     TFT_UNITS: self.tft_units, TFT_ITEMS: self.tft_items, TFT_AUGMENTS: self.tft_augments,
-                    SETTINGS: self.settings_page}
+                    TFT_GAMES: self.tft_games, SETTINGS: self.settings_page}
         pages: list[Page] = [by_index[i] for i in sorted(by_index)]
         self.sidebar = Sidebar(ctx, [p.accessibleName() for p in pages])
         self.game_mode = ""
@@ -129,9 +132,10 @@ class MainWindow(QMainWindow):
         c.historyChanged.connect(self.augments.show_history)
         c.buildChanged.connect(self.builds.show_advice)
         c.data.bandGapsChanged.connect(self._on_band_gaps)
-        for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments):
+        for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games):
             c.tft.changed.connect(page.refresh)
         c.tft.changed.connect(self.sidebar.show_ranks)
+        c.journal.changed.connect(self.tft_games.refresh)
         c.scan.ocrErrorChanged.connect(self.settings_page.show_ocr_error)
         c.updates.changed.connect(self.sidebar.show_update)
         c.updates.changed.connect(self.settings_page.show_update)
@@ -248,6 +252,7 @@ class MainWindow(QMainWindow):
 
     def _on_client(self, snap: ClientSnapshot) -> None:
         self._follow_client(snap.mode)
+        self.tft_games.show_client()
         combo, cid = self.champion_bar.combo, self.c.champion_id
         if cid is not None and combo.currentData() != cid and combo.findData(cid) >= 0:
             self._champion_changed()

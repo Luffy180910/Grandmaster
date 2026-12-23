@@ -9,7 +9,7 @@ from hexaram import MAYHEM_GAME_MODE
 from hexaram.engine import SelectionAdvice
 from hexaram.game.lcu import ChampSelectState
 from hexaram.game.live import LiveState
-from hexaram.game.mode import MODE_LABELS, detect_mode
+from hexaram.game.mode import MODE_LABELS, TFT, detect_mode
 from hexaram.geometry import Rect
 from hexaram.vision.matcher import DetectedCard
 
@@ -35,10 +35,13 @@ class ClientSnapshot:
     champ_select: ChampSelectState | None = None
     live: LiveState | None = None
     owned_champions: set[int] | None = None
+    tft_open: bool = False  # 开着云顶的独立客户端（和英雄联盟客户端是两个程序）
     mode: str | None = None  # game.mode：aram / tft / other；None 是还不知道
 
     def detect(self, aram_queues: list[int], tft_queues: list[int]) -> str | None:
-        return detect_mode(self.live.game_mode if self.live else None, self.queue_id, aram_queues, tft_queues)
+        """英雄联盟客户端里正在排或正在打的优先；那边闲着、又开着云顶客户端，就当作在玩云顶。"""
+        mode = detect_mode(self.live.game_mode if self.live else None, self.queue_id, aram_queues, tft_queues)
+        return TFT if mode is None and self.tft_open and not self.in_game else mode
 
     @property
     def in_game(self) -> bool:
@@ -47,6 +50,8 @@ class ClientSnapshot:
 
     @property
     def status_text(self) -> str:
+        if self.tft_open and not self.lcu_connected:
+            return "云顶客户端已打开"
         phase = PHASE_LABELS.get(self.phase or "", self.phase or "")
         if phase and self.mode and self.phase not in POST_GAME_PHASES - {"Lobby"}:
             phase = f"{MODE_LABELS[self.mode]}{phase}"

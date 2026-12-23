@@ -9,13 +9,16 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from hexaram.config import Settings
 from hexaram.game.lcu import LcuAccessDenied, LcuClient, find_credentials
 from hexaram.game.live import LiveClient
+from hexaram.game.tft_client import LAUNCHER_EXE
 from hexaram.services.models import IN_GAME_PHASES, PRE_GAME_PHASES, ClientSnapshot
 from hexaram.services.workers import Workers
+from hexaram.system.process import process_ids
 
 POLL_IDLE_MS = 1000
 POLL_CHAMP_SELECT_MS = 400  # 选人阶段读得勤一点，换英雄、重随后胜率马上跟上
 POLL_IN_GAME_MS = 500  # 游戏里读得勤一点，阵亡后尽快开始识别三选一
 QUEUE_REFRESH_S = 3.0  # 房间里可能随时换队列，隔这么久重读一次
+TFT_REFRESH_S = 3.0  # 云顶的独立客户端开没开，隔这么久看一次
 
 
 class GameWatcher(QObject):
@@ -33,6 +36,7 @@ class GameWatcher(QObject):
         self._busy = False
         self._queue_checked = False  # 这次选人已经读过队列，不用每次都读
         self._last_queue_read = 0.0
+        self._last_tft_look = 0.0
         self._timer = QTimer(self)
         self._timer.setInterval(POLL_IDLE_MS)
         self._timer.timeout.connect(self.poll)
@@ -53,8 +57,11 @@ class GameWatcher(QObject):
 
     def _read(self) -> None:
         """在后台线程里读一遍。"""
-        snap = ClientSnapshot(owned_champions=self.snapshot.owned_champions)
+        snap = ClientSnapshot(owned_champions=self.snapshot.owned_champions, tft_open=self.snapshot.tft_open)
         try:
+            if time.time() - self._last_tft_look > TFT_REFRESH_S:
+                self._last_tft_look = time.time()
+                snap.tft_open = bool(process_ids(LAUNCHER_EXE))
             if self._lcu is None and time.time() - self._last_cred_try > 2:
                 self._last_cred_try = time.time()
                 try:

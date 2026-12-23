@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Callable, Iterable
 
 from hexaram.geometry import Box
 
@@ -49,6 +50,26 @@ def normalize(text: str) -> str:
 def bang_count(text: str) -> int:
     """感叹号个数。有的海克斯只差一个「！」（例如「罪恶快感」和「罪恶快感！」）。"""
     return unicodedata.normalize("NFKC", text).count("!")
+
+
+_ROMAN = re.compile(r"(?<=[\u4e00-\u9fff])\s*[1Il|丨ⅠⅡⅢ](?:\s*[1Il|丨ⅠⅡⅢ])*(?![A-Za-z0-9])")
+
+
+def tft_key(text: str) -> str:
+    """云顶的归一化。「盲盒 I / II / III」只差罗马数字，竖线、小写 l、数字 1 都是它读错的样子，统一成 i。"""
+    def fold(m: re.Match) -> str:
+        return "".join({"Ⅱ": "ii", "Ⅲ": "iii"}.get(c, "i") for c in m[0] if not c.isspace())
+
+    return normalize(_ROMAN.sub(fold, text))
+
+
+def tft_family(key: str) -> str:
+    return key.rstrip("i")
+
+
+def plus_count(text: str) -> int:
+    """加号个数：「认知税」和「认知税+」是两个海克斯。"""
+    return unicodedata.normalize("NFKC", text).count("+")
 
 
 @dataclass(frozen=True)
@@ -102,7 +123,14 @@ class DetectedCard:
 
 
 class AugmentMatcher:
-    def __init__(self, names: dict[int, str], min_score: float = 72.0, ambiguity_margin: float = 6.0) -> None:
+    def __init__(self, names: dict[int, str], min_score: float = 72.0, ambiguity_margin: float = 6.0,
+                 key: Callable[[str], str] = normalize, marks: Callable[[str], int] = bang_count,
+                 family: Callable[[str], str] | None = None) -> None:
+        """key：怎么归一化；marks：归一化后同名的几个靠什么分（大乱斗是感叹号，云顶是加号）。
+
+        family：归一化后的名字 → 一族共同的部分。一族里有几个时（「盲盒 I / II / III」），读得不全就不认，免得记错。
+        """
+        self.key, self.marks = key, marks
         self.min_score = min_score
         self.ambiguity_margin = ambiguity_margin
         self._ids: list[int] = []
@@ -111,20 +139,22 @@ class AugmentMatcher:
         self._bangs: dict[int, int] = {}
         self._names = dict(names)
         for aid, name in names.items():
-            n = normalize(name)
+            n = self.key(name)
             if not n:
                 continue
             self._ids.append(int(aid))
             self._norm.append(n)
             self._exact.setdefault(n, []).append(int(aid))
-            self._bangs[int(aid)] = bang_count(name)
+            self._bangs[int(aid)] = self.marks(name)
         self._max_len = max((len(n) for n in self._norm), default=0)
+        sizes = Counter(family(n) for n in self._exact) if family else Counter()
+        self._exact_only = {n for n in self._exact if family and sizes[family(n)] > 1}
 
     def _pick(self, ids: list[int], text: str) -> int:
-        """归一化后同名的几个海克斯，按感叹号个数最接近的选。"""
+        """归一化后同名的几个海克斯，按记号（感叹号、加号）个数最接近的选。"""
         if len(ids) == 1:
             return ids[0]
-        b = bang_count(text)
+        b = self.marks(text)
         return min(ids, key=lambda i: (abs(self._bangs.get(i, 0) - b), i))
 
     def name_of(self, augment_id: int) -> str:
@@ -132,12 +162,12 @@ class AugmentMatcher:
 
     # ------------------------------------------------------------------ 单行
     def match_text(self, text: str) -> tuple[int, float] | None:
-        n = normalize(text)
+        n = self.key(text)
         if not n or len(n) > self._max_len + 6:
             return None
         if n in self._exact:  # 精确匹配（包括「邦！」这样的单字名字）
             ids = self._exact[n]
-            exact = len(ids) == 1 or any(self._bangs.get(i) == bang_count(text) for i in ids)
+            exact = len(ids) == 1 or any(self._bangs.get(i) == self.marks(text) for i in ids)
             return self._pick(ids, text), 100.0 if exact else 97.0
         if len(n) < 2:
             return None
@@ -163,7 +193,7 @@ class AugmentMatcher:
     # ------------------------------------------------------------------ 一张卡的几次读数
     def exact(self, text: str, repeated: bool = False) -> int | None:
         """一字不差时返回编号。repeated：图里的名字放了两遍。"""
-        n = normalize(text)
+        n = self.key(text)
         bangs = text
         if repeated and len(n) % 2 == 0 and n[: len(n) // 2] == n[len(n) // 2:]:
             n, bangs = n[: len(n) // 2], text[: len(text) // 2 + 1]
@@ -171,19 +201,19 @@ class AugmentMatcher:
 
     def combine(self, reads: list[tuple[str, bool]], min_score: float = 60.0, margin: float = 12.0) -> tuple[int, float] | None:
         """几次都没读全时，取和各次读数平均最像的名字；和第二名差得不够多就不认，宁可不认也不认错。"""
-        found = [(n, rep) for n, rep in ((normalize(t), rep) for t, rep in reads) if n]
+        found = [(n, rep) for n, rep in ((self.key(t), rep) for t, rep in reads) if n]
         if not found:
             return None
         scored = sorted(((sum(_ratio(n, name * 2 if rep else name) for n, rep in found) / len(found), name) for name in self._exact),
                         reverse=True)
         (best, name), second = scored[0], scored[1][0] if len(scored) > 1 else 0.0
-        if best < min_score or best - second < margin:
+        if best < min_score or best - second < margin or name in self._exact_only:
             return None
-        return self._pick(self._exact[name], next(t for t, _ in reads if normalize(t))), best
+        return self._pick(self._exact[name], next(t for t, _ in reads if self.key(t))), best
 
     # ------------------------------------------------------------------ 整屏
     def detect(self, lines: Iterable[OcrLine], max_cards: int = 3) -> list[DetectedCard]:
-        lines = [ln for ln in lines if normalize(ln.text)]
+        lines = [ln for ln in lines if self.key(ln.text)]
         found: list[DetectedCard] = []
         unmatched: list[OcrLine] = []
         for ln in lines:

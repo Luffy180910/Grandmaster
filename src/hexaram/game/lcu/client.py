@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from hexaram.game.lcu.champ_select import ChampSelectState, parse_session
@@ -81,3 +82,11 @@ class LcuClient:
     def current_summoner(self) -> dict | None:
         data = self.get("/lol-summoner/v1/current-summoner")
         return data if isinstance(data, dict) else None
+
+    def my_tft_matches(self) -> tuple[str, dict] | None:
+        """自己的云顶战绩：(自己的编号, 原文)。只查登录的这个账号，不查别人。"""
+        puuid = (self.current_summoner() or {}).get("puuid")
+        if not isinstance(puuid, str) or not re.fullmatch(r"[\w-]{1,128}", puuid, re.ASCII):
+            return None
+        data = self.get(f"/lol-match-history/v1/products/tft/{puuid}/matches")
+        return (puuid, data) if isinstance(data, dict) else None
