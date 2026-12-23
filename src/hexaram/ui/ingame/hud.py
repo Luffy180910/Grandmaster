@@ -4,8 +4,9 @@
   显示当前英雄、替补席和队友的胜率对比。
 - 出装面板：局内贴在游戏画面左侧，默认阵亡时（可以买装备的时候）显示，也可以用热键常驻。
 - 选海克斯的提示由 :mod:`hexaram.ui.ingame.overlay` 画在每张卡底部。
+- 自动接受的倒数小窗在 :mod:`hexaram.ui.ingame.accept`，打开了自动接受才会出现。
 
-只在目标窗口处于最前面时显示，切到别的程序会自动隐藏。
+前三种只在目标窗口处于最前面时显示，切到别的程序会自动隐藏；倒数小窗一直显示，随时能取消。
 """
 
 from __future__ import annotations
@@ -19,9 +20,11 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 from hexaram.engine import ChampSelectAdvice
 from hexaram.engine.items import BuildAdvice
 from hexaram.geometry import Rect
+from hexaram.services.auto_accept import AcceptState
 from hexaram.services.models import IN_GAME_PHASES
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo, window_info
 from hexaram.ui.icons import IconCache
+from hexaram.ui.ingame.accept import AcceptPrompt
 from hexaram.ui.ingame.passthrough import PassthroughWindow
 from hexaram.ui.theme import Theme, hex_path
 from hexaram.ui.widgets.aram.builds import BuildStrip
@@ -183,7 +186,7 @@ class BuildHud(HudPanel):
 
 # ====================================================================== 调度
 class HudManager(QObject):
-    """根据游戏阶段、窗口位置和设置，决定两个面板显示在哪、是否显示。"""
+    """根据游戏阶段、窗口位置和设置，决定两个面板和倒数小窗显示在哪、是否显示。"""
 
     toggleRequested = Signal()  # 热键线程发出，切换出装面板常驻
 
@@ -195,12 +198,15 @@ class HudManager(QObject):
         self.window_finder = window_finder
         self.champ = ChampSelectHud(theme, icons)
         self.build = BuildHud(theme, icons, self.s.hud_build_hotkey)
+        self.accept = AcceptPrompt(theme)
         self._has_champ = False
         self._has_build = False
         self.pinned = False
         controller.champSelectChanged.connect(self._on_champ)
         controller.buildChanged.connect(self._on_build)
         controller.clientChanged.connect(lambda _snap: self.refresh())  # 阶段、阵亡状态变化时立即刷新
+        controller.auto_accept.changed.connect(self._on_accept)
+        self.accept.cancelled.connect(controller.auto_accept.cancel)
         self.toggleRequested.connect(self.toggle_build)
         self.timer = QTimer(self)
         self.timer.setInterval(400)
@@ -215,6 +221,13 @@ class HudManager(QObject):
         name = self.c.dataset.champion_name(advice.champion_id) if (advice and self.c.dataset) else ""
         self._has_build = self.build.set_advice(advice, name)
         self.refresh()
+
+    def _on_accept(self, state: AcceptState | None) -> None:
+        if state is None:
+            self.accept.hide()
+            return
+        client = self.window_finder(CLIENT_WINDOW_CLASS)
+        self.accept.show_state(state, client.rect if client else None)
 
     def toggle_build(self) -> None:
         self.pinned = not self.pinned
@@ -252,8 +265,9 @@ class HudManager(QObject):
         self.theme.set_look(accent, "dark")
         for w in (self.champ, self.build):
             w.update()
+        self.accept.restyle()
 
     def close(self) -> None:
         self.timer.stop()
-        self.champ.close()
-        self.build.close()
+        for w in (self.champ, self.build, self.accept):
+            w.close()

@@ -7,7 +7,7 @@
 - ``services``  后台服务：读客户端、截屏识别的时机、数据和程序更新、一局游戏的进展
 - ``engine``    推荐计算：海克斯评分、重随期望、换人、出装
 - ``vision``    截屏、文字识别、卡名匹配
-- ``game``      客户端和游戏内的本地接口（只读）
+- ``game``      客户端和游戏内的本地接口（除了接受对局，只读）
 - ``data``      统计数据的下载、校验与加载（来自 github.com/czgreat/aramhex-data）
 - ``system``    操作系统：找窗口、热键、只开一个程序、自动更新
 - ``geometry``、``config``、``version``  各层共用的基础
@@ -15,7 +15,7 @@
 ``engine``、``vision``、``game``、``data`` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何平台上测试。
 """
 
-__version__ = "0.18.0"
+__version__ = "0.19.0"
 
 MAYHEM_QUEUE_IDS = (2400,)
 MAYHEM_GAME_MODE = "KIWI"
