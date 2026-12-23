@@ -39,6 +39,7 @@ def catalog_rows():
         unit("DA_SeraphineIndie19", "萨勒芬妮", 2, "DA_SeraphineIndie19_UniqueTrait"),
         unit("DA_Dummy19", "训练假人", 1),  # 没有羁绊：不是能玩的弈子
         unit("DA_Clone19", "克隆体", 0, "DA_KDA19"),  # 0 费的召唤物
+        unit("DA_Leona19", "蕾欧娜", 4, "DA_KDA19", chessRole="魔法坦克"),
         *(unit(f"DA_Filler{chr(65 + i // 26)}{chr(65 + i % 26)}19", f"路人{i}", 1 + i % 5, "DA_KDA19") for i in range(50)),
     ]
     race = [
@@ -56,6 +57,8 @@ def catalog_rows():
         equip("DA_InfinityEdge", "无尽之刃", 2, "DA_Component_BFSword,DA_Component_SparringGloves"),
         equip("DA_KDA19_Emblem", "K/DA纹章", 5, race="DA_KDA19"),
         equip("DA_Arcanist19_Emblem", "法师纹章", 2, "DA_Component_BFSword,DA_Component_SparringGloves", job="DA_Arcanist19"),
+        *(equip(f"DA_Craft{i}", f"成装{i}", 2, "DA_Component_BFSword,DA_Component_SparringGloves") for i in range(1, 6)),
+        equip("DA_ThiefsGloves", "窃贼手套", 2, "DA_Component_SparringGloves,DA_Component_SparringGloves"),
         *(equip(f"DA_Item{i}", f"装备{i}", 6) for i in range(60)),
     ]
     hexes = [hexbuff("DA_AdvancedLoan", "高级贷款", 2), hexbuff("DA_LevelUp", "升级咯！", 3),

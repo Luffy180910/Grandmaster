@@ -18,11 +18,11 @@
 | `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
 | `ui/` | `window` 拼装；`pages/` 一页一个文件；`shell/` 侧栏和英雄页头；`widgets/` 自绘控件；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
 | `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
-| `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比 | 纯 Python |
+| `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`tft` 云顶阵容和装备排行 | 纯 Python |
 | `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
-| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999） | **只允许只读 GET** |
+| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶 | **只允许只读 GET** |
 | `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、安装包自带数据、`Dataset`、图标地址规则 | 纯 Python + requests |
-| `data/tft/` | 云顶资料：`source` 下载和缓存、`tencent` 解析官网文件、`model` 数据结构和查找 | 同上；只有资料，没有胜率 |
+| `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统一两个统计来源的格式，`stats_source` 下载和选用 | 同上 |
 | `system/` | `windows` 找窗口和防截屏、`hotkey`、`single_instance`、`updater`（Velopack） | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
 | `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
 
@@ -33,8 +33,9 @@
 1. **只读，不自动操作**：只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不模拟键鼠、不自动选人或选海克斯。
 2. **不查别人**：没有作者明确同意，不做队友战绩查询；不保存其他玩家的身份信息；不批量抓取腾讯的非公开接口。
 3. **数据协议**：aramhex-data 不可商用，分发时保留署名和协议文件（`packaging/bundle_data.py` 已处理）。
-4. **仓库是公开的**：不提交版权图片（作者头像只在本机设置里选；英雄头像、海克斯和装备图标只在打包时下载进安装包；带官方图标的截图也不提交）、密钥和个人信息。
-5. **网络**：使用者在国内，GitHub 经常连不上。任何联网都必须在后台线程、有短的连接超时，并且不能阻塞读客户端和截屏识别（`services/workers.py` 里联网、读客户端、截屏识别是三个独立线程池）。
+4. **云顶不做局内提示**：Riot 允许开局前就定好的固定推荐，不允许随局内情况变化的建议，也不能追踪对手。云顶只做赛前查询，不要加悬浮面板、截屏识别或「现在该拿什么」。
+5. **仓库是公开的**：不提交版权图片（作者头像只在本机设置里选；英雄头像、海克斯和装备图标只在打包时下载进安装包；带官方图标的截图也不提交）、密钥和个人信息。
+6. **网络**：使用者在国内，GitHub 经常连不上。任何联网都必须在后台线程、有短的连接超时，并且不能阻塞读客户端和截屏识别（`services/workers.py` 里联网、读客户端、截屏识别是三个独立线程池）。
 
 ## 4. 数据与统计口径
 
@@ -56,6 +57,13 @@
   - 推荐阵容的评级（SS / S / A）是作者人工评的，不是胜率。打法文字归作者，显示时要带作者名，不要打包进安装包。
   - 官网的胜率阵容用的是没有公开的内部接口（`mlol.qt.qq.com`），按第 3 节第 2 条不用。
   - 文件格式变了时 `sync` 会报错并保留旧资料；推送到 `feat/tft…` 分支，`云顶资料检查` 会用真实文件测一遍。
+- **云顶统计**（`data/tft/stats*.py`、`engine/tft.py`、`tools/tft_collect/`）：
+  - 自己采集的和 tftstats 是**同一批高分段对局，绝不能相加**，只能选一个。`choose()`：自己的满 3000 局、版本不落后时优先。
+  - tftstats 没有写使用许可：只在使用者电脑上联网读取和缓存，不提交、不打包、不经镜像转存，测试里用编的数字。
+  - 采集只留计数和对局编号，不留玩家编号和名字（有测试）。密钥只从环境变量 `RIOT_API_KEY` 读，不写进日志和文件。
+  - 接口不告诉一局是哪个版本，只能看时间。**云顶每出一个新版本，都要在 `tools/tft_collect/patches.json` 加一行**，开始时间留出一两天给各大区更新；忘了加时满 20 天自动停采。
+  - 阵容按弈子构成分，不看星级、等级、名次，否则「凑成了的」会自成一组，名次虚高。装备只和同一弈子常做的（≥ 5%）同类装备比：少见的装备多半是后期顺手挂的，名次好看不代表强。
+  - 档位按修正后的平均名次：S ≤ 4.30、A ≤ 4.45、B ≤ 4.60、C ≤ 4.85。
 - **改算法前**先看 `tests/engine/` 下的测试，保证阈值和不变量不被破坏。
 
 ## 5. 以前试过、没有合并的方向
@@ -80,6 +88,8 @@ hexaram ocr-test 截图.png --crop
 hexaram tft update                                   # 云顶资料：下载、查询、官方推荐阵容
 hexaram tft show 阿狸
 hexaram tft lineups --unit 阿狸
+hexaram tft comps                                    # 云顶阵容排行；items 阿狸 看装备
+RIOT_API_KEY=... python -m tools.tft_collect --out stats --minutes 10   # 采集云顶对局
 ```
 
 - 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，两套外观、最小窗口（`--width 1080 --height 640`）都看一遍，「放不下的文字」要是 0 处。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。

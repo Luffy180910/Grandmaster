@@ -1,0 +1,117 @@
+"""云顶界面：切换模式、阵容列表、弈子详情。"""
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from tests.data.tft import raw, stats_raw  # noqa: E402
+from tests.helpers import FakeHttp, wait_for  # noqa: E402
+
+
+@pytest.fixture
+def window(qapp, tmp_path, monkeypatch):
+    from hexaram.config import Settings
+    from hexaram.data.tft import TftSource
+    from hexaram.data.tft.stats_source import StatsSource
+    from hexaram.services.controller import Controller
+    from hexaram.ui import window as mw
+
+    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    monkeypatch.setattr("hexaram.ui.icons.IconCache._request", lambda self, url: None)
+    root = tmp_path / "data" / "tft"
+    catalog = TftSource(root, FakeHttp(raw.serve(comps=raw.lineups()))).sync().catalog
+    StatsSource(root / "stats", FakeHttp(stats_raw.serve())).sync_tftstats(catalog)
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
+    saved = []
+    settings.save = lambda *a, **k: saved.append(settings.mode)
+    controller = Controller(settings)
+    w = mw.MainWindow(controller)
+    w.saved = saved
+    yield w
+    controller.shutdown()
+    w.close()
+
+
+def open_tft(w):
+    w.sidebar.game_mode.buttons["tft"].click()
+    assert wait_for(lambda: w.c.tft.stats is not None)
+
+
+def test_modes_show_their_own_pages(window):
+    w = window
+    names = lambda: [b.text() for b in w.sidebar.nav_buttons if not b.isHidden()]  # noqa: E731
+    assert names() == ["英雄", "海克斯", "出装", "设置"]
+    assert w.c.tft.catalog is None  # 没切过去就不读云顶数据
+    open_tft(w)
+    assert names() == ["阵容", "弈子", "设置"] and w.stack.currentIndex() == 3
+    assert w.saved == ["tft"] and not w.champion_bar.isVisible()
+    assert w.sidebar.st_data.isHidden() and "19.2" in w.sidebar.st_tft.text.text()
+    w.sidebar.game_mode.buttons["aram"].click()
+    assert names() == ["英雄", "海克斯", "出装", "设置"] and w.stack.currentIndex() == 0
+
+
+def test_follow_client_only_on_change(window):
+    from hexaram.services.models import ClientSnapshot
+
+    w = window
+    lobby = lambda q: ClientSnapshot(lcu_connected=True, phase="Lobby", queue_id=q)  # noqa: E731
+    w.c.game.apply(lobby(1100))
+    assert w.game_mode == "tft" and w.saved == []  # 跟着切过去的不改设置
+    w.set_game_mode("aram")
+    w.c.game.apply(lobby(1100))
+    assert w.game_mode == "aram"  # 自己切回来以后，不会又被拉走
+    w.c.game.apply(lobby(420))
+    assert w.game_mode == "aram"
+    w.s.follow_client = False
+    w.c.game.apply(lobby(1100))
+    assert w.game_mode == "aram"
+
+
+def test_comps_page(window):
+    w = window
+    open_tft(w)
+    page = w.tft_comps
+    assert "K/DA 阿狸" in page.verdict.text() and "4.20" in page.verdict.text()
+    assert [(r.badge, r.title) for r in page.rows] == [("S", "K/DA 阿狸"), ("D", "K/DA 萨勒芬妮")]
+    from hexaram.ui.widgets.tft import Board
+
+    assert not page.findChildren(Board)
+    page.rows[0].clicked.emit()
+    board = page.findChildren(Board)[0]
+    assert set(board.at) == {(4, 1), (1, 4)} and page.rows[0].opened
+    page.rows[0].clicked.emit()
+    assert not page.rows[0].opened
+    page.rows[1].clicked.emit()  # 没有相近的官方阵容也不报错
+    page.tabs.buttons["official"].click()
+    assert page.list_box.count() == 1  # 换列表时旧的全部清掉
+    assert page.rows[0].title == "测试阵容" and page.rows[0].numbers[1] == ("S", "外服档位")
+    assert "tftstats" in page.credit.text() and "Riot Games" in page.credit.text()
+    w.grab()
+
+
+def test_units_page(window):
+    w = window
+    open_tft(w)
+    w.show_page(4)
+    page = w.tft_units
+    assert [g[0] for g in page.wall.groups()][:2] == ["1 费", "2 费"]
+    page.search.setText("阿狸")
+    page.search.returnPressed.emit()
+    from hexaram.ui.widgets.tft import RatingRow
+
+    rows = [r.items[0].name for r in page.findChildren(RatingRow) if len(r.items) == 1]
+    assert rows == ["成装1", "无尽之刃", "装备3"] and page.wall_box.isHidden()
+    w.grab()
+    page.open_unit("DA_Leona19")  # 没有统计数据的弈子
+    w.grab()
+    page.show_wall()
+    assert not page.wall_box.isHidden()
+
+
+def test_without_stats_only_official(qapp, window):
+    w = window
+    open_tft(w)
+    w.c.tft._loaded.emit(w.c.tft.catalog, {}, "统计数据下载失败")
+    assert w.tft_comps.view == "official" and w.tft_comps.tabs.isHidden()
+    assert w.tft_comps.rows[0].numbers == [("—", "外服少见")]
+    assert "失败" in w.sidebar.st_tft.text.text()

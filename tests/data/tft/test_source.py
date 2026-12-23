@@ -5,7 +5,8 @@ import pytest
 from hexaram.app.cli import main
 from hexaram.data.tft import TftDataError, TftSource
 from hexaram.data.tft.source import CATALOG_URL
-from tests.data.tft import raw
+from hexaram.data.tft.stats_source import StatsSource
+from tests.data.tft import raw, stats_raw
 from tests.helpers import FakeHttp
 
 
@@ -70,3 +71,14 @@ def test_cli(tmp_path, capsys):
     assert "★阿狸" in out and "某作者" in out and "不是胜率" in out
     with pytest.raises(SystemExit):
         main([*base, "show", "没有这个"])
+
+
+def test_cli_stats(tmp_path, capsys):
+    catalog = TftSource(tmp_path, FakeHttp(raw.serve(comps=raw.lineups()))).sync().catalog
+    StatsSource(tmp_path / "stats", FakeHttp(stats_raw.serve())).sync_tftstats(catalog)
+    base = ["tft", "--dir", str(tmp_path)]
+    assert main([*base, "comps"]) == 0
+    out = capsys.readouterr().out
+    assert "[S] 4.20" in out and "K/DA 阿狸" in out and "tftstats" in out
+    assert main([*base, "items", "阿狸"]) == 0
+    assert "+0.20 名" in capsys.readouterr().out

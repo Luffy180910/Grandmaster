@@ -1,16 +1,36 @@
-"""云顶的命令行：``hexaram tft update``、``tft units``、``tft show 阿狸``、``tft lineups``。"""
+"""云顶的命令行：``hexaram tft update``、``units``、``show 阿狸``、``lineups``、``comps``、``items 阿狸``。"""
 
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from hexaram.config import Settings
 from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, Lineup, TftDataError, TftSource, Unit
 from hexaram.data.tft.source import ATTRIBUTION
+from hexaram.data.tft.stats import SOURCE_LABELS, TftStats
+from hexaram.data.tft.stats_source import StatsSource, choose
+from hexaram.engine.tft import rate_builds, rate_comps, rate_items
+
+
+def _root(args, settings: Settings) -> Path:
+    return Path(args.dir) if args.dir else settings.resolved_data_dir() / "tft"
 
 
 def _source(args, settings: Settings) -> TftSource:
-    return TftSource(args.dir or settings.resolved_data_dir() / "tft")
+    return TftSource(_root(args, settings))
+
+
+def _stats(args, settings: Settings, catalog: Catalog) -> TftStats:
+    source = StatsSource(_root(args, settings) / "stats")
+    prefer = args.source or settings.tft_stats_source
+    stats = choose(source.load_all(catalog), catalog, prefer)
+    if stats is None:
+        got, errors = source.sync(catalog)
+        stats = choose(got, catalog, prefer)
+        if stats is None:
+            raise SystemExit("没有统计数据：\n" + "\n".join(errors.values()))
+    return stats
 
 
 def _catalog(args, settings: Settings) -> Catalog:
@@ -44,6 +64,13 @@ def cmd_update(args, settings: Settings) -> int:
     print("  强化符文：" + _count((a.tier for a in c.augments.values()), AUGMENT_TIERS))
     for w in c.warnings:
         print("  注意：" + w)
+    got, errors = StatsSource(_root(args, settings) / "stats").sync(c)
+    used = choose(got, c, settings.tft_stats_source)
+    for name, s in got.items():
+        note = "，连不上，用的是缓存" if name in errors else ""
+        print(f"统计：{s.describe()}（{len(s.comps)} 套阵容、{len(s.units)} 个弈子{note}）" + ("  ← 正在用" if s is used else ""))
+    for name in errors.keys() - got.keys():
+        print(f"统计：{SOURCE_LABELS[name]}还没有数据，或者连不上")
     print(f"目录：{result.directory}\n{ATTRIBUTION}")
     return 0
 
@@ -122,9 +149,41 @@ def cmd_lineups(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_comps(args, settings: Settings) -> int:
+    c = _catalog(args, settings)
+    stats = _stats(args, settings, c)
+    for r in rate_comps(stats, c)[: args.top]:
+        p = r.comp.place
+        like = f"  ≈ 官方{r.lineup.name}" if r.lineup else ""
+        print(f"[{r.tier}] {r.avg:.2f}±{r.margin:.2f}  前四 {p.top4:.0%}  {p.n:>6,} 局  {r.name}{'（赌三星）' if r.comp.reroll else ''}{like}")
+    print(stats.describe())
+    return 0
+
+
+def cmd_items(args, settings: Settings) -> int:
+    c = _catalog(args, settings)
+    stats = _stats(args, settings, c)
+    units = c.units_named(args.name)
+    if not units:
+        raise SystemExit(f"找不到弈子「{args.name}」")
+    for u in units:
+        record = stats.units.get(u.id)
+        if record is None:
+            print(f"{u.name}：没有统计数据")
+            continue
+        print(f"{u.name}：平均第 {record.place.avg:.2f} 名，{record.place.n:,} 局")
+        for title, rows in (("成装", rate_items(record, c)), ("三件套", rate_builds(record, c))):
+            for r in rows[: args.top]:
+                names = " + ".join(c.items[i].name for i in r.items)
+                print(f"  {title}  {r.gain:+.2f} 名  占 {r.share:.0%}  {names}")
+    print(stats.describe())
+    return 0
+
+
 def add_parser(sub) -> None:
     p: argparse.ArgumentParser = sub.add_parser("tft", help="云顶之弈资料")
     p.add_argument("--dir", help="资料缓存目录（默认在程序数据目录的 tft 下）")
+    p.add_argument("--source", choices=list(SOURCE_LABELS), help="用哪个来源的统计数据（默认读设置）")
     tft = p.add_subparsers(dest="tft_cmd", required=True)
     tft.add_parser("update", help="下载 / 更新云顶资料").set_defaults(func=cmd_update)
     s = tft.add_parser("units", help="弈子列表")
@@ -137,3 +196,10 @@ def add_parser(sub) -> None:
     s.add_argument("--unit", help="只看包含这个弈子的")
     s.add_argument("--top", type=int, default=10)
     s.set_defaults(func=cmd_lineups)
+    s = tft.add_parser("comps", help="阵容排行（外服高分段的平均名次）")
+    s.add_argument("--top", type=int, default=20)
+    s.set_defaults(func=cmd_comps)
+    s = tft.add_parser("items", help="某个弈子的装备排行")
+    s.add_argument("name")
+    s.add_argument("--top", type=int, default=8)
+    s.set_defaults(func=cmd_items)

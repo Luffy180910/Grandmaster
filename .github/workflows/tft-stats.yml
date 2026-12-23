@@ -1,0 +1,67 @@
+name: 云顶数据采集
+
+# 用 Riot 官方接口采集外服高分段的云顶排位，汇总后放到 tft-stats 分支，程序从那里下载。
+# 需要在 Settings → Secrets and variables → Actions 里新建 RIOT_API_KEY；没有配置时什么都不做。
+# 密钥只在运行时放进请求头，不写进日志、分支和安装包。开发者密钥 24 小时过期，要用登记项目后的个人密钥。
+on:
+  schedule:
+    - cron: "23 5,17 * * *"
+  push:
+    branches: ["feat/tft**"]
+    paths: ["tools/tft_collect/**", ".github/workflows/tft-stats.yml"]
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 采集多少分钟
+        default: "90"
+
+concurrency:
+  group: tft-stats
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      PYTHONIOENCODING: utf-8
+      RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+      # 分支上推送只试采几分钟
+      MINUTES: ${{ inputs.minutes || (github.event_name == 'push' && '10' || '90') }}
+    steps:
+      - name: 检查密钥
+        id: key
+        run: |
+          if [ -n "$RIOT_API_KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::没有配置 RIOT_API_KEY，这次不采集"; fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok
+      - uses: actions/setup-python@v5
+        if: steps.key.outputs.ok
+        with:
+          python-version: "3.12"
+      - name: 取回上次的累计
+        if: steps.key.outputs.ok
+        run: |
+          python -m pip install -q -e .
+          mkdir -p "$RUNNER_TEMP/stats"
+          if git fetch -q --depth 1 origin tft-stats; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/stats"; fi
+          ls -la "$RUNNER_TEMP/stats"
+      - name: 采集
+        if: steps.key.outputs.ok
+        run: python -m tools.tft_collect --out "$RUNNER_TEMP/stats" --minutes "$MINUTES"
+      - name: 放到 tft-stats 分支
+        if: steps.key.outputs.ok
+        run: |
+          cd "$RUNNER_TEMP/stats"
+          [ -f latest.json ] || { echo "还没有数据"; exit 0; }
+          cp "$GITHUB_WORKSPACE/tools/tft_collect/BRANCH_README.md" README.md
+          # 每次只留一个提交：累计文件每天都变，留历史会让仓库越来越大
+          git init -q -b tft-stats && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "云顶数据 $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" \
+            push -q --force "https://github.com/${{ github.repository }}.git" tft-stats

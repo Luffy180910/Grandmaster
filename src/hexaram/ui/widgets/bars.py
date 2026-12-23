@@ -20,7 +20,8 @@ def delta_axis(r: QRectF, deltas: list[float], min_span: float = 4.0) -> tuple[f
     return zero, per
 
 
-def paint_delta_bar(p: QPainter, t: Theme, r: QRectF, delta: float, zero: float, per: float, alpha: int = 255) -> None:
+def paint_delta_bar(p: QPainter, t: Theme, r: QRectF, delta: float, zero: float, per: float, alpha: int = 255,
+                    fmt: str = "{:+.1f}%") -> None:
     """从零点向左右伸展的横条，数字写在条的末端外侧。"""
     cy = r.center().y()
     p.setPen(QPen(t.color("line"), 1))
@@ -34,6 +35,7 @@ def paint_delta_bar(p: QPainter, t: Theme, r: QRectF, delta: float, zero: float,
     p.setFont(t.font("num", 13, QFont.DemiBold))
     p.setPen(color)
     if delta >= 0:
-        p.drawText(QRectF(zero + length + 7, r.y(), BAR_NUM_W, r.height()), Qt.AlignLeft | Qt.AlignVCenter, f"{delta:+.1f}%")
+        p.drawText(QRectF(zero + length + 7, r.y(), BAR_NUM_W, r.height()), Qt.AlignLeft | Qt.AlignVCenter, fmt.format(delta))
     else:
-        p.drawText(QRectF(zero - length - 7 - BAR_NUM_W, r.y(), BAR_NUM_W, r.height()), Qt.AlignRight | Qt.AlignVCenter, f"{delta:+.1f}%")
+        p.drawText(QRectF(zero - length - 7 - BAR_NUM_W, r.y(), BAR_NUM_W, r.height()), Qt.AlignRight | Qt.AlignVCenter,
+                   fmt.format(delta))

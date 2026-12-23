@@ -9,12 +9,13 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from hexaram.config import Settings
 from hexaram.game.lcu import LcuAccessDenied, LcuClient, find_credentials
 from hexaram.game.live import LiveClient
-from hexaram.services.models import IN_GAME_PHASES, ClientSnapshot
+from hexaram.services.models import IN_GAME_PHASES, PRE_GAME_PHASES, ClientSnapshot
 from hexaram.services.workers import Workers
 
 POLL_IDLE_MS = 1000
 POLL_CHAMP_SELECT_MS = 400  # 选人阶段读得勤一点，换英雄、重随后胜率马上跟上
 POLL_IN_GAME_MS = 500  # 游戏里读得勤一点，阵亡后尽快开始识别三选一
+QUEUE_REFRESH_S = 3.0  # 房间里可能随时换队列，隔这么久重读一次
 
 
 class GameWatcher(QObject):
@@ -31,6 +32,7 @@ class GameWatcher(QObject):
         self._last_cred_try = 0.0
         self._busy = False
         self._queue_checked = False  # 这次选人已经读过队列，不用每次都读
+        self._last_queue_read = 0.0
         self._timer = QTimer(self)
         self._timer.setInterval(POLL_IDLE_MS)
         self._timer.timeout.connect(self.poll)
@@ -83,6 +85,12 @@ class GameWatcher(QObject):
                 snap.queue_id = lcu.queue_id()
                 if snap.owned_champions is None:
                     snap.owned_champions = lcu.owned_champion_ids()
+        elif snap.phase in PRE_GAME_PHASES:
+            prev = self.snapshot
+            fresh = prev.phase in PRE_GAME_PHASES and time.time() - self._last_queue_read < QUEUE_REFRESH_S
+            if not fresh:
+                self._last_queue_read = time.time()
+            snap.queue_id = prev.queue_id if fresh else lcu.queue_id()
         elif snap.phase in IN_GAME_PHASES:
             # 中途打开本程序时选人阶段没拿到队列，这里补一次
             snap.queue_id = self.snapshot.queue_id or lcu.queue_id()
@@ -95,6 +103,7 @@ class GameWatcher(QObject):
         if snap.queue_id is None and selecting:
             snap.queue_id = prev.queue_id
         self._queue_checked = selecting and (self._queue_checked or snap.queue_id is not None)
+        snap.mode = snap.detect(self.settings.queue_ids, self.settings.tft_queue_ids)
         self.snapshot = snap
         self._timer.setInterval(POLL_CHAMP_SELECT_MS if selecting else POLL_IN_GAME_MS if snap.in_game else POLL_IDLE_MS)
         self.changed.emit(snap, prev)

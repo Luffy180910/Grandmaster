@@ -1,4 +1,4 @@
-"""主窗口：左侧侧栏 + 右侧四个页面。这里只负责拼装，以及把服务的变化分发给各个页面。"""
+"""主窗口：左侧侧栏 + 右侧的页面，分大乱斗和云顶两个模式。这里只负责拼装，以及把服务的变化分发给各个页面。"""
 
 from __future__ import annotations
 
@@ -19,11 +19,15 @@ from hexaram.ui.pages.base import PAGE_MAX_WIDTH, Page
 from hexaram.ui.pages.builds import BuildsPage
 from hexaram.ui.pages.heroes import HeroesPage
 from hexaram.ui.pages.settings import SettingsPage
+from hexaram.ui.pages.tft_comps import TftCompsPage
+from hexaram.ui.pages.tft_units import TftUnitsPage
 from hexaram.ui.shell.champion_bar import ChampionBar
-from hexaram.ui.shell.sidebar import Sidebar
+from hexaram.ui.shell.sidebar import ARAM, TFT, Sidebar
 from hexaram.ui.theme import Theme, app_icon, resolve_avatar, style_titlebar
 
-HEROES, AUGMENTS, BUILDS, SETTINGS = range(4)
+HEROES, AUGMENTS, BUILDS, TFT_COMPS, TFT_UNITS, SETTINGS = range(6)
+PAGE_MODES = (ARAM, ARAM, ARAM, TFT, TFT, "")  # 设置页两个模式都有
+HOME = {ARAM: HEROES, TFT: TFT_COMPS}
 
 
 def _scrollable(page: Page) -> QScrollArea:
@@ -51,9 +55,13 @@ class MainWindow(QMainWindow):
         self.heroes = HeroesPage(ctx)
         self.augments = AugmentsPage(ctx)
         self.builds = BuildsPage(ctx)
+        self.tft_comps = TftCompsPage(ctx)
+        self.tft_units = TftUnitsPage(ctx)
         self.settings_page = SettingsPage(ctx)
-        pages: list[Page] = [self.heroes, self.augments, self.builds, self.settings_page]
-        self.sidebar = Sidebar(ctx, [p.accessibleName() for p in pages])
+        pages: list[Page] = [self.heroes, self.augments, self.builds, self.tft_comps, self.tft_units, self.settings_page]
+        self.sidebar = Sidebar(ctx, [(p.accessibleName(), mode) for p, mode in zip(pages, PAGE_MODES)])
+        self.game_mode = ""
+        self._client_mode: str | None = None  # 客户端里上一次看到的模式
         self.champion_bar = ChampionBar(ctx)
 
         root = QWidget()
@@ -81,7 +89,7 @@ class MainWindow(QMainWindow):
 
         self._connect_pages()
         self._connect_services()
-        self.show_page(HEROES)
+        self.set_game_mode(self.s.mode)
         self.apply_profile()
         self.apply_look()
         if controller.dataset:
@@ -89,6 +97,7 @@ class MainWindow(QMainWindow):
 
     def _connect_pages(self) -> None:
         self.sidebar.pageClicked.connect(self.show_page)
+        self.sidebar.gameModeClicked.connect(self._pick_game_mode)
         self.sidebar.modeClicked.connect(
             lambda: self.settings_page.set_appearance("light" if self.theme.mode == "dark" else "dark"))
         self.heroes.picked.connect(self._open_champion)
@@ -109,9 +118,34 @@ class MainWindow(QMainWindow):
         c.historyChanged.connect(self.augments.show_history)
         c.buildChanged.connect(self.builds.show_advice)
         c.data.bandGapsChanged.connect(self._on_band_gaps)
+        c.tft.changed.connect(self.tft_comps.refresh)
+        c.tft.changed.connect(self.tft_units.refresh)
         c.scan.ocrErrorChanged.connect(self.settings_page.show_ocr_error)
         c.updates.changed.connect(self.sidebar.show_update)
         c.updates.changed.connect(self.settings_page.show_update)
+
+    # ================================================================== 模式
+    def set_game_mode(self, mode: str) -> None:
+        mode = mode if mode in HOME else ARAM
+        if mode == self.game_mode:
+            return
+        self.game_mode = mode
+        self.sidebar.set_game_mode(mode)
+        self.show_page(HOME[mode])
+        if mode == TFT:
+            self.c.tft.start()
+
+    def _pick_game_mode(self, mode: str) -> None:
+        self.s.mode = mode  # 自己点的才记住，下次打开还是这个；跟着客户端切过去的不记
+        self.s.save()
+        self.set_game_mode(mode)
+
+    def _follow_client(self, mode: str | None) -> None:
+        """客户端进了另一个模式的房间就跟过去。只在变化的那一下切，之后自己点回来不会又被切走。"""
+        if mode != self._client_mode:
+            self._client_mode = mode
+            if self.s.follow_client and mode in HOME:
+                self.set_game_mode(mode)
 
     # ================================================================== 翻页和外观
     def show_page(self, index: int) -> None:
@@ -181,7 +215,8 @@ class MainWindow(QMainWindow):
         self._champion_changed()
         self.augments.refresh_owned()
 
-    def _on_client(self, _snap: ClientSnapshot) -> None:
+    def _on_client(self, snap: ClientSnapshot) -> None:
+        self._follow_client(snap.mode)
         combo, cid = self.champion_bar.combo, self.c.champion_id
         if cid is not None and combo.currentData() != cid and combo.findData(cid) >= 0:
             self._champion_changed()

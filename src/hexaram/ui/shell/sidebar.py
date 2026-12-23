@@ -7,17 +7,21 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from hexaram.ui.context import UiContext
-from hexaram.ui.widgets.basic import label
+from hexaram.ui.widgets.basic import Segmented, label
 from hexaram.ui.widgets.icons import HexAvatar
 from hexaram.ui.widgets.rail import ModeButton, NavButton, StatusRow
 from hexaram.version import app_version
+
+ARAM, TFT = "aram", "tft"
 
 
 class Sidebar(QWidget):
     pageClicked = Signal(int)
     modeClicked = Signal()  # 深浅切换
+    gameModeClicked = Signal(str)  # 大乱斗 / 云顶
 
-    def __init__(self, ctx: UiContext, pages: list[str]) -> None:
+    def __init__(self, ctx: UiContext, pages: list[tuple[str, str]]) -> None:
+        """pages：每页的名字和所属的模式，模式为空表示两边都有。"""
         super().__init__()
         self.c = ctx.controller
         self.s = ctx.settings
@@ -46,12 +50,22 @@ class Sidebar(QWidget):
         profile.addWidget(self.avatar, 0, Qt.AlignTop)
         profile.addLayout(names, 1)
         lay.addLayout(profile)
-        lay.addSpacing(26)
+        lay.addSpacing(20)
+
+        self.game_mode = Segmented([(ARAM, "大乱斗"), (TFT, "云顶")], ARAM)
+        self.game_mode.changed.connect(self.gameModeClicked)
+        switch = QHBoxLayout()
+        switch.setContentsMargins(16, 0, 12, 0)
+        switch.addWidget(self.game_mode)
+        switch.addStretch(1)
+        lay.addLayout(switch)
+        lay.addSpacing(12)
 
         nav = QVBoxLayout()
         nav.setSpacing(2)
         self.nav_buttons: list[NavButton] = []
-        for i, name in enumerate(pages):
+        self.page_modes = [mode for _, mode in pages]
+        for i, (name, _) in enumerate(pages):
             btn = NavButton(t, name)
             btn.clicked.connect(lambda _=False, k=i: self.pageClicked.emit(k))
             nav.addWidget(btn)
@@ -60,9 +74,10 @@ class Sidebar(QWidget):
         lay.addStretch(1)
 
         self.st_data = StatusRow(t, "数据")
+        self.st_tft = StatusRow(t, "云顶数据")
         self.st_lcu = StatusRow(t, "客户端")
         self.st_ocr = StatusRow(t, "截屏识别")
-        for row in (self.st_data, self.st_lcu, self.st_ocr):
+        for row in (self.st_data, self.st_tft, self.st_lcu, self.st_ocr):
             lay.addWidget(row)
         lay.addSpacing(12)
 
@@ -100,6 +115,15 @@ class Sidebar(QWidget):
         wrap.addWidget(self.btn_update)
         lay.addLayout(wrap)
 
+    def set_game_mode(self, mode: str) -> None:
+        """只显示这个模式的页面和状态。"""
+        self.game_mode.set_current(mode)
+        for b, owner in zip(self.nav_buttons, self.page_modes):
+            b.setVisible(owner in ("", mode))
+        self.st_tft.setVisible(mode == TFT)
+        for row in (self.st_data, self.st_ocr):
+            row.setVisible(mode == ARAM)
+
     def set_page(self, index: int) -> None:
         for i, b in enumerate(self.nav_buttons):
             b.setChecked(i == index)
@@ -121,6 +145,8 @@ class Sidebar(QWidget):
                 state = "warn" if ("下载" in message or "正在" in message) else "ok"
             # 侧栏很窄：常规、全体是默认情况，不写；完整内容在悬停提示里
             self.st_data.set_status(message.replace(" 常规", "").replace("，全体", ""), state, message)
+        elif key == "tft":
+            self.st_tft.set_status(message, "error" if "失败" in message else "warn" if "正在" in message else "ok")
         elif key == "lcu":
             state = "ok" if "已连接" in message else ("warn" if ("管理员" in message or "断开" in message) else "off")
             self.st_lcu.set_status(message, state)

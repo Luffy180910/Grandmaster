@@ -86,7 +86,7 @@ class HexIcon(QWidget):
         super().__init__()
         self.theme, self.icons, self.zoom = theme, icons, zoom
         self.url = self.text = ""
-        self.ring: str | None = None  # 主题颜色名，或 "rarity:gold" 这样的稀有度
+        self.ring: str | None = None  # 主题颜色名，或 "rarity:gold"（海克斯稀有度）、"cost:4"（云顶费用）
         self.empty = True
         self.setFixedSize(size, size)
         if icons is not None:
@@ -117,6 +117,8 @@ class HexIcon(QWidget):
             if self.ring and self.ring.startswith("rarity:"):
                 ring = t.rarity_color(self.ring.split(":", 1)[1])
                 fill = QColor(t.hud().color("deck"))  # 海克斯图标是浅色线条，两种模式都放在深色底上
+            elif self.ring and self.ring.startswith("cost:"):
+                ring = t.cost_color(int(self.ring.split(":", 1)[1]))
             elif self.ring:
                 ring = t.color(self.ring)
             paint_hex_icon(p, t, self.icons, self.url, c, r, self.text, ring, 2.0, zoom=self.zoom, fill=fill)

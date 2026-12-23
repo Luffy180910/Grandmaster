@@ -57,7 +57,7 @@ def fill_with_pixmap(p: QPainter, path: QPainterPath, pm: QPixmap, zoom: float =
 
 
 def paint_tier_badge(p: QPainter, theme: Theme, center: QPointF, radius: float, tier: str) -> None:
-    color = theme.tier_color(tier)
+    color = theme.tier_color(tier[:1])  # SS 和 S 同色
     fill = QColor(color)
     fill.setAlpha(38)
     p.save()
@@ -66,7 +66,7 @@ def paint_tier_badge(p: QPainter, theme: Theme, center: QPointF, radius: float, 
     p.fillPath(path, fill)
     p.setPen(QPen(color, max(1.5, radius / 12)))
     p.drawPath(path)
-    p.setFont(theme.font("num", int(radius * 1.05), QFont.DemiBold))
+    p.setFont(theme.font("num", int(radius * (1.05 if len(tier) == 1 else 0.8)), QFont.DemiBold))
     p.setPen(color)
     p.drawText(QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2), Qt.AlignCenter, tier)
     p.restore()

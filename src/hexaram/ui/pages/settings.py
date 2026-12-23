@@ -26,6 +26,7 @@ from hexaram.ui.theme import ACCENTS, MODES
 from hexaram.ui.widgets.basic import Segmented, SwatchButton, Toggle, label, rule
 from hexaram.version import app_version
 
+TFT_SOURCES = {"auto": "自动选择", "riot": "自己采集的（Riot 官方接口）", "tftstats": "tftstats 网站"}
 OCR_BACKENDS = {"auto": "自动选择", "windows": "Windows OCR", "rapidocr": "RapidOCR", "none": "关闭"}
 HUD_SIDES = {"right": "客户端右侧", "left": "客户端左侧"}
 HUD_BUILD_MODES = {"dead": "阵亡时显示", "always": "一直显示", "off": "关闭"}
@@ -226,6 +227,10 @@ class SettingsPage(Page):
             _button("从本地目录导入", self._import_local),
             _button("打开数据目录", lambda: _open_folder(self.s.resolved_data_dir())),
         ))
+        tft = self.c.tft
+        self._row(form, "云顶统计", _in_row(self._choice(TFT_SOURCES, "tft_stats_source", tft.changed.emit),
+                                        _button("更新云顶数据", tft.update)))
+        self._row(form, "", self._toggle("客户端进了云顶或大乱斗的房间时，跟着切换模式", "follow_client"))
 
     def _import_local(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "选择 aramhex-data 仓库根目录（包含 latest.json）")
