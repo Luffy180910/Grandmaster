@@ -76,6 +76,43 @@ def window_info(class_name: str) -> WindowInfo | None:
     return WindowInfo(Rect(pt.x, pt.y, rect.right - rect.left, rect.bottom - rect.top), bool(fg) and fg == hwnd)
 
 
+@dataclass(frozen=True)
+class Foreground:
+    pid: int
+    rect: Rect
+
+
+def foreground_window() -> Foreground | None:
+    """正在用的那个窗口：属于哪个进程、客户区在哪。"""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = _user32()
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd or user32.IsIconic(hwnd):
+        return None
+    pid, rect, pt = wintypes.DWORD(), wintypes.RECT(), wintypes.POINT(0, 0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not user32.GetClientRect(hwnd, ctypes.byref(rect)) or rect.right <= 0 or rect.bottom <= 0:
+        return None
+    user32.ClientToScreen(hwnd, ctypes.byref(pt))
+    return Foreground(int(pid.value), Rect(pt.x, pt.y, rect.right, rect.bottom))
+
+
+def cursor_position() -> tuple[int, int] | None:
+    """鼠标现在在哪（物理像素）。只看，不移动。"""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    pt = wintypes.POINT()
+    return (pt.x, pt.y) if ctypes.WinDLL("user32").GetCursorPos(ctypes.byref(pt)) else None
+
+
 def exclude_from_capture(hwnd: int) -> None:
     """让一个窗口不出现在截屏里（Windows 10 2004 以上），避免把自己的提示识别进去。"""
     if sys.platform != "win32":

@@ -1,0 +1,160 @@
+"""自己的云顶对局：名次和阵容来自客户端的战绩，选过的海克斯来自读屏（战绩里没有海克斯）。
+
+只存自己的，同一局里别人的名字、编号和阵容读到就丢掉。存在本机的一个文件里，不上传。
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any, Iterable
+
+SCHEMA = 1
+MAX_GAMES = 500
+
+
+@dataclass(frozen=True)
+class Piece:
+    unit: str
+    star: int
+    items: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Game:
+    id: str
+    start: float  # 秒
+    end: float
+    queue: int
+    set_no: int
+    place: int
+    level: int
+    pieces: tuple[Piece, ...]
+
+
+@dataclass(frozen=True)
+class Offer:
+    """一次选海克斯。"""
+
+    at: float  # 第一次看到的时间，也当编号用
+    end: float
+    set_no: int
+    stage: str  # 「3-2」，没读出来时为空
+    choices: tuple[str, ...]  # 最后摆着的几张，从左到右；没认出来的是空字符串
+    rerolled: tuple[str, ...] = ()  # 刷新掉的
+    picked: str = ""  # 选了哪张，不知道时为空
+    confirmed: bool = False  # 玩家自己点过；否则是按鼠标位置猜的
+
+
+def _int(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def parse_history(payload: dict, puuid: str) -> list[Game]:
+    """客户端战绩接口的原文 → 自己的对局，新的在前。看不懂的跳过。"""
+    rows = payload.get("games")
+    if isinstance(rows, dict):
+        rows = rows.get("games")
+    out: dict[str, Game] = {}
+    for row in rows if isinstance(rows, list) else ():
+        game = _parse_game(row, puuid) if isinstance(row, dict) else None
+        if game is not None:
+            out.setdefault(game.id, game)
+    return sorted(out.values(), key=lambda g: -g.end)
+
+
+def _parse_game(row: dict, puuid: str) -> Game | None:
+    info = row.get("json", row)
+    if isinstance(info, str):
+        try:
+            info = json.loads(info)
+        except ValueError:
+            return None
+    if not isinstance(info, dict):
+        return None
+    me = next((p for p in info.get("participants") or () if isinstance(p, dict) and p.get("puuid") == puuid), None)
+    meta = row.get("metadata")
+    gid = (meta.get("match_id") if isinstance(meta, dict) else None) or info.get("gameId") or info.get("game_id")
+    place = _int(me.get("placement")) if me else 0
+    if not gid or not 1 <= place <= 8:
+        return None
+    try:
+        length = float(info.get("game_length") or info.get("gameDuration") or 0)
+    except (TypeError, ValueError):
+        length = 0.0
+    created, ended = _int(info.get("gameCreation")) / 1000, _int(info.get("game_datetime")) / 1000
+    start = created or ended - length
+    if start <= 0:
+        return None
+    pieces = tuple(
+        Piece(uid, _int(u.get("tier")), tuple(i for i in u.get("itemNames") or () if isinstance(i, str) and i))
+        for u in me.get("units") or () if isinstance(u, dict)
+        and isinstance(uid := u.get("character_id") or u.get("characterId"), str) and uid)
+    return Game(str(gid), start, max(ended, start + length), _int(info.get("queue_id") or info.get("queueId")),
+                _int(info.get("tft_set_number")), place, _int(me.get("level")), pieces)
+
+
+class Journal:
+    """存对局和选过的海克斯的文件。只在主线程里用。"""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.games: list[Game] = []  # 新的在前
+        self.offers: list[Offer] = []  # 旧的在前
+        self._load()
+
+    def _load(self) -> None:
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            if raw["schema"] != SCHEMA:
+                return
+            self.games = [Game(**{**g, "pieces": tuple(Piece(p["unit"], p["star"], tuple(p["items"])) for p in g["pieces"])})
+                          for g in raw["games"]]
+            self.offers = [Offer(**{**o, "choices": tuple(o["choices"]), "rerolled": tuple(o["rerolled"])}) for o in raw["offers"]]
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, KeyError, TypeError):
+            self.games, self.offers = [], []
+            try:  # 文件坏了：留一份，别让下一次保存盖掉
+                self.path.replace(self.path.with_suffix(".bad"))
+            except OSError:
+                pass
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        data = {"schema": SCHEMA, "games": [asdict(g) for g in self.games], "offers": [asdict(o) for o in self.offers]}
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(self.path)
+
+    def add_games(self, games: Iterable[Game]) -> bool:
+        known = {g.id for g in self.games}
+        new = [g for g in games if g.id not in known]
+        if not new:
+            return False
+        self.games = sorted([*self.games, *new], key=lambda g: -g.end)[:MAX_GAMES]
+        if len(self.games) == MAX_GAMES:
+            self.offers = [o for o in self.offers if o.at >= self.games[-1].start]
+        self._save()
+        return True
+
+    def put_offer(self, offer: Offer) -> None:
+        """同一次选择收起来又打开时，换掉原来那条。"""
+        self.offers = sorted([*(o for o in self.offers if o.at != offer.at), offer], key=lambda o: o.at)
+        self._save()
+
+    def pick(self, at: float, augment: str) -> None:
+        """玩家自己标记选了哪张；再点一次已经确认的就取消。"""
+        for o in self.offers:
+            if o.at == at and augment in o.choices:
+                again = o.confirmed and o.picked == augment
+                self.put_offer(replace(o, picked="" if again else augment, confirmed=not again))
+                return
+
+    def clear(self) -> None:
+        self.games, self.offers = [], []
+        self.path.unlink(missing_ok=True)

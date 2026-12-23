@@ -75,6 +75,7 @@ class Settings:
     mode: str = "aram"  # 打开时显示哪个模式：aram | tft
     tft_rank: str = "master"  # 云顶统计看哪个段位：master | gm | chal
     follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
+    tft_record: bool = False  # 记录自己的云顶对局：局中读选海克斯的界面，平时读自己的战绩。会截屏，要自己打开
 
     # 界面
     overlay_enabled: bool = True  # 局内海克斯三选一提示

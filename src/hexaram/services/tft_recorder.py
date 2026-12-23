@@ -1,0 +1,197 @@
+"""记录自己的云顶对局：局中看着选海克斯的界面，读出名字；平时从客户端读自己的战绩。
+
+只记，不在游戏里提示。默认关闭，设置 ``tft_record`` 打开后才会截屏和读战绩；关掉时什么都不做。
+只在云顶窗口是当前窗口时截屏，免得截到别的程序。
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from hexaram.config import Settings, app_data_dir
+from hexaram.data.tft import Catalog
+from hexaram.data.tft.journal import Game, Journal, parse_history
+from hexaram.game.lcu import LcuClient
+from hexaram.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
+from hexaram.services.game_watcher import GameWatcher
+from hexaram.services.scan_service import ScanService
+from hexaram.services.tft_choices import ChoiceTracker
+from hexaram.services.tft_service import TftService
+from hexaram.services.workers import Workers
+from hexaram.system.process import command_line, process_ids
+from hexaram.system.windows import cursor_position, foreground_window
+from hexaram.vision.capture import grab
+from hexaram.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
+from hexaram.vision.tft import Choice, TftScanner, card_at
+
+TICK_MS = 100
+IDLE_GAP_S = 0.5  # 没有选海克斯的界面时，隔这么久看一眼
+HISTORY_GAP_S = 180
+PID_GAP_S = 5.0
+
+
+class TftRecorder(QObject):
+    changed = Signal()  # 多了对局或选择，或者状态变了
+
+    _looked = Signal(object, object)  # Choice | None、鼠标位置
+    _history = Signal(object, str)  # list[Game] | None、出了什么问题
+
+    def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, scan: ScanService, tft: TftService,
+                 parent: QObject | None = None, path: Path | None = None) -> None:
+        super().__init__(parent)
+        self.settings, self.workers, self.game, self.scan, self.tft = settings, workers, game, scan, tft
+        self.journal = Journal(path or app_data_dir() / "tft-journal.json")
+        self.problem = ""  # 战绩读不到的原因，正常时为空
+        self.tracker = ChoiceTracker()
+        self._scanner: TftScanner | None = None
+        self._ids: list[str] = []  # 识别用的编号 → 海克斯编号
+        self._made_for: tuple | None = None
+        self._busy = self._reading = False
+        self._last_look = self._last_history = 0.0
+        self._game_pids: tuple[float, list[int]] = (0.0, [])
+        self._timer = QTimer(self)
+        self._timer.setInterval(TICK_MS)
+        self._timer.timeout.connect(self.tick)
+        self._looked.connect(self._on_looked)
+        self._history.connect(self._on_history)
+
+    def start(self) -> None:
+        self._timer.start()
+
+    def stop(self) -> None:
+        self._timer.stop()
+
+    def set_enabled(self, on: bool) -> None:
+        self.settings.tft_record = on
+        self.settings.save()
+        self._last_history = 0.0
+        self.problem = ""
+        if on:
+            self.tft.start()  # 要有海克斯名单才认得出
+        self.changed.emit()
+
+    @property
+    def status(self) -> str:
+        """现在能不能记，写给玩家看。"""
+        if not self.settings.tft_record:
+            return "没有打开记录"
+        if not self.game.snapshot.tft_open:
+            return "打开云顶客户端后开始记录"
+        if self._backend() is None:
+            return "文字识别不可用，只能读战绩，记不了海克斯"
+        return self.problem or "正在记录"
+
+    def _backend(self):
+        return self.scan.scanner.backend if self.scan.scanner is not None else None
+
+    # ------------------------------------------------------------------ 时机
+    def tick(self) -> None:
+        if not self.settings.tft_record or not self.game.snapshot.tft_open:
+            return
+        now = time.time()
+        if not self._reading and now - self._last_history >= HISTORY_GAP_S:
+            self.read_history()
+        if not self._busy and now - self._last_look >= (0.0 if self.tracker.active else IDLE_GAP_S) and self._prepare():
+            self._busy, self._last_look = True, now
+            self.workers.ocr.submit(self._look, self._scanner)
+
+    def _prepare(self) -> bool:
+        """识别引擎或海克斯名单变了，重新准备一个。"""
+        backend, catalog = self._backend(), self.tft.catalog
+        if backend is None or catalog is None:
+            if catalog is None:
+                self.tft.start()
+            return False
+        if self._made_for != (id(backend), id(catalog)):
+            self._made_for = (id(backend), id(catalog))
+            self._scanner, self._ids = make_scanner(backend, catalog)
+            self.tracker = ChoiceTracker(catalog.set_no or 0)
+        return True
+
+    # ------------------------------------------------------------------ 看屏幕（后台线程）
+    def _look(self, scanner: TftScanner) -> None:
+        choice = cursor = None
+        try:
+            window = foreground_window()
+            if window is not None and window.pid in self._pids():
+                cursor = cursor_position()
+                choice = scanner.look(window.rect)
+        except Exception:  # noqa: BLE001  截屏偶尔会失败，下次再看
+            pass
+        self._looked.emit(choice, cursor)
+
+    def _pids(self) -> list[int]:
+        at, pids = self._game_pids
+        if time.time() - at > PID_GAP_S:
+            pids = process_ids(GAME_EXE)
+            self._game_pids = (time.time(), pids)
+        return pids
+
+    def _on_looked(self, choice: Choice | None, cursor: tuple[int, int] | None) -> None:
+        self._busy = False
+        now = time.time()
+        if choice is not None:
+            names = tuple(self._ids[n] if n is not None else "" for n in choice.names)
+            self.tracker.see(names, choice.stage, card_at(choice.window, cursor), now)
+            return
+        offer = self.tracker.miss(now)
+        if offer is not None:
+            self.journal.put_offer(offer)
+            self.changed.emit()
+
+    # ------------------------------------------------------------------ 自己的战绩
+    def read_history(self) -> None:
+        self._reading, self._last_history = True, time.time()
+        self.workers.poll.submit(self._read_history)
+
+    def _read_history(self) -> None:
+        """后台线程。"""
+        try:
+            creds = next((c for pid in process_ids(LAUNCHER_EXE) if (c := parse_command_line(command_line(pid)))), None)
+            if creds is None:
+                self._history.emit(None, "没有读到云顶客户端的连接信息，试试用管理员身份运行本程序")
+                return
+            found = LcuClient(creds, timeout=8.0).my_tft_matches()
+            self._history.emit(parse_history(found[1], found[0]) if found else None,
+                               "" if found else "云顶客户端没有返回战绩，登录后过一会儿再试")
+        except Exception as exc:  # noqa: BLE001
+            self._history.emit(None, f"读战绩出错：{exc.__class__.__name__}")
+
+    def _on_history(self, games: list[Game] | None, problem: str) -> None:
+        self._reading = False
+        before, self.problem = self.problem, problem
+        if (games and self.journal.add_games(games)) or before != problem:
+            self.changed.emit()
+
+    # ------------------------------------------------------------------ 玩家的操作
+    def pick(self, at: float, augment: str) -> None:
+        self.journal.pick(at, augment)
+        self.changed.emit()
+
+    def clear(self) -> None:
+        self.journal.clear()
+        self.changed.emit()
+
+
+def make_scanner(backend, catalog: Catalog, grabber=grab) -> tuple[TftScanner, list[str]]:
+    """识别器，和它给出的编号各是哪个海克斯。"""
+    ids, names = augment_names(catalog)
+    return TftScanner(backend, AugmentMatcher(names, key=tft_key, marks=tft_marks, family=tft_family), grabber), ids
+
+
+def augment_names(catalog: Catalog) -> tuple[list[str], dict[int, str]]:
+    """识别用的名单。名字一模一样的只留第一个：画面上分不出来。
+
+    别名也认，除非和某个名字只差罗马数字（「盲盒」和「盲盒 I」）：那多半是数字没读到，认了会记错。
+    """
+    first: dict[str, str] = {}
+    for a in catalog.augments.values():
+        first.setdefault(a.name.strip(), a.id)
+    families = {tft_family(tft_key(name)) for name in first}
+    for a in catalog.augments.values():
+        if a.aka and tft_family(tft_key(a.aka)) not in families:
+            first.setdefault(a.aka.strip(), a.id)
+    return list(first.values()), dict(enumerate(first))
