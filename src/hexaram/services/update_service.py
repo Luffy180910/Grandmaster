@@ -7,13 +7,14 @@ from datetime import datetime
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from hexaram.config import Settings
+from hexaram.data.freshness import CheckLog
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES
 from hexaram.services.workers import Workers
 from hexaram.system.updater import AppUpdater, UpdaterUnavailable, update_diagnostics
 
-RETRY_MIN = (2, 10, 30)  # 检查或下载失败后隔几分钟再试
-RECHECK_MIN = 120  # 程序常常一开一整天，只在启动时查一次会错过新版本
+CHECK_KEY, CHECK_HOURS = "app", 20  # 一天查一次。不写 24：每天差不多时间开机的人，不会变成隔一天才查
+RETRY_MIN = (2, 10, 30)  # 检查或下载失败后隔几分钟再试，都不行就等明天
 BUSY_RETRY_MIN = 5
 BUSY_PHASES = IN_GAME_PHASES | {"ChampSelect"}  # 对局中不占网络
 
@@ -25,9 +26,10 @@ class UpdateService(QObject):
 
     _stateFromWorker = Signal(object)
 
-    def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, parent: QObject | None = None) -> None:
+    def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, checks: CheckLog,
+                 parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self.settings, self.workers, self.game = settings, workers, game
+        self.settings, self.workers, self.game, self.checks = settings, workers, game, checks
         self.updater: AppUpdater | None = None  # 第一次检查时创建
         self.state: dict = {"state": "idle", "text": "", "update": None}
         self._failures = 0
@@ -36,9 +38,21 @@ class UpdateService(QObject):
         self._timer.timeout.connect(self.auto_check)
         self._stateFromWorker.connect(self._set_state)
 
+    @property
+    def busy(self) -> bool:
+        """正在查，或者有新版本。"""
+        return self.state.get("state") in ("checking", "available", "downloading", "ready")
+
     def start(self) -> None:
-        if self.settings.auto_update_app:
+        if not self.settings.auto_update_app:
+            return
+        hours = self.checks.hours_since(CHECK_KEY)
+        if hours >= CHECK_HOURS:
             self.check(auto=True)
+        else:  # 今天查过了；程序一直开着的话，到时间再查
+            ago = f"{int(hours)} 小时前" if hours >= 1 else "刚刚"
+            self._set_state({"state": "idle", "text": f"已是最新版本（{ago}确认过）", "update": None})
+            self._wait((CHECK_HOURS - hours) * 60)
 
     def stop(self) -> None:
         """程序退出：已经下载好但还没安装的更新，退出后静默安装，下次打开就是新版本。"""
@@ -81,7 +95,7 @@ class UpdateService(QObject):
         if not self.settings.auto_update_app:
             return
         if self.game.snapshot.phase in BUSY_PHASES:
-            self._timer.start(BUSY_RETRY_MIN * 60_000)
+            self._wait(BUSY_RETRY_MIN)
             return
         self.check(auto=True)
 
@@ -98,7 +112,7 @@ class UpdateService(QObject):
             return
         except Exception as exc:  # noqa: BLE001
             emit({"state": "error", "update": None,
-                  "text": f"检查更新失败，可能是连不上 GitHub，过几分钟会自动再试。详细原因：{exc}"})
+                  "text": f"检查更新失败，可能是连不上 GitHub，稍后会自动再试。详细原因：{exc}"})
             return
         if update is None:
             now = datetime.now().strftime("%H:%M")
@@ -128,6 +142,10 @@ class UpdateService(QObject):
         emit({"state": "ready", "text": f"{title} 已下载，重启后生效（不重启的话关闭程序时自动安装）", "update": update})
 
     # ------------------------------------------------------------------ 状态
+    def _wait(self, minutes: float) -> None:
+        """过这么久再自动检查。"""
+        self._timer.start(max(1, int(minutes * 60_000)))
+
     def _set_state(self, state: dict) -> None:
         self.state = state
         kind = state.get("state")
@@ -135,7 +153,8 @@ class UpdateService(QObject):
             self._failures += 1
         elif kind in ("none", "ready"):  # 「发现新版本」不算成功，不然下载反复失败时会每两分钟重来一次
             self._failures = 0
+        if kind == "none":  # 下好了新版本不记：万一退出时没装上，下次打开要能再查出来
+            self.checks.done(CHECK_KEY)
         if self.settings.auto_update_app and kind in ("none", "error"):
-            minutes = RETRY_MIN[min(self._failures, len(RETRY_MIN)) - 1] if kind == "error" else RECHECK_MIN
-            self._timer.start(minutes * 60_000)
+            self._wait(RETRY_MIN[self._failures - 1] if 0 < self._failures <= len(RETRY_MIN) else CHECK_HOURS * 60)
         self.changed.emit(state)

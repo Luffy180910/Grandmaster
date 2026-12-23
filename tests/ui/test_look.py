@@ -78,6 +78,22 @@ def test_text_contrast_in_both_themes():
     assert not low
 
 
+def test_packaged_icon_matches_the_drawn_one(qapp):
+    """packaging/app.ico 是提交进仓库的固定文件：改了 app_icon 的样子要运行 packaging/make_icon.py 重新生成。"""
+    from pathlib import Path
+
+    from PIL import Image, ImageChops, ImageStat
+    from PySide6.QtGui import QImage
+
+    from hexaram.ui.theme import Theme, app_icon
+
+    drawn = app_icon(Theme.create()).pixmap(256, 256).toImage().convertToFormat(QImage.Format_RGBA8888)
+    ico = Image.open(Path(__file__).resolve().parents[2] / "packaging" / "app.ico")
+    assert {(16, 16), (32, 32), (48, 48), (256, 256)} <= ico.info["sizes"]
+    ours = Image.frombytes("RGBA", (256, 256), bytes(drawn.constBits()))
+    assert max(ImageStat.Stat(ImageChops.difference(ours, ico.convert("RGBA"))).mean) < 0.5  # 不同机器画的会差一点点
+
+
 def test_app_icon_does_not_follow_ui_palette(qapp):
     """程序图标固定：它一变，增量更新包就生成不了（见 theme.ICON_PALETTE）。"""
     from hexaram.ui.theme import Theme, app_icon

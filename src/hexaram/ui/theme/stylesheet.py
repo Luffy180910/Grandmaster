@@ -32,6 +32,8 @@ QLabel a {{ color: {p.accent}; }}
 QFrame#card {{ background: {p.panel}; border: 1px solid {p.panel}; border-radius: 12px; }}
 QFrame#card[best="true"] {{ border: 1px solid {theme.color("brass").name()}; }}
 QFrame#chip {{ background: {p.panel}; border-radius: 8px; }}
+QFrame#comp[open="true"] {{ background: {p.panel}; border-radius: 12px; }}
+QFrame#comp QFrame#rule {{ background: {p.line if theme.mode == "dark" else p.hair}; }}
 QFrame#empty {{ border: none; }}
 QFrame#rule {{ background: {p.hair}; max-height: 1px; min-height: 1px; border: none; }}
 
@@ -54,6 +56,12 @@ QPushButton[kind="seg"] {{ background: transparent; border: none; border-radius:
 QPushButton[kind="seg"]:hover {{ color: {p.chalk}; }}
 QPushButton[kind="seg"]:focus {{ color: {p.accent}; }}
 QPushButton[kind="seg"]:checked {{ background: {soft}; color: {p.accent}; font-weight: 600; }}
+
+#track {{ background: {p.hair if theme.mode == "light" else p.ink}; border-radius: 10px; }}
+QPushButton[kind="track"] {{ background: transparent; border: none; border-radius: 8px; padding: 7px 0px; color: {p.fog}; font-size: 14px; }}
+QPushButton[kind="track"]:hover {{ color: {p.chalk}; }}
+QPushButton[kind="track"]:focus {{ color: {p.accent}; }}
+QPushButton[kind="track"]:checked {{ background: {p.panel}; color: {p.accent}; font-weight: 600; }}
 
 QLineEdit, QComboBox, QDoubleSpinBox {{
 background: {p.panel}; border: 1px solid {p.hair}; border-radius: 8px;

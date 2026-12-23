@@ -67,6 +67,7 @@ class Palette:
     accent: str = DEFAULT_ACCENT
 
 
+DARK = Palette()
 LIGHT = Palette(
     ink="#F1F5F8", deck="#E4ECF1", panel="#FFFFFF", line="#C3D0D9", hair="#DBE4EA",
     chalk="#15212C", fog="#4C5D6B", dim="#5B6977", brass="#895E07", up="#107557", down="#B63E2D",
@@ -75,7 +76,7 @@ LIGHT = Palette(
 
 
 # 程序图标专用的底色，不要跟着界面配色一起改：图标会写进「海斗助手_ExecutionStub.exe」，这个文件一变，
-# Velopack 生成增量包时会因为中文文件名失败，大家就只能下载完整包
+# Velopack 就生成不出增量包，大家只能下载完整包。非改不可时，改完要运行 packaging/make_icon.py
 ICON_PALETTE = Palette(ink="#131C27", deck="#182433", brass="#D4A35E")
 
 

@@ -1,9 +1,12 @@
 """程序自动更新（Velopack，更新包放在 GitHub Releases）。
 
 Velopack 会在 GitHub 上按版本找增量包：只改了代码的版本通常几百 KB，每周新数据只差数据文件。
-增量包要在本地已有上一版完整包时才能用；免安装版解压后本地没有完整包，第一次更新要下载 40 多 MB
+增量包要在本地已有上一版完整包时才能用；免安装版解压后本地没有完整包，第一次更新要下载 50 多 MB
 的完整包。国内连 GitHub 下载大文件经常断，所以完整包由这里自己断点续传地下好放进 packages 目录，
 Velopack 看到文件已经在了就直接用（文件按清单里的 SHA-256 校验过）。
+
+中间有哪一版没有增量包时，Velopack 不会发现，会先下载增量包、装不上，再自己去下完整包，那一步不能续传。
+所以它失败以后也改由这里下完整包。
 
 Velopack 的网络请求默认没有超时：国内连 GitHub 经常「连上了但收不到数据」，检查会永远停在那里。所以检查
 和下载都放在单独的线程里限时等待，GitHub 接口（api.github.com，匿名每小时每个 IP 60 次）不通时改用
@@ -231,12 +234,24 @@ class AppUpdater:
         raise UpdateCheckFailed("；".join(errors))
 
     def download(self, update: AvailableUpdate, progress: Callable[[int], None] | None = None) -> None:
-        if not update.is_delta:
+        if update.is_delta:
+            try:
+                self._velopack_download(update, progress)
+                return
+            except Exception as exc:  # noqa: BLE001  增量包用不了，它自己下完整包也没下完
+                if prefetch_full_package(update, progress) is None:
+                    raise
+                if isinstance(exc, TimeoutError):  # 卡住的线程还占着更新包目录，这次打开期间装不了
+                    raise OSError("完整包已经下好，关掉程序再打开就会装上") from exc
+        else:
             # 没有增量包可用：先自己断点续传地下载完整包；失败了再交给 Velopack 自己下
             try:
                 prefetch_full_package(update, progress)
             except Exception:
                 pass
+        self._velopack_download(update, progress)
+
+    def _velopack_download(self, update: AvailableUpdate, progress: Callable[[int], None] | None) -> None:
         beat = [time.monotonic()]
 
         def on_progress(pct: int) -> None:

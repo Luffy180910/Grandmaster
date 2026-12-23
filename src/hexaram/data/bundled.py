@@ -1,8 +1,12 @@
-"""安装包自带的对局数据。
+"""安装包自带的数据，在 ``data/`` 目录里，启动时直接读，不依赖网络。
 
-发布时 GitHub Actions 会把当时最新的 aramhex-data 打进安装包的 ``data/`` 目录
-（结构与 aramhex-data 仓库相同：``latest.json`` + ``patches/<版本>/<规则>/...``）。
-程序启动时如果本地没有数据，或者自带数据更新，就先导入自带数据，不依赖网络。
+发布时 GitHub Actions 会把当时最新的放进去：
+
+- 大乱斗的对局数据，结构与 aramhex-data 仓库相同（``latest.json`` + ``patches/<版本>/<规则>/...``）；
+- ``tft/``：云顶的资料和统计；
+- ``icons/``：两个模式的图标。
+
+用户自己联网更新过、比自带的新时，用更新过的。
 """
 
 from __future__ import annotations
@@ -54,8 +58,14 @@ def bundled_dataset_dir(root: Path) -> Path | None:
 
 
 def bundled_icons_dir() -> Path | None:
+    return _bundled("icons")
+
+
+def bundled_tft_dir() -> Path | None:
+    """自带的云顶资料和统计，目录结构和程序自己下载的缓存一样。"""
+    return _bundled("tft")
+
+
+def _bundled(name: str) -> Path | None:
     root = bundled_data_root()
-    if root is None:
-        return None
-    d = root / "icons"
-    return d if d.is_dir() else None
+    return root / name if root is not None and (root / name).is_dir() else None

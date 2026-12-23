@@ -1,4 +1,4 @@
-"""设置页。改动立即保存；影响其他部分的改动通过信号告诉主窗口。"""
+"""设置页，分成通用、大乱斗、云顶三组。改动立即保存；影响其他部分的改动通过信号告诉主窗口。"""
 
 from __future__ import annotations
 
@@ -13,19 +13,25 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QLabel,
     QLayout,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
     QWidget,
 )
 
 from hexaram.config import BANDS
 from hexaram.ui.context import UiContext
+from hexaram.ui.modes import ARAM, MODE_NAMES, TFT
 from hexaram.ui.pages.base import Page
 from hexaram.ui.theme import ACCENTS, MODES
 from hexaram.ui.widgets.basic import Segmented, SwatchButton, Toggle, label, rule
 from hexaram.version import app_version
 
+COMMON = "common"
+GROUPS = [(COMMON, "通用"), (ARAM, MODE_NAMES[ARAM]), (TFT, MODE_NAMES[TFT])]
 OCR_BACKENDS = {"auto": "自动选择", "windows": "Windows OCR", "rapidocr": "RapidOCR", "none": "关闭"}
 HUD_SIDES = {"right": "客户端右侧", "left": "客户端左侧"}
 HUD_BUILD_MODES = {"dead": "阵亡时显示", "always": "一直显示", "off": "关闭"}
@@ -36,6 +42,11 @@ ABOUT = (
     "标题字体是霞鹜文楷的子集（SIL OFL 1.1）；英雄、海克斯和装备图标归 Riot Games 所有。<br>"
     "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入、不自动操作；第三方工具存在账号风险，请自行判断。"
     "本项目与腾讯、Riot Games 无关。"
+)
+TFT_SOURCES = (
+    "弈子、羁绊、装备和海克斯来自国服官网 lol.qq.com/tft。阵容和装备的名次来自 tftstats（stats.tftsimulator.app），"
+    "是韩服、欧服、美服大师以上的排位，已征得作者同意；看哪个段位在侧栏选。<br>"
+    "云顶只在赛前查，不会在游戏画面上显示提示。"
 )
 
 
@@ -63,26 +74,45 @@ class SettingsPage(Page):
     overlayToggled = Signal(bool)  # 三张卡下面的提示
 
     def __init__(self, ctx: UiContext) -> None:
-        super().__init__(ctx, "设置", top=22)
+        super().__init__(ctx, "设置")
         self.s = ctx.settings
         self.body.setSpacing(0)
-        self._build_look()
-        self._build_profile()
-        self._build_data()
-        self._build_recognition()
-        self._build_ingame()
-        self._build_update()
-        about = self._section("关于")
-        self.about_label = label(ABOUT, "faint", wrap=True)
-        self.about_label.setTextFormat(Qt.RichText)
-        about.addRow(self.about_label)
+        self.tabs = Segmented(GROUPS, COMMON)
+        self.tabs.changed.connect(self.show_group)
+        self.body.addLayout(_in_row(self.tabs))
+        self.body.addSpacing(8)
+        self.groups: dict[str, QWidget] = {}
+        builders = {COMMON: (self._build_look, self._build_profile, self._build_mode, self._build_update, self._build_about),
+                    ARAM: (self._build_data, self._build_recognition, self._build_ingame),
+                    TFT: (self._build_tft,)}
+        for key, _name in GROUPS:
+            box = QWidget()
+            self._target = QVBoxLayout(box)  # 下面几个 _build 往这里加
+            self._target.setContentsMargins(0, 0, 0, 0)
+            self._target.setSpacing(0)
+            for build in builders[key]:
+                build()
+            self.body.addWidget(box)
+            self.groups[key] = box
         self.body.addStretch(1)
+        self.show_group(COMMON)
+
+    def show_group(self, key: str) -> None:
+        self.tabs.set_current(key)
+        for k, box in self.groups.items():
+            box.setVisible(k == key)
+
+    def show_status(self, key: str, message: str) -> None:
+        """两边数据的状态：侧栏只显示当前模式的，这里都能看到。"""
+        text = {"data": self.data_text, "tft": self.tft_text}.get(key)
+        if text is not None:
+            text.setText(message)
 
     # ================================================================== 版式
-    def _section(self, title: str, first: bool = False) -> QFormLayout:
+    def _section(self, title: str) -> QFormLayout:
         """一组设置：左边是组名，右边是一列等宽的输入项。"""
-        if not first:
-            self.body.addWidget(rule())
+        if self._target.count():
+            self._target.addWidget(rule())
         row = QHBoxLayout()
         row.setContentsMargins(0, 14, 0, 18)
         row.setSpacing(24)
@@ -100,7 +130,7 @@ class SettingsPage(Page):
         form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
         row.addWidget(holder, 1)
         row.addStretch(0)
-        self.body.addLayout(row)
+        self._target.addLayout(row)
         return form
 
     @staticmethod
@@ -108,6 +138,10 @@ class SettingsPage(Page):
         """固定标签宽度，让所有输入框、开关、按钮左边对齐成一条线。"""
         if isinstance(field, QHBoxLayout):
             field.setSpacing(spacing)
+        elif isinstance(field, QLabel) and field.wordWrap():  # 说明文字占满一行，不然右边空着也会提前换行
+            policy = field.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Expanding)
+            field.setSizePolicy(policy)
         lb = label(text, "muted")
         lb.setFixedWidth(92)
         lb.setMinimumHeight(30)
@@ -143,7 +177,7 @@ class SettingsPage(Page):
 
     # ================================================================== 外观、个人
     def _build_look(self) -> None:
-        form = self._section("外观", first=True)
+        form = self._section("外观")
         self.mode_seg = Segmented(list(MODES.items()), self.theme.mode)
         self.mode_seg.changed.connect(self.set_appearance)
         self._row(form, "深浅", _in_row(self.mode_seg))
@@ -211,31 +245,53 @@ class SettingsPage(Page):
         QApplication.clipboard().setText(self.s.fan_group)
         self.btn_copy_group.setText("已复制")
 
-    # ================================================================== 数据
+    # ================================================================== 模式、关于
+    def _build_mode(self) -> None:
+        form = self._section("模式")
+        self._row(form, "自动切换", self._toggle("客户端进了云顶或大乱斗的房间时，跟着切过去", "follow_client"))
+
+    def _build_about(self) -> None:
+        self._text(self._section("关于"), ABOUT)
+
+    @staticmethod
+    def _text(form: QFormLayout, text: str) -> None:
+        """一段说明，占满整行。"""
+        lb = label(text, "faint", wrap=True)
+        lb.setTextFormat(Qt.RichText)
+        form.addRow(lb)
+
+    # ================================================================== 云顶
+    def _build_tft(self) -> None:
+        form = self._section("数据")
+        self.tft_text = label("切到云顶时才会读取", "muted", wrap=True)
+        self._row(form, "当前数据", self.tft_text)
+        self._row(form, "", _in_row(_button("更新云顶数据", self.c.tft.update)))
+        self._text(self._section("来源"), TFT_SOURCES)
+
+    # ================================================================== 大乱斗：数据
     def _build_data(self) -> None:
         form = self._section("数据")
         data = self.c.data
+        self.data_text = label("正在读取", "muted", wrap=True)
+        self._row(form, "当前数据", self.data_text)
         self.band_combo = QComboBox()
         for key, text in BANDS.items():
             self.band_combo.addItem(text, key)
         self.band_combo.setCurrentIndex(max(0, self.band_combo.findData(self.s.band)))
         self.band_combo.currentIndexChanged.connect(lambda _: data.set_band(self.band_combo.currentData()))
         self._row(form, "统计分段", self.band_combo)
-        self._row(form, "", self._toggle("启动后在后台检查新数据", "auto_update_data"))
         self._row(form, "", _in_row(
             _button("现在更新数据", data.update),
             _button("从本地目录导入", self._import_local),
             _button("打开数据目录", lambda: _open_folder(self.s.resolved_data_dir())),
         ))
-        self._row(form, "云顶", _in_row(_button("更新云顶数据", self.c.tft.update)))
-        self._row(form, "", self._toggle("客户端进了云顶或大乱斗的房间时，跟着切换模式", "follow_client"))
 
     def _import_local(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "选择 aramhex-data 仓库根目录（包含 latest.json）")
         if path:
             self.c.data.import_local(path)
 
-    # ================================================================== 识别
+    # ================================================================== 大乱斗：识别
     def _build_recognition(self) -> None:
         form = self._section("识别")
         scan = self.c.scan
@@ -248,12 +304,12 @@ class SettingsPage(Page):
         form.setRowVisible(self.ocr_detail, False)
         self.btn_ocr_diag = _button("复制诊断信息", self._copy_ocr_diagnostics)
         self._row(form, "", _in_row(_button("重新启动识别", scan.init_ocr), self.btn_ocr_diag))
-        self._row(form, "", self._toggle("游戏中自动识别海克斯", "auto_scan"))
+        self._row(form, "自动识别", self._toggle("游戏中自动识别海克斯", "auto_scan"))
         debug = QHBoxLayout()
         debug.addWidget(self._toggle("有卡没认出来时存一张截图，用来排查", "scan_debug"))
         debug.addStretch(1)
         debug.addWidget(_button("打开截图文件夹", lambda: _open_folder(scan.debug_dir())))
-        self._row(form, "", debug)
+        self._row(form, "排查截图", debug)
 
     def show_ocr_error(self, error: str) -> None:
         self.ocr_detail.setText(("OCR 没能启动：\n" + error) if error else "")
@@ -265,16 +321,16 @@ class SettingsPage(Page):
         QApplication.clipboard().setText(json.dumps(info, ensure_ascii=False, indent=1))
         self.btn_ocr_diag.setText("已复制，可以发给作者")
 
-    # ================================================================== 游戏内显示
+    # ================================================================== 大乱斗：游戏内显示
     def _build_ingame(self) -> None:
         form = self._section("游戏内显示")
         self.chk_overlay = self._toggle("在每张卡上显示海克斯建议", "overlay_enabled",
                                         lambda: self.overlayToggled.emit(self.s.overlay_enabled))
-        self._row(form, "", self.chk_overlay)
-        self._row(form, "", self._toggle("选人时在客户端旁边显示胜率", "hud_champ_select", self.hudChanged.emit))
-        self._row(form, "选人面板", self._choice(HUD_SIDES, "hud_champ_side", self.hudChanged.emit))
-        self._row(form, "出装面板", self._choice(HUD_BUILD_MODES, "hud_build", self.hudChanged.emit))
-        self._row(form, "", label(f"游戏中按 {self.s.hud_build_hotkey.upper()} 可以随时显示或隐藏出装面板。", "faint"))
+        self._row(form, "海克斯建议", self.chk_overlay)
+        self._row(form, "选人面板", _in_row(self._toggle("选人时在客户端旁边显示胜率", "hud_champ_select", self.hudChanged.emit),
+                                        self._choice(HUD_SIDES, "hud_champ_side", self.hudChanged.emit)), spacing=16)
+        self._row(form, "出装面板", _in_row(self._choice(HUD_BUILD_MODES, "hud_build", self.hudChanged.emit),
+                                        label(f"按 {self.s.hud_build_hotkey.upper()} 可以随时显示或隐藏", "faint")), spacing=12)
         spin = QDoubleSpinBox()
         spin.setRange(0.0, 10.0)
         spin.setDecimals(1)
@@ -287,9 +343,9 @@ class SettingsPage(Page):
         spin.valueChanged.connect(lambda v: self.ctx.save("swap_threshold_pp", float(v)))
         self._row(form, "建议换人", spin)
 
-    # ================================================================== 程序更新
+    # ================================================================== 更新
     def _build_update(self) -> None:
-        form = self._section("程序更新")
+        form = self._section("更新")
         updates = self.c.updates
         self._row(form, "当前版本", label(f"v{app_version()}"))
         self.update_text = label("还没有检查", "muted", wrap=True)
@@ -301,7 +357,8 @@ class SettingsPage(Page):
         self._row(form, "", _in_row(self.btn_check_update, self.btn_download_update, self.btn_apply_update, self.btn_update_log))
         self.btn_download_update.hide()
         self.btn_apply_update.hide()
-        self._row(form, "", self._toggle("启动后检查新版本并在后台下载", "auto_update_app"))
+        self._row(form, "自动更新", self._toggle("每天检查一次新版本，在后台下载，新数据也在里面", "auto_update_app"))
+        self._row(form, "", self._toggle("数据一周没更新、又没有新版本时，单独联网查一次", "auto_update_data"))
 
     def show_update(self, state: dict) -> None:
         st = state.get("state")

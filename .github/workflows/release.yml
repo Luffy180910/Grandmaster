@@ -1,11 +1,12 @@
 name: Release
 
 # 用 Velopack 发布：安装包（Setup.exe）、免安装包（Portable.zip）、完整包和增量包（.nupkg）都放在 GitHub Releases。
-# 程序会自动从这里下载更新，并且只下载变化的部分（增量包）。
+# 程序会自动从这里下载更新，并且只下载变化的部分（增量包）。两个模式的数据和图标都在包里，跟着版本一起更新。
 #
 # 版本号：<pyproject 的主.次>.<数据更新序号>，例如 0.5.28。
 # - 推送到 main：版本号或数据有变化（对应标签还没发布过）才打包发布；改了代码要发新版就把 pyproject 的次版本号加 1
-# - 推送到 refactor/ 开头的分支：只打包和自检，不生成安装包也不发布，用来在合并前确认挪动文件没有弄坏安装包
+# - 推送到 refactor/ 开头的分支：照正式发布的步骤打包、自检、生成并试装增量包，但不发布。改了打包、更新或者
+#   挪动了很多文件，合并前先在这里跑一遍
 # - 每天定时检查一次 aramhex-data，有新数据就自动发一个带新数据的版本（对已安装的用户只是一个很小的增量更新）
 on:
   push:
@@ -56,19 +57,41 @@ jobs:
         shell: bash
         run: |
           git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
-          git clone --depth 1 https://github.com/carsonhu/tftstats-site.git "$RUNNER_TEMP/tftstats-site"
+          # 云顶统计，作者同意放进安装包。拿不到就用上一个版本里的，不耽误大乱斗发新数据
+          git clone --depth 1 https://github.com/carsonhu/tftstats-site.git "$RUNNER_TEMP/tftstats-site" || echo "::warning::没有拿到 tftstats 的数据"
           MM=$(python -c 'import tomllib; v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("."); print(".".join(v[:2]))')
           read SEQ PATCH < <(python -c 'import json, os; m = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "aramhex-data", "latest.json"), encoding="utf-8-sig")); print(m["seq"], m["patch"])')
           echo "APP_VERSION=${MM}.${SEQ}" >> "$GITHUB_ENV"
           echo "DATA_SEQ=${SEQ}" >> "$GITHUB_ENV"
           echo "DATA_PATCH=${PATCH}" >> "$GITHUB_ENV"
-          printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\n' "${MM}.${SEQ}" "${SEQ}" > src/hexaram/_build.py
+          printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\nBUILT_AT = %s\n' "${MM}.${SEQ}" "${SEQ}" "$(date +%s)" > src/hexaram/_build.py
           echo "版本号 ${MM}.${SEQ}"
+      - name: 下载上一个版本
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 两个用处：和它比着生成增量包；这次下载不到的图标和云顶资料从它里面拿
+          dotnet tool install -g vpk --version $env:VPK_VERSION
+          if ($LASTEXITCODE -ne 0) { throw "vpk 没装上" }
+          foreach ($wait in 10, 30, 0) {
+            vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep $wait
+          }
+          $old = Get-ChildItem releases -Filter "*-full.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($old) {
+            python -m zipfile -e $old.FullName "$env:RUNNER_TEMP\previous"
+            "HEXARAM_PREVIOUS_DATA=$env:RUNNER_TEMP\previous\lib\app\data" >> $env:GITHUB_ENV
+          } else {
+            Write-Host "::warning::没有下载到上一个版本，这次没有增量包"
+          }
+          exit 0
       - name: 打包（含数据）
         shell: pwsh
         env:
           HEXARAM_DATA_REPO: ${{ runner.temp }}/aramhex-data
-          HEXARAM_TFT_REPO: ${{ runner.temp }}/tftstats-site
+          HEXARAM_TFTSTATS_REPO: ${{ runner.temp }}/tftstats-site
         run: packaging\build_windows.ps1
       - name: 冒烟测试（命令行 + 界面自检）
         shell: pwsh
@@ -80,26 +103,23 @@ jobs:
           $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--selftest", $log -Wait -PassThru
           if (Test-Path $log) { Get-Content $log }
           if ($p.ExitCode -ne 0) { throw "界面自检失败：$($p.ExitCode)" }
-      - name: 生成安装包、免安装包和增量包（Velopack）
-        if: github.ref == 'refs/heads/main'
+      - name: 生成安装包、免安装包和增量包（Velopack），试装增量包
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          dotnet tool install -g vpk --version $env:VPK_VERSION
-          # 先下载上一个版本，vpk pack 才能生成增量包；第一次没有旧版本时跳过
-          vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases
-          if ($LASTEXITCODE -ne 0) { Write-Host "没有找到可用的旧版本，这次只生成完整包" }
+          $release = $env:GITHUB_REF -eq "refs/heads/main"
+          $version = if ($release) { $env:APP_VERSION } else { "99.0.0" }  # 不发布时随便用一个比已发布的都新的
           Get-Content packaging\RELEASE_NOTES.md, dist\data_notes.md | Set-Content -Encoding utf8 dist\release_notes.md
-          $pack = @("pack", "-u", $env:PACK_ID, "-v", $env:APP_VERSION, "-p", "dist\HexAram", "-e", "HexAram.exe",
+          $pack = @("pack", "-u", $env:PACK_ID, "-v", $version, "-p", "dist\HexAram", "-e", "HexAram.exe",
             "--packTitle", "海斗助手", "--packAuthors", "Luffy180910", "-i", "packaging\app.ico",
             "--releaseNotes", "dist\release_notes.md", "-o", "releases")
           vpk @pack
+          if ($LASTEXITCODE -eq 0) { python packaging\check_delta.py releases }
           if ($LASTEXITCODE -ne 0) {
-            # 增量包可能单独失败（例如「海斗助手_ExecutionStub.exe」变了，vpk 自带的 zstd 打不开中文文件名）。
-            # 这时只发完整包，用户仍然能更新，只是要多下载一些
-            Write-Host "::warning::增量包生成失败，改为只发完整包"
-            Remove-Item "releases\*$env:APP_VERSION*" -ErrorAction SilentlyContinue
+            # 多半是「海斗助手_ExecutionStub.exe」变了：换过图标，或者升级了 vpk（见 AGENTS.md 第 7 节）。
+            # 正式发布时改为只发完整包，用户仍然能更新，只是要多下载几十 MB
+            if (-not $release) { throw "增量包不能用" }
+            Write-Host "::warning::增量包不能用，改为只发完整包"
+            Remove-Item "releases\*$version*" -ErrorAction SilentlyContinue
             vpk @pack --delta none
             if ($LASTEXITCODE -ne 0) { throw "vpk pack 失败" }
           }

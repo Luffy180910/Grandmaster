@@ -27,8 +27,8 @@ def equip(eid, name, kind, formula="", job="0", race="0"):
             "formula": formula, "jobId": job, "raceId": race, "imagePath": f"https://img.example/{eid.lower()}.png"}
 
 
-def hexbuff(aid, name, tier):
-    return {"id": "1", "hexId": "2", "type": str(tier), "name": name, "augments": aid, "description": "获得24金币。",
+def hexbuff(aid, name, tier, text="获得24金币。"):
+    return {"id": "1", "hexId": "2", "type": str(tier), "name": name, "augments": aid, "description": text,
             "imgUrl": f"https://img.example/{aid.lower()}.png"}
 
 
@@ -63,7 +63,7 @@ def catalog_rows():
     ]
     hexes = [hexbuff("DA_AdvancedLoan", "高级贷款", 2), hexbuff("DA_LevelUp", "升级咯！", 3),
              hexbuff("DA_AllThatShimmers+", "闪若金鳞+", 2), hexbuff("DA_AllThatShimmers", "闪若金鳞", 2),
-             *(hexbuff(f"DA_Aug{i}", f"符文{i}", 1) for i in range(80))]
+             *(hexbuff(f"DA_Aug{i}", f"符文{i}", 1, f"获得{max(i, 6)}金币。") for i in range(80))]  # 前 7 个效果一样
     return {"chess": chess, "race": race, "job": job, "equip": items, "hex": {str(i): h for i, h in enumerate(hexes)}}
 
 

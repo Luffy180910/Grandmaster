@@ -8,7 +8,7 @@ from hexaram.engine.items import BuildAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.basic import Verdict, clear_layout, label, rule
-from hexaram.ui.widgets.builds import BuildStrip, ItemRow, RouteRow
+from hexaram.ui.widgets.aram.builds import BuildStrip, ItemRow, RouteRow
 from hexaram.ui.wording import games_text
 
 EMPTY = "选好英雄后，这里是他的六件装备。"
@@ -57,9 +57,8 @@ class BuildsPage(Page):
         cols.addLayout(right, 9)
         lay.addLayout(cols)
         lay.addStretch(1)
-        self.note = label("前三件优先参考前 5% 玩家的顺序。其他装备的胜率是和本英雄常做的装备相比，只列至少 3% 的对局做过的。"
-                          "进游戏后会按对面英雄常出的装备判断法术多还是物理多，把对应的防装提前。", "faint", wrap=True)
-        lay.addWidget(self.note)
+        self.note = self.add_note("前三件优先参考前 5% 玩家的顺序。其他装备的胜率是和本英雄常做的装备相比，只列至少 3% 的对局做过的。"
+                                  "进游戏后会按对面英雄常出的装备判断法术多还是物理多，把对应的防装提前。")
         for w in (self.strip, self.routes_title, self.next_title, self.boots_title, self.destiny_title,
                   self.enemy_label, self.hints_label, self.note):
             w.hide()

@@ -1,8 +1,12 @@
 """造一份 tftstats 格式的统计数据。字段照 2026-12 的真实文件，数字是编的。"""
 
 import json
+from pathlib import Path
 
-from hexaram.data.tft.stats_source import BASE_URL
+from hexaram.data.tft import Catalog, TftSource
+from hexaram.data.tft.stats_source import BASE_URL, StatsSource
+from tests.data.tft import raw
+from tests.helpers import FakeHttp
 
 
 def rec(key, n, avg, **extra):
@@ -62,3 +66,11 @@ def serve(m=None, s=None, u=None):
         out[f"{BASE_URL}stats_{combo}.json"] = json.dumps(data).encode()
         out[f"{BASE_URL}units_{combo}.json"] = json.dumps(u or units()).encode()
     return out
+
+
+def write_tft(folder: Path, catalog=None, updated: str | None = "2026-12-22 14:05 UTC") -> Catalog:
+    """在目录里放一份云顶资料和统计，和安装包、程序的缓存一个格式。updated 是统计的时间，None 就不放统计。"""
+    result = TftSource(folder, FakeHttp(raw.serve(catalog))).sync().catalog
+    if updated:
+        StatsSource(folder / "stats", FakeHttp(serve(meta(updated=updated)))).sync(result)
+    return result

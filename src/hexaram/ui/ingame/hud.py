@@ -24,8 +24,8 @@ from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, Windo
 from hexaram.ui.icons import IconCache
 from hexaram.ui.ingame.passthrough import PassthroughWindow
 from hexaram.ui.theme import Theme, hex_path
-from hexaram.ui.widgets.builds import BuildStrip
-from hexaram.ui.widgets.champions import ChampionBars
+from hexaram.ui.widgets.aram.builds import BuildStrip
+from hexaram.ui.widgets.aram.champions import ChampionBars
 from hexaram.ui.wording import reroll_text
 
 

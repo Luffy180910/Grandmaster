@@ -78,7 +78,7 @@ def test_update_flow_in_ui(qapp, tmp_path, monkeypatch):
 
 
 def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
-    """启动时已是最新也会定时再查；失败时几分钟后重试；对局中先不查。"""
+    """已是最新也会每天再查；失败时几分钟后重试；对局中先不查。"""
     from hexaram.config import Settings
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
@@ -97,7 +97,7 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
         c.updates.check(auto=True)
         assert wait_for(lambda: c.updates.state["state"] == "none")
         assert "已是最新" in w.sidebar.version_btn.text() and "检查" in w.settings_page.update_text.text()
-        assert c.updates._timer.isActive() and c.updates._timer.interval() == 120 * 60_000
+        assert c.updates._timer.isActive() and c.updates._timer.interval() == 20 * 60 * 60_000  # 一天查一次
 
         def boom():
             raise RuntimeError("连不上")
@@ -109,7 +109,7 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
             assert wait_for(lambda: c.updates.state["state"] == "error")
             waits.append(c.updates._timer.interval() // 60_000)
             c.updates.state = {"state": "idle"}
-        assert waits == [2, 10, 30, 30]
+        assert waits == [2, 10, 30, 20 * 60]  # 连着三次不行就等明天，不一直去连
         assert "没成功" in w.sidebar.version_btn.text()
 
         c.game.snapshot = ClientSnapshot(phase="InProgress")
@@ -127,3 +127,75 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
     finally:
         c.shutdown()
         w.close()
+
+
+def make_controller(tmp_path, updater, **settings):
+    from hexaram.config import Settings
+    from hexaram.services.controller import Controller
+
+    s = Settings(data_dir=str(tmp_path / "data"), ocr_backend="none", **settings)
+    s.save = lambda *a, **k: None
+    c = Controller(s)
+    c.updates.updater = updater
+    c.game.start = lambda: None
+    return c
+
+
+def test_checked_once_a_day(qapp, tmp_path):
+    """今天查过就不再查；没查成功不算；重新打开程序也记得。"""
+    fake = FakeUpdater(None)
+    first = make_controller(tmp_path, fake, auto_update_data=False)
+    first.updates.start()
+    assert wait_for(lambda: first.updates.state["state"] == "none")
+    first.shutdown()
+
+    again = make_controller(tmp_path, fake, auto_update_data=False)
+    again.updates.start()
+    assert again.updates.state["state"] == "idle" and "已是最新版本（刚刚" in again.updates.state["text"]
+    assert fake.calls == ["check"]
+    assert 19 * 3600_000 < again.updates._timer.interval() <= 20 * 3600_000  # 一直开着的话，到时间再查
+    again.updates.check()  # 手动检查随时可以
+    assert wait_for(lambda: fake.calls == ["check", "check"])
+    again.shutdown()
+
+
+def test_downloaded_but_not_installed_is_found_again(qapp, tmp_path):
+    """下好了新版本，退出时却没装上：下次打开还是旧版本，不能说「已是最新」。"""
+    fake = FakeUpdater(AvailableUpdate("9.9.9", 1000, True, "", object()))
+    for _ in range(2):
+        c = make_controller(tmp_path, fake, auto_update_data=False)
+        c.updates.start()
+        assert wait_for(lambda: c.updates.state["state"] == "ready")
+        c.shutdown()
+    assert fake.calls.count("check") == 2
+
+
+@pytest.mark.parametrize("found, asked", [(None, True), (AvailableUpdate("9.9.9", 1000, True, "", object()), False)])
+def test_new_version_brings_the_data(qapp, tmp_path, monkeypatch, found, asked):
+    """有新版本时数据跟着它来，不单独下；没有新版本、数据又太久没更新才单独查。"""
+    c = make_controller(tmp_path, FakeUpdater(found))
+    calls = []
+    monkeypatch.setattr(c.data, "start", lambda: None)
+    monkeypatch.setattr(c.data, "update", lambda: calls.append("aram"))
+    c.start()
+    assert calls == []  # 正在查新版本，先等结果
+    assert wait_for(lambda: c.updates.state["state"] in ("none", "ready"))
+    assert bool(calls) is asked
+    c.shutdown()
+
+
+def test_recent_data_is_not_checked(qapp, tmp_path, monkeypatch):
+    """刚装好的版本：数据是打包那天的，一周之内完全不用为数据联网。"""
+    import time
+
+    c = make_controller(tmp_path, FakeUpdater(None), auto_update_app=False)
+    calls = []
+    monkeypatch.setattr(c.data, "start", lambda: None)
+    monkeypatch.setattr(c.data, "update", lambda: calls.append(1))
+    c.checks.packaged_at = time.time() - 6 * 24 * 3600
+    c.start()
+    assert calls == []
+    c.checks.packaged_at -= 2 * 24 * 3600
+    c._refresh_data()
+    assert calls == [1]
+    c.shutdown()

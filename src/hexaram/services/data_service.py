@@ -1,4 +1,4 @@
-"""统计数据：启动时读安装包自带的，后台联网更新，切换分段，读取分段对比。"""
+"""大乱斗的统计数据：启动时读安装包自带的，太久没更新才单独联网，切换分段，读取分段对比。"""
 
 from __future__ import annotations
 
@@ -7,8 +7,11 @@ from PySide6.QtCore import QObject, Signal
 from hexaram.config import Settings
 from hexaram.data import Dataset, DatasetError, DataSource, DataSourceError
 from hexaram.data.bundled import bundled_data_root, bundled_dataset_dir, bundled_manifest
+from hexaram.data.freshness import CheckLog
 from hexaram.engine import AugmentModel, ChampionAdvisor
 from hexaram.services.workers import Workers
+
+CHECK_KEY, CHECK_HOURS = "aram", 7 * 24  # 平时跟着新版本一起更新，隔这么久没确认过才单独联网
 
 
 class DataService(QObject):
@@ -19,9 +22,9 @@ class DataService(QObject):
     _synced = Signal(object, str)
     _bandLoaded = Signal(object, object)
 
-    def __init__(self, settings: Settings, workers: Workers, parent: QObject | None = None) -> None:
+    def __init__(self, settings: Settings, workers: Workers, checks: CheckLog, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self.settings, self.workers = settings, workers
+        self.settings, self.workers, self.checks = settings, workers, checks
         self.source = DataSource(settings.resolved_data_dir(), mirrors=settings.manifest_mirrors or None)
         self.dataset: Dataset | None = None
         self.model: AugmentModel | None = None
@@ -30,6 +33,7 @@ class DataService(QObject):
         self._manifest: dict | None = None
         self._origin = ""  # 数据从哪来的，写在状态里
         self._band_dir = None
+        self._asked = False  # 这次打开程序以后联网查过了
         self._synced.connect(self._on_synced)
         self._bandLoaded.connect(self._on_band_loaded)
 
@@ -48,7 +52,11 @@ class DataService(QObject):
             self.load(local.directory)
         if self.dataset is None:
             self.status.emit("没有找到数据，正在下载…")
-        if self.settings.auto_update_data or self.dataset is None:
+            self.update()
+
+    def refresh(self) -> None:
+        """太久没确认过时联网查一次。每次打开程序只试一回，没连上就下次再说。"""
+        if not self._asked and self.settings.auto_update_data and self.checks.due(CHECK_KEY, CHECK_HOURS):
             self.update()
 
     def load(self, directory, manifest: dict | None = None, origin: str | None = None) -> None:
@@ -76,6 +84,8 @@ class DataService(QObject):
 
     # ------------------------------------------------------------------ 联网更新、本地导入
     def update(self) -> None:
+        """现在就联网更新。"""
+        self._asked = True
         # 手上的数据（例如安装包自带的）已经是线上最新一期时，只读一下 latest.json，不再下载
         have = self.dataset.meta.seq if self.dataset is not None else None
 
@@ -101,6 +111,8 @@ class DataService(QObject):
         self.workers.net.submit(job)
 
     def _on_synced(self, local, error: str) -> None:
+        if not error:
+            self.checks.done(CHECK_KEY)
         if local is None and not error and self.dataset is not None:
             self.status.emit(self.dataset.describe() + "（已是最新）")
             return

@@ -1,6 +1,6 @@
 """云顶统计数据：阵容、弈子、羁绊的名次，整理成 :class:`TftStats`。
 
-来源是 tftstats（stats.tftsimulator.app），已征得作者同意。它用 Riot 官方接口收集韩服、欧服、美服大师以上的排位，
+来源是 tftstats（stats.tftsimulator.app），已征得作者同意。它用 Riot 官方接口收集韩服、欧服、美服大师以上的排位，分成几个段位，
 不含国服。
 """
 

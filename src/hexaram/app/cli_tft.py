@@ -6,11 +6,12 @@ import argparse
 from pathlib import Path
 
 from hexaram.config import Settings
+from hexaram.data.bundled import bundled_tft_dir
 from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, TftDataError, TftSource, Unit
-from hexaram.data.tft.bundled import install_bundled
+from hexaram.data.tft.local import load_local
 from hexaram.data.tft.source import ATTRIBUTION
 from hexaram.data.tft.stats import RANKS, StatsFormatError, TftStats
-from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
+from hexaram.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
 from hexaram.engine.tft import rank_items, rate_builds, rate_comps, rate_items
 
 
@@ -18,14 +19,14 @@ def _root(args, settings: Settings) -> Path:
     return Path(args.dir) if args.dir else settings.resolved_data_dir() / "tft"
 
 
-def _source(args, settings: Settings) -> TftSource:
-    return TftSource(_root(args, settings))
+def _local(args, settings: Settings) -> tuple[Catalog | None, ByRank]:
+    """没有指定目录时，安装包自带的也看。"""
+    return load_local([None if args.dir else bundled_tft_dir(), _root(args, settings)])
 
 
 def _stats(args, settings: Settings, catalog: Catalog) -> TftStats:
-    source = StatsSource(_root(args, settings) / "stats")
     try:
-        by_rank = source.load(catalog) or source.sync(catalog)
+        by_rank = _local(args, settings)[1] or StatsSource(_root(args, settings) / "stats").sync(catalog)
     except (StatsUnavailable, StatsFormatError) as exc:
         raise SystemExit(f"没有统计数据：{exc}") from exc
     if args.rank not in by_rank:
@@ -34,14 +35,11 @@ def _stats(args, settings: Settings, catalog: Catalog) -> TftStats:
 
 
 def _catalog(args, settings: Settings) -> Catalog:
-    source = _source(args, settings)
-    if not args.dir:
-        install_bundled(source.cache_dir)
-    catalog = source.load()
+    catalog = _local(args, settings)[0]
     if catalog is None:
         print("本地没有云顶资料，正在下载…", flush=True)
         try:
-            catalog = source.sync().catalog
+            catalog = TftSource(_root(args, settings)).sync().catalog
         except TftDataError as exc:
             raise SystemExit(f"下载失败：{exc}") from exc
     return catalog
@@ -54,7 +52,7 @@ def _count(values, labels: dict[int, str]) -> str:
 
 def cmd_update(args, settings: Settings) -> int:
     try:
-        result = _source(args, settings).sync()
+        result = TftSource(_root(args, settings)).sync()
     except TftDataError as exc:
         print(f"更新失败：{exc}")
         return 1

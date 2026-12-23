@@ -17,6 +17,7 @@ from PySide6.QtCore import QObject, Signal
 
 from hexaram.config import Settings
 from hexaram.data import Dataset
+from hexaram.data.freshness import CheckLog
 from hexaram.engine import ChampSelectAdvice, advise_selection
 from hexaram.engine.items import BuildAdvice, build_advice
 from hexaram.geometry import Box, Rect
@@ -28,6 +29,7 @@ from hexaram.services.scan_service import ScanService
 from hexaram.services.tft_service import TftService
 from hexaram.services.update_service import UpdateService
 from hexaram.services.workers import Workers
+from hexaram.version import built_at
 from hexaram.vision.matcher import AugmentMatcher, DetectedCard
 
 
@@ -46,11 +48,12 @@ class Controller(QObject):
         super().__init__(parent)
         self.settings = settings
         self.workers = Workers()
-        self.data = DataService(settings, self.workers, self)
+        self.checks = CheckLog(settings.resolved_data_dir() / "checks.json", built_at())
+        self.data = DataService(settings, self.workers, self.checks, self)
         self.game = GameWatcher(settings, self.workers, self)
         self.scan = ScanService(settings, self.workers, self.game, self)
-        self.updates = UpdateService(settings, self.workers, self.game, self)
-        self.tft = TftService(settings, self.workers, self)
+        self.updates = UpdateService(settings, self.workers, self.game, self.checks, self)
+        self.tft = TftService(settings, self.workers, self.checks, self)
 
         self.champion_id: int | None = None
         self.owned_augments: list[int] = []
@@ -69,6 +72,8 @@ class Controller(QObject):
         self.game.changed.connect(self._on_client)
         self.scan.status.connect(self.statusChanged)
         self.tft.status.connect(lambda message: self.statusChanged.emit("tft", message))
+        self.tft.localRead.connect(self._refresh_data)
+        self.updates.changed.connect(lambda _state: self._refresh_data())
         self.scan.cardsFound.connect(self.handle_cards)
         self.scan.cardsChanging.connect(self._on_cards_changing)
         self.scan.cardsGone.connect(lambda: self._set_selection(None))
@@ -87,6 +92,7 @@ class Controller(QObject):
         self.data.start()
         self.scan.init_ocr()
         self.updates.start()
+        self._refresh_data()
         self.scan.start()
         self.game.start()
 
@@ -95,6 +101,12 @@ class Controller(QObject):
         self.scan.stop()
         self.updates.stop()
         self.workers.shutdown()
+
+    def _refresh_data(self) -> None:
+        """数据太久没更新时单独联网查一次。新版本里带着新数据，所以正在查或者正在下新版本时不用。"""
+        if not self.updates.busy:
+            self.data.refresh()
+            self.tft.refresh()
 
     # ================================================================== 各服务的变化
     def _on_data_status(self, message: str) -> None:

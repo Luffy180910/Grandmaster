@@ -34,7 +34,6 @@ def _run(checks: dict[str, object]) -> None:
 
     from hexaram.config import Settings
     from hexaram.data.bundled import bundled_icons_dir
-    from hexaram.data.tft.bundled import bundled_tft_dir
     from hexaram.services.controller import Controller
     from hexaram.ui.ingame.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
@@ -61,17 +60,7 @@ def _run(checks: dict[str, object]) -> None:
         time.sleep(0.02)
     gaps = controller.data.band_gaps
     checks["band_gaps"] = gaps is not None and sum(len(gaps.for_champion(c)) for c in ds.champions) > 50
-    tft = bundled_tft_dir()
-    if tft is not None or getattr(sys, "frozen", False):  # 安装包里必须带着云顶数据，而且不联网就能读出来
-        controller.tft.start()
-        deadline = time.time() + 20
-        while controller.tft.catalog is None and time.time() < deadline:
-            app.processEvents()
-            time.sleep(0.02)
-        catalog, stats = controller.tft.catalog, controller.tft.stats
-        checks["tft_catalog"] = catalog is not None and len(catalog.units) > 40
-        if tft is not None and (tft / "stats").is_dir():  # 国服先换赛季时，打包脚本会只带资料
-            checks["tft_stats"] = stats is not None and all(s.comps and s.items for s in controller.tft.by_rank.values())
+    _check_tft(checks, app, controller.tft)
     window.show()
     for i in range(window.stack.count()):
         window.show_page(i)
@@ -87,6 +76,29 @@ def _run(checks: dict[str, object]) -> None:
         checks["icon_png"] = first is not None and not QPixmap(str(first)).isNull()
     controller.shutdown()
     window.close()
+
+
+def _check_tft(checks: dict[str, object], app, tft) -> None:
+    """云顶的资料、统计和图标都在安装包里，不联网就能显示。"""
+    from hexaram.data.bundled import bundled_icons_dir, bundled_tft_dir
+    from hexaram.data.icon_urls import icon_file_name
+
+    folder, icons = bundled_tft_dir(), bundled_icons_dir()
+    if folder is None:
+        checks["tft_bundled"] = not getattr(sys, "frozen", False)  # 源码运行可以没有
+        return
+    tft.start()
+    deadline = time.time() + 10
+    while tft.catalog is None and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.02)
+    c = tft.catalog
+    checks["tft_catalog"] = c is not None and len(c.units) > 40
+    if (folder / "stats").is_dir():  # 国服先换了赛季时，打包脚本会只带资料
+        checks["tft_stats"] = bool(tft.by_rank) and all(s.comps and s.items for s in tft.by_rank.values())
+    if c is not None and icons is not None:
+        urls = {r.icon for rows in (c.units, c.items, c.augments) for r in rows.values() if r.icon}
+        checks["tft_icons"] = sum((icons / icon_file_name(url)).exists() for url in urls) >= 0.9 * len(urls)
 
 
 def _check_image_plugins(checks: dict[str, object]) -> None:
