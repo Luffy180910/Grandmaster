@@ -6,7 +6,7 @@ import pytest
 
 from hexaram.data.tft.stats import ItemRecord, Place, UnitRecord, parse_tftstats
 from hexaram.data.tft.tencent import parse_catalog
-from hexaram.engine.tft import AVG_PLACE, item_group, rank_items, rate_builds, rate_comps, rate_items, shrink, tier_of
+from hexaram.engine.tft import AVG_PLACE, average_place, item_group, rank_items, rate_builds, rate_comps, rate_items, shrink, tier_of
 from tests.data.tft import raw, stats_raw
 
 
@@ -28,12 +28,20 @@ def test_shrink_pulls_small_samples_to_average():
 
 def test_tiers():
     assert [tier_of(x) for x in (4.1, 4.4, 4.5, 4.7, 5.2)] == list("SABCD")
+    assert [tier_of(x, base=4.05) for x in (3.8, 4.05, 4.2, 4.5)] == list("SBCD")  # 王者里第 4.2 名已经低于平均
 
 
 def test_rate_comps(stats, catalog):
     rows = rate_comps(stats, catalog)
     assert [(r.tier, r.name) for r in rows] == [("S", "K/DA 阿狸"), ("D", "K/DA 萨勒芬妮")]  # 60 局那套不排
     assert rows[0].margin == pytest.approx(0.047, abs=0.001)
+
+
+def test_higher_rank_is_graded_against_its_own_average(stats, catalog):
+    """王者的名次整体更好，但档位和大师以上一样，不能全变成 S。"""
+    higher = parse_tftstats(stats_raw.meta(), stats_raw.higher(20000, 0.45), stats_raw.units(), catalog, "chal")
+    assert average_place(higher) == pytest.approx(average_place(stats) - 0.45, abs=0.001)
+    assert [r.tier for r in rate_comps(higher, catalog)] == [r.tier for r in rate_comps(stats, catalog)] == ["S", "D"]
 
 
 def test_items_only_common_and_same_kind(stats, catalog):

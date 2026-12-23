@@ -49,5 +49,10 @@ if ($env:HEXARAM_DATA_REPO) {
     python packaging\bundle_data.py $env:HEXARAM_DATA_REPO dist\HexAram\data --notes dist\data_notes.md --icons --strict-icons
     if ($LASTEXITCODE -ne 0) { throw "bundle_data.py failed" }
 }
+# 设置了 HEXARAM_TFT_REPO（tftstats-site 的本地克隆）时，再放一份云顶数据。要在上面那步之后：它会清空 data 目录
+if ($env:HEXARAM_TFT_REPO) {
+    python packaging\bundle_tft.py $env:HEXARAM_TFT_REPO dist\HexAram\data --notes dist\data_notes.md
+    if ($LASTEXITCODE -ne 0) { throw "bundle_tft.py failed" }
+}
 Compress-Archive -Path dist\HexAram\* -DestinationPath dist\HexAram-windows.zip -Force
 Write-Host "Done: dist\HexAram-windows.zip"

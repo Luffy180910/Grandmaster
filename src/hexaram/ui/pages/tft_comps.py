@@ -7,15 +7,15 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft import Catalog
 from hexaram.data.tft.stats import SOURCE_LABEL
-from hexaram.engine.tft import CompRating, rate_comps
+from hexaram.engine.tft import MIN_COMP_GAMES, CompRating, average_place, rate_comps
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.basic import Verdict, clear_layout, label, rule
 from hexaram.ui.widgets.tft import CompRow, UnitCell
 from hexaram.ui.wording import games_text
 
-NOTE = ("平均名次越低越好，全体玩家的平均是 4.5。同一套阵容里没凑成的对局也算在内。"
-        "数据来自韩服、欧服、美服大师以上的排位，国服环境可能不一样。")
+NOTE = ("平均名次越低越好。{rank}的玩家平均第 {base:.2f} 名，档位是和它比出来的，所以不同段位的名次不能直接对比。"
+        "同一套阵容里没凑成的对局也算在内。{few}数据来自韩服、欧服、美服的排位，国服环境可能不一样。")
 NO_STATS = "统计数据没有下载下来。检查一下网络，或者在设置里点「更新云顶数据」"
 CREDIT = (f"统计：{SOURCE_LABEL}。弈子、装备和海克斯资料：国服官网 lol.qq.com/tft。"
           "海斗助手没有得到 Riot Games 的认可，也不代表它的观点。")
@@ -29,7 +29,7 @@ class TftCompsPage(Page):
         lay = self.body
         self.verdict = Verdict(self.theme, "正在读取云顶数据")
         lay.addWidget(self.verdict)
-        self.note = label(NOTE, "faint", wrap=True)
+        self.note = label("", "faint", wrap=True)
         self.note.hide()
         lay.addWidget(self.note)
         self.list_box = QVBoxLayout()
@@ -51,9 +51,12 @@ class TftCompsPage(Page):
         if not self.ratings:
             self.verdict.set_placeholder(NO_STATS)
             return
+        few = len(stats.comps) - len(self.ratings)
+        self.note.setText(NOTE.format(rank=stats.rank_label, base=average_place(stats),
+                                      few=f"另有 {few} 套不到 {MIN_COMP_GAMES} 局，没有列出来。" if few else ""))
         best = self.ratings[0]
         self.verdict.set_text(f"{best.name}：平均第 {best.avg:.2f} 名",
-                              f"外服高分段平均名次最好的阵容。{stats.patch} 版本，{games_text(stats.games)}，更新于 {stats.updated[:10]}")
+                              f"{stats.rank_label}平均名次最好的阵容。{stats.patch} 版本，{games_text(stats.games)}，更新于 {stats.updated[:10]}")
         for r in self.ratings:
             p = r.comp.place
             self._add(CompRow(self.theme, self.icons, catalog, r.tier, r.name, "赌三星" if r.comp.reroll else "",

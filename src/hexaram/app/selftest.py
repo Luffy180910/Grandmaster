@@ -34,6 +34,7 @@ def _run(checks: dict[str, object]) -> None:
 
     from hexaram.config import Settings
     from hexaram.data.bundled import bundled_icons_dir
+    from hexaram.data.tft.bundled import bundled_tft_dir
     from hexaram.services.controller import Controller
     from hexaram.ui.ingame.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
@@ -60,6 +61,17 @@ def _run(checks: dict[str, object]) -> None:
         time.sleep(0.02)
     gaps = controller.data.band_gaps
     checks["band_gaps"] = gaps is not None and sum(len(gaps.for_champion(c)) for c in ds.champions) > 50
+    tft = bundled_tft_dir()
+    if tft is not None or getattr(sys, "frozen", False):  # 安装包里必须带着云顶数据，而且不联网就能读出来
+        controller.tft.start()
+        deadline = time.time() + 20
+        while controller.tft.catalog is None and time.time() < deadline:
+            app.processEvents()
+            time.sleep(0.02)
+        catalog, stats = controller.tft.catalog, controller.tft.stats
+        checks["tft_catalog"] = catalog is not None and len(catalog.units) > 40
+        if tft is not None and (tft / "stats").is_dir():  # 国服先换赛季时，打包脚本会只带资料
+            checks["tft_stats"] = stats is not None and all(s.comps and s.items for s in controller.tft.by_rank.values())
     window.show()
     for i in range(window.stack.count()):
         window.show_page(i)

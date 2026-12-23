@@ -136,7 +136,7 @@ class TftUnitsPage(Page):
         record = stats.units.get(u.id) if stats else None
         if record is not None:
             stars = "，".join(f"{s} 星平均第 {p.avg:.2f} 名" for s, p in sorted(record.stars.items()) if p.n >= 100)
-            text.addWidget(label(f"{games_text(record.place.n)}上过，平均第 {record.place.avg:.2f} 名" + (f"（{stars}）" if stars else ""),
+            text.addWidget(label(f"{stats.rank_label}：{games_text(record.place.n)}上过，平均第 {record.place.avg:.2f} 名" + (f"（{stars}）" if stars else ""),
                                  wrap=True))
         text.addWidget(label(f"{u.skill}：{u.skill_text}", "muted", wrap=True))
         lay.addLayout(text, 1)

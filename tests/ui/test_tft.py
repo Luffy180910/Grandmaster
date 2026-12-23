@@ -90,6 +90,26 @@ def test_comps_page(window):
     w.grab()
 
 
+def test_pick_rank(window):
+    w = window
+    assert w.sidebar.rank_wrap.isHidden()
+    open_tft(w)
+    box = w.sidebar.rank_box
+    assert not w.sidebar.rank_wrap.isHidden() and [box.itemText(i) for i in range(box.count())] == ["大师以上", "宗师以上", "王者"]
+    assert "大师以上" in " ".join(texts(w.tft_comps)) and "4.20" in w.tft_comps.verdict.text()
+    box.setCurrentIndex(1)
+    box.activated.emit(1)
+    assert w.c.tft.stats.rank == "gm" and w.s.tft_rank == "gm" and w.saved
+    assert "3.90" in w.tft_comps.verdict.text() and "平均第 4.2" in w.tft_comps.note.text()
+    assert "14,725" in w.sidebar.st_tft.text.text()
+    assert box.currentText() == "宗师以上"
+    w.sidebar.game_mode.buttons["aram"].click()
+    assert w.sidebar.rank_wrap.isHidden()
+    w.c.settings.tft_rank = "chal"  # 选过的段位这次没有数据：用最低的一档，不能空白
+    w.c.tft._loaded.emit(w.c.tft.catalog, {"master": w.c.tft.by_rank["master"]}, "")
+    assert w.c.tft.stats.rank == "master"
+
+
 def test_units_page(window):
     w = window
     open_tft(w)
@@ -143,8 +163,32 @@ def test_augments_page(window, monkeypatch):
 def test_without_stats(window):
     w = window
     open_tft(w)
-    w.c.tft._loaded.emit(w.c.tft.catalog, None, "统计数据下载失败")
+    w.c.tft._loaded.emit(w.c.tft.catalog, {}, "统计数据下载失败")
+    assert w.sidebar.rank_wrap.isHidden()
     assert w.tft_comps.rows == [] and "没有下载下来" in w.tft_comps.verdict.text()
     assert w.tft_items.rows == [] and "没有下载下来" in w.tft_items.verdict.text() and w.tft_items.tabs.isHidden()
     assert w.tft_augments.shown  # 海克斯只靠国服资料，不受影响
     assert "失败" in w.sidebar.st_tft.text.text()
+
+
+def test_bundled_data_shows_without_network(qapp, tmp_path, monkeypatch):
+    """刚装好、连不上网：切到云顶就有数据。"""
+    from hexaram.config import Settings
+    from hexaram.data.tft import TftSource
+    from hexaram.data.tft.stats_source import StatsSource
+    from hexaram.services.controller import Controller
+
+    bundled = tmp_path / "app-data"
+    catalog = TftSource(bundled / "tft", FakeHttp(raw.serve())).sync().catalog
+    StatsSource(bundled / "tft" / "stats", FakeHttp(stats_raw.serve())).sync(catalog)
+    (bundled / "latest.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(bundled))
+    controller = Controller(Settings(data_dir=str(tmp_path / "data"), auto_update_data=True, ocr_backend="none"))
+    http = FakeHttp({})
+    controller.tft.source.session = controller.tft.stats_source.session = http
+    controller.tft.start()
+    assert wait_for(lambda: controller.tft.stats is not None)
+    assert wait_for(lambda: any(u.endswith("meta.json") for u in http.calls))  # 后台试着更新，失败了也不影响
+    qapp.processEvents()
+    assert controller.tft.stats.games == 28153
+    controller.shutdown()

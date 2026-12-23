@@ -7,8 +7,9 @@ from pathlib import Path
 
 from hexaram.config import Settings
 from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, TftDataError, TftSource, Unit
+from hexaram.data.tft.bundled import install_bundled
 from hexaram.data.tft.source import ATTRIBUTION
-from hexaram.data.tft.stats import StatsFormatError, TftStats
+from hexaram.data.tft.stats import RANKS, StatsFormatError, TftStats
 from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
 from hexaram.engine.tft import rank_items, rate_builds, rate_comps, rate_items
 
@@ -24,13 +25,18 @@ def _source(args, settings: Settings) -> TftSource:
 def _stats(args, settings: Settings, catalog: Catalog) -> TftStats:
     source = StatsSource(_root(args, settings) / "stats")
     try:
-        return source.load(catalog) or source.sync(catalog)
+        by_rank = source.load(catalog) or source.sync(catalog)
     except (StatsUnavailable, StatsFormatError) as exc:
         raise SystemExit(f"没有统计数据：{exc}") from exc
+    if args.rank not in by_rank:
+        raise SystemExit(f"没有{RANKS[args.rank]}的数据，现在有：{'、'.join(RANKS[r] for r in by_rank)}")
+    return by_rank[args.rank]
 
 
 def _catalog(args, settings: Settings) -> Catalog:
     source = _source(args, settings)
+    if not args.dir:
+        install_bundled(source.cache_dir)
     catalog = source.load()
     if catalog is None:
         print("本地没有云顶资料，正在下载…", flush=True)
@@ -61,8 +67,8 @@ def cmd_update(args, settings: Settings) -> int:
     for w in c.warnings:
         print("  注意：" + w)
     try:
-        s = StatsSource(_root(args, settings) / "stats").sync(c)
-        print(f"统计：{s.describe()}（{len(s.comps)} 套阵容、{len(s.units)} 个弈子）")
+        for s in StatsSource(_root(args, settings) / "stats").sync(c).values():
+            print(f"统计：{s.describe()}（{len(s.comps)} 套阵容、{len(s.units)} 个弈子）")
     except (StatsUnavailable, StatsFormatError) as exc:
         print(f"统计没有更新：{exc}")
     print(f"目录：{result.directory}\n{ATTRIBUTION}")
@@ -166,8 +172,10 @@ def add_parser(sub) -> None:
     s.set_defaults(func=cmd_show)
     s = tft.add_parser("comps", help="阵容排行（外服高分段的平均名次）")
     s.add_argument("--top", type=int, default=20)
+    s.add_argument("--rank", choices=RANKS, default="master", help="段位：master 大师以上，gm 宗师以上，chal 王者")
     s.set_defaults(func=cmd_comps)
     s = tft.add_parser("items", help="全部装备的强度；给了弈子名字就看他带什么好")
     s.add_argument("name", nargs="?", default="")
     s.add_argument("--top", type=int, default=8)
+    s.add_argument("--rank", choices=RANKS, default="master", help="段位，同 comps")
     s.set_defaults(func=cmd_items)
