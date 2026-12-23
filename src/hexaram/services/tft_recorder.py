@@ -23,7 +23,8 @@ from hexaram.services.tft_service import TftService
 from hexaram.services.workers import Workers
 from hexaram.system.process import command_line, process_ids
 from hexaram.system.windows import cursor_position, foreground_window
-from hexaram.vision.matcher import AugmentMatcher, plus_count, tft_family, tft_key
+from hexaram.vision.capture import grab
+from hexaram.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
 from hexaram.vision.tft import Choice, TftScanner, card_at
 
 TICK_MS = 100
@@ -106,8 +107,7 @@ class TftRecorder(QObject):
             return False
         if self._made_for != (id(backend), id(catalog)):
             self._made_for = (id(backend), id(catalog))
-            self._ids, names = augment_names(catalog)
-            self._scanner = TftScanner(backend, AugmentMatcher(names, key=tft_key, marks=plus_count, family=tft_family))
+            self._scanner, self._ids = make_scanner(backend, catalog)
             self.tracker = ChoiceTracker(catalog.set_no or 0)
         return True
 
@@ -176,9 +176,22 @@ class TftRecorder(QObject):
         self.changed.emit()
 
 
+def make_scanner(backend, catalog: Catalog, grabber=grab) -> tuple[TftScanner, list[str]]:
+    """识别器，和它给出的编号各是哪个海克斯。"""
+    ids, names = augment_names(catalog)
+    return TftScanner(backend, AugmentMatcher(names, key=tft_key, marks=tft_marks, family=tft_family), grabber), ids
+
+
 def augment_names(catalog: Catalog) -> tuple[list[str], dict[int, str]]:
-    """识别用的名单。名字一模一样的只留第一个：画面上分不出来。"""
+    """识别用的名单。名字一模一样的只留第一个：画面上分不出来。
+
+    官网的叫法也认，除非和游戏里的只差一个罗马数字（「盲盒」和「盲盒 I」）：那多半是数字没读到，认了会记错。
+    """
     first: dict[str, str] = {}
     for a in catalog.augments.values():
         first.setdefault(a.name.strip(), a.id)
+    families = {tft_family(tft_key(name)) for name in first}
+    for a in catalog.augments.values():
+        if a.aka and tft_family(tft_key(a.aka)) not in families:
+            first.setdefault(a.aka.strip(), a.id)
     return list(first.values()), dict(enumerate(first))

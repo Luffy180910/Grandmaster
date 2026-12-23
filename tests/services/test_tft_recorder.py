@@ -83,7 +83,8 @@ def test_other_windows_are_never_looked_at(rec):
 
 
 def test_records_a_choice(rec):
-    ids = rec._prepare() and rec._ids
+    assert rec._prepare()
+    ids = rec._ids
     second = card_area(WINDOW, 1)
     rec.calls["cursor"] = (second.left + 20, second.top + 20)
     rec.calls["scanner"].choice = Choice(WINDOW, (0, 1, None), "3-2")

@@ -1,0 +1,70 @@
+"""检查云顶的独立客户端和读屏：``hexaram tft client``、``hexaram tft screen 截图.png``。
+
+只打印够排查问题的内容，不打印令牌、账号编号和名字，方便直接发给别人看。
+"""
+
+from __future__ import annotations
+
+from hexaram.config import Settings
+from hexaram.data.tft import Catalog
+
+
+def cmd_client(_args, _settings: Settings) -> int:
+    from hexaram.data.tft.journal import parse_history
+    from hexaram.game.lcu import LcuClient
+    from hexaram.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
+    from hexaram.system.process import command_line, process_ids
+
+    pids = process_ids(LAUNCHER_EXE)
+    print(f"{LAUNCHER_EXE}：{'在运行' if pids else '没有运行'}；{GAME_EXE}：{'在运行' if process_ids(GAME_EXE) else '没有运行'}")
+    if not pids:
+        return 1
+    text = next((t for pid in pids if (t := command_line(pid))), None)
+    creds = parse_command_line(text)
+    print("启动参数：" + ("没有权限读，试试用管理员身份运行" if text is None else "读到了连接信息" if creds else "里面没有连接信息"))
+    if creds is None:
+        return 1
+    try:
+        found = LcuClient(creds, timeout=8.0).my_tft_matches()
+    except Exception as exc:  # noqa: BLE001
+        print(f"本机接口：连不上（{exc.__class__.__name__}）")
+        return 1
+    if found is None:
+        print("本机接口：连上了，但没有返回战绩")
+        return 1
+    games = parse_history(found[1], found[0])
+    print(f"自己的战绩：读到 {len(games)} 局")
+    for g in games[:5]:
+        print(f"  第 {g.place} 名，队列 {g.queue}，S{g.set_no}，{len(g.pieces)} 个弈子")
+    return 0
+
+
+def cmd_screen(args, settings: Settings, catalog: Catalog) -> int:
+    """读一张游戏截图（整个游戏窗口，不带标题栏）。"""
+    from PIL import Image
+
+    from hexaram.geometry import Rect
+    from hexaram.services.tft_recorder import make_scanner
+    from hexaram.vision.ocr import OcrUnavailable, create_backend
+    from hexaram.vision.tft import cards_seen, strip_area
+
+    image = Image.open(args.image).convert("RGB")
+    window = Rect(0, 0, *image.size)
+
+    def grab(r: Rect):
+        return image.crop((r.left, r.top, r.right, r.bottom))
+
+    seen = cards_seen(grab(strip_area(window)), window)
+    print(f"{image.width}×{image.height}，看到的卡：" + " ".join("有" if x else "无" for x in seen))
+    try:
+        backend = create_backend(settings.ocr_backend if settings.ocr_backend != "none" else "auto", settings.ocr_language)
+    except OcrUnavailable as exc:
+        raise SystemExit(f"文字识别不可用：{exc}") from exc
+    scanner, ids = make_scanner(backend, catalog, grab)
+    choice = scanner.look(window)
+    if choice is None:
+        print("没有认出选海克斯的界面")
+        return 1
+    print("海克斯：" + "、".join(catalog.augments[ids[n]].name if n is not None else "没认出来" for n in choice.names))
+    print(f"回合：{choice.stage or '没读出来'}（{backend.name}）")
+    return 0

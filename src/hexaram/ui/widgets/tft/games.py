@@ -109,7 +109,7 @@ class OfferLine(QWidget):
             b.clicked.connect(lambda _=False, a=augment: self.picked.emit(offer.at, a))
             self.buttons.append(b)
             lay.addWidget(b)
-        hint = "" if offer.confirmed else "按鼠标位置猜的，点一下可以改" if offer.picked else "选了哪张？点一下"
+        hint = "" if offer.confirmed else "猜的" if offer.picked else "没记到选了哪张，点一下补上"
         self.hint = label(hint, "faint")
         lay.addSpacing(6)
         lay.addWidget(self.hint)

@@ -73,7 +73,7 @@ def test_stats_outside_the_package_still_get_old(make):
     s._asked = False  # 相当于一周后重新打开
     before = len(s.http.calls)
     s.refresh()
-    assert wait_for(lambda: len(s.http.calls) == before + 6)
+    assert wait_for(lambda: len(s.http.calls) == before + 7)
 
 
 def test_first_run_without_any_bundle(make):
@@ -85,7 +85,7 @@ def test_first_run_without_any_bundle(make):
 def test_old_data_is_checked_once(make):
     s = make(age_days=8)
     s.start()
-    assert wait_for(lambda: len(s.http.calls) == 6)  # 五个资料文件，加统计的 meta.json：没有更新就不再下载三个段位的
+    assert wait_for(lambda: len(s.http.calls) == 7)  # 五个资料文件、海克斯在游戏里的名字，加统计的 meta.json：没有更新就不再下载三个段位的
     settle()
     s.refresh()
     settle()

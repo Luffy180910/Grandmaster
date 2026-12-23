@@ -40,3 +40,22 @@ def test_cli_tft_reads_the_bundle(tmp_path, monkeypatch, capsys):
     assert main(["tft", "show", "无尽之刃"]) == 0 and main(["tft", "comps", "--top", "2"]) == 0
     out = capsys.readouterr().out
     assert "成装" in out and "19.2" in out and "正在下载" not in out
+
+
+def test_cli_tft_client_never_prints_secrets(monkeypatch, capsys):
+    from hexaram.app.cli import main
+    from hexaram.game.lcu import LcuClient
+    from hexaram.system import process
+    from tests.data.tft.history_raw import game, payload
+
+    monkeypatch.setattr(process, "process_ids", lambda name: [])
+    assert main(["tft", "client"]) == 1 and "没有运行" in capsys.readouterr().out
+    monkeypatch.setattr(process, "process_ids", lambda name: [7])
+    monkeypatch.setattr(process, "command_line", lambda pid: None)
+    assert main(["tft", "client"]) == 1 and "管理员" in capsys.readouterr().out
+    monkeypatch.setattr(process, "command_line", lambda pid: "-LeagueClientPort=51234 -LeagueClientAuthToken=secret")
+    monkeypatch.setattr(LcuClient, "my_tft_matches", lambda self: ("my-puuid", payload(game("A", 1_000_000, me="my-puuid"))))
+    assert main(["tft", "client"]) == 0
+    out = capsys.readouterr().out
+    assert "读到 1 局" in out and "第 3 名" in out
+    assert not any(x in out for x in ("secret", "51234", "my-puuid", "名字"))

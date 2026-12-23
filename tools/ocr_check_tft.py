@@ -45,7 +45,7 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     from hexaram.data.tft.local import load_local
     from hexaram.services.tft_recorder import augment_names
-    from hexaram.vision.matcher import AugmentMatcher, plus_count, tft_family, tft_key
+    from hexaram.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
     from hexaram.vision.ocr import create_backend
     from hexaram.vision.tft import TftScanner
 
@@ -59,7 +59,7 @@ def main() -> int:
     screens = 0
     for font, width, height in cases:
         order, missed, now = list(names), [], [None]
-        scanner = TftScanner(engine, AugmentMatcher(names, key=tft_key, marks=plus_count, family=tft_family),
+        scanner = TftScanner(engine, AugmentMatcher(names, key=tft_key, marks=tft_marks, family=tft_family),
                              grabber=lambda r, n=now: n[0].crop((r.left, r.top, r.right, r.bottom)), clock=lambda: 0.0)
         for k in range(0, len(order), 3):
             group = (order[k:k + 3] + order[:3])[:3]

@@ -8,9 +8,9 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 from hexaram.geometry import Box, Rect  # noqa: E402
 from hexaram.vision import tft  # noqa: E402
-from hexaram.vision.matcher import AugmentMatcher, OcrLine, plus_count, tft_family, tft_key  # noqa: E402
+from hexaram.vision.matcher import AugmentMatcher, OcrLine, tft_family, tft_key, tft_marks  # noqa: E402
 
-NAMES = {0: "部分飞升", 1: "盲盒 I", 2: "盲盒 II", 3: "盲盒 III", 4: "认知税", 5: "认知税+", 6: "D个痛快！"}
+NAMES = {0: "部分飞升", 1: "盲盒 I", 2: "盲盒 II", 3: "盲盒 III", 4: "认知税", 5: "认知税+", 6: "D个痛快！", 7: "成吨的属性", 8: "成吨的属性！"}
 
 
 def screen(window: Rect, names=("部分飞升", "盲盒 I", "认知税"), shade=(45, 50, 70)):
@@ -51,7 +51,7 @@ class Ocr:
 
 def make(image, *texts, clock=lambda: 0.0):
     ocr = Ocr(*texts)
-    matcher = AugmentMatcher(NAMES, key=tft_key, marks=plus_count, family=tft_family)
+    matcher = AugmentMatcher(NAMES, key=tft_key, marks=tft_marks, family=tft_family)
     grab = lambda r: image["now"].crop((r.left - 100, r.top - 50, r.right - 100, r.bottom - 50))  # noqa: E731
     return tft.TftScanner(ocr, matcher, grabber=grab, clock=clock), ocr
 
@@ -112,8 +112,8 @@ def test_parse_stage(text, stage):
 
 
 def test_names_that_differ_only_by_a_numeral_or_plus():
-    m = AugmentMatcher(NAMES, key=tft_key, marks=plus_count, family=tft_family)
-    read = {"盲盒I": 1, "盲盒 l l": 2, "盲 盒 III": 3, "盲盒Ⅲ": 3, "盲盒|": 1, "认知税": 4, "认知税+": 5, "认知税 ＋": 5}
+    m = AugmentMatcher(NAMES, key=tft_key, marks=tft_marks, family=tft_family)
+    read = {"盲盒I": 1, "盲盒 l l": 2, "盲 盒 III": 3, "盲盒Ⅲ": 3, "盲盒|": 1, "认知税": 4, "认知税+": 5, "认知税 ＋": 5, "成吨的属性": 7, "成吨的属性!": 8}
     assert {t: m.exact(t) for t in read} == read
     assert m.exact("盲盒 II盲盒 II", repeated=True) == 2 and m.exact("认知税+认知税+", repeated=True) == 5
     assert m.exact("盲盒") is None  # 后面的数字没读到就不认，不猜是哪个

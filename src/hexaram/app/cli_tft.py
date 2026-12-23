@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from hexaram.app.cli_tft_client import cmd_client, cmd_screen
 from hexaram.config import Settings
 from hexaram.data.bundled import bundled_tft_dir
 from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, TftDataError, TftSource, Unit
@@ -62,6 +63,8 @@ def cmd_update(args, settings: Settings) -> int:
     print("  弈子：" + "、".join(f"{k} 费 {sum(u.cost == k for u in c.units.values())}" for k in costs))
     print("  装备：" + _count((i.kind for i in c.items.values()), ITEM_KINDS))
     print("  强化符文：" + _count((a.tier for a in c.augments.values()), AUGMENT_TIERS))
+    renamed = [f"{a.aka} → {a.name}" for a in c.augments.values() if a.aka]
+    print(f"  按游戏里的叫法改名：{len(renamed)} 个" + ("（" + "、".join(renamed[:60]) + "）" if renamed else ""))
     for w in c.warnings:
         print("  注意：" + w)
     try:
@@ -100,7 +103,7 @@ def cmd_show(args, settings: Settings) -> int:
     units = c.units_named(args.name)
     traits = [t for t in c.traits.values() if t.name == args.name]
     items = [i for i in c.items.values() if i.name == args.name]
-    augments = [a for a in c.augments.values() if a.name == args.name]
+    augments = [a for a in c.augments.values() if args.name in (a.name, a.aka)]
     for u in units:
         _show_unit(c, u)
     for t in traits:
@@ -162,6 +165,10 @@ def add_parser(sub) -> None:
     p.add_argument("--dir", help="资料缓存目录（默认在程序数据目录的 tft 下）")
     tft = p.add_subparsers(dest="tft_cmd", required=True)
     tft.add_parser("update", help="下载 / 更新云顶资料").set_defaults(func=cmd_update)
+    tft.add_parser("client", help="检查能不能连上云顶客户端、读到自己的战绩").set_defaults(func=cmd_client)
+    s = tft.add_parser("screen", help="读一张选海克斯的游戏截图，看认得对不对")
+    s.add_argument("image")
+    s.set_defaults(func=lambda args, settings: cmd_screen(args, settings, _catalog(args, settings)))
     s = tft.add_parser("units", help="弈子列表")
     s.add_argument("--cost", type=int)
     s.set_defaults(func=cmd_units)

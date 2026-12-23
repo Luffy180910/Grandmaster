@@ -163,8 +163,10 @@ class TftScanner:
     def _read_stage(self, window: Rect) -> str:
         image = self.grabber(_place(window, *STAGE, top=True))
         k = 3 / _scale(window)
-        for make in (lambda: ink.enlarged(image, k), lambda: ink.framed(ink.ink(image, k, _scale(window)), 40).convert("RGB")):
-            text = " ".join(line.text for line in self.backend.recognize(make()))
+        dark = ink.ink(image, k, _scale(window))
+        # 三个字符太短，Windows OCR 常常当成杂点跳过：先并排放两遍，和读两个字的卡名一个办法
+        for made in (ink.framed(ink.twice(dark), 30), ink.enlarged(image, k), ink.framed(dark, 40)):
+            text = " ".join(line.text for line in self.backend.recognize(made.convert("RGB")))
             if stage := parse_stage(text):
                 return stage
         return ""

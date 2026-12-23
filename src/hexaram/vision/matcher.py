@@ -67,9 +67,9 @@ def tft_family(key: str) -> str:
     return key.rstrip("i")
 
 
-def plus_count(text: str) -> int:
-    """加号个数：「认知税」和「认知税+」是两个海克斯。"""
-    return unicodedata.normalize("NFKC", text).count("+")
+def tft_marks(text: str) -> int:
+    """加号和感叹号的个数：「认知税」和「认知税+」、「成吨的属性」和「成吨的属性！」都是两个海克斯。"""
+    return unicodedata.normalize("NFKC", text).count("+") + bang_count(text)
 
 
 @dataclass(frozen=True)

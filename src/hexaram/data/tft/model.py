@@ -103,6 +103,7 @@ class Augment:
     tier: int
     text: str
     icon: str = ""
+    aka: str = ""  # 官网资料站的叫法，和游戏里不一样时才有
 
     @property
     def tier_label(self) -> str:
