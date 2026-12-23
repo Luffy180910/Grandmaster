@@ -1,7 +1,7 @@
 """下载并缓存云顶统计数据。
 
-直接读 tftstats 网站的公开文件（已征得作者同意），只缓存在使用者自己的电脑上，显示时注明来源。
-每次先看 ``meta.json``，没更新就不再下载，少占用对方的流量。
+安装包里带着一份（见 :mod:`~hexaram.data.tft.bundled`），这里负责联网更新：读 tftstats 网站的公开文件
+（已征得作者同意），显示时注明来源。每次先看 ``meta.json``，没更新就不再下载，少占用对方的流量。
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from hexaram.data.tft.stats import StatsFormatError, TftStats, parse_tftstats, p
 
 BASE_URL = "https://stats.tftsimulator.app/data/"
 DEFAULT_TIMEOUT = (5.0, 20.0)
+FILES = ("stats.json", "units.json", "meta.json")  # 缓存里的文件；meta 最后写，前面断了下次会重新下载
 
 
 class StatsUnavailable(RuntimeError):
@@ -42,9 +43,8 @@ class StatsSource:
             return cached
         stats, units = self._get(f"stats_{combo}.json"), self._get(f"units_{combo}.json")
         result = parse_tftstats(meta, _json(stats), _json(units), catalog)  # 读得懂才写进缓存
-        self._write("stats.json", stats)
-        self._write("units.json", units)
-        self._write("meta.json", meta_bytes)  # 最后写：前面断了的话，下次会重新下载
+        for name, data in zip(FILES, (stats, units, meta_bytes)):
+            self._write(name, data)
         return result
 
     def load(self, catalog: Catalog) -> TftStats | None:

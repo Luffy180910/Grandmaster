@@ -7,6 +7,7 @@ from pathlib import Path
 
 from hexaram.config import Settings
 from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, TftDataError, TftSource, Unit
+from hexaram.data.tft.bundled import install_bundled
 from hexaram.data.tft.source import ATTRIBUTION
 from hexaram.data.tft.stats import StatsFormatError, TftStats
 from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
@@ -31,6 +32,8 @@ def _stats(args, settings: Settings, catalog: Catalog) -> TftStats:
 
 def _catalog(args, settings: Settings) -> Catalog:
     source = _source(args, settings)
+    if not args.dir:
+        install_bundled(source.cache_dir)
     catalog = source.load()
     if catalog is None:
         print("本地没有云顶资料，正在下载…", flush=True)

@@ -1,12 +1,13 @@
 ## 海斗助手（海克斯大乱斗国服桌面助手）
 
-**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意，联网读取，不在安装包里。
+**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意。
 
 ### 这一版的变化
-**云顶：装备强度排名、海克斯查询**
-- 新增**装备**页：成装、神器、光明装备、纹章和冠冕各排一个强度名次。比的是同一个弈子带它和带别的同类装备差多少名，不会因为总是主 C 带就排在前面
-- 新增**海克斯**页：白银、黄金、棱彩全部海克斯的效果，可以搜索。Riot 的对局数据里没有海克斯，所以暂时没有强度，页面上有链接可以去 MetaBot.gg 看
-- **阵容**页去掉了国服官方推荐；点开一套阵容，看最常见的带法、可以换的弈子和结束等级
+**云顶数据放进了安装包**
+- 阵容、弈子、装备的统计，国服中文资料，弈子和装备图标都带在安装包里，装好不联网就能看，切到云顶马上显示
+- 能连上 tftstats 时，后台会自动换成更新的数据；连不上就用自带的
+
+0.15 的变化：云顶新增装备强度排名和海克斯查询，阵容页去掉了国服官方推荐。
 
 0.14 的变化：新增云顶之弈模式，侧栏上面切换；阵容和弈子的统计来自外服高分段，只在赛前查，不会在游戏画面上显示提示。
 

@@ -1,4 +1,4 @@
-"""云顶资料和统计数据：第一次切到云顶时才读，先用本地缓存，再在后台联网更新。"""
+"""云顶资料和统计数据：第一次切到云顶时才读，先用本地的（安装包自带或上次更新的），再在后台联网更新。"""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, Signal
 
 from hexaram.config import Settings
 from hexaram.data.tft import Catalog, TftDataError, TftSource
+from hexaram.data.tft.bundled import install_bundled
 from hexaram.data.tft.stats import StatsFormatError, TftStats
 from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
 from hexaram.services.workers import Workers
@@ -41,6 +42,10 @@ class TftService(QObject):
         self.workers.net.submit(self._sync)
 
     def _load(self) -> None:
+        try:
+            install_bundled(self.source.cache_dir)
+        except OSError:
+            pass  # 写不进去就用原来的缓存
         catalog = self.source.load()
         if catalog is not None:
             self._loaded.emit(catalog, self.stats_source.load(catalog), "")

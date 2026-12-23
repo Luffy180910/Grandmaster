@@ -56,6 +56,7 @@ jobs:
         shell: bash
         run: |
           git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+          git clone --depth 1 https://github.com/carsonhu/tftstats-site.git "$RUNNER_TEMP/tftstats-site"
           MM=$(python -c 'import tomllib; v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("."); print(".".join(v[:2]))')
           read SEQ PATCH < <(python -c 'import json, os; m = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "aramhex-data", "latest.json"), encoding="utf-8-sig")); print(m["seq"], m["patch"])')
           echo "APP_VERSION=${MM}.${SEQ}" >> "$GITHUB_ENV"
@@ -67,6 +68,7 @@ jobs:
         shell: pwsh
         env:
           HEXARAM_DATA_REPO: ${{ runner.temp }}/aramhex-data
+          HEXARAM_TFT_REPO: ${{ runner.temp }}/tftstats-site
         run: packaging\build_windows.ps1
       - name: 冒烟测试（命令行 + 界面自检）
         shell: pwsh

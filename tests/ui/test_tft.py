@@ -148,3 +148,26 @@ def test_without_stats(window):
     assert w.tft_items.rows == [] and "没有下载下来" in w.tft_items.verdict.text() and w.tft_items.tabs.isHidden()
     assert w.tft_augments.shown  # 海克斯只靠国服资料，不受影响
     assert "失败" in w.sidebar.st_tft.text.text()
+
+
+def test_bundled_data_shows_without_network(qapp, tmp_path, monkeypatch):
+    """刚装好、连不上网：切到云顶就有数据。"""
+    from hexaram.config import Settings
+    from hexaram.data.tft import TftSource
+    from hexaram.data.tft.stats_source import StatsSource
+    from hexaram.services.controller import Controller
+
+    bundled = tmp_path / "app-data"
+    catalog = TftSource(bundled / "tft", FakeHttp(raw.serve())).sync().catalog
+    StatsSource(bundled / "tft" / "stats", FakeHttp(stats_raw.serve())).sync(catalog)
+    (bundled / "latest.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(bundled))
+    controller = Controller(Settings(data_dir=str(tmp_path / "data"), auto_update_data=True, ocr_backend="none"))
+    http = FakeHttp({})
+    controller.tft.source.session = controller.tft.stats_source.session = http
+    controller.tft.start()
+    assert wait_for(lambda: controller.tft.stats is not None)
+    assert wait_for(lambda: any(u.endswith("meta.json") for u in http.calls))  # 后台试着更新，失败了也不影响
+    qapp.processEvents()
+    assert controller.tft.stats.games == 28153
+    controller.shutdown()

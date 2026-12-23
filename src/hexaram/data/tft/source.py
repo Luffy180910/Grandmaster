@@ -83,27 +83,34 @@ class TftSource:
         except FormatError as exc:
             raise TftDataError(str(exc)) from exc
 
-        files = {f"{name}.js": text for name, text in texts.items()}
-        changed = any(_read(target / name) != text for name, text in files.items())
-        if changed:
-            self._store(target, files)
-        self._set_current(target)
+        changed = any(_read(target / f"{name}.js") != text for name, text in texts.items())
+        self.write_raw((target.name, texts))
         return TftSync(catalog, target, changed)
 
     # ------------------------------------------------------------------ 本地
     def load(self) -> Catalog | None:
         """读取缓存的资料，不联网。没有或损坏时返回 ``None``。"""
+        raw = self.read_raw()
+        try:
+            return parse_catalog(raw[1]) if raw else None
+        except FormatError:
+            return None
+
+    def read_raw(self) -> tuple[str, dict[str, str]] | None:
+        """当前这份资料的目录名和原文，缺文件时返回 ``None``。"""
         name = (_read(self.cache_dir / "current.txt") or "").strip()
         if not re.fullmatch(r"[\w.]+-[\d.]+", name):
             return None
-        d = self.cache_dir / name
-        texts = {n: _read(d / f"{n}.js") for n in CATALOG_FILES}
-        if any(t is None for t in texts.values()):
-            return None
-        try:
-            return parse_catalog(texts)  # type: ignore[arg-type]
-        except FormatError:
-            return None
+        texts = {n: t for n in CATALOG_FILES if (t := _read(self.cache_dir / name / f"{n}.js")) is not None}
+        return (name, texts) if len(texts) == len(CATALOG_FILES) else None
+
+    def write_raw(self, raw: tuple[str, dict[str, str]]) -> None:
+        name, texts = raw
+        target = self.cache_dir / name
+        files = {f"{n}.js": text for n, text in texts.items()}
+        if any(_read(target / n) != text for n, text in files.items()):
+            self._store(target, files)
+        self._set_current(target)
 
     def _store(self, target: Path, files: dict[str, str]) -> None:
         tmp = target.with_name(target.name + ".partial")
