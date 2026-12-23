@@ -23,10 +23,10 @@
 | `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶 | **只允许只读 GET** |
 | `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`Dataset`、图标地址规则 | 纯 Python + requests |
 | `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的 | 同上 |
-| `system/` | `windows` 找窗口和防截屏、`hotkey`、`single_instance`、`updater`（Velopack） | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
+| `system/` | `windows` 找窗口和防截屏、`hotkey`、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
 | `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
 
-其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`check_delta.py` 试装增量包；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
+其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`check_delta.py` 试装增量包，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
 
 ## 3. 不能碰的线
 
@@ -36,7 +36,7 @@
 4. **云顶不做局内提示**：Riot 允许开局前就定好的固定推荐，不允许随局内情况变化的建议，也不能追踪对手。云顶只做赛前查询，不要加悬浮面板、截屏识别或「现在该拿什么」。
 5. **仓库是公开的**：不提交版权图片（作者头像只在本机设置里选；英雄头像、海克斯和装备图标只在打包时下载进安装包；带官方图标的截图也不提交）、密钥和个人信息。
 6. **网络**：使用者在国内，GitHub 经常连不上。任何联网都必须在后台线程、有短的连接超时，并且不能阻塞读客户端和截屏识别（`services/workers.py` 里联网、读客户端、截屏识别是三个独立线程池）。
-7. **更新的要求**：每次更新都要是增量的，数据跟着软件一起下载，平时尽量不联网。具体见第 7 节。
+7. **更新的要求**：每次更新都要是增量的，国内要下得到，数据跟着软件一起下载，平时尽量不联网。具体见第 7 节。
 
 ## 4. 数据与统计口径
 
@@ -115,12 +115,13 @@ hexaram tft comps                                    # 云顶阵容排行；item
 改代码、改打包、发布时都要守住这几条。
 
 1. **每次更新都要是增量的**：使用者在国内连 GitHub 很慢，几 MB 和 60 MB 差别很大。最新版里没有 `-delta.nupkg`，又不是特意换了图标或升级了 vpk（见下文），就是出了问题，先查清原因再发下一版。查看：`gh api repos/Luffy180910/hex-aram-assistant/releases/latest --jq '.assets[].name'`。
-2. **数据跟着软件一起下载**：两个模式的数据、统计和图标都放进安装包，装好不联网就能用。有了新数据就发新版本，不要做成打开软件以后再去下载。新加一种数据或图标时，打包脚本（`bundle_data.py`、`bundle_tft.py`）和打包后的自检（`app/selftest.py`）一起加上。
-3. **平时尽量不联网**：只有每天查一次新版本（`update_service.CHECK_HOURS`）。数据一周没确认过、又没有新版本时才单独去查（`Controller._refresh_data`、`data/freshness.py`），安装包里没有的图标用到才下。不要加每次启动、每次打开某一页就发的请求；设置里的手动更新随时可以。
-4. **没更新成要说出来**：连不上时显示失败，不能显示「已是最新」；增量包装不上时自动改下完整包，断了能接着下。
-5. **不打扰人**：都在后台做，对局中不检查；下载好以后关掉程序时自动装，不强制重启。
-6. **先演练再发布**：改了打包、更新、依赖版本或程序图标，先推送到 `refactor/` 开头的分支：它照正式发布的步骤打包、自检、生成并试装增量包，但不发布，增量包不能用就报错。等它通过了才合并。其他改动跑完测试就行，推送后不用守着等结果，下次动手前再看一眼上一版有没有增量包。
-7. **合并到 `main` 就等于发布**：升了版本号的改动几分钟后自动上线，使用者的软件下次检查时就会自动下载。合并前要作者同意。
+2. **国内要下得到**：软件先从国内的 CNB 更新，连不上再用 GitHub。每次发布后自动同步过去，两边的文件必须一模一样。
+3. **数据跟着软件一起下载**：两个模式的数据、统计和图标都放进安装包，装好不联网就能用。有了新数据就发新版本，不要做成打开软件以后再去下载。新加一种数据或图标时，打包脚本（`bundle_data.py`、`bundle_tft.py`）和打包后的自检（`app/selftest.py`）一起加上。
+4. **平时尽量不联网**：只有每天查一次新版本（`update_service.CHECK_HOURS`）。数据一周没确认过、又没有新版本时才单独去查（`Controller._refresh_data`、`data/freshness.py`），安装包里没有的图标用到才下。不要加每次启动、每次打开某一页就发的请求；设置里的手动更新随时可以。
+5. **没更新成要说出来**：两边都连不上时显示失败，不能显示「已是最新」；增量包装不上时自动改下完整包，断了能接着下。
+6. **不打扰人**：都在后台做，对局中不检查；下载好以后关掉程序时自动装，不强制重启。
+7. **先演练再发布**：改了打包、更新、依赖版本或程序图标，先推送到 `refactor/` 开头的分支：它照正式发布的步骤打包、自检、生成并试装增量包，但不发布；再装着上一个版本，用这个分支的更新代码从国内和 GitHub 各更新一次（`try_update.py`）。都通过了才合并：更新代码要是坏了，装出去的软件就再也收不到更新，没法远程修好。其他改动跑完测试就行，推送后不用守着等结果，下次动手前再看一眼上一版有没有增量包。
+8. **合并到 `main` 就等于发布**：升了版本号的改动几分钟后自动上线，使用者的软件下次检查时就会自动下载。合并前要作者同意。
 
 ### 版本号和发布流程
 
@@ -128,6 +129,7 @@ hexaram tft comps                                    # 云顶阵容排行；item
 - **代码有改动就要升「次」版本号**：同一个「主.次」配同一期数据的 tag 已存在时，CI 会跳过发布。只整理代码、使用者看不出变化时可以不升，改动跟着下一期数据一起发出去。
 - 推送到 `main` 触发发布；每天北京时间 10:23 左右检查新数据，有新一期就自动发 `v主.次.新期数`。
 - 发布用 Velopack：CI 先下载上一个版本，生成增量包，用上一版的更新程序试装一遍（`packaging/check_delta.py`），再上传安装版 `Setup.exe`、免安装版 `Portable.zip`、完整包和增量包。增量包只改代码时几百 KB，带新数据一两 MB，换了大批图标时几 MB。
+- 发布以后，`release.yml` 的 `china` 任务把最新版本同步到 CNB。它每次都跑，上次没同步成的第二天会自动补上；没同步成会报错，GitHub 会给作者发邮件。
 - 每次发布要同时更新 `packaging/RELEASE_NOTES.md` 的「这一版的变化」。
 - **不要删除最新的几个 Release**，已安装的用户靠它们增量更新。当前会话不能删除 Release 和 tag，需要时请作者在 GitHub 网页上操作。
 - 打包时下不到的图标和云顶资料，用上一个版本安装包里的；加起来还缺一成以上才中止，多半是 CommunityDragon 或腾讯暂时连不上，重新运行即可。
@@ -142,13 +144,24 @@ vpk 1.2 自带的 zstd 打不开中文名的文件，这种文件一变，整个
 - 断一次影响不止一版：没跟上那一版的人，之后第一次更新都要下完整包。
 - 打包用的依赖版本固定在 `packaging/constraints.txt`，隔几个月攒着升一次：Qt 一变，增量包会大十几 MB。
 
+### 国内的 CNB
+
+CNB（cnb.cool）是腾讯的代码托管，不登录就能下载，也能断点续传。`packaging/mirror_cnb.py` 用它的接口（https://api.cnb.cool）把文件传上去。
+
+- 地址是 `system/update_sources.py` 里的 `CNB_REPO`，软件和同步脚本都读它。那个仓库只放安装包和一个下载说明，不放源码。
+- 清单不是照搬 GitHub 的，而是把最近十个版本的合在一起，增量包也都带上：软件只看得到 CNB 上最新的那一个版本，只放一个增量包的话，隔了几个版本没更新的人就要下完整包。
+- 文件全部传好、核对过，才设为最新版本。旧版本只留 5 个：一个版本约 200 MB，免费空间是 100 GB。
+- 令牌存在 GitHub 仓库的 Secret `CNB_TOKEN` 里，要有代码和 Release 的读写权限。日志里出现「CNB 不认这个令牌」就是过期了，请作者重新建一个换上，不要让作者把令牌发到对话里。没有设置时只提醒，不算失败，使用者照常从 GitHub 更新。
+- 不用 Gitee：从 GitHub 的机器往那边传，十几 MB 就会超时（AshSuperHell/LitPeriscope 试过，重试三次共 30 分钟都没传上去），我们一个版本有 200 MB。
+
 ### 程序里的更新
 
 - 什么时候查、失败后多久再试在 `services/update_service.py`：查到「已是最新」才记进 `checks.json`；失败后隔 2、10、30 分钟再试，都不行等明天。下好了新版本不算查过，万一退出时没装上，下次打开还能查出来。
-- 怎么下在 `system/updater.py`。Velopack 的请求默认没有超时，国内会永远卡在「正在检查」：检查和下载都要经过 `run_limited`，并且先查 GitHub 接口、再查 `releases/latest/download`。
-- Velopack 会先试增量包、装不上再下完整包，`AppUpdater.download` 把后面这步换成断点续传（`prefetch_full_package`）。免安装版（Portable.zip）里没有完整包，第一次更新只能下完整包；Velopack 看到 packages 目录里已有完整包就直接用。
+- 怎么下在 `system/updater.py`，依次查 CNB、GitHub 接口、GitHub 的 `releases/latest/download`。Velopack 的请求默认没有超时，国内会永远卡在「正在检查」，所以检查和下载都要经过 `run_limited`。
+- CNB 说没有新版本时再问一下 GitHub，每个地址最多等 5 秒：万一哪次没同步成，软件不会一直停在旧版本。GitHub 连不上就以 CNB 的为准，不算失败。
+- Velopack 会先试增量包、装不上再下完整包，`AppUpdater.download` 把后面这步换成断点续传（`prefetch_full_package`），断了可以换另一个地址接着下。免安装版（Portable.zip）里没有完整包，第一次更新只能下完整包；Velopack 看到 packages 目录里已有完整包就直接用。
 - 程序只能开一个（`system/single_instance.py`），退出时 `os._exit`，避免后台线程拖住进程导致 Velopack 迟迟不能安装。
-- `tests/system/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了连不上、卡住、增量包坏了这些情况。排查使用者的更新问题，先让他点设置里的「复制更新日志」。
+- `tests/system/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了连不上、卡住、国内那份落后、增量包坏了这些情况；`tests/test_mirror_cnb.py` 用假的 GitHub 和 CNB 覆盖同步。排查使用者的更新问题，先让他点设置里的「复制更新日志」，里面有每个地址的结果。
 
 ## 8. 多智能体协作
 

@@ -11,7 +11,7 @@ from hexaram.data.freshness import CheckLog
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES
 from hexaram.services.workers import Workers
-from hexaram.system.updater import AppUpdater, UpdaterUnavailable, update_diagnostics
+from hexaram.system.updater import AppUpdater, UpdateCheckFailed, UpdaterUnavailable, update_diagnostics
 
 CHECK_KEY, CHECK_HOURS = "app", 20  # 一天查一次。不写 24：每天差不多时间开机的人，不会变成隔一天才查
 RETRY_MIN = (2, 10, 30)  # 检查或下载失败后隔几分钟再试，都不行就等明天
@@ -100,7 +100,7 @@ class UpdateService(QObject):
         self.check(auto=True)
 
     def diagnostics(self) -> str:
-        return update_diagnostics(self.state)
+        return update_diagnostics(self.state, self.updater.trace if self.updater is not None else ())
 
     # ------------------------------------------------------------------ 后台线程
     def _check_job(self, updater: AppUpdater, auto: bool) -> None:
@@ -110,9 +110,11 @@ class UpdateService(QObject):
         except UpdaterUnavailable as exc:
             emit({"state": "unavailable", "text": str(exc), "update": None})
             return
+        except UpdateCheckFailed:  # 每个地址的原因在「复制更新日志」里
+            emit({"state": "error", "update": None, "text": "检查更新失败，国内和 GitHub 的下载地址都没连上，稍后会自动再试"})
+            return
         except Exception as exc:  # noqa: BLE001
-            emit({"state": "error", "update": None,
-                  "text": f"检查更新失败，可能是连不上 GitHub，稍后会自动再试。详细原因：{exc}"})
+            emit({"state": "error", "update": None, "text": f"检查更新失败，稍后会自动再试：{exc}"})
             return
         if update is None:
             now = datetime.now().strftime("%H:%M")
@@ -136,7 +138,7 @@ class UpdateService(QObject):
             if "lock" in str(exc).lower():
                 text += "（可能同时开着两个海斗助手，或者上一次更新还在安装，关掉其他窗口后再试）"
             else:
-                text += "（国内连 GitHub 不稳定，点「重试下载」会接着下）"
+                text += "（点「重试下载」会接着已经下好的部分）"
             emit({"state": "error", "text": text, "update": update})
             return
         emit({"state": "ready", "text": f"{title} 已下载，重启后生效（不重启的话关闭程序时自动安装）", "update": update})

@@ -1,0 +1,304 @@
+"""把 GitHub 上最新的版本同步到 CNB（腾讯的代码托管，cnb.cool），国内不用连 GitHub 也能更新和下载安装包。
+
+用法：python packaging/mirror_cnb.py            环境变量 CNB_TOKEN 是 CNB 的访问令牌，要有代码和 Release 的读写权限
+      python packaging/mirror_cnb.py --dry-run  只看看要同步什么
+
+每次发布后运行，每天也跑一次：已经同步过就什么都不做，上次没传完的接着传。
+
+清单（releases.win.json）不是照搬，而是把最近十个版本的合在一起，这些版本的增量包也都带上：软件只看得到 CNB 上最新的
+那一个版本，只放一个增量包的话，隔了几个版本没更新的人就要下完整包。文件全部传好、核对过，才把它设为最新版本，
+所以使用者看不到传到一半的样子。旧版本在 CNB 上用不着，只留几个，GitHub 上的不动。
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from hexaram.system.update_sources import CNB_RELEASES, CNB_REPO, GITHUB_REPO  # noqa: E402
+
+GITHUB_API = "https://api.github.com"
+CNB_API = "https://api.cnb.cool"
+CNB_GIT = f"https://cnb.cool/{CNB_REPO}.git"
+FEED = "releases.win.json"
+VERSIONS = 10  # 清单里放最近几个版本的增量包，和软件从 GitHub 查时能看到的一样多
+KEEP = 5  # CNB 上留最近几个版本。一个版本约 200 MB，免费空间是 100 GB
+WAITS = (3, 10, 30)  # 网络出错后等几秒再试
+SETTLE = (3, 10, 30, 60, 120)  # 设为最新版本以后，隔几秒看一次生效了没有
+# 核对时和软件（Velopack）发一样的请求，免得这里能下、软件却下不了
+SOFTWARE = {"User-Agent": "ureq/3"}
+QUERY = "?localVersion=0.1.0&id=HaidouAssistant&stagingId=mirror"
+README = f"""# 海斗助手：国内下载
+
+[下载安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Setup.exe)，
+或者 [免安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Portable.zip)（解压后运行 `HexAram.exe`）。装好以后会自动更新。
+
+这里只放安装包，和 GitHub 上发布的一模一样。源码和使用说明见 https://github.com/{GITHUB_REPO} 。
+
+大乱斗数据来自 https://github.com/czgreat/aramhex-data （CC BY-NC 4.0，不可商用），其他数据来源见 GitHub 上的说明。
+"""
+
+
+class MirrorError(RuntimeError):
+    pass
+
+
+def log(text: str) -> None:
+    print(text, flush=True)
+
+
+def version(tag: str) -> tuple[int, ...]:
+    """v0.17.29 → (0, 17, 29)；不是版本号的返回空。"""
+    return tuple(int(x) for x in tag[1:].split(".")) if re.fullmatch(r"v\d+\.\d+\.\d+", tag) else ()
+
+
+def request(method: str, url: str, headers: dict | None = None, data=None, timeout: float = 60):
+    """发一个请求。连不上、超时和服务器出错会重试；其他错误（没权限、找不到）马上抛 ``HTTPError``。"""
+    for wait in (*WAITS, None):
+        if hasattr(data, "seek"):
+            data.seek(0)
+        req = urllib.request.Request(url, data, {"User-Agent": "hex-aram-assistant", **(headers or {})}, method=method)
+        try:
+            return urllib.request.urlopen(req, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if wait is None or (exc.code < 500 and exc.code not in (408, 429)):
+                raise
+            reason = f"HTTP {exc.code}"
+        except OSError as exc:  # 连不上、超时
+            if wait is None:
+                raise
+            reason = str(exc)
+        log(f"{urlsplit(url).netloc} 没有响应（{reason}），{wait} 秒后再试")
+        time.sleep(wait)
+
+
+# ---------------------------------------------------------------------- GitHub
+def recent_releases() -> list[dict]:
+    """最近的正式版本，新的在前。"""
+    token = os.environ.get("GH_TOKEN", "")
+    headers = {"Accept": "application/vnd.github+json", **({"Authorization": f"Bearer {token}"} if token else {})}
+    with request("GET", f"{GITHUB_API}/repos/{GITHUB_REPO}/releases?per_page={VERSIONS}", headers) as resp:
+        found = [r for r in json.load(resp) if version(r["tag_name"]) and not r["draft"] and not r["prerelease"]]
+    return sorted(found, key=lambda r: version(r["tag_name"]), reverse=True)
+
+
+def plan(releases: list[dict]) -> tuple[bytes, dict[str, dict]]:
+    """要放到 CNB 上的东西：合并好的清单，和其他文件（文件名 → GitHub 上的附件）。"""
+    latest = {a["name"]: a for a in releases[0]["assets"]}
+    entries, files = [], {name: a for name, a in latest.items() if name.endswith((".exe", ".zip"))}
+    for release in releases:
+        assets = {a["name"]: a for a in release["assets"]}
+        if FEED not in assets:
+            break
+        with request("GET", assets[FEED]["browser_download_url"]) as resp:
+            listed = [e for e in json.loads(resp.read().decode("utf-8-sig"))["Assets"] if e["FileName"] in assets]
+        deltas = [e for e in listed if e["Type"] == "Delta"]
+        if release is releases[0]:
+            entries += listed
+        else:  # 以前的版本只要增量包，更新说明也用不着
+            entries += [{**e, "NotesMarkdown": "", "NotesHTML": ""} for e in deltas]
+        if not deltas:  # 这一版没有增量包，再早的接不上了
+            break
+    if not any(e["Type"] == "Full" for e in entries):
+        raise MirrorError(f"GitHub 上的 {releases[0]['tag_name']} 里没有完整包")
+    everything = {a["name"]: a for r in releases for a in r["assets"]}
+    files.update({e["FileName"]: everything[e["FileName"]] for e in entries})
+    return json.dumps({"Assets": entries}, ensure_ascii=False, indent=1).encode("utf-8"), files
+
+
+def fetch(asset: dict, target: Path) -> None:
+    digest = hashlib.sha256()
+    with request("GET", asset["browser_download_url"], timeout=120) as resp, open(target, "wb") as f:
+        while chunk := resp.read(1 << 20):
+            f.write(chunk)
+            digest.update(chunk)
+    want = (asset.get("digest") or "").removeprefix("sha256:")
+    if target.stat().st_size != asset["size"] or (want and want != digest.hexdigest()):
+        raise MirrorError(f"从 GitHub 下载的 {asset['name']} 不完整")
+
+
+# ---------------------------------------------------------------------- CNB
+class Cnb:
+    """CNB 的 Release 接口：https://api.cnb.cool"""
+
+    def __init__(self, token: str) -> None:
+        self.token = token
+
+    def call(self, method: str, path: str, body: dict | None = None):
+        """path 是仓库后面的部分，也可以是 CNB 给的完整地址。GET 找不到时返回 None。"""
+        url = path if "://" in path else f"{CNB_API}/{CNB_REPO}/-/{path}"
+        if urlsplit(url).netloc != urlsplit(CNB_API).netloc:
+            raise MirrorError(f"令牌只能发给 CNB，不能发给 {urlsplit(url).netloc}")
+        headers = {"Authorization": f"Bearer {self.token}", "Accept": "application/json",
+                   "Content-Type": "application/json"}
+        try:
+            with request(method, url, headers, json.dumps(body).encode() if body is not None else None) as resp:
+                raw = resp.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 and method == "GET":
+                return None
+            if exc.code in (401, 403):
+                raise MirrorError("CNB 不认这个令牌：过期了，或者没有代码和 Release 的读写权限") from exc
+            raise MirrorError(f"CNB 返回 HTTP {exc.code}：{exc.read().decode('utf-8', errors='replace')[:300]}") from exc
+        return json.loads(raw) if raw.strip() else {}
+
+    def release(self, tag: str, title: str) -> str:
+        """这个版本的 Release 编号；没有就新建一个，先不设为最新版本。"""
+        found = self.call("GET", f"releases/tags/{tag}") or self.call("POST", "releases", {
+            "tag_name": tag, "target_commitish": "main", "name": title,
+            "draft": False, "prerelease": False, "make_latest": "false"})
+        return found["id"]
+
+    def sizes(self, release_id: str) -> dict[str, int]:
+        """已经传好的文件和它们的大小。"""
+        return {a["name"]: int(a["size"]) for a in (self.call("GET", f"releases/{release_id}") or {}).get("assets") or []}
+
+    def upload(self, release_id: str, name: str, path: Path) -> None:
+        size = path.stat().st_size
+        ticket = self.call("POST", f"releases/{release_id}/asset-upload-url",
+                           {"asset_name": name, "size": size, "overwrite": True, "ttl": 0})  # ttl 是保留几天，0 为一直保留
+        with open(path, "rb") as f:  # 这个地址是对象存储的，自带签名，不能带令牌
+            headers = {"Content-Type": "application/octet-stream", "Content-Length": str(size)}
+            request("PUT", ticket["upload_url"], headers, f, timeout=120).close()
+        confirm = urljoin(CNB_API, ticket["verify_url"])
+        self.call("POST", confirm if "ttl=" in confirm else confirm + ("&" if "?" in confirm else "?") + "ttl=0")
+
+    def publish(self, release_id: str, title: str, notes: str) -> None:
+        self.call("PATCH", f"releases/{release_id}", {
+            "name": title, "body": notes, "draft": False, "prerelease": False, "make_latest": "true"})
+
+    def prune(self, latest: str) -> None:
+        """删掉 CNB 上比较早的版本，腾出空间。"""
+        found = [r for r in self.call("GET", "releases?page=1&page_size=100") or []
+                 if version(r["tag_name"]) and r["tag_name"] != latest]
+        for old in sorted(found, key=lambda r: version(r["tag_name"]), reverse=True)[KEEP - 1:]:
+            for asset in (self.call("GET", f"releases/{old['id']}") or {}).get("assets") or []:
+                self.call("DELETE", f"releases/{old['id']}/assets/{asset['id']}")
+            self.call("DELETE", f"releases/{old['id']}")
+            log(f"删掉 CNB 上的旧版本 {old['tag_name']}")
+
+
+def ensure_main(token: str) -> None:
+    """刚建好的空仓库没有 main 分支，建不了 Release：先放一个下载说明进去。"""
+    def git(*args: str, cwd: str | None = None) -> str:
+        login = '!f() { echo username=cnb; echo "password=$CNB_TOKEN"; }; f'  # 不把令牌写在地址里，免得出现在日志上
+        done = subprocess.run(["git", "-c", "credential.helper=", "-c", f"credential.helper={login}", *args],
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "CNB_TOKEN": token}, cwd=cwd, timeout=120,
+                              capture_output=True, encoding="utf-8", errors="replace")
+        if done.returncode:
+            raise MirrorError(f"用不了 CNB 上的仓库 {CNB_REPO}：还没建，或者令牌没有代码的读写权限。{done.stderr.strip()[-300:]}")
+        return done.stdout
+
+    if git("ls-remote", "--heads", CNB_GIT, "main").strip():
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        Path(tmp, "README.md").write_text(README, encoding="utf-8")
+        git("init", "-q", "-b", "main", cwd=tmp)
+        git("add", "README.md", cwd=tmp)
+        git("-c", "user.name=hex-aram-assistant", "-c", "user.email=noreply@github.com",
+            "commit", "-q", "-m", "下载说明", cwd=tmp)
+        git("push", "-q", CNB_GIT, "main", cwd=tmp)
+    log("CNB 上的仓库是空的，已经放进下载说明")
+
+
+# ---------------------------------------------------------------------- 核对
+def public_feed() -> bytes | None:
+    """使用者现在从 CNB 看到的清单；还没有时返回 None。"""
+    try:
+        with request("GET", f"{CNB_RELEASES}/latest/download/{FEED}{QUERY}", SOFTWARE) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+
+
+def check_public(feed: bytes, files: dict[str, dict]) -> None:
+    """不登录看一遍：清单是新的，每个文件都能下、能断点续传、大小对得上。"""
+    for wait in (*SETTLE, None):
+        if public_feed() == feed:
+            break
+        if wait is None:
+            raise MirrorError("已经设为最新版本，但是从 CNB 看到的清单还是旧的")
+        time.sleep(wait)
+    for name, asset in files.items():
+        with request("GET", f"{CNB_RELEASES}/latest/download/{name}", {**SOFTWARE, "Range": "bytes=0-0"}) as resp:
+            total = (resp.headers.get("Content-Range") or "").rpartition("/")[2]
+            if resp.status != 206 or total != str(asset["size"]):
+                raise MirrorError(f"从 CNB 下载 {name} 不对：HTTP {resp.status}，"
+                                  f"大小 {total or '未知'}，应该是 {asset['size']}")
+
+
+def mirror(token: str, dry_run: bool = False) -> str:
+    releases = recent_releases()
+    if not releases:
+        return "GitHub 上还没有发布过版本"
+    tag, title = releases[0]["tag_name"], releases[0].get("name") or releases[0]["tag_name"]
+    feed, files = plan(releases)
+    if public_feed() == feed:
+        return f"CNB 上已经是 {tag}，不用同步"
+    summary = f"{len(files)} 个文件，共 {sum(a['size'] for a in files.values()) / 1e6:.0f} MB"
+    if dry_run:
+        return f"要同步 {tag}：{summary}\n" + "\n".join(files)
+    ensure_main(token)
+    cnb = Cnb(token)
+    release_id = cnb.release(tag, title)
+    have = cnb.sizes(release_id)
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, asset in files.items():
+            if have.get(name) == asset["size"]:
+                log(f"{name} 上次已经传好")
+                continue
+            path, started = Path(tmp, name), time.monotonic()
+            fetch(asset, path)
+            cnb.upload(release_id, name, path)
+            path.unlink()
+            log(f"{name} 传好了（{asset['size'] / 1e6:.1f} MB，{time.monotonic() - started:.0f} 秒）")
+        path = Path(tmp, FEED)
+        path.write_bytes(feed)
+        cnb.upload(release_id, FEED, path)
+    want, have = {FEED: len(feed), **{name: a["size"] for name, a in files.items()}}, cnb.sizes(release_id)
+    if wrong := [name for name in want if have.get(name) != want[name]]:
+        raise MirrorError("CNB 上的文件不完整：" + "、".join(wrong))
+    cnb.publish(release_id, title, releases[0].get("body") or "")
+    check_public(feed, files)
+    try:
+        cnb.prune(tag)
+    except (MirrorError, OSError) as exc:  # 已经同步好了，不算失败
+        log(f"::warning::CNB 上的旧版本没删掉：{exc}")
+    return f"{tag} 已经同步到 CNB：{summary}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args(argv)
+    token = os.environ.get("CNB_TOKEN", "").strip()
+    if not token and not args.dry_run:
+        log("::warning::没有设置 CNB_TOKEN，这次不同步到国内，使用者还是从 GitHub 更新")
+        return 0
+    try:
+        log(mirror(token, args.dry_run))
+    except (MirrorError, OSError, KeyError, ValueError, subprocess.TimeoutExpired) as exc:
+        log(f"::error::没有同步到国内：{exc}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
