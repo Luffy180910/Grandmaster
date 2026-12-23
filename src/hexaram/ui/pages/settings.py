@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from hexaram.config import BANDS
+from hexaram.services.auto_accept import COUNTDOWN_S
 from hexaram.ui.context import UiContext
 from hexaram.ui.modes import ARAM, MODE_NAMES, TFT
 from hexaram.ui.pages.base import Page
@@ -40,8 +41,14 @@ ABOUT = (
     "统计数据来自 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用）；"
     "云顶统计来自 stats.tftsimulator.app（tftstats），已征得作者同意；"
     "标题字体是霞鹜文楷的子集（SIL OFL 1.1）；英雄、海克斯和装备图标归 Riot Games 所有。<br>"
-    "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入、不自动操作；第三方工具存在账号风险，请自行判断。"
+    "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入；除了你自己打开的「自动接受」，不会替你操作。"
+    "第三方工具存在账号风险，请自行判断。"
     "本项目与腾讯、Riot Games 无关。"
+)
+ACCEPT_RISK = (
+    "这是程序替你点接受，腾讯和 Riot 都没有说过允许，开了会多一份账号风险。"
+    "人不在电脑前时不要开：进了游戏没人操作，会坑到队友。<br>"
+    "英雄联盟客户端里的模式都有效；云顶是单独的客户端，不起作用。"
 )
 TFT_SOURCES = (
     "弈子、羁绊、装备和海克斯来自国服官网 lol.qq.com/tft。阵容和装备的名次来自 tftstats（stats.tftsimulator.app），"
@@ -82,7 +89,8 @@ class SettingsPage(Page):
         self.body.addLayout(_in_row(self.tabs))
         self.body.addSpacing(8)
         self.groups: dict[str, QWidget] = {}
-        builders = {COMMON: (self._build_look, self._build_profile, self._build_mode, self._build_update, self._build_about),
+        builders = {COMMON: (self._build_look, self._build_profile, self._build_mode, self._build_accept,
+                             self._build_update, self._build_about),
                     ARAM: (self._build_data, self._build_recognition, self._build_ingame),
                     TFT: (self._build_tft,)}
         for key, _name in GROUPS:
@@ -245,10 +253,15 @@ class SettingsPage(Page):
         QApplication.clipboard().setText(self.s.fan_group)
         self.btn_copy_group.setText("已复制")
 
-    # ================================================================== 模式、关于
+    # ================================================================== 模式、接受对局、关于
     def _build_mode(self) -> None:
         form = self._section("模式")
         self._row(form, "自动切换", self._toggle("客户端进了云顶或大乱斗的房间时，跟着切过去", "follow_client"))
+
+    def _build_accept(self) -> None:
+        form = self._section("接受对局")
+        self._row(form, "自动接受", self._toggle(f"找到对局后倒数 {COUNTDOWN_S} 秒，没点取消就自动接受", "auto_accept"))
+        self._text(form, ACCEPT_RISK)
 
     def _build_about(self) -> None:
         self._text(self._section("关于"), ABOUT)

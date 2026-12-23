@@ -59,6 +59,15 @@ def test_core_does_not_depend_on_qt():
     assert not wrong
 
 
+def test_accepting_a_match_is_the_only_action_we_send():
+    """读客户端和游戏的这一层，除了接受对局全部只读（AGENTS.md 第 3 节第 1 条）。要加别的写操作，先问作者。"""
+    writes = [f"{path.relative_to(SRC).as_posix()} {ast.unparse(node)}" for path in (SRC / "game").rglob("*.py")
+              for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+              if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr in {"post", "put", "patch", "delete", "request"}]
+    assert len(writes) == 1 and "{READY_CHECK}/accept" in writes[0], writes
+
+
 def test_files_stay_small():
     """单个文件超过 450 行说明管的事太多了，该拆开。"""
     big = {str(p.relative_to(SRC)): n for p in SRC.rglob("*.py")

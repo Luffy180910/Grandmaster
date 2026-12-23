@@ -7,18 +7,19 @@ from dataclasses import dataclass, field
 
 from hexaram import MAYHEM_GAME_MODE
 from hexaram.engine import SelectionAdvice
-from hexaram.game.lcu import ChampSelectState
+from hexaram.game.lcu import ChampSelectState, ReadyCheck
 from hexaram.game.live import LiveState
 from hexaram.game.mode import MODE_LABELS, TFT, detect_mode
 from hexaram.geometry import Rect
 from hexaram.vision.matcher import DetectedCard
 
 IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
+READY_CHECK = "ReadyCheck"  # 找到对局，等大家确认
 # 进游戏之前的阶段。云顶没有选人阶段，要在这里读队列编号，才能提前知道是哪个模式
-PRE_GAME_PHASES = {"Lobby", "Matchmaking", "ReadyCheck"}
+PRE_GAME_PHASES = {"Lobby", "Matchmaking", READY_CHECK}
 POST_GAME_PHASES = {"WaitingForStats", "PreEndOfGame", "EndOfGame", "Lobby", "None", None}
 PHASE_LABELS = {
-    "Lobby": "在房间里", "Matchmaking": "排队中", "ReadyCheck": "确认对局", "ChampSelect": "选人中",
+    "Lobby": "在房间里", "Matchmaking": "排队中", READY_CHECK: "确认对局", "ChampSelect": "选人中",
     "GameStart": "进入游戏", "InProgress": "游戏中", "Reconnect": "重新连接", "WaitingForStats": "结算中",
     "PreEndOfGame": "结算中", "EndOfGame": "对局结束", "None": "空闲",
 }
@@ -32,6 +33,7 @@ class ClientSnapshot:
     lcu_message: str = "未连接客户端"
     phase: str | None = None
     queue_id: int | None = None
+    ready_check: ReadyCheck | None = None  # 只有打开了自动接受才读
     champ_select: ChampSelectState | None = None
     live: LiveState | None = None
     owned_champions: set[int] | None = None

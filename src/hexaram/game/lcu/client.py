@@ -1,7 +1,8 @@
-"""LCU REST 客户端（只读）。
+"""LCU REST 客户端。除了接受对局，全部只读。
 
-只用 GET 请求读取游戏阶段、队列和选人会话，不发送任何改变游戏状态的请求
-（不自动换人、不自动选海克斯），符合「给建议、由玩家自己决定」的原则。
+用 GET 请求读取游戏阶段、队列和选人会话，不自动换人、不自动选海克斯，符合「给建议、由玩家自己决定」的原则。
+唯一会改变客户端状态的是 :meth:`LcuClient.accept_ready_check`，只有自己打开了「自动接受」才会用到
+（见 ``services/auto_accept.py`` 和 AGENTS.md 第 3 节）。
 """
 
 from __future__ import annotations
@@ -11,6 +12,9 @@ from typing import Any
 
 from hexaram.game.lcu.champ_select import ChampSelectState, parse_session
 from hexaram.game.lcu.credentials import LcuCredentials
+from hexaram.game.lcu.ready_check import ReadyCheck, parse_ready_check
+
+READY_CHECK = "/lol-matchmaking/v1/ready-check"
 
 
 class LcuClient:
@@ -66,6 +70,20 @@ class LcuClient:
 
     def champ_select(self) -> ChampSelectState | None:
         return parse_session(self.get("/lol-champ-select/v1/session"))
+
+    def ready_check(self) -> ReadyCheck | None:
+        return parse_ready_check(self.get(READY_CHECK))
+
+    def accept_ready_check(self) -> bool:
+        """接受这次对局。返回 False 是没接受成功，要玩家自己去点。
+
+        发之前再看一眼确认框：自己已经点过接受或拒绝的，以自己点的为准，什么都不发。
+        """
+        check = self.ready_check()
+        if check is None or not check.waiting:
+            return check is not None
+        resp = self.session.post(f"{self.creds.base_url}{READY_CHECK}/accept", timeout=self.timeout)
+        return resp.status_code < 400
 
     def owned_champion_ids(self) -> set[int] | None:
         data = self.get("/lol-champions/v1/owned-champions-minimal")

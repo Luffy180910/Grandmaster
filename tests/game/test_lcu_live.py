@@ -1,7 +1,9 @@
 
 import pytest
 
-from hexaram.game.lcu import LcuAccessDenied, LcuClient, LcuCredentials, parse_cmdline, parse_lockfile, parse_session
+from hexaram.game.lcu import (
+    LcuAccessDenied, LcuClient, LcuCredentials, ReadyCheck, parse_cmdline, parse_lockfile, parse_ready_check, parse_session,
+)
 from hexaram.game.lcu import credentials as cred_mod
 from hexaram.game.live import parse_live
 
@@ -123,6 +125,11 @@ class FakeResp:
 class FakeSession:
     def __init__(self, routes):
         self.routes, self.calls = routes, []
+        self.posts = []
+
+    def post(self, url, timeout=None):
+        self.posts.append(url)
+        return FakeResp(204, None)
 
     def get(self, url, timeout=None):
         self.calls.append(url)
@@ -149,6 +156,27 @@ def test_lcu_client():
     assert lcu.owned_champion_ids() == {1, 3}
     assert lcu.current_summoner() is None  # 404
     assert session.calls[0] == "https://127.0.0.1:1234/lol-gameflow/v1/gameflow-phase"
+
+
+def test_accept_only_when_the_player_has_not_answered():
+    """接受对局是唯一会发出去的操作：只发这一个地址，自己已经点过、确认框没了时都不发。"""
+    path = "/lol-matchmaking/v1/ready-check"
+
+    def lcu(answer):
+        return LcuClient(LcuCredentials(1234, "tok"), session=FakeSession({path: answer}))
+
+    waiting = lcu(FakeResp(200, {"state": "InProgress", "playerResponse": "None", "timer": 2.0}))
+    assert waiting.ready_check() == ReadyCheck("InProgress", "None", 2.0) and waiting.ready_check().waiting
+    assert waiting.accept_ready_check() is True
+    assert waiting.session.posts == ["https://127.0.0.1:1234" + path + "/accept"]
+
+    for state, response in (("InProgress", "Accepted"), ("InProgress", "Declined"), ("StrangerNotReady", "None")):
+        other = lcu(FakeResp(200, {"state": state, "playerResponse": response}))
+        assert other.accept_ready_check() is True and other.session.posts == []
+    for answer in (FakeResp(404, None), FakeResp(200, []), FakeResp(200, ValueError())):
+        gone = lcu(answer)
+        assert gone.accept_ready_check() is False and gone.session.posts == []
+    assert not parse_ready_check({}).waiting  # 字段对不上时当作不用等，不去点
 
 
 LIVE = {

@@ -41,6 +41,15 @@ def test_custom_profile_is_kept(tmp_path):
     assert s.nickname == "别人" and s.motto == "自己写的"
 
 
+def test_auto_accept_stays_off_after_upgrade(tmp_path):
+    """升级上来的人没有选过，不能替他们打开；自己打开的要记住。"""
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"nickname": "Luffy", "profile_version": PROFILE_VERSION}), encoding="utf-8")
+    assert Settings.load(path).auto_accept is False
+    Settings(auto_accept=True).save(path)
+    assert Settings.load(path).auto_accept is True
+
+
 def test_settings_roundtrip(tmp_path):
     path = tmp_path / "settings.json"
     Settings(nickname="Luffy", accent="#A48BE0").save(path)
