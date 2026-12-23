@@ -172,7 +172,7 @@ class Sidebar(QWidget):
         elif key == "tft":
             self.st_tft.set_status(message, "error" if "失败" in message else "warn" if "正在" in message else "ok")
         elif key == "lcu":
-            state = "ok" if "已连接" in message else ("warn" if ("管理员" in message or "断开" in message) else "off")
+            state = "ok" if ("已连接" in message or "已打开" in message) else ("warn" if ("管理员" in message or "断开" in message) else "off")
             self.st_lcu.set_status(message, state)
         elif key == "ocr":
             if message.startswith("OCR："):

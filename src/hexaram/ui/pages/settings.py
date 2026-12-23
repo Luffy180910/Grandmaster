@@ -46,7 +46,7 @@ ABOUT = (
 TFT_SOURCES = (
     "弈子、羁绊、装备和海克斯来自国服官网 lol.qq.com/tft。阵容和装备的名次来自 tftstats（stats.tftsimulator.app），"
     "是韩服、欧服、美服大师以上的排位，已征得作者同意；看哪个段位在侧栏选。<br>"
-    "云顶只在赛前查，不会在游戏画面上显示提示。"
+    "局中不会在游戏画面上显示提示。打开「记录我的云顶对局」后，局中会读选海克斯界面上的名字，留着打完再看，只存在本机。"
 )
 
 
@@ -266,6 +266,8 @@ class SettingsPage(Page):
         self.tft_text = label("切到云顶时才会读取", "muted", wrap=True)
         self._row(form, "当前数据", self.tft_text)
         self._row(form, "", _in_row(_button("更新云顶数据", self.c.tft.update)))
+        form = self._section("记录")
+        self._row(form, "我的对局", label("在云顶的「对局」页里打开或关闭", "muted"))
         self._text(self._section("来源"), TFT_SOURCES)
 
     # ================================================================== 大乱斗：数据

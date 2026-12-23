@@ -7,6 +7,7 @@
 - ``scan``     截屏识别三选一（:class:`~hexaram.services.scan_service.ScanService`）
 - ``updates``  程序更新（:class:`~hexaram.services.update_service.UpdateService`）
 - ``tft``      云顶资料和统计（:class:`~hexaram.services.tft_service.TftService`），切到云顶时才启动
+- ``journal``  自己的云顶对局（:class:`~hexaram.services.tft_recorder.TftRecorder`），打开记录才工作
 
 耗时的工作都在后台线程里做，结果经由信号回到主线程；推荐计算很快，直接在主线程做。
 """
@@ -26,6 +27,7 @@ from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES, POST_GAME_PHASES, ClientSnapshot, SelectionView
 from hexaram.services.round_tracker import RoundTracker
 from hexaram.services.scan_service import ScanService
+from hexaram.services.tft_recorder import TftRecorder
 from hexaram.services.tft_service import TftService
 from hexaram.services.update_service import UpdateService
 from hexaram.services.workers import Workers
@@ -54,6 +56,7 @@ class Controller(QObject):
         self.scan = ScanService(settings, self.workers, self.game, self)
         self.updates = UpdateService(settings, self.workers, self.game, self.checks, self)
         self.tft = TftService(settings, self.workers, self.checks, self)
+        self.journal = TftRecorder(settings, self.workers, self.game, self.scan, self.tft, self)
 
         self.champion_id: int | None = None
         self.owned_augments: list[int] = []
@@ -95,10 +98,12 @@ class Controller(QObject):
         self._refresh_data()
         self.scan.start()
         self.game.start()
+        self.journal.start()
 
     def shutdown(self) -> None:
         self.game.stop()
         self.scan.stop()
+        self.journal.stop()
         self.updates.stop()
         self.workers.shutdown()
 

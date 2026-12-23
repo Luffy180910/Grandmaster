@@ -2,6 +2,7 @@
 
 import json
 
+from hexaram.data.tft.game_names import NAMES_URL
 from hexaram.data.tft.source import CATALOG_URL
 
 HEADER = {"version": "16.24", "season": "2026.S19", "modeId": "1", "time": "2026-12-15 15:49:23"}
@@ -74,6 +75,12 @@ def as_js(rows, header=HEADER):
 def files(**changes):
     rows = {**catalog_rows(), **changes}
     return {name: as_js(r) for name, r in rows.items()}
+
+
+def names(**changes):
+    """Data Dragon 格式的海克斯名字：里面有别的赛季的、没填好的。"""
+    rows = {"DA_AdvancedLoan": "高级贷款", "DA_LevelUp": "Level Up", "DA_Aug1": "盲盒 I", "DA_Aug2": "@占位@", "TFT_Old": "以前的", **changes}
+    return json.dumps({"type": "tft-augment", "data": {k: {"id": k, "name": v} for k, v in rows.items()}}, ensure_ascii=False)
 
 
 def serve(catalog=None):

@@ -91,7 +91,7 @@ class TftAugmentsPage(TftPage):
     def _show_found(self, everything: list[Augment], query: str) -> None:
         """三种一起找，名字对上的排在效果对上的前面。"""
         key = search_key(query)
-        named = [a for a in everything if key in search_key(a.name)]
+        named = [a for a in everything if key in search_key(f"{a.name} {a.aka}")]
         found = named + [a for a in everything if a not in named and key in search_key(a.text)]
         if not found or not key:
             self.verdict.set_placeholder(f"没有找到「{query}」", "可以搜名字，也可以搜效果，比如「金币」「纹章」。")

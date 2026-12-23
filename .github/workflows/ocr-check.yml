@@ -1,10 +1,10 @@
 name: 识别检查
 
-# 改了截屏识别时用：在 Windows 机器上装中文识别组件，用现画的 238 个海克斯名测正确率，结果写在日志里。
+# 改了截屏识别时用：在 Windows 机器上装中文识别组件，用现画的界面把大乱斗和云顶的全部海克斯名认一遍，结果写在日志里。
 on:
   push:
-    branches: ["feat/scan**"]
-    paths: ["src/hexaram/vision/**", "tools/ocr_check.py", ".github/workflows/ocr-check.yml"]
+    branches: ["feat/scan**", "feat/tft-screen**"]
+    paths: ["src/hexaram/vision/**", "tools/ocr_check.py", "tools/ocr_check_tft.py", ".github/workflows/ocr-check.yml"]
   workflow_dispatch:
 
 permissions:
@@ -35,3 +35,9 @@ jobs:
           curl -fsSL -o fonts/NotoSansSC-Bold.otf https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/SC/NotoSansSC-Bold.otf
           curl -fsSL -o fonts/NotoSerifSC-Bold.otf https://github.com/notofonts/noto-cjk/raw/main/Serif/SubsetOTF/SC/NotoSerifSC-Bold.otf
           python tools/ocr_check.py "$DIR/augments.json"
+      - name: 测云顶的正确率
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          for i in 1 2 3; do hexaram tft --dir "$RUNNER_TEMP/tft" update && break || sleep 20; done
+          python tools/ocr_check_tft.py "$RUNNER_TEMP/tft"
