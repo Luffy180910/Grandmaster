@@ -17,10 +17,10 @@
 |---|---|---|
 | `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
 | `ui/` | `window` 拼装；`modes` 两个模式各有哪些页面；`pages/` 一页一个文件，`widgets/` 自绘控件，两处都按模式分成 `aram/`（大乱斗）和 `tft/`（云顶），共用的放在外层；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
-| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
+| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询；`auto_accept` 找到对局后倒数和自动接受；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
 | `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`tft` 云顶阵容排行、弈子带装、装备强度、`tft_augments` 云顶海克斯按给什么分组 | 纯 Python |
 | `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
-| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只允许只读 GET** |
+| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只读 GET**，唯一的例外是 `LcuClient.accept_ready_check`（第 3 节第 1 条） |
 | `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`Dataset`、图标地址规则 | 纯 Python + requests |
 | `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的 | 同上 |
 | `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey`、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
@@ -30,7 +30,10 @@
 
 ## 3. 不能碰的线
 
-1. **只读，不自动操作**：只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不模拟键鼠、不自动选人或选海克斯。
+1. **只读，唯一的例外是自动接受对局**：只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不模拟键鼠、不自动选人或选海克斯。
+   - 自动接受（`services/auto_accept.py`，设置 `auto_accept`）是作者 2026-12 同意加的。规则上是灰色的（见 README「合规说明」），所以这几条不要改：默认关闭，升级也不能替人打开；先倒数，屏幕上随时能取消；自己点过接受或拒绝的以自己点的为准；开关旁边写明账号风险。
+   - 不要加随机延迟之类装成真人的做法，也不要在它前后接自动排队、自动选人：连起来就是挂机。
+   - 发出去的只有 `/lol-matchmaking/v1/ready-check/accept` 这一个请求，`tests/test_architecture.py` 会检查。要加别的写操作，先问作者。
 2. **不查别人**：没有作者明确同意，不做队友战绩查询；不保存其他玩家的身份信息；不批量抓取腾讯的非公开接口。
 3. **数据协议**：aramhex-data 不可商用，分发时保留署名和协议文件（`packaging/bundle_data.py` 已处理）。
 4. **云顶不做局内提示**：Riot 允许开局前就定好的固定推荐，不允许随局内情况变化的建议，也不能追踪对手；它的说法是「先自己打，打完再分析」。所以局中只能读屏记下自己选过的海克斯（`tft_record`，默认关闭），打完在「对局」页看。局中不要加悬浮面板、强度提示或「现在该拿什么」，不要读对手的盘面。

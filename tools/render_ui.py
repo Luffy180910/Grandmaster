@@ -127,6 +127,7 @@ def main() -> int:
     from hexaram.game.lcu import ChampSelectState
     from hexaram.game.live import LiveState
     from hexaram.geometry import Box, Rect
+    from hexaram.services.auto_accept import AcceptState
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
     from hexaram.system.windows import WindowInfo
@@ -260,7 +261,11 @@ def main() -> int:
         if mode == "dark":  # 游戏内的提示始终是深色，只出一份
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
-            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build)):
+            hud.accept.show_state(AcceptState(left=4), None)
+            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-accept", hud.accept),
+                                ("hud-accept-failed", hud.accept)):
+                if name == "hud-accept-failed":
+                    hud.accept.show_state(AcceptState(failed=True), None)
                 panel.adjustSize()
                 panel.show()
                 problems.extend(cramped(panel, theme, name))

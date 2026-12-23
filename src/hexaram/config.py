@@ -70,6 +70,7 @@ class Settings:
     queue_ids: list[int] = field(default_factory=lambda: list(MAYHEM_QUEUE_IDS))
     tft_queue_ids: list[int] = field(default_factory=lambda: list(TFT_QUEUE_IDS))
     extra_lockfile_dirs: list[str] = field(default_factory=list)
+    auto_accept: bool = False  # 找到对局后倒数几秒自动接受，倒数时可以取消。会替玩家操作客户端，要自己打开
 
     # 云顶
     mode: str = "aram"  # 打开时显示哪个模式：aram | tft
