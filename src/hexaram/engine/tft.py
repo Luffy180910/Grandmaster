@@ -1,4 +1,4 @@
-"""云顶的排行：阵容评级、弈子的装备、官方推荐阵容的实际表现。
+"""云顶的排行：阵容评级、弈子的装备、全部装备的强度。
 
 所有数字都是「对局结束时的盘面」和名次的相关关系，不是因果：能凑出高费弈子、三星、三件套的，
 往往本来就活得久。所以
@@ -13,8 +13,8 @@ import math
 from dataclasses import dataclass
 from typing import Iterable, Mapping
 
-from hexaram.data.tft.model import Catalog, Lineup
-from hexaram.data.tft.stats import CompRecord, Place, TftStats, UnitRecord
+from hexaram.data.tft.model import Catalog, Item
+from hexaram.data.tft.stats import CompRecord, ItemRecord, Place, TftStats, UnitRecord
 
 AVG_PLACE = 4.5
 PLACE_SD = 2.29  # 1 到 8 名均匀分布的标准差，单局名次的随机波动
@@ -28,7 +28,9 @@ MIN_ITEM_GAMES = 30
 MIN_ITEM_SHARE = 0.05
 MIN_BUILD_SHARE = 0.04
 CRAFTED = (2,)  # 成装
-LINEUP_MATCH = 0.6
+ITEM_GROUPS = ("crafted", "emblem", "artifact", "radiant")
+# 比别的同类装备好多少名 → 档位。19.2 的 36 件普通成装里 S、D 各四件
+ITEM_TIERS = ((0.15, "S"), (0.07, "A"), (-0.03, "B"), (-0.10, "C"))
 
 
 def shrink(place: Place, prior: float, strength: float) -> float:
@@ -46,7 +48,6 @@ class CompRating:
     name: str
     avg: float  # 修正后的平均名次
     tier: str
-    lineup: Lineup | None = None  # 最接近的官方推荐阵容，用来看站位
 
     @property
     def margin(self) -> float:
@@ -75,7 +76,7 @@ def rate_comps(stats: TftStats, catalog: Catalog, min_games: int = MIN_COMP_GAME
         if comp.place.n < min_games:
             continue
         avg = shrink(comp.place, AVG_PLACE, COMP_PRIOR)
-        rows.append(CompRating(comp, comp_name(comp, catalog), avg, tier_of(avg), closest_lineup(comp, catalog, stats)))
+        rows.append(CompRating(comp, comp_name(comp, catalog), avg, tier_of(avg)))
     return sorted(rows, key=lambda r: r.avg)
 
 
@@ -113,38 +114,57 @@ def _rate(places: Mapping[tuple[str, ...], Place], min_share: float) -> list[Ite
     return sorted(rows, key=lambda r: -r.gain)
 
 
-# ---------------------------------------------------------------------- 和官方推荐阵容对应
-def similarity(comp: CompRecord, lineup: Lineup, stats: TftStats) -> float:
-    """两套阵容有多像，0 到 1。到处都能见到的弈子权重低，独有的弈子权重高。"""
-    def weight(uid: str) -> float:
-        record = stats.units.get(uid)
-        share = record.place.n / max(1, stats.boards) if record else 0.01
-        return math.log(1 / min(0.9, max(0.005, share)))
-
-    mine = {u.unit: u.share * weight(u.unit) for u in comp.units}
-    theirs = {s.unit: weight(s.unit) for s in lineup.final}
-    dot = sum(v * theirs[u] for u, v in mine.items() if u in theirs)
-    norm = math.sqrt(sum(v * v for v in mine.values()) * sum(v * v for v in theirs.values()))
-    return dot / norm if norm else 0.0
+# ---------------------------------------------------------------------- 全部装备的强度
+@dataclass(frozen=True)
+class ItemStrength:
+    item: str
+    gain: float  # 同一个弈子带它，比带别的同类装备好多少名；已经按局数修正
+    tier: str
+    record: ItemRecord
 
 
-def _shares_carry(comp: CompRecord, lineup: Lineup) -> bool:
-    holders = {s.unit for s in lineup.final if s.carry or len(s.items) >= 2}
-    return bool(holders & set(comp.carries))
+def item_group(item: Item, catalog: Catalog) -> str:
+    """放在哪一组里比；散件和专属装备不排，返回空字符串。"""
+    if item.kind == 2:
+        parts = [catalog.items[r].id.lower() for r in item.recipe if r in catalog.items]
+        special = bool(parts) and all("spatula" in p or "fryingpan" in p for p in parts)
+        return "emblem" if special else "crafted"  # 金铲铲合的冠冕多一个人口，和普通成装没法比
+    return {5: "emblem", 6: "artifact", 3: "radiant"}.get(item.kind, "")
 
 
-def closest_lineup(comp: CompRecord, catalog: Catalog, stats: TftStats) -> Lineup | None:
-    scored = [(similarity(comp, l, stats), l) for l in catalog.lineups if _shares_carry(comp, l)]
-    best = max(scored, key=lambda x: x[0], default=None)
-    return best[1] if best and best[0] >= LINEUP_MATCH else None
+def rank_items(stats: TftStats, catalog: Catalog) -> dict[str, list[ItemStrength]]:
+    """每一组装备从强到弱。
 
-
-def lineup_results(ratings: list[CompRating], catalog: Catalog, stats: TftStats) -> dict[str, CompRating]:
-    """每套官方推荐阵容在外服高分段最接近哪一套、表现怎么样。找不到相近的不列。"""
-    out = {}
-    for lineup in catalog.lineups:
-        scored = [(similarity(r.comp, lineup, stats), r) for r in ratings if _shares_carry(r.comp, lineup)]
-        best = max(scored, key=lambda x: x[0], default=None)
-        if best and best[0] >= LINEUP_MATCH:
-            out[lineup.id] = best[1]
+    直接比平均名次不公平：肉装总是前排带，输出装总是主 C 带，比出来的是弈子强不强。所以在每个弈子身上，
+    拿带这件的和带其他同类装备的比，再按把握大小合起来。
+    """
+    groups = {i: g for i, item in catalog.items.items() if (g := item_group(item, catalog))}
+    diffs: dict[str, list[tuple[float, float]]] = {}
+    for unit in stats.units.values():
+        for group in ITEM_GROUPS:
+            worn = {i: p for i, p in unit.items.items() if groups.get(i) == group and p.n >= 10}
+            games, total = sum(p.n for p in worn.values()), sum(p.n * p.avg for p in worn.values())
+            for i, p in worn.items():
+                rest = games - p.n
+                if rest >= MIN_ITEM_GAMES:
+                    weight = p.n * rest / games  # 两边局数都多才可信
+                    diffs.setdefault(i, []).append((weight, (total - p.n * p.avg) / rest - p.avg))
+    out: dict[str, list[ItemStrength]] = {}
+    for group in ITEM_GROUPS:
+        rows = {i: (sum(w for w, _ in d), sum(w * g for w, g in d) / sum(w for w, _ in d))
+                for i, d in diffs.items() if groups[i] == group and i in stats.items}
+        rows = {i: (w, g) for i, (w, g) in rows.items() if w >= MIN_ITEM_GAMES}
+        if not rows:
+            continue
+        # 装备之间真实的差异有多大：观察到的差异减去运气造成的。真实差异越小，局数少的越往 0 靠
+        real = max(sum(g * g - PLACE_SD ** 2 / w for w, g in rows.values()) / len(rows), 0.0025)
+        ranked = []
+        for i, (w, g) in rows.items():
+            gain = g * real / (real + PLACE_SD ** 2 / w)
+            ranked.append(ItemStrength(i, gain, item_tier(gain), stats.items[i]))
+        out[group] = sorted(ranked, key=lambda r: -r.gain)
     return out
+
+
+def item_tier(gain: float) -> str:
+    return next((t for limit, t in ITEM_TIERS if gain >= limit), "D")

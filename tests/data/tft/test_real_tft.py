@@ -58,15 +58,6 @@ def test_id_matching_has_no_collisions(catalog):
         assert not [k for k, n in keys.items() if n > 1]
 
 
-def test_lineups(catalog):
-    assert len(catalog.lineups) >= 5
-    for l in catalog.lineups:
-        assert l.author and l.name and 6 <= len(l.final) <= 13, l.name
-        assert all(1 <= s.row <= 4 and 1 <= s.col <= 7 for s in l.final), l.name
-        assert len({(s.row, s.col) for s in l.final}) == len(l.final), l.name
-        assert any(s.items for s in l.final), l.name
-
-
 # ---------------------------------------------------------------------- 统计数据
 @pytest.fixture(scope="module")
 def stats(catalog):
@@ -94,9 +85,11 @@ def test_stats_average_is_sane(stats):
 
 
 def test_ratings_on_real_stats(catalog, stats):
-    from hexaram.engine.tft import lineup_results, rate_comps, rate_items
+    from hexaram.engine.tft import rank_items, rate_comps, rate_items
 
-    ratings = rate_comps(stats, catalog)
-    assert {"S", "D"} <= {r.tier for r in ratings}
-    assert len(lineup_results(ratings, catalog, stats)) >= 0.5 * len(catalog.lineups)
+    assert {"S", "D"} <= {r.tier for r in rate_comps(stats, catalog)}
     assert sum(bool(rate_items(r, catalog)) for r in stats.units.values()) >= 0.8 * len(stats.units)
+    ranks = rank_items(stats, catalog)
+    assert set(ranks) == {"crafted", "emblem", "artifact", "radiant"}
+    assert len(ranks["crafted"]) >= 30 and len(ranks["artifact"]) >= 20
+    assert all(abs(r.gain) < 1.5 for rows in ranks.values() for r in rows)

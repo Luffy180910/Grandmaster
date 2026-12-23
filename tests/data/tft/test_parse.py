@@ -8,7 +8,7 @@ from tests.data.tft import raw
 
 
 def test_catalog_basics():
-    c = parse_catalog(raw.files(), raw.lineups())
+    c = parse_catalog(raw.files())
     assert (c.season, c.patch, c.set_no) == ("2026.S19", "16.24", 19)
     ahri = c.units["DA_Ahri19"]
     assert (ahri.name, ahri.cost, ahri.traits) == ("阿狸", 4, ("DA_KDA19", "DA_Arcanist19"))
@@ -38,24 +38,6 @@ def test_unit_ids_match_across_sources():
     assert match_key("DA_Item190", 19) == "daitem190"  # 只去掉单独的赛季编号
     assert c.augment("DA_19_AllThatShimmers+").name == "闪若金鳞+"  # 加号不能丢
     assert c.augment("DA_19_AllThatShimmers").name == "闪若金鳞"
-
-
-def test_lineups():
-    c = parse_catalog(raw.files(), raw.lineups(raw.lineup("1", "普通", "A"), raw.lineup("2", "最强", "SS", season="s19"),
-                                               raw.lineup("3", "上赛季", "SS", season="2026.S18")))
-    assert [l.name for l in c.lineups] == ["最强", "普通"]  # 按评级排，别的赛季不要
-    best = c.lineups[0]
-    assert [(s.unit, s.row, s.col) for s in best.final] == [("DA_Ahri19", 4, 1), ("DA_SeraphineIndie19", 1, 4)]
-    assert best.carries[0].items == ("DA_InfinityEdge",)
-    assert best.augments == ("DA_AdvancedLoan", "DA_LevelUp") and best.author == "某作者"
-    assert dict(best.tips)["前期过渡"] == "第一行\n第二行"
-
-
-def test_unknown_ids_are_reported_not_fatal():
-    entry = raw.lineup(hero_location=[raw.hero("DA_Ahri19", "1,1", "DA_New"), raw.hero("DA_Ghost19", "1,2")])
-    c = parse_catalog(raw.files(), raw.lineups(entry))
-    assert len(c.lineups[0].final) == 1
-    assert "DA_Ghost19" in c.warnings[0] and "DA_New" in c.warnings[0]
 
 
 def test_one_bad_row_is_skipped():
@@ -90,11 +72,6 @@ def test_truncated_and_mismatched_files():
 def test_js_wrapper_is_tolerated():
     header, rows = parse_file("var TFT_CHESS = " + raw.files()["chess"] + ";\n", "chess")
     assert header.version == "16.24" and rows
-
-
-def test_bad_lineups_do_not_lose_the_catalog():
-    c = parse_catalog(raw.files(), '{"lineup_list": [{"id": "1", "detail": "坏的"}]}')
-    assert c.lineups == () and c.units and c.warnings
 
 
 def test_clean_text():

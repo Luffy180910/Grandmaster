@@ -1,7 +1,7 @@
 name: 云顶资料检查
 
 # 用国服官网资料站和 tftstats 的真实文件跑一遍下载和解析，确认格式没变、编号都对得上。
-# 不保存也不发布资料，日志里只写数量，不写 tftstats 的内容。
+# 不保存也不发布资料，日志里只抽查几条。
 on:
   push:
     branches: ["feat/tft**"]
@@ -29,6 +29,6 @@ jobs:
         run: |
           hexaram tft --dir "$HEXARAM_REAL_TFT" units
           for name in 阿狸 法师 无尽之刃 高级贷款; do hexaram tft --dir "$HEXARAM_REAL_TFT" show "$name"; done
-          hexaram tft --dir "$HEXARAM_REAL_TFT" lineups --top 5
+          hexaram tft --dir "$HEXARAM_REAL_TFT" items --top 3
       - name: 检查
         run: pytest -rs tests/data/tft/test_real_tft.py

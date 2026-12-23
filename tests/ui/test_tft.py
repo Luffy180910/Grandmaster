@@ -19,7 +19,7 @@ def window(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     monkeypatch.setattr("hexaram.ui.icons.IconCache._request", lambda self, url: None)
     root = tmp_path / "data" / "tft"
-    catalog = TftSource(root, FakeHttp(raw.serve(comps=raw.lineups()))).sync().catalog
+    catalog = TftSource(root, FakeHttp(raw.serve())).sync().catalog
     StatsSource(root / "stats", FakeHttp(stats_raw.serve())).sync(catalog)
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
     saved = []
@@ -30,6 +30,12 @@ def window(qapp, tmp_path, monkeypatch):
     yield w
     controller.shutdown()
     w.close()
+
+
+def texts(page):
+    from PySide6.QtWidgets import QLabel
+
+    return [x.text() for x in page.findChildren(QLabel)]
 
 
 def open_tft(w):
@@ -43,7 +49,7 @@ def test_modes_show_their_own_pages(window):
     assert names() == ["英雄", "海克斯", "出装", "设置"]
     assert w.c.tft.catalog is None  # 没切过去就不读云顶数据
     open_tft(w)
-    assert names() == ["阵容", "弈子", "设置"] and w.stack.currentIndex() == 3
+    assert names() == ["阵容", "弈子", "装备", "海克斯", "设置"] and w.stack.currentIndex() == 3
     assert w.saved == ["tft"] and not w.champion_bar.isVisible()
     assert w.sidebar.st_data.isHidden() and "19.2" in w.sidebar.st_tft.text.text()
     w.sidebar.game_mode.buttons["aram"].click()
@@ -73,19 +79,14 @@ def test_comps_page(window):
     page = w.tft_comps
     assert "K/DA 阿狸" in page.verdict.text() and "4.20" in page.verdict.text()
     assert [(r.badge, r.title) for r in page.rows] == [("S", "K/DA 阿狸"), ("D", "K/DA 萨勒芬妮")]
-    from hexaram.ui.widgets.tft import Board
-
-    assert not page.findChildren(Board)
     page.rows[0].clicked.emit()
-    board = page.findChildren(Board)[0]
-    assert set(board.at) == {(4, 1), (1, 4)} and page.rows[0].opened
+    assert page.rows[0].opened and any("阿狸：无尽之刃" in t for t in texts(page))
+    assert not any("官方" in t or "推荐" in t for t in texts(page))  # 国服推荐已经去掉
     page.rows[0].clicked.emit()
     assert not page.rows[0].opened
-    page.rows[1].clicked.emit()  # 没有相近的官方阵容也不报错
-    page.tabs.buttons["official"].click()
-    assert page.list_box.count() == 1  # 换列表时旧的全部清掉
-    assert page.rows[0].title == "测试阵容" and page.rows[0].numbers[1] == ("S", "外服档位")
-    assert "tftstats" in page.credit.text() and "Riot Games" in page.credit.text()
+    page.refresh()
+    assert page.list_box.count() == 3  # 重新读数据时旧的全部清掉：两行加一条分隔线
+    assert any("tftstats" in t and "Riot Games" in t for t in texts(page))
     w.grab()
 
 
@@ -108,10 +109,42 @@ def test_units_page(window):
     assert not page.wall_box.isHidden()
 
 
-def test_without_stats_only_official(qapp, window):
+def test_items_page(window):
+    w = window
+    open_tft(w)
+    w.show_page(5)
+    page = w.tft_items
+    assert [(r.item.name, r.strength.tier) for r in page.rows] == [("成装1", "S"), ("无尽之刃", "D")]
+    assert "成装1" in page.verdict.text()
+    w.grab()
+    page.tabs.buttons["radiant"].click()  # 没有数据的一类不报错
+    assert page.rows == [] and "太少" in page.verdict.text()
+
+
+def test_augments_page(window, monkeypatch):
+    from hexaram.ui.pages import tft_augments
+
+    w = window
+    open_tft(w)
+    w.show_page(6)
+    page = w.tft_augments
+    assert len(page.shown) == 80 and all(a.tier == 1 for a in page.shown)
+    page.search.setText("高级")
+    assert [a.name for a in page.shown] == ["高级贷款"]  # 不管现在选的是哪一类
+    page.tabs.buttons["3"].click()
+    assert page.search.text() == "" and [a.name for a in page.shown] == ["升级咯！"]
+    opened = []
+    monkeypatch.setattr(tft_augments.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    page.btn_strength.click()
+    assert opened == ["https://metabot.gg/en/TFT/19/augments"]
+    w.grab()
+
+
+def test_without_stats(window):
     w = window
     open_tft(w)
     w.c.tft._loaded.emit(w.c.tft.catalog, None, "统计数据下载失败")
-    assert w.tft_comps.view == "official" and w.tft_comps.tabs.isHidden()
-    assert w.tft_comps.rows[0].numbers == [("—", "外服少见")]
+    assert w.tft_comps.rows == [] and "没有下载下来" in w.tft_comps.verdict.text()
+    assert w.tft_items.rows == [] and "没有下载下来" in w.tft_items.verdict.text() and w.tft_items.tabs.isHidden()
+    assert w.tft_augments.shown  # 海克斯只靠国服资料，不受影响
     assert "失败" in w.sidebar.st_tft.text.text()

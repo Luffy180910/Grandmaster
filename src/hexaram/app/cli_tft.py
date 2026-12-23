@@ -1,4 +1,4 @@
-"""云顶的命令行：``hexaram tft update``、``units``、``show 阿狸``、``lineups``、``comps``、``items 阿狸``。"""
+"""云顶的命令行：``hexaram tft update``、``units``、``show 阿狸``、``comps``、``items``、``items 阿狸``。"""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ import argparse
 from pathlib import Path
 
 from hexaram.config import Settings
-from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, Lineup, TftDataError, TftSource, Unit
+from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, TftDataError, TftSource, Unit
 from hexaram.data.tft.source import ATTRIBUTION
 from hexaram.data.tft.stats import StatsFormatError, TftStats
 from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
-from hexaram.engine.tft import rate_builds, rate_comps, rate_items
+from hexaram.engine.tft import rank_items, rate_builds, rate_comps, rate_items
 
 
 def _root(args, settings: Settings) -> Path:
@@ -88,9 +88,6 @@ def _show_unit(c: Catalog, u: Unit) -> None:
     print(f"  生命 {stars(s.health)}  攻击 {stars(s.attack)}  攻速 {s.attack_speed:g}  射程 {s.attack_range}"
           f"  护甲 {s.armor:g}  魔抗 {s.magic_resist:g}  法力 {s.mana_start:g} / {s.mana_max:g}")
     print(f"  {u.skill}：" + u.skill_text.replace("\n", "\n    "))
-    used = [l.name for l in c.lineups if any(p.unit == u.id for p in l.final)]
-    if used:
-        print(f"  出现在 {len(used)} 套官方推荐阵容里：" + "；".join(used[:5]))
 
 
 def cmd_show(args, settings: Settings) -> int:
@@ -118,38 +115,12 @@ def cmd_show(args, settings: Settings) -> int:
     return 0
 
 
-def _show_lineup(c: Catalog, l: Lineup) -> None:
-    print(f"[{l.grade}] {l.name}  {l.level} 级  作者：{l.author}")
-    print("   " + " ".join(("★" if p.carry else "") + c.units[p.unit].name for p in l.final))
-    for p in l.final:
-        if p.items:
-            print(f"     {c.units[p.unit].name}：" + "、".join(c.items[i].name for i in p.items))
-    if l.augments:
-        print("   强化符文：" + "、".join(c.augments[a].name for a in l.augments))
-
-
-def cmd_lineups(args, settings: Settings) -> int:
-    c = _catalog(args, settings)
-    unit = None
-    if args.unit:
-        found = {u.id for u in c.units_named(args.unit)}
-        if not found:
-            raise SystemExit(f"找不到弈子「{args.unit}」")
-        unit = found
-    shown = [l for l in c.lineups if unit is None or any(p.unit in unit for p in l.final)]
-    for l in shown[: args.top]:
-        _show_lineup(c, l)
-    print(f"共 {len(shown)} 套。评级是官方作者人工评的，不是胜率。{ATTRIBUTION}")
-    return 0
-
-
 def cmd_comps(args, settings: Settings) -> int:
     c = _catalog(args, settings)
     stats = _stats(args, settings, c)
     for r in rate_comps(stats, c)[: args.top]:
         p = r.comp.place
-        like = f"  ≈ 官方{r.lineup.name}" if r.lineup else ""
-        print(f"[{r.tier}] {r.avg:.2f}±{r.margin:.2f}  前四 {p.top4:.0%}  {p.n:>6,} 局  {r.name}{'（赌三星）' if r.comp.reroll else ''}{like}")
+        print(f"[{r.tier}] {r.avg:.2f}±{r.margin:.2f}  前四 {p.top4:.0%}  {p.n:>6,} 局  {r.name}{'（赌三星）' if r.comp.reroll else ''}")
     print(stats.describe())
     return 0
 
@@ -157,6 +128,14 @@ def cmd_comps(args, settings: Settings) -> int:
 def cmd_items(args, settings: Settings) -> int:
     c = _catalog(args, settings)
     stats = _stats(args, settings, c)
+    if not args.name:
+        for group, rows in rank_items(stats, c).items():
+            print({"crafted": "成装", "emblem": "纹章和冠冕", "artifact": "神器", "radiant": "光明装备"}[group])
+            for r in rows[: args.top]:
+                p = r.record.place
+                print(f"  [{r.tier}] {r.gain:+.2f} 名  平均 {p.avg:.2f}  {p.n:>7,} 局  {c.items[r.item].name}")
+        print(stats.describe())
+        return 0
     units = c.units_named(args.name)
     if not units:
         raise SystemExit(f"找不到弈子「{args.name}」")
@@ -185,14 +164,10 @@ def add_parser(sub) -> None:
     s = tft.add_parser("show", help="按名字查弈子、羁绊、装备或强化符文")
     s.add_argument("name")
     s.set_defaults(func=cmd_show)
-    s = tft.add_parser("lineups", help="官方推荐阵容")
-    s.add_argument("--unit", help="只看包含这个弈子的")
-    s.add_argument("--top", type=int, default=10)
-    s.set_defaults(func=cmd_lineups)
     s = tft.add_parser("comps", help="阵容排行（外服高分段的平均名次）")
     s.add_argument("--top", type=int, default=20)
     s.set_defaults(func=cmd_comps)
-    s = tft.add_parser("items", help="某个弈子的装备排行")
-    s.add_argument("name")
+    s = tft.add_parser("items", help="全部装备的强度；给了弈子名字就看他带什么好")
+    s.add_argument("name", nargs="?", default="")
     s.add_argument("--top", type=int, default=8)
     s.set_defaults(func=cmd_items)
