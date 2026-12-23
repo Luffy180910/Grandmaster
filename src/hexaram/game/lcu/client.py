@@ -50,11 +50,18 @@ class LcuClient:
         return phase if isinstance(phase, str) else None
 
     def queue_id(self) -> int | None:
-        session = self.get("/lol-gameflow/v1/session")
-        try:
-            return int(session["gameData"]["queue"]["id"])
-        except (TypeError, KeyError, ValueError):
-            return None
+        """当前队列编号。在房间里、排队时对局会话可能还没有队列，再看房间信息。"""
+        for path, keys in (("/lol-gameflow/v1/session", ("gameData", "queue", "id")),
+                           ("/lol-lobby/v2/lobby", ("gameConfig", "queueId"))):
+            value = self.get(path)
+            try:
+                for k in keys:
+                    value = value[k]
+                if int(value) > 0:
+                    return int(value)
+            except (TypeError, KeyError, ValueError):
+                continue
+        return None
 
     def champ_select(self) -> ChampSelectState | None:
         return parse_session(self.get("/lol-champ-select/v1/session"))

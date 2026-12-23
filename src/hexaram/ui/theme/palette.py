@@ -46,6 +46,11 @@ TIER_COLORS_LIGHT: dict[str, str] = {
 RARITY_COLORS = {"prismatic": ("#B79BF0", "#7C5BC9"), "gold": ("#E2B45A", "#A06E08"), "silver": ("#AEBECB", "#6B7D8C")}
 
 
+# 云顶弈子的费用（和游戏里的边框一致）：深色模式、浅色模式
+COST_COLORS = {1: ("#8C9BA8", "#7A8894"), 2: ("#4FB389", "#2C8A62"), 3: ("#5A9BE0", "#2F6FB5"), 4: ("#C06FD6", "#9A3FB4"),
+               5: ("#E2B45A", "#A06E08"), 7: ("#EE7F7F", "#C04545")}
+
+
 @dataclass
 class Palette:
     ink: str = "#111A23"  # 页面底色

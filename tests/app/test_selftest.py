@@ -18,5 +18,5 @@ def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
     checks = json.loads(log.read_text(encoding="utf-8"))
     assert "error" not in checks, checks.get("error")
     assert checks["font_kai"] and checks["jpeg_plugin"] and checks["svg"]
-    assert all(checks[f"page{i}"] for i in range(4))
+    assert all(checks[f"page{i}"] for i in range(6))
     assert checks["dataset"] is False and code == 1  # 夹具英雄不足 100 个，按设计判为失败

@@ -9,6 +9,7 @@
     hexaram build 亚索 --owned 命运之武器
     hexaram ocr-test 截图.png
     hexaram lcu
+    hexaram tft update
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import json
 import sys
 from pathlib import Path
 
+from hexaram.app import cli_tft
 from hexaram.config import BANDS, Settings
 from hexaram.data import ATTRIBUTION, Dataset, DataSource, DataSourceError
 from hexaram.engine import AugmentModel, BandComparison, ChampionAdvisor, advise_selection, build_advice
@@ -207,23 +209,28 @@ def cmd_ocr_test(args, settings: Settings) -> int:
 def cmd_lcu(args, settings: Settings) -> int:
     from hexaram.game.lcu import LcuAccessDenied, LcuClient, find_credentials
     from hexaram.game.live import LiveClient
+    from hexaram.game.mode import MODE_LABELS, detect_mode
 
     try:
         creds = find_credentials(settings.extra_lockfile_dirs)
     except LcuAccessDenied as exc:
         _print(str(exc))
         return 1
+    queue = None
     if creds is None:
         _print("没有找到正在运行的英雄联盟客户端")
     else:
         lcu = LcuClient(creds)
         _print(f"客户端端口 {creds.port}（{creds.source}）")
-        _print(f"  阶段：{lcu.gameflow_phase()}  队列：{lcu.queue_id()}")
+        queue = lcu.queue_id()
+        _print(f"  阶段：{lcu.gameflow_phase()}  队列：{queue}")
         cs = lcu.champ_select()
         if cs:
             _print(f"  选人：{cs}")
     live = LiveClient().state()
     _print(f"游戏内：{live}" if live else "当前不在游戏中")
+    mode = detect_mode(live.game_mode if live else None, queue, settings.queue_ids, settings.tft_queue_ids)
+    _print(f"判断为：{MODE_LABELS.get(mode or '', '不知道（没有游戏模式和队列编号）')}")
     return 0
 
 
@@ -268,6 +275,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_ocr_test)
 
     sub.add_parser("lcu", help="检查客户端连接").set_defaults(func=cmd_lcu)
+    cli_tft.add_parser(sub)
     return p
 
 

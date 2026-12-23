@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QFont, QPainter
+from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from hexaram.data.icon_urls import champion_icon_url
@@ -39,6 +39,7 @@ class HexWall(QWidget):
     GAP = 2.6
     LABEL_W = 96
     GROUP_GAP = 20
+    NOUN = "英雄"
     BANDS = ((0.55, "55% 以上"), (0.53, "53–55%"), (0.51, "51–53%"), (0.49, "49–51%"), (0.47, "47–49%"), (0.0, "47% 以下"))
 
     def __init__(self, theme: Theme, icons: IconCache | None) -> None:
@@ -77,6 +78,24 @@ class HexWall(QWidget):
         return next((c for c in self.champions if self.matches(c)), None) if self.query else None
 
     # ------------------------------------------------------------------ 排版
+    def groups(self) -> list[tuple[str, list[WallChampion]]]:
+        """怎么分组：标题和组里的英雄。"""
+        out, hi = [], 1.01
+        for lo, text in self.BANDS:
+            out.append((text, [c for c in self.champions if lo <= c.win_rate < hi]))
+            hi = lo
+        return out
+
+    def icon_url(self, champ: WallChampion) -> str:
+        return champion_icon_url(champ.id)
+
+    def tip(self, champ: WallChampion) -> str:
+        return f"{champ.name}  {champ.title}\n胜率 {champ.win_rate:.1%}，{games_text(champ.games)}"
+
+    def ring(self, _champ: WallChampion) -> QColor | None:
+        """平时的边框颜色。"""
+        return None
+
     def _layout_cells(self) -> None:
         rg = self.R + self.GAP / 2 + 0.6
         dx, dy = math.sqrt(3) * rg, 1.5 * rg
@@ -85,10 +104,7 @@ class HexWall(QWidget):
         odd = max(1, int((avail - dx / 2) // dx))
         self._cells, self._labels = [], []
         y = rg
-        hi = 1.01
-        for lo, text in self.BANDS:
-            group = [c for c in self.champions if lo <= c.win_rate < hi]
-            hi = lo
+        for text, group in self.groups():
             if not group:
                 continue
             self._labels.append((y, text, len(group)))
@@ -120,7 +136,7 @@ class HexWall(QWidget):
         return -1
 
     def _on_icon(self, url: str) -> None:
-        if "champion-icons" in url:
+        if any(self.icon_url(c) == url for c in self.champions):
             self.update()
 
     # ------------------------------------------------------------------ 交互
@@ -138,8 +154,7 @@ class HexWall(QWidget):
         self._set_hover(i)
         if i >= 0:
             c = self._cells[i].champ
-            QToolTip.showText(event.globalPosition().toPoint(),
-                              f"{c.name}  {c.title}\n胜率 {c.win_rate:.1%}，{games_text(c.games)}", self, self._cell_rect(i))
+            QToolTip.showText(event.globalPosition().toPoint(), self.tip(c), self, self._cell_rect(i))
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         self._set_hover(-1)
@@ -198,16 +213,16 @@ class HexWall(QWidget):
             p.drawText(QRectF(0, y - 20, self.LABEL_W - 8, 22), Qt.AlignLeft | Qt.AlignVCenter, text)
             p.setFont(t.font("ui", 12))
             p.setPen(t.color("dim"))
-            p.drawText(QRectF(0, y + 2, self.LABEL_W - 8, 20), Qt.AlignLeft | Qt.AlignVCenter, f"{n} 个英雄")
+            p.drawText(QRectF(0, y + 2, self.LABEL_W - 8, 20), Qt.AlignLeft | Qt.AlignVCenter, f"{n} 个{self.NOUN}")
         for i, cell in enumerate(self._cells):
             if not event.rect().intersects(self._cell_rect(i)):
                 continue
             c = cell.champ
-            ring = None
+            ring = self.ring(c)
             if i == self._hover or c.id == self.selected or (self.hasFocus() and i == self._focus):
                 ring = t.color("accent")
             elif self.query and self.matches(c):
                 ring = t.color("brass")
-            paint_hex_icon(p, t, self.icons, champion_icon_url(c.id), cell.center, self.R, c.name, ring, 2.2,
+            paint_hex_icon(p, t, self.icons, self.icon_url(c), cell.center, self.R, c.name, ring, 2.2,
                            alpha=1.0 if self.matches(c) else 0.18, zoom=1.1)
         p.end()

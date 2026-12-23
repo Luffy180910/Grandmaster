@@ -8,7 +8,7 @@ import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from hexaram import MAYHEM_QUEUE_IDS
+from hexaram import MAYHEM_QUEUE_IDS, TFT_QUEUE_IDS
 
 APP_DIR_NAME = "HexAram"
 
@@ -68,7 +68,12 @@ class Settings:
 
     # 客户端
     queue_ids: list[int] = field(default_factory=lambda: list(MAYHEM_QUEUE_IDS))
+    tft_queue_ids: list[int] = field(default_factory=lambda: list(TFT_QUEUE_IDS))
     extra_lockfile_dirs: list[str] = field(default_factory=list)
+
+    # 云顶
+    mode: str = "aram"  # 打开时显示哪个模式：aram | tft
+    follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
 
     # 界面
     overlay_enabled: bool = True  # 局内海克斯三选一提示

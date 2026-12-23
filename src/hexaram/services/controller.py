@@ -6,6 +6,7 @@
 - ``game``     读客户端和游戏（:class:`~hexaram.services.game_watcher.GameWatcher`）
 - ``scan``     截屏识别三选一（:class:`~hexaram.services.scan_service.ScanService`）
 - ``updates``  程序更新（:class:`~hexaram.services.update_service.UpdateService`）
+- ``tft``      云顶资料和统计（:class:`~hexaram.services.tft_service.TftService`），切到云顶时才启动
 
 耗时的工作都在后台线程里做，结果经由信号回到主线程；推荐计算很快，直接在主线程做。
 """
@@ -24,6 +25,7 @@ from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES, POST_GAME_PHASES, ClientSnapshot, SelectionView
 from hexaram.services.round_tracker import RoundTracker
 from hexaram.services.scan_service import ScanService
+from hexaram.services.tft_service import TftService
 from hexaram.services.update_service import UpdateService
 from hexaram.services.workers import Workers
 from hexaram.vision.matcher import AugmentMatcher, DetectedCard
@@ -37,7 +39,7 @@ class Controller(QObject):
     selectionWaiting = Signal(object)  # 有卡正在换：还没变的海克斯编号
     buildChanged = Signal(object)  # BuildAdvice | None
     historyChanged = Signal(object)  # list[SelectionView]
-    statusChanged = Signal(str, str)  # key（data / lcu / ocr / scan），消息
+    statusChanged = Signal(str, str)  # key（data / tft / lcu / ocr / scan），消息
     hotkeyPressed = Signal()  # 可从任意线程发出
 
     def __init__(self, settings: Settings, parent: QObject | None = None) -> None:
@@ -48,6 +50,7 @@ class Controller(QObject):
         self.game = GameWatcher(settings, self.workers, self)
         self.scan = ScanService(settings, self.workers, self.game, self)
         self.updates = UpdateService(settings, self.workers, self.game, self)
+        self.tft = TftService(settings, self.workers, self)
 
         self.champion_id: int | None = None
         self.owned_augments: list[int] = []
@@ -65,6 +68,7 @@ class Controller(QObject):
         self.data.changed.connect(self._on_dataset)
         self.game.changed.connect(self._on_client)
         self.scan.status.connect(self.statusChanged)
+        self.tft.status.connect(lambda message: self.statusChanged.emit("tft", message))
         self.scan.cardsFound.connect(self.handle_cards)
         self.scan.cardsChanging.connect(self._on_cards_changing)
         self.scan.cardsGone.connect(lambda: self._set_selection(None))

@@ -9,10 +9,13 @@ from hexaram import MAYHEM_GAME_MODE
 from hexaram.engine import SelectionAdvice
 from hexaram.game.lcu import ChampSelectState
 from hexaram.game.live import LiveState
+from hexaram.game.mode import MODE_LABELS, detect_mode
 from hexaram.geometry import Rect
 from hexaram.vision.matcher import DetectedCard
 
 IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
+# 进游戏之前的阶段。云顶没有选人阶段，要在这里读队列编号，才能提前知道是哪个模式
+PRE_GAME_PHASES = {"Lobby", "Matchmaking", "ReadyCheck"}
 POST_GAME_PHASES = {"WaitingForStats", "PreEndOfGame", "EndOfGame", "Lobby", "None", None}
 PHASE_LABELS = {
     "Lobby": "在房间里", "Matchmaking": "排队中", "ReadyCheck": "确认对局", "ChampSelect": "选人中",
@@ -32,6 +35,10 @@ class ClientSnapshot:
     champ_select: ChampSelectState | None = None
     live: LiveState | None = None
     owned_champions: set[int] | None = None
+    mode: str | None = None  # game.mode：aram / tft / other；None 是还不知道
+
+    def detect(self, aram_queues: list[int], tft_queues: list[int]) -> str | None:
+        return detect_mode(self.live.game_mode if self.live else None, self.queue_id, aram_queues, tft_queues)
 
     @property
     def in_game(self) -> bool:
@@ -41,6 +48,8 @@ class ClientSnapshot:
     @property
     def status_text(self) -> str:
         phase = PHASE_LABELS.get(self.phase or "", self.phase or "")
+        if phase and self.mode and self.phase not in POST_GAME_PHASES - {"Lobby"}:
+            phase = f"{MODE_LABELS[self.mode]}{phase}"
         return self.lcu_message + (f"，{phase}" if phase else "")
 
     def is_mayhem(self, queue_ids: list[int]) -> bool:

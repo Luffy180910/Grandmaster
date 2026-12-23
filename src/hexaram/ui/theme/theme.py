@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 from hexaram.ui.theme.assets import ASSETS
 from hexaram.ui.theme.palette import (
     ACCENTS,
+    COST_COLORS,
     DEFAULT_ACCENT,
     LIGHT,
     MODES,
@@ -105,6 +106,10 @@ class Theme:
 
     def rarity_color(self, rarity: str) -> QColor:
         pair = RARITY_COLORS.get(rarity, RARITY_COLORS["silver"])
+        return QColor(pair[1] if self.mode == "light" else pair[0])
+
+    def cost_color(self, cost: int) -> QColor:
+        pair = COST_COLORS.get(cost, COST_COLORS[1])
         return QColor(pair[1] if self.mode == "light" else pair[0])
 
     def soft(self, name: str, alpha: int) -> QColor:

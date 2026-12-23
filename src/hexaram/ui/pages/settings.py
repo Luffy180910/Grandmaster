@@ -32,6 +32,7 @@ HUD_BUILD_MODES = {"dead": "阵亡时显示", "always": "一直显示", "off": "
 ABOUT = (
     "作者 Luffy180910，代码以 MIT 协议开源。<br>"
     "统计数据来自 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用）；"
+    "云顶统计来自 stats.tftsimulator.app（tftstats），已征得作者同意；"
     "标题字体是霞鹜文楷的子集（SIL OFL 1.1）；英雄、海克斯和装备图标归 Riot Games 所有。<br>"
     "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入、不自动操作；第三方工具存在账号风险，请自行判断。"
     "本项目与腾讯、Riot Games 无关。"
@@ -226,6 +227,8 @@ class SettingsPage(Page):
             _button("从本地目录导入", self._import_local),
             _button("打开数据目录", lambda: _open_folder(self.s.resolved_data_dir())),
         ))
+        self._row(form, "云顶", _in_row(_button("更新云顶数据", self.c.tft.update)))
+        self._row(form, "", self._toggle("客户端进了云顶或大乱斗的房间时，跟着切换模式", "follow_client"))
 
     def _import_local(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "选择 aramhex-data 仓库根目录（包含 latest.json）")

@@ -1,9 +1,10 @@
 """把每个页面和游戏内面板渲染成图片，改界面后用来检查效果。
 
 用法：python tools/render_ui.py <aramhex-data 仓库根目录或数据目录> <输出目录> [--icons 图标目录] [--width 1180]
+                               [--tft 云顶缓存目录]
 
 不连客户端、不联网，用固定的英雄和海克斯。图标目录由 ``packaging/bundle_data.py --icons`` 生成；
-不给的话英雄和海克斯只显示名字的第一个字。
+不给的话英雄和海克斯只显示名字的第一个字。云顶缓存目录由 ``hexaram tft --dir <目录> update`` 生成。
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -84,6 +86,7 @@ def main() -> int:
     ap.add_argument("data", type=Path)
     ap.add_argument("out", type=Path)
     ap.add_argument("--icons", type=Path)
+    ap.add_argument("--tft", type=Path)
     ap.add_argument("--width", type=int, default=1180)
     ap.add_argument("--height", type=int, default=800)
     ap.add_argument("--full", action="store_true", help="每页另存一张不截断的长图")
@@ -114,6 +117,8 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp())
     mw.app_data_dir = lambda: tmp
     mw.bundled_icons_dir = lambda: args.icons
+    if args.tft:
+        shutil.copytree(args.tft, tmp / "d" / "tft")
 
     def settle(sec: float = 0.05) -> None:
         end = time.time() + sec
@@ -191,7 +196,21 @@ def main() -> int:
         w.augments.refresh_owned()
         shot("4-augments", 1)
         shot("5-build", 2)
-        shot("6-settings", 3)
+        shot("6-settings", mw.SETTINGS)
+        if args.tft:
+            w.set_game_mode("tft")
+            end = time.time() + 15
+            while c.tft.stats is None and time.time() < end:
+                settle(0.02)
+            shot("7-tft-comps", mw.TFT_COMPS)
+            w.tft_comps.rows[0].clicked.emit()
+            shot("7-tft-comps-open", mw.TFT_COMPS)
+            w.tft_comps.show_view("official")
+            shot("7-tft-official", mw.TFT_COMPS)
+            shot("8-tft-units", mw.TFT_UNITS)
+            w.tft_units.open_unit(c.tft.catalog.units_named("阿狸")[0].id)
+            shot("8-tft-unit", mw.TFT_UNITS)
+            w.set_game_mode("aram")
 
         if mode == "dark":  # 游戏内的提示始终是深色，只出一份
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
