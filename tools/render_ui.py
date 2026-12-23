@@ -33,7 +33,7 @@ def cramped(root, theme, where: str) -> list[str]:
     from PySide6.QtGui import QFontMetrics
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
-    from hexaram.ui.widgets.augments import RankList
+    from hexaram.ui.widgets.aram.augments import RankList
     from hexaram.ui.widgets.basic import ElidedLabel
 
     out = []

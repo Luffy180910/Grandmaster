@@ -10,7 +10,7 @@ from hexaram.engine import ChampSelectAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.basic import Verdict, label, rule
-from hexaram.ui.widgets.champions import ChampionBars
+from hexaram.ui.widgets.aram.champions import ChampionBars
 from hexaram.ui.widgets.wall import HexWall, WallChampion
 from hexaram.ui.wording import games_text, reroll_text
 

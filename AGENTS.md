@@ -16,7 +16,7 @@
 | 目录（`src/hexaram/` 下） | 职责 | 约束 |
 |---|---|---|
 | `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
-| `ui/` | `window` 拼装；`pages/` 一页一个文件；`shell/` 侧栏和英雄页头；`widgets/` 自绘控件；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
+| `ui/` | `window` 拼装；`pages/` 一页一个文件，`widgets/` 自绘控件，两处都按模式分成 `aram/`（大乱斗）和 `tft/`（云顶），共用的放在外层；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
 | `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
 | `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`tft` 云顶阵容排行、弈子带装、装备强度 | 纯 Python |
 | `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |

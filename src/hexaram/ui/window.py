@@ -14,15 +14,15 @@ from hexaram.services.models import ClientSnapshot, SelectionView
 from hexaram.ui.context import UiContext
 from hexaram.ui.icons import IconCache
 from hexaram.ui.ingame.overlay import AugmentOverlay
-from hexaram.ui.pages.augments import AugmentsPage
+from hexaram.ui.pages.aram.augments import AugmentsPage
+from hexaram.ui.pages.aram.builds import BuildsPage
+from hexaram.ui.pages.aram.heroes import HeroesPage
 from hexaram.ui.pages.base import PAGE_MAX_WIDTH, Page
-from hexaram.ui.pages.builds import BuildsPage
-from hexaram.ui.pages.heroes import HeroesPage
 from hexaram.ui.pages.settings import SettingsPage
-from hexaram.ui.pages.tft_augments import TftAugmentsPage
-from hexaram.ui.pages.tft_comps import TftCompsPage
-from hexaram.ui.pages.tft_items import TftItemsPage
-from hexaram.ui.pages.tft_units import TftUnitsPage
+from hexaram.ui.pages.tft.augments import TftAugmentsPage
+from hexaram.ui.pages.tft.comps import TftCompsPage
+from hexaram.ui.pages.tft.items import TftItemsPage
+from hexaram.ui.pages.tft.units import TftUnitsPage
 from hexaram.ui.shell.champion_bar import ChampionBar
 from hexaram.ui.shell.sidebar import ARAM, TFT, Sidebar
 from hexaram.ui.theme import Theme, app_icon, resolve_avatar, style_titlebar

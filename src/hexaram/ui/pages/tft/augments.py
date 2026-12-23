@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, 
 from hexaram.data.tft import AUGMENT_TIERS, Augment
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
-from hexaram.ui.pages.tft_comps import CREDIT
+from hexaram.ui.pages.tft.comps import CREDIT
 from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label
 from hexaram.ui.widgets.icons import paint_item_icon
 

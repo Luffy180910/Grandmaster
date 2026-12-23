@@ -98,7 +98,7 @@ def test_units_page(window):
     assert [g[0] for g in page.wall.groups()][:2] == ["1 费", "2 费"]
     page.search.setText("阿狸")
     page.search.returnPressed.emit()
-    from hexaram.ui.widgets.tft import RatingRow
+    from hexaram.ui.widgets.tft.items import RatingRow
 
     rows = [r.items[0].name for r in page.findChildren(RatingRow) if len(r.items) == 1]
     assert rows == ["成装1", "无尽之刃", "装备3"] and page.wall_box.isHidden()
@@ -122,7 +122,7 @@ def test_items_page(window):
 
 
 def test_augments_page(window, monkeypatch):
-    from hexaram.ui.pages import tft_augments
+    from hexaram.ui.pages.tft import augments as tft_augments
 
     w = window
     open_tft(w)

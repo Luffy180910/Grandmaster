@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft import Catalog
@@ -11,7 +10,8 @@ from hexaram.engine.tft import CompRating, rate_comps
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.basic import Verdict, clear_layout, label, rule
-from hexaram.ui.widgets.tft import CompRow, UnitCell
+from hexaram.ui.widgets.tft.comps import CompRow
+from hexaram.ui.widgets.tft.units import UnitCell
 from hexaram.ui.wording import games_text
 
 NOTE = ("平均名次越低越好，全体玩家的平均是 4.5。同一套阵容里没凑成的对局也算在内。"

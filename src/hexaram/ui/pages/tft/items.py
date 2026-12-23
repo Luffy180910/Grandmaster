@@ -8,9 +8,9 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 from hexaram.engine.tft import ItemStrength, rank_items
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
-from hexaram.ui.pages.tft_comps import CREDIT, NO_STATS
+from hexaram.ui.pages.tft.comps import CREDIT, NO_STATS
 from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label
-from hexaram.ui.widgets.tft import StrengthRow
+from hexaram.ui.widgets.tft.items import StrengthRow
 
 GROUPS = {"crafted": "成装", "artifact": "神器", "radiant": "光明装备", "emblem": "纹章和冠冕"}
 NOTE = ("“+0.20 名”是说，同一个弈子带它，比带别的同类装备平均高 0.20 名，所以肉装和输出装可以放在一起比。"

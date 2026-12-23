@@ -11,7 +11,8 @@ from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.basic import Verdict, clear_layout, label
 from hexaram.ui.widgets.icons import HexIcon
-from hexaram.ui.widgets.tft import RatingRow, UnitWall, WallUnit
+from hexaram.ui.widgets.tft.items import RatingRow
+from hexaram.ui.widgets.tft.units import UnitWall, WallUnit
 from hexaram.ui.wording import games_text
 
 ARTIFACT, RADIANT = 6, 3

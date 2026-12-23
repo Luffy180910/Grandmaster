@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QPushButton, 
 from hexaram.services.models import SelectionView
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
-from hexaram.ui.widgets.augments import AugmentCardView, Chip, EmptyHint, RankList
+from hexaram.ui.widgets.aram.augments import AugmentCardView, Chip, EmptyHint, RankList
 from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label
 from hexaram.ui.wording import mixed_text, round_text
 

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QComboBox, QCompleter, QHBoxLayout, QPushButton, Q
 from hexaram.data import Dataset
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import PAGE_LEFT, PAGE_MAX_WIDTH
-from hexaram.ui.widgets.champions import ChampionHeader
+from hexaram.ui.widgets.aram.champions import ChampionHeader
 
 
 class ChampionBar(QWidget):

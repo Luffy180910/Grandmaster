@@ -8,7 +8,7 @@ from hexaram.engine.items import BuildAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.basic import Verdict, clear_layout, label, rule
-from hexaram.ui.widgets.builds import BuildStrip, ItemRow, RouteRow
+from hexaram.ui.widgets.aram.builds import BuildStrip, ItemRow, RouteRow
 from hexaram.ui.wording import games_text
 
 EMPTY = "选好英雄后，这里是他的六件装备。"
