@@ -58,9 +58,9 @@ def gain_text(gain: float) -> str:
     return "0.00 名" if abs(gain) < 0.005 else f"{gain:+.2f} 名"
 
 
-def tier_range(tier: str) -> str:
-    """这一档的平均名次在什么范围，写在阵容列表左边。"""
-    limits = [limit for limit, _ in TIERS]
+def tier_range(tier: str, average: float) -> str:
+    """这一档的平均名次在什么范围，写在阵容列表左边。average：这个段位的玩家平均第几名，档位是和它比的。"""
+    limits = [average + limit for limit, _ in TIERS]
     names = [name for _, name in TIERS]
     if tier not in names:
         return f"{limits[-1]:.2f} 以后"

@@ -71,5 +71,7 @@ def test_cli_stats(tmp_path, capsys):
     assert "[S] 4.20" in out and "K/DA 阿狸" in out and "tftstats" in out
     assert main([*base, "items", "阿狸"]) == 0
     assert "+0.20 名" in capsys.readouterr().out
+    assert main([*base, "comps", "--rank", "gm"]) == 0
+    assert "宗师以上，14,725 局" in capsys.readouterr().out
     assert main([*base, "items"]) == 0
     assert "[S] +0.38 名" in capsys.readouterr().out

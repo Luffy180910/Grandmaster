@@ -10,8 +10,8 @@ from hexaram.data.bundled import bundled_tft_dir
 from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, TftDataError, TftSource, Unit
 from hexaram.data.tft.local import load_local
 from hexaram.data.tft.source import ATTRIBUTION
-from hexaram.data.tft.stats import StatsFormatError, TftStats
-from hexaram.data.tft.stats_source import StatsSource, StatsUnavailable
+from hexaram.data.tft.stats import RANKS, StatsFormatError, TftStats
+from hexaram.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
 from hexaram.engine.tft import rank_items, rate_builds, rate_comps, rate_items
 
 
@@ -19,16 +19,19 @@ def _root(args, settings: Settings) -> Path:
     return Path(args.dir) if args.dir else settings.resolved_data_dir() / "tft"
 
 
-def _local(args, settings: Settings) -> tuple[Catalog | None, TftStats | None]:
+def _local(args, settings: Settings) -> tuple[Catalog | None, ByRank]:
     """没有指定目录时，安装包自带的也看。"""
     return load_local([None if args.dir else bundled_tft_dir(), _root(args, settings)])
 
 
 def _stats(args, settings: Settings, catalog: Catalog) -> TftStats:
     try:
-        return _local(args, settings)[1] or StatsSource(_root(args, settings) / "stats").sync(catalog)
+        by_rank = _local(args, settings)[1] or StatsSource(_root(args, settings) / "stats").sync(catalog)
     except (StatsUnavailable, StatsFormatError) as exc:
         raise SystemExit(f"没有统计数据：{exc}") from exc
+    if args.rank not in by_rank:
+        raise SystemExit(f"没有{RANKS[args.rank]}的数据，现在有：{'、'.join(RANKS[r] for r in by_rank)}")
+    return by_rank[args.rank]
 
 
 def _catalog(args, settings: Settings) -> Catalog:
@@ -62,8 +65,8 @@ def cmd_update(args, settings: Settings) -> int:
     for w in c.warnings:
         print("  注意：" + w)
     try:
-        s = StatsSource(_root(args, settings) / "stats").sync(c)
-        print(f"统计：{s.describe()}（{len(s.comps)} 套阵容、{len(s.units)} 个弈子）")
+        for s in StatsSource(_root(args, settings) / "stats").sync(c).values():
+            print(f"统计：{s.describe()}（{len(s.comps)} 套阵容、{len(s.units)} 个弈子）")
     except (StatsUnavailable, StatsFormatError) as exc:
         print(f"统计没有更新：{exc}")
     print(f"目录：{result.directory}\n{ATTRIBUTION}")
@@ -167,8 +170,10 @@ def add_parser(sub) -> None:
     s.set_defaults(func=cmd_show)
     s = tft.add_parser("comps", help="阵容排行（外服高分段的平均名次）")
     s.add_argument("--top", type=int, default=20)
+    s.add_argument("--rank", choices=RANKS, default="master", help="段位：master 大师以上，gm 宗师以上，chal 王者")
     s.set_defaults(func=cmd_comps)
     s = tft.add_parser("items", help="全部装备的强度；给了弈子名字就看他带什么好")
     s.add_argument("name", nargs="?", default="")
     s.add_argument("--top", type=int, default=8)
+    s.add_argument("--rank", choices=RANKS, default="master", help="段位，同 comps")
     s.set_defaults(func=cmd_items)

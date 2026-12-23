@@ -85,7 +85,7 @@ def test_first_run_without_any_bundle(make):
 def test_old_data_is_checked_once(make):
     s = make(age_days=8)
     s.start()
-    assert wait_for(lambda: len(s.http.calls) == 6)  # 五个资料文件，加统计的 meta.json：没有更新就不再下载
+    assert wait_for(lambda: len(s.http.calls) == 6)  # 五个资料文件，加统计的 meta.json：没有更新就不再下载三个段位的
     settle()
     s.refresh()
     settle()

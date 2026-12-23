@@ -8,7 +8,8 @@ def test_gain_text_never_shows_negative_zero():
 
 
 def test_tier_ranges_cover_every_tier():
-    assert [tier_range(t) for t in "SABCD"] == ["4.30 以内", "4.30–4.45", "4.45–4.60", "4.60–4.85", "4.85 以后"]
+    assert [tier_range(t, 4.5) for t in "SABCD"] == ["4.30 以内", "4.30–4.45", "4.45–4.60", "4.60–4.85", "4.85 以后"]
+    assert tier_range("S", 4.05) == "3.85 以内"  # 王者的名次整体更好，档位跟着往前挪
 
 
 def test_item_tiers_say_how_much_better():

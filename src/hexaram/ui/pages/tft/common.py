@@ -14,7 +14,7 @@ from hexaram.ui.wording import games_text
 RETRY = "检查一下网络，再点「重新下载」。"
 CREDIT = (f"统计：{SOURCE_LABEL}。弈子、装备和海克斯资料：国服官网 lol.qq.com/tft。"
           "海斗助手没有得到 Riot Games 的认可，也不代表它的观点。")
-RANKED = "数据来自韩服、欧服、美服大师以上的排位，国服环境可能不一样。"
+RANKED = "数据来自韩服、欧服、美服的排位，国服环境可能不一样。"
 
 
 class TftPage(Page):
@@ -48,7 +48,7 @@ class TftPage(Page):
     def stats_text(self) -> str:
         """用的是哪一份统计。"""
         s = self.c.tft.stats
-        return f"{s.patch} 版本，{games_text(s.games)}，更新于 {s.updated[:10]}" if s else ""
+        return f"{s.rank_label}，{s.patch} 版本，{games_text(s.games)}，更新于 {s.updated[:10]}" if s else ""
 
     # ------------------------------------------------------------------ 版式
     def add_head(self, verdict: QWidget, *tools: QWidget) -> None:

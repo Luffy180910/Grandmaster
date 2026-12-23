@@ -8,7 +8,7 @@ from PySide6.QtCore import QPoint, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout
 
 from hexaram.data.tft import Catalog
-from hexaram.engine.tft import CompRating
+from hexaram.engine.tft import MIN_COMP_GAMES, CompRating
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.tft.common import CREDIT, RANKED, TftPage
 from hexaram.ui.pages.tft.detail import CompDetail
@@ -19,7 +19,8 @@ from hexaram.ui.wording import search_key, tier_range
 
 STYLES = [("all", "全部"), ("reroll", "赌三星"), ("level", "运营")]
 LOW_TIERS = ("C", "D")  # 平均名次在后半的，默认收起来
-NOTE = "平均名次越低越好，全体玩家的平均是 4.5。同一套阵容里没凑成的对局也算在内。" + RANKED
+NOTE = ("平均名次越低越好。{rank}的玩家平均第 {average:.2f} 名，档位是和它比出来的，所以不同段位的名次不能直接比。"
+        "同一套阵容里没凑成的对局也算在内。{few}" + RANKED)
 
 
 def matches(info: CompInfo, query: str) -> bool:
@@ -100,6 +101,11 @@ class TftCompsPage(TftPage):
         ready = self.has_stats()
         for w in (self.names, self.note):
             w.setVisible(ready)
+        if ready:
+            tft = self.c.tft
+            few = len(tft.stats.comps) - len(tft.ratings)
+            self.note.setText(NOTE.format(rank=tft.stats.rank_label, average=tft.average,
+                                          few=f"另有 {few} 套不到 {MIN_COMP_GAMES} 局，没有列出来。" if few else ""))
         self._fill()
 
     def _fill(self) -> None:
@@ -126,7 +132,7 @@ class TftCompsPage(TftPage):
             self.entries.append(entry)
         for tier, group in groupby(self.entries, key=lambda e: e.rating.tier):
             rows = list(group)
-            self.add_group(GroupLabel(self.theme, [tier_range(tier), f"{len(rows)} 套"], tier=tier), self.ruled(rows))
+            self.add_group(GroupLabel(self.theme, [tier_range(tier, self.c.tft.average), f"{len(rows)} 套"], tier=tier), self.ruled(rows))
         self.more.setVisible(foldable)
         self.more.setText("收起 C、D 档的阵容" if self.low_shown else f"再显示 {len(low)} 套 C、D 档的阵容")
         self.names.show_names(bool(found))
@@ -134,7 +140,7 @@ class TftCompsPage(TftPage):
 
     def _show_verdict(self, best: CompRating | None, query: str, style: str) -> None:
         if best is not None:
-            scope = f"带「{query}」的{style}阵容里" if query else f"{style}阵容里" if style else "外服高分段"
+            scope = f"带「{query}」的{style}阵容里" if query else f"{style}阵容里" if style else "全部阵容里"
             self.verdict.set_text(f"{best.name}：平均第 {best.avg:.2f} 名", f"{scope}平均名次最好。{self.stats_text()}")
         elif query:
             self.verdict.set_placeholder(f"没有找到带「{query}」的阵容", "可以搜弈子名、羁绊名，或者换一个分类再找。")

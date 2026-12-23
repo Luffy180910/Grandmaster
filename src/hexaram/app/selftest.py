@@ -95,7 +95,7 @@ def _check_tft(checks: dict[str, object], app, tft) -> None:
     c = tft.catalog
     checks["tft_catalog"] = c is not None and len(c.units) > 40
     if (folder / "stats").is_dir():  # 国服先换了赛季时，打包脚本会只带资料
-        checks["tft_stats"] = tft.stats is not None and bool(tft.ratings)
+        checks["tft_stats"] = bool(tft.by_rank) and all(s.comps and s.items for s in tft.by_rank.values())
     if c is not None and icons is not None:
         urls = {r.icon for rows in (c.units, c.items, c.augments) for r in rows.values() if r.icon}
         checks["tft_icons"] = sum((icons / icon_file_name(url)).exists() for url in urls) >= 0.9 * len(urls)

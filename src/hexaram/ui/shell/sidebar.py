@@ -1,11 +1,12 @@
-"""侧栏：头像和昵称、模式切换、这个模式的页面；下面是运行状态、设置、版本和更新。"""
+"""侧栏：头像和昵称、模式切换、云顶看哪个段位、这个模式的页面；下面是运行状态、设置、版本和更新。"""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
+from hexaram.data.tft.stats import RANKS
 from hexaram.ui.context import UiContext
 from hexaram.ui.modes import ARAM, MODE_NAMES, MODE_PAGES, SETTINGS, TFT
 from hexaram.ui.widgets.basic import Segmented, label, link_button
@@ -57,6 +58,17 @@ class Sidebar(QWidget):
         switch.setContentsMargins(14, 0, 14, 0)
         switch.addWidget(self.game_mode)
         lay.addLayout(switch)
+
+        self.rank_box = QComboBox()  # 云顶统计看哪个段位，阵容、弈子、装备三页一起变
+        self.rank_box.setAccessibleName("云顶统计的段位")
+        self.rank_box.setToolTip("阵容、弈子、装备用哪个段位的对局来算")
+        self.rank_box.activated.connect(lambda _index: self.c.tft.set_rank(self.rank_box.currentData()))
+        self.rank_wrap = QWidget()
+        ranks = QHBoxLayout(self.rank_wrap)
+        ranks.setContentsMargins(14, 10, 14, 0)
+        ranks.addWidget(self.rank_box)
+        self.rank_wrap.hide()
+        lay.addWidget(self.rank_wrap)
         lay.addSpacing(14)
 
         self.nav_buttons: list[NavButton] = []
@@ -122,6 +134,19 @@ class Sidebar(QWidget):
         self.st_tft.setVisible(mode == TFT)
         for row in (self.st_data, self.st_ocr):
             row.setVisible(mode == ARAM)
+        self._show_rank_box()
+
+    def show_ranks(self) -> None:
+        """云顶数据读好了：列出有数据的段位。"""
+        tft = self.c.tft
+        self.rank_box.clear()
+        for rank in tft.by_rank:
+            self.rank_box.addItem(RANKS[rank], rank)
+        self.rank_box.setCurrentIndex(self.rank_box.findData(tft.rank))
+        self._show_rank_box()
+
+    def _show_rank_box(self) -> None:
+        self.rank_wrap.setVisible(self.game_mode.current == TFT and self.rank_box.count() > 0)
 
     def set_page(self, index: int) -> None:
         for i, b in enumerate(self.nav_buttons):

@@ -63,11 +63,12 @@ def test_id_matching_has_no_collisions(catalog):
 def stats(catalog):
     from pathlib import Path
 
+    from hexaram.data.tft.stats import RANKS
     from hexaram.data.tft.stats_source import StatsSource
 
     found = StatsSource(Path(os.environ["HEXARAM_REAL_TFT"]) / "stats").load(catalog)
-    assert found is not None
-    return found
+    assert list(found) == list(RANKS)
+    return found["master"]
 
 
 def test_stats_cover_the_set(catalog, stats):

@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from tests.data.tft import raw, stats_raw  # noqa: E402
+from tests.data.tft import stats_raw  # noqa: E402
 from tests.helpers import FakeHttp, wait_for  # noqa: E402
 
 
@@ -92,7 +92,7 @@ def test_comps_grouped_by_tier_with_low_tiers_folded(window):
     assert "1 套" in page.more.text() and not page.more.isHidden()
     page.more.click()
     assert listed() == [("S", "K/DA", "阿狸"), ("D", "K/DA", "萨勒芬妮")]
-    assert tags(page) == [("S", "4.30 以内", "1 套"), ("D", "4.85 以后", "1 套")]
+    assert tags(page) == [("S", "4.34 以内", "1 套"), ("D", "4.89 以后", "1 套")]  # 和这份数据的平均 4.54 比
     page.more.click()
     assert len(page.entries) == 1 and page.groups.count() == 1
     assert not any("官方" in t or "推荐" in t for t in texts(page))  # 国服推荐已经去掉
@@ -294,7 +294,8 @@ def test_item_holders_can_be_clicked(window):
 def test_without_stats(window):
     w = window
     open_tft(w)
-    w.c.tft._use(w.c.tft.catalog, None, "统计数据下载失败")
+    w.c.tft._use(w.c.tft.catalog, {}, "统计数据下载失败")
+    assert w.sidebar.rank_wrap.isHidden()
     for page in (w.tft_comps, w.tft_items):
         assert "外服统计没有下载下来" in page.verdict.text() and not page.retry.isHidden()
         assert page.groups.count() == 0 and page.names.isHidden() and page.note.isHidden()
@@ -309,7 +310,7 @@ def test_nothing_downloaded_offers_retry(window, monkeypatch):
     tries = []
     monkeypatch.setattr(w.c.tft, "_sync", lambda *args: tries.append(1))
     for _ in range(2):  # 第二次也没下载下来，还要再说一遍
-        w.c.tft._use(None, None, "云顶资料下载失败，检查一下网络")
+        w.c.tft._use(None, {}, "云顶资料下载失败，检查一下网络")
         for page in pages:
             assert "云顶资料没有下载下来" in page.verdict.text() and "重新下载" in page.verdict.sub.text()
             assert not page.retry.isHidden()
@@ -338,6 +339,33 @@ def test_replaced_rows_stop_listening_for_icons(window, capfd):
     assert [r() for r in old] == [None] * 4
     w.icons.loaded.emit("https://img.example/x.png")
     assert "already deleted" not in capfd.readouterr().err
+
+
+def test_pick_rank(window):
+    """侧栏选段位，三页一起变；档位和同段位的平均比，不会整体变成 S。"""
+    w = window
+    side, tft = w.sidebar, w.c.tft
+    assert side.rank_wrap.isHidden()
+    open_tft(w)
+    assert not side.rank_wrap.isHidden() and [side.rank_box.itemText(i) for i in range(side.rank_box.count())] == ["大师以上", "宗师以上", "王者"]
+    ranked = lambda text: all(text in page.verdict.sub.text() for page in (w.tft_comps, w.tft_items))  # noqa: E731
+    assert ranked("大师以上，19.2 版本")
+    before = tags(w.tft_comps)
+
+    side.rank_box.setCurrentIndex(1)
+    side.rank_box.activated.emit(1)
+    assert tft.stats.rank == "gm" == w.c.settings.tft_rank and w.saved
+    assert ranked("宗师以上，19.2 版本") and "14,725" in side.st_tft.text.text()
+    after = tags(w.tft_comps)
+    assert [t[0] for t in after] == [t[0] for t in before] and after != before  # 档位一样，名次范围跟着段位变
+    assert f"宗师以上的玩家平均第 {tft.average:.2f} 名" in w.tft_comps.note.text() and "另有 1 套不到 200 局" in w.tft_comps.note.text()
+    assert side.rank_box.currentText() == "宗师以上"
+
+    side.game_mode.buttons["aram"].click()
+    assert side.rank_wrap.isHidden()
+    w.c.settings.tft_rank = "chal"  # 选过的段位这次没有数据：用最低的一档，不能空白
+    tft._use(tft.catalog, {"master": tft.by_rank["master"]}, "")
+    assert tft.stats.rank == "master" and tft.ratings
 
 
 def test_bundled_data_shows_without_network(qapp, tmp_path, monkeypatch):

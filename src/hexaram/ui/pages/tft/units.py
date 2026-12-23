@@ -125,7 +125,7 @@ class TftUnitsPage(TftPage):
         record = stats.units.get(unit_id) if stats else None
         self.detail.addWidget(self._header(catalog, unit, record))
         if record is None:
-            self.detail.addWidget(label("外服统计里没有它的数据，没法比较装备。", "muted", wrap=True))
+            self.detail.addWidget(label("没有它的统计数据，没法比较装备。", "muted", wrap=True))
         else:
             self._gear(catalog, record)
             self._comps(catalog, unit)

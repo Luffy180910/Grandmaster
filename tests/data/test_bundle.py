@@ -141,12 +141,12 @@ def test_bundle_tft_then_open_offline(tmp_path, pack, monkeypatch):
     assert pack(dest, "--tftstats", pack.site, "--notes", notes) == 0
     monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(dest))
     catalog, stats = load_local([bundled_tft_dir(), tmp_path / "没有缓存"])
-    assert catalog.set_no == 19 and stats.games == 28153
+    assert catalog.set_no == 19 and [s.games for s in stats.values()] == [28153, 14725, 20000]
     icons = {r.icon for rows in (catalog.units, catalog.items, catalog.augments) for r in rows.values() if r.icon}
     assert names(dest / "icons") == {icon_file_name(url) for url in icons} and icons
     assert all(p.name.isascii() for p in dest.rglob("*"))
     for text in (notes.read_text(encoding="utf-8"), (dest / "DATA.txt").read_text(encoding="utf-8")):
-        assert "S19" in text and "tftstats" in text and "作者同意" in text
+        assert "S19" in text and "tftstats" in text and "作者同意" in text and "王者 20,000 局" in text
 
 
 def test_bundle_tft_without_stats(tmp_path, pack, capsys):
@@ -162,7 +162,7 @@ def test_bundle_tft_without_stats(tmp_path, pack, capsys):
             (site / "data" / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
         assert pack(data, "--tftstats", site) == 0
         catalog, stats = load_local([data / "tft"])
-        assert catalog.units and stats is None and "::warning::" in capsys.readouterr().out
+        assert catalog.units and stats == {} and "::warning::" in capsys.readouterr().out
 
 
 def test_bundle_tft_reuses_the_previous_package(tmp_path, pack):
@@ -174,6 +174,10 @@ def test_bundle_tft_reuses_the_previous_package(tmp_path, pack):
     # 版本没变：图标原样拿过来，文件一个字节都不变，增量包里就没有它们
     pack(new, "--tftstats", pack.site, "--previous", old)
     assert pack.icons == [] and names(new / "icons") == names(old / "icons")
+    # 0.16 放的是另一套小图标，那时还没有 DATA.txt：重新下载
+    (old / "DATA.txt").unlink()
+    pack(tmp_path / "from_016", "--previous", old)
+    assert len(pack.icons) == len(names(old / "icons"))
     # 什么都连不上：全用上一版的，不影响大乱斗发新数据
     assert pack(offline, "--tftstats", tmp_path / "没有", "--previous", old, online=False) == 0
     assert load_local([offline / "tft"]) == load_local([old / "tft"]) and names(offline / "icons") == names(old / "icons")
@@ -196,18 +200,22 @@ def test_give_up_when_icon_site_is_down(tmp_path, pack, monkeypatch):
 
 def test_local_tft_prefers_the_newer_copy(tmp_path):
     from hexaram.data.tft.local import load_local
+    from hexaram.data.tft.stats_source import updated
 
     old, new = tmp_path / "bundled", tmp_path / "cache"
     stats_raw.write_tft(old, updated="2026-12-20 08:00 UTC")
     stats_raw.write_tft(new, updated="2026-12-22 08:00 UTC")
     for order in ([old, new], [new, old], [None, old, new]):
-        assert load_local(order)[1].updated.startswith("2026-12-22")
+        assert updated(load_local(order)[1]).startswith("2026-12-22")
     newer = {n: t.replace("16.24", "16.25") for n, t in raw.files().items()}
     stats_raw.write_tft(old, newer, updated="2026-12-20 08:00 UTC")  # 资料这边更新，统计那边更新：各用各的新的
     catalog, stats = load_local([old, new])
-    assert catalog.patch == "16.25" and stats.updated.startswith("2026-12-22")
-    (new / "stats" / "units.json").unlink()  # 损坏的、写了一半的不用
-    (new / "current.txt").write_text("../../etc", encoding="utf-8")
-    assert load_local([old, new])[1].updated.startswith("2026-12-20")
-    assert load_local([old])[1].updated.startswith("2026-12-20")
-    assert load_local([tmp_path / "空", None]) == (None, None)
+    assert catalog.patch == "16.25" and updated(stats).startswith("2026-12-22")
+    for name in ("stats", "units"):  # 0.15 的缓存只有大师以上一份，文件名也不同：当作没有
+        (new / "stats" / f"{name}_master.json").rename(new / "stats" / f"{name}.json")
+        for rank in ("gm", "chal"):
+            (new / "stats" / f"{name}_{rank}.json").unlink()
+    (new / "current.txt").write_text("../../etc", encoding="utf-8")  # 损坏的不用
+    assert updated(load_local([old, new])[1]).startswith("2026-12-20")
+    assert updated(load_local([old])[1]).startswith("2026-12-20")
+    assert load_local([tmp_path / "空", None]) == (None, {})
