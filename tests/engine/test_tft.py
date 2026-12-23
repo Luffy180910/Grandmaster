@@ -1,18 +1,18 @@
-"""云顶排行：小样本收缩、只比常做的装备、和官方推荐阵容对应。"""
+"""云顶排行：小样本收缩、只比常做的装备、装备强度不受带的人影响。"""
 
 from dataclasses import replace
 
 import pytest
 
-from hexaram.data.tft.stats import Place, parse_tftstats
+from hexaram.data.tft.stats import ItemRecord, Place, UnitRecord, parse_tftstats
 from hexaram.data.tft.tencent import parse_catalog
-from hexaram.engine.tft import AVG_PLACE, lineup_results, rate_builds, rate_comps, rate_items, shrink, tier_of
+from hexaram.engine.tft import AVG_PLACE, item_group, rank_items, rate_builds, rate_comps, rate_items, shrink, tier_of
 from tests.data.tft import raw, stats_raw
 
 
 @pytest.fixture(scope="module")
 def catalog():
-    return parse_catalog(raw.files(), raw.lineups())
+    return parse_catalog(raw.files())
 
 
 @pytest.fixture(scope="module")
@@ -34,12 +34,6 @@ def test_rate_comps(stats, catalog):
     rows = rate_comps(stats, catalog)
     assert [(r.tier, r.name) for r in rows] == [("S", "K/DA 阿狸"), ("D", "K/DA 萨勒芬妮")]  # 60 局那套不排
     assert rows[0].margin == pytest.approx(0.047, abs=0.001)
-    assert rows[0].lineup.name == "测试阵容" and rows[1].lineup is None
-
-
-def test_lineup_results(stats, catalog):
-    results = lineup_results(rate_comps(stats, catalog), catalog, stats)
-    assert results["1"].name == "K/DA 阿狸"
 
 
 def test_items_only_common_and_same_kind(stats, catalog):
@@ -55,3 +49,35 @@ def test_items_only_common_and_same_kind(stats, catalog):
 def test_no_items(stats, catalog):
     empty = replace(stats.units["DA_Ahri19"], items={}, builds={})
     assert rate_items(empty, catalog) == [] and rate_builds(empty, catalog) == []
+
+
+def test_item_strength_ignores_who_wears_it(stats, catalog):
+    """甲装备总是弱的弈子带、乙装备总是强的弈子带，但在同一个弈子身上甲更好：甲应该排前面。"""
+    def unit(uid, base, n_a, n_b):
+        return UnitRecord(uid, Place(n_a + n_b, base, 0.5, 0.1), {}, {
+            "DA_Craft1": Place(n_a, base - 0.2, 0.5, 0.1), "DA_Craft2": Place(n_b, base + 0.2, 0.5, 0.1)}, {})
+
+    place = {"DA_Craft1": Place(10000, 4.7, 0.5, 0.1), "DA_Craft2": Place(10000, 4.1, 0.5, 0.1)}
+    mixed = replace(stats, units={"DA_Ahri19": unit("DA_Ahri19", 5.0, 9000, 1000), "DA_Leona19": unit("DA_Leona19", 4.0, 1000, 9000)},
+                    items={i: ItemRecord(i, p, 0.1, ()) for i, p in place.items()})
+    rows = rank_items(mixed, catalog)["crafted"]
+    assert [r.item for r in rows] == ["DA_Craft1", "DA_Craft2"]
+    assert rows[0].gain == pytest.approx(0.4, abs=0.02) and (rows[0].tier, rows[1].tier) == ("S", "D")
+
+
+def test_few_games_do_not_top_the_item_list(stats, catalog):
+    items = {"DA_Craft1": Place(9000, 4.4, 0.5, 0.1), "DA_Craft2": Place(9000, 4.6, 0.5, 0.1), "DA_Craft3": Place(12, 1.5, 1, 0.5)}
+    lucky = replace(stats, units={"DA_Ahri19": UnitRecord("DA_Ahri19", Place(18012, 4.5, 0.5, 0.1), {}, items, {})},
+                    items={i: ItemRecord(i, p, 0.1, ()) for i, p in items.items()})
+    assert [r.item for r in rank_items(lucky, catalog)["crafted"]] == ["DA_Craft1", "DA_Craft2"]
+
+
+def test_crowns_are_not_compared_with_normal_items(catalog):
+    from hexaram.data.tft import Item
+
+    parts = {i: Item(i, i, 1, "") for i in ("DA_Component_Spatula", "DA_Component_FryingPan", "DA_Component_BFSword")}
+    c = replace(catalog, items={**catalog.items, **parts})
+    crown = Item("DA_TacticiansCrown", "金铲铲冠冕", 2, "", ("DA_Component_Spatula", "DA_Component_FryingPan"))
+    assert item_group(crown, c) == "emblem"
+    assert item_group(replace(crown, recipe=("DA_Component_Spatula", "DA_Component_BFSword")), c) == "crafted"
+    assert item_group(parts["DA_Component_Spatula"], c) == ""

@@ -205,11 +205,13 @@ def main() -> int:
             shot("7-tft-comps", mw.TFT_COMPS)
             w.tft_comps.rows[0].clicked.emit()
             shot("7-tft-comps-open", mw.TFT_COMPS)
-            w.tft_comps.show_view("official")
-            shot("7-tft-official", mw.TFT_COMPS)
             shot("8-tft-units", mw.TFT_UNITS)
             w.tft_units.open_unit(c.tft.catalog.units_named("阿狸")[0].id)
             shot("8-tft-unit", mw.TFT_UNITS)
+            shot("9-tft-items", mw.TFT_ITEMS)
+            w.tft_items.show_group("artifact")
+            shot("9-tft-artifacts", mw.TFT_ITEMS)
+            shot("9-tft-augments", mw.TFT_AUGMENTS)
             w.set_game_mode("aram")
 
         if mode == "dark":  # 游戏内的提示始终是深色，只出一份

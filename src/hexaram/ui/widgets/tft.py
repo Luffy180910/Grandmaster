@@ -1,4 +1,4 @@
-"""云顶的控件：阵容行、棋盘、弈子墙、装备行。"""
+"""云顶的控件：阵容行、弈子墙、装备行、装备强度行。"""
 
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtGui import QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from hexaram.data.tft import Catalog, Lineup, Unit
-from hexaram.engine.tft import ItemRating
+from hexaram.data.tft import Catalog, Unit
+from hexaram.engine.tft import ItemRating, ItemStrength
 from hexaram.ui.icons import IconCache
-from hexaram.ui.theme import Theme, hex_path, paint_tier_badge
+from hexaram.ui.theme import Theme, paint_tier_badge
 from hexaram.ui.widgets.bars import delta_axis, paint_delta_bar
 from hexaram.ui.widgets.icons import paint_hex_icon, paint_item_icon
 from hexaram.ui.widgets.wall import HexWall
@@ -134,40 +134,6 @@ class CompRow(QWidget):
         p.end()
 
 
-class Board(QWidget):
-    """棋盘站位：4 行 7 列，最上面是前排。"""
-
-    ROWS, COLS = 4, 7
-
-    def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, lineup: Lineup, r: float = 27.0) -> None:
-        super().__init__()
-        self.theme, self.icons, self.catalog, self.r = theme, icons, catalog, r
-        self.at = {(s.row, s.col): UnitCell(catalog.units[s.unit], 0, s.items) for s in lineup.final if s.unit in catalog.units}
-        self.dx, self.dy = math.sqrt(3) * (r + 3), 1.5 * (r + 3) + 4
-        self.setFixedSize(int((self.COLS + 0.5) * self.dx) + 4, int(3 * self.dy + 2 * r + 22))
-        self.setAccessibleName(f"{lineup.name} 的站位")
-        if icons is not None:
-            icons.loaded.connect(lambda _url: self.update())
-
-    def center(self, row: int, col: int) -> QPointF:
-        shift = 0.5 if row % 2 == 0 else 0.0  # 偶数排往右错半格
-        return QPointF((col - 0.5 + shift) * self.dx + 2, (row - 1) * self.dy + self.r + 3)
-
-    def paintEvent(self, event) -> None:  # noqa: N802
-        t = self.theme
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        cells = [(r, c) for r in range(1, self.ROWS + 1) for c in range(1, self.COLS + 1)]
-        p.setPen(QPen(t.color("hair"), 1.4))
-        for key in cells:
-            if key not in self.at:
-                p.drawPath(hex_path(self.center(*key), self.r - 1))
-        for key in cells:
-            if key in self.at:
-                paint_unit(p, t, self.icons, self.catalog, self.center(*key), self.r - 2, self.at[key])
-        p.end()
-
-
 @dataclass(frozen=True)
 class WallUnit:
     """弈子墙的一格，字段名和英雄墙的一致，直接复用它的排版和键盘操作。"""
@@ -242,4 +208,64 @@ class RatingRow(QWidget):
         bar = QRectF(x, 0, max(150.0, w - x), h)
         zero, per = delta_axis(bar, self.gains, min_span=0.4)
         paint_delta_bar(p, t, bar, self.rating.gain, zero, min(per, bar.width() / 0.4), fmt="{:+.2f} 名")
+        p.end()
+
+
+class StrengthRow(QWidget):
+    """装备强度排行的一行：名次、档位、图标、名字和配方、谁最常带、强度横条、平均名次和使用率。"""
+
+    H, NAME_W, NUM_W, HOLDER_R = 58, 148, 68, 14.0
+
+    def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, rank: int, strength: ItemStrength,
+                 gains: list[float]) -> None:
+        super().__init__()
+        self.theme, self.icons, self.rank, self.strength, self.gains = theme, icons, rank, strength, gains
+        self.item = catalog.items[strength.item]
+        self.recipe = " + ".join(catalog.items[r].name for r in self.item.recipe if r in catalog.items)
+        self.holders = [catalog.units[u] for u in strength.record.holders[:4] if u in catalog.units]
+        self.setFixedHeight(self.H)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        place = strength.record.place
+        self.setAccessibleName(f"第 {rank}：{self.item.name}，{strength.tier} 档，{strength.gain:+.2f} 名")
+        self.setToolTip(f"{self.item.name}\n{self.item.text}\n\n{games_text(place.n)}，平均第 {place.avg:.2f} 名，前四率 {place.top4:.0%}"
+                        + (f"\n最常带的：{'、'.join(u.name for u in self.holders)}" if self.holders else ""))
+        if icons is not None:
+            icons.loaded.connect(lambda _url: self.update())
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        t, r = self.theme, self.strength
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        w, h = self.width(), self.H
+        p.setFont(t.font("num", 13, QFont.DemiBold))
+        p.setPen(t.color("dim"))
+        p.drawText(QRectF(0, 0, 20, h), Qt.AlignRight | Qt.AlignVCenter, str(self.rank))
+        paint_tier_badge(p, t, QPointF(44, h / 2), 14, r.tier)
+        paint_item_icon(p, t, self.icons, QRectF(70, (h - 36) / 2, 36, 36), self.item.name, self.item.icon, False, 6)
+        p.setFont(t.font("ui", 14))
+        p.setPen(t.color("chalk"))
+        box = QRectF(116, 8 if self.recipe else 0, self.NAME_W, 22 if self.recipe else h)
+        p.drawText(box, Qt.AlignLeft | Qt.AlignVCenter, QFontMetrics(p.font()).elidedText(self.item.name, Qt.ElideRight, self.NAME_W))
+        if self.recipe:
+            p.setFont(t.font("ui", 12))
+            p.setPen(t.color("dim"))
+            p.drawText(QRectF(116, 30, self.NAME_W, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(self.recipe, Qt.ElideRight, self.NAME_W))
+        x = 116 + self.NAME_W + 4
+        for i, u in enumerate(self.holders):
+            paint_hex_icon(p, t, self.icons, u.icon, QPointF(x + self.HOLDER_R + i * 30, h / 2), self.HOLDER_R, u.name,
+                           t.cost_color(u.cost), 1.5, zoom=1.08)
+        x += 4 * 30 + 14
+        bar = QRectF(x, 0, max(150.0, w - x - 2 * self.NUM_W), h)
+        zero, per = delta_axis(bar, self.gains, min_span=0.4)
+        paint_delta_bar(p, t, bar, r.gain, zero, min(per, bar.width() / 0.4), fmt="{:+.2f} 名")
+        share = r.record.share
+        for i, (value, caption) in enumerate(((f"{share:.0%}" if share >= 0.1 else f"{share:.1%}", "使用率"), (f"{r.record.place.avg:.2f}", "平均名次"))):
+            left = w - self.NUM_W * (i + 1)
+            p.setFont(t.font("num", 15, QFont.DemiBold))
+            p.setPen(t.color("fog"))
+            p.drawText(QRectF(left, 8, self.NUM_W, 22), Qt.AlignRight | Qt.AlignVCenter, value)
+            p.setFont(t.font("ui", 12))
+            p.setPen(t.color("dim"))
+            p.drawText(QRectF(left, 30, self.NUM_W, 18), Qt.AlignRight | Qt.AlignVCenter, caption)
         p.end()

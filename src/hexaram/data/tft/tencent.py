@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping
 
-from hexaram.data.tft.model import Augment, Catalog, Item, Lineup, Slot, Trait, TraitLevel, Unit, UnitStats, match_key
+from hexaram.data.tft.model import Augment, Catalog, Item, Trait, TraitLevel, Unit, UnitStats, match_key
 
 CATALOG_FILES = ("chess", "race", "job", "equip", "hex")
 # 少于这个数就当成文件不完整。S19 实际是 94 / 50 / 140 以上 / 350 以上，以前的赛季也远高于下限
@@ -39,16 +39,6 @@ STAT_ICONS = {
     "scalesv": "全能吸血",
     "goldcoins": "金币",
 }
-TIP_LABELS = (
-    ("early_info", "前期过渡"),
-    ("d_time", "抽牌时机"),
-    ("equipment_info", "装备思路"),
-    ("location_info", "站位"),
-    ("hex_info", "强化符文"),
-    ("hero_task_info", "解锁"),
-    ("enemy_info", "强弱点"),
-)
-
 
 EMBLEM = 5
 
@@ -215,8 +205,8 @@ def _convert(rows: Iterable[dict], make: Callable[[dict], object], what: str, wa
     return out
 
 
-def parse_catalog(files: Mapping[str, str], lineups: str | None = None) -> Catalog:
-    """五个资料文件（和可选的阵容文件）的原文 → 一份资料。"""
+def parse_catalog(files: Mapping[str, str]) -> Catalog:
+    """五个资料文件的原文 → 一份资料。"""
     parsed = {name: parse_file(files[name], name) for name in CATALOG_FILES}
     header = parsed["chess"][0]
     for name, (other, _) in parsed.items():
@@ -238,89 +228,8 @@ def parse_catalog(files: Mapping[str, str], lineups: str | None = None) -> Catal
         warnings += [f"弈子「{u.name}」的羁绊 {t} 不在羁绊表里" for t in u.traits if t not in traits]  # type: ignore[attr-defined]
     for i in items.values():
         warnings += [f"装备「{i.name}」的材料 {c} 不在装备表里" for c in i.recipe if c not in items]  # type: ignore[attr-defined]
-    base = Catalog(header.season, header.version, header.time, units, traits, items, augments)  # type: ignore[arg-type]
-    try:
-        comps = parse_lineups(lineups, base, warnings) if lineups else ()
-    except FormatError as exc:  # 阵容读不懂不影响资料本身
-        comps = ()
-        warnings.append(str(exc))
-    return Catalog(base.season, base.patch, base.updated, base.units, base.traits, base.items, base.augments,
-                   comps, tuple(warnings))
+    return Catalog(header.season, header.version, header.time, units, traits, items, augments,  # type: ignore[arg-type]
+                   tuple(warnings))
 
 
-def _slots(raw: object, catalog: Catalog, unknown: set[str]) -> tuple[Slot, ...]:
-    out = []
-    for h in raw if isinstance(raw, list) else []:
-        if not isinstance(h, dict) or not h.get("hero_id"):
-            continue  # 召唤物（chess_type 是 pet）没有弈子编号
-        unit = catalog.unit(str(h["hero_id"]))
-        if unit is None:
-            unknown.add(str(h["hero_id"]))
-            continue
-        row, _, col = str(h.get("location") or "").partition(",")
-        items = []
-        for raw_item in _ids(h.get("equipment_id")):
-            item = catalog.item(raw_item)
-            unknown.add(raw_item) if item is None else items.append(item.id)
-        out.append(Slot(unit.id, int(row or 0), int(col or 0), tuple(items),
-                        bool(h.get("is_carry_hero")), int(h.get("numStar") or 1)))
-    return tuple(out)
-
-
-def _known_augments(raw: object, catalog: Catalog, unknown: set[str]) -> tuple[str, ...]:
-    found = []
-    for raw_id in _ids(raw):
-        augment = catalog.augment(raw_id)
-        unknown.add(raw_id) if augment is None else found.append(augment.id)
-    return tuple(found)
-
-
-def _lineup(entry: dict, catalog: Catalog, unknown: set[str]) -> Lineup:
-    detail = entry["detail"]
-    d = _json(detail) if isinstance(detail, str) else detail
-    buffs = d.get("hexbuff") if isinstance(d.get("hexbuff"), dict) else {}
-    final = _slots(d.get("hero_location"), catalog, unknown)
-    if not final:
-        raise KeyError("hero_location")
-    author = entry.get("lineupauthor_data") if isinstance(entry.get("lineupauthor_data"), dict) else {}
-    return Lineup(
-        id=_need(entry, "id"),
-        name=_need(d, "line_name"),
-        grade=str(entry.get("quality") or ""),
-        author=str(author.get("name") or ""),
-        updated=str(entry.get("rel_time") or entry.get("update_time") or ""),
-        patch=str(entry.get("simulator_edition") or ""),
-        level=int(d.get("needLevel") or 0),
-        final=final,
-        early=_slots(d.get("y21_early_heros"), catalog, unknown),
-        middle=_slots(d.get("y21_metaphase_heros"), catalog, unknown),
-        augments=_known_augments(buffs.get("recomm"), catalog, unknown),
-        augments_alt=_known_augments(buffs.get("replace"), catalog, unknown),
-        component_order=tuple(i.id for i in map(catalog.item, _ids(d.get("equipment_order"))) if i),
-        tips=tuple((label, text) for key, label in TIP_LABELS if (text := clean_text(d.get(key)))),
-    )
-
-
-def parse_lineups(text: str, catalog: Catalog, warnings: list[str] | None = None) -> tuple[Lineup, ...]:
-    """官方推荐阵容。按评级、再按官网顺序排；赛季对不上的不要。"""
-    warnings = warnings if warnings is not None else []
-    try:
-        entries = _json(text)["lineup_list"]
-    except (ValueError, KeyError, TypeError) as exc:
-        raise FormatError(f"推荐阵容文件读不出来：{exc}") from exc
-    unknown: set[str] = set()
-    rows = []
-    for e in entries if isinstance(entries, list) else []:
-        # 赛季有两种写法：2026.S19 和 s19
-        season = str(e.get("simulator_season") or catalog.season) if isinstance(e, dict) else ""
-        if season.rsplit(".", 1)[-1].lower() == catalog.season.rsplit(".", 1)[-1].lower():
-            rows.append(e)
-    comps = list(_convert(rows, lambda e: _lineup(e, catalog, unknown), "推荐阵容", warnings).values())
-    if unknown:
-        warnings.append("推荐阵容里有资料表没有的编号：" + "、".join(sorted(unknown)))
-    order = {"SS": 0, "S": 1, "A": 2, "B": 3, "C": 4}
-    comps.sort(key=lambda c: order.get(c.grade, 9))  # type: ignore[attr-defined]
-    return tuple(comps)  # type: ignore[return-value]
-
-
-__all__ = ["CATALOG_FILES", "FormatError", "clean_text", "match_key", "parse_catalog", "parse_file", "parse_lineups"]
+__all__ = ["CATALOG_FILES", "FormatError", "clean_text", "match_key", "parse_catalog", "parse_file"]

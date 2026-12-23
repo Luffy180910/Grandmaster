@@ -2,7 +2,7 @@
 
 import json
 
-from hexaram.data.tft.source import CATALOG_URL, LINEUP_URL
+from hexaram.data.tft.source import CATALOG_URL
 
 HEADER = {"version": "16.24", "season": "2026.S19", "modeId": "1", "time": "2026-12-15 15:49:23"}
 
@@ -76,28 +76,5 @@ def files(**changes):
     return {name: as_js(r) for name, r in rows.items()}
 
 
-def hero(uid, loc, items="", carry=False):
-    return {"chess_type": "hero", "hero_id": uid, "equipment_id": items, "location": loc, "numStar": 1, "is_carry_hero": carry}
-
-
-def lineup(lid="1", name="测试阵容", grade="S", season="2026.S19", **detail):
-    d = {
-        "line_name": name, "needLevel": 8, "hexbuff": {"recomm": "DA_AdvancedLoan,DA_LevelUp", "replace": "DA_Aug1"},
-        "hero_location": [hero("DA_19_Ahri", "4,1", "DA_InfinityEdge", carry=True), hero("DA_Seraphine19_Indie", "1,4"),
-                          {"chess_type": "pet", "hero_id": "", "location": "2,2"}],
-        "equipment_order": "DA_Component_BFSword", "early_info": "第一行\n第二行", **detail,
-    }
-    text = json.dumps(d, ensure_ascii=False).replace("\\n", "\n")  # 真实文件里换行没有转义
-    return {"id": lid, "quality": grade, "rel_time": "2026-12-16 11:22:37", "simulator_edition": "16.24",
-            "simulator_season": season, "lineupauthor_data": {"name": "某作者"}, "detail": text}
-
-
-def lineups(*entries):
-    return json.dumps({"lineup_list": list(entries) or [lineup()]}, ensure_ascii=False)
-
-
-def serve(catalog=None, comps=None, season="s19"):
-    out = {CATALOG_URL.format(name=n): t.encode() for n, t in (catalog or files()).items()}
-    if comps is not None:
-        out[LINEUP_URL.format(season=season)] = comps.encode()
-    return out
+def serve(catalog=None):
+    return {CATALOG_URL.format(name=n): t.encode() for n, t in (catalog or files()).items()}

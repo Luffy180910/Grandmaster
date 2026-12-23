@@ -13,7 +13,7 @@ from tests.helpers import FakeHttp
 
 @pytest.fixture(scope="module")
 def catalog():
-    return parse_catalog(raw.files(), raw.lineups())
+    return parse_catalog(raw.files())
 
 
 def test_ids_are_unified(catalog):
@@ -22,6 +22,8 @@ def test_ids_are_unified(catalog):
     assert site.units["DA_Ahri19"].stars[2].avg == 4.2
     assert ("DA_Craft1", "DA_Craft1", "DA_InfinityEdge") in site.units["DA_Ahri19"].builds
     assert [(t.trait, t.count) for t in site.traits] == [("DA_Arcanist19", 10)]  # 第 2 档 = 10 人
+    assert set(site.items) == {"DA_InfinityEdge", "DA_Craft1"}  # 占位条目去掉
+    assert site.items["DA_Craft1"].holders == ("DA_Ahri19",) and site.items["DA_Craft1"].share == 0.1
     first = site.comps[0]
     assert first.carries == ("DA_Ahri19",) and [u.unit for u in first.core] == ["DA_Ahri19", "DA_SeraphineIndie19"]
     assert (site.patch, site.set_no) == ("19.2", 19) and "tftstats" in site.describe()

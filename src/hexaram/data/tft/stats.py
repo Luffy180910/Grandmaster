@@ -29,12 +29,6 @@ class Place:
     top4: float
     win: float
 
-    @classmethod
-    def of(cls, counts: list) -> "Place":
-        """[局数, 名次之和, 前四次数, 第一次数]"""
-        n, total, top4, win = counts
-        return cls(int(n), total / n, top4 / n, win / n) if n else cls(0, 0.0, 0.0, 0.0)
-
 
 @dataclass(frozen=True)
 class UnitRecord:
@@ -43,6 +37,16 @@ class UnitRecord:
     stars: Mapping[int, Place]
     items: Mapping[str, Place]  # 带着这件装备时的名次
     builds: Mapping[tuple[str, ...], Place]  # 三件套，编号按字母排序
+
+
+@dataclass(frozen=True)
+class ItemRecord:
+    """一件装备在全部弈子身上的合计。一个盘面上两个人都带，算两次。"""
+
+    item: str
+    place: Place
+    share: float  # 平均每个盘面上有几件
+    holders: tuple[str, ...]  # 最常带它的弈子
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,7 @@ class TftStats:
     units: Mapping[str, UnitRecord]
     traits: tuple[TraitRecord, ...]
     comps: tuple[CompRecord, ...]
+    items: Mapping[str, ItemRecord]
 
     def describe(self) -> str:
         return f"{SOURCE_LABEL}，{self.patch} 版本，{self.games:,} 局，更新于 {self.updated[:10]}"
@@ -145,6 +150,11 @@ def parse_tftstats(meta: dict, stats: dict, details: dict, catalog: Catalog) -> 
             )
         traits = tuple(TraitRecord(t.id, _trait_count(catalog, t.id, int(r["tier"])), place(r))
                        for r in stats["traits"] if (t := catalog.trait(r["key"])))
+        items = {
+            i.id: ItemRecord(i.id, place(r), float(r["rate"]),
+                             tuple(u.id for k, _ in r["holders"] if (u := catalog.unit(k))))
+            for r in stats["items"] if (i := catalog.item(r["key"]))  # 占位条目和资料里没有的特殊装备不要
+        }
         comps = []
         for c in stats["comps"]:
             carries = tuple(u.id for k in c["carries"] if (u := catalog.unit(k)))
@@ -159,7 +169,7 @@ def parse_tftstats(meta: dict, stats: dict, details: dict, catalog: Catalog) -> 
                 {u.id: tuple(map(item_id, items)) for k, items in c["items"].items() if (u := catalog.unit(k))},
             ))
         return TftStats(catalog.set_no or 0, patch, str(meta["updated"]), int(stats["games"]), int(stats["boards"]),
-                        units, traits, tuple(comps))
+                        units, traits, tuple(comps), items)
     except StatsFormatError:
         raise
     except (KeyError, TypeError, ValueError, AttributeError) as exc:

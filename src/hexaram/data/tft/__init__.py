@@ -1,4 +1,4 @@
-"""云顶之弈的资料：弈子、羁绊、装备、强化符文和官方推荐阵容。
+"""云顶之弈的资料：弈子、羁绊、装备和海克斯（强化符文）。
 
 只有资料，没有胜率。来源是国服官网资料站用的公开静态文件，见 :mod:`hexaram.data.tft.source`。
 """
@@ -9,8 +9,6 @@ from hexaram.data.tft.model import (
     Augment,
     Catalog,
     Item,
-    Lineup,
-    Slot,
     Trait,
     TraitLevel,
     Unit,
@@ -27,8 +25,6 @@ __all__ = [
     "Catalog",
     "FormatError",
     "Item",
-    "Lineup",
-    "Slot",
     "TftDataError",
     "TftSource",
     "TftSync",

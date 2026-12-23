@@ -19,14 +19,16 @@ from hexaram.ui.pages.base import PAGE_MAX_WIDTH, Page
 from hexaram.ui.pages.builds import BuildsPage
 from hexaram.ui.pages.heroes import HeroesPage
 from hexaram.ui.pages.settings import SettingsPage
+from hexaram.ui.pages.tft_augments import TftAugmentsPage
 from hexaram.ui.pages.tft_comps import TftCompsPage
+from hexaram.ui.pages.tft_items import TftItemsPage
 from hexaram.ui.pages.tft_units import TftUnitsPage
 from hexaram.ui.shell.champion_bar import ChampionBar
 from hexaram.ui.shell.sidebar import ARAM, TFT, Sidebar
 from hexaram.ui.theme import Theme, app_icon, resolve_avatar, style_titlebar
 
-HEROES, AUGMENTS, BUILDS, TFT_COMPS, TFT_UNITS, SETTINGS = range(6)
-PAGE_MODES = (ARAM, ARAM, ARAM, TFT, TFT, "")  # 设置页两个模式都有
+HEROES, AUGMENTS, BUILDS, TFT_COMPS, TFT_UNITS, TFT_ITEMS, TFT_AUGMENTS, SETTINGS = range(8)
+PAGE_MODES = (ARAM, ARAM, ARAM, TFT, TFT, TFT, TFT, "")  # 设置页两个模式都有
 HOME = {ARAM: HEROES, TFT: TFT_COMPS}
 
 
@@ -57,8 +59,11 @@ class MainWindow(QMainWindow):
         self.builds = BuildsPage(ctx)
         self.tft_comps = TftCompsPage(ctx)
         self.tft_units = TftUnitsPage(ctx)
+        self.tft_items = TftItemsPage(ctx)
+        self.tft_augments = TftAugmentsPage(ctx)
         self.settings_page = SettingsPage(ctx)
-        pages: list[Page] = [self.heroes, self.augments, self.builds, self.tft_comps, self.tft_units, self.settings_page]
+        pages: list[Page] = [self.heroes, self.augments, self.builds, self.tft_comps, self.tft_units,
+                             self.tft_items, self.tft_augments, self.settings_page]
         self.sidebar = Sidebar(ctx, [(p.accessibleName(), mode) for p, mode in zip(pages, PAGE_MODES)])
         self.game_mode = ""
         self._client_mode: str | None = None  # 客户端里上一次看到的模式
@@ -118,8 +123,8 @@ class MainWindow(QMainWindow):
         c.historyChanged.connect(self.augments.show_history)
         c.buildChanged.connect(self.builds.show_advice)
         c.data.bandGapsChanged.connect(self._on_band_gaps)
-        c.tft.changed.connect(self.tft_comps.refresh)
-        c.tft.changed.connect(self.tft_units.refresh)
+        for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments):
+            c.tft.changed.connect(page.refresh)
         c.scan.ocrErrorChanged.connect(self.settings_page.show_ocr_error)
         c.updates.changed.connect(self.sidebar.show_update)
         c.updates.changed.connect(self.settings_page.show_update)

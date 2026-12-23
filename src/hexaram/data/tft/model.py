@@ -22,7 +22,7 @@ AUGMENT_TIERS = {1: "白银", 2: "黄金", 3: "棱彩"}
 def match_key(raw_id: str, set_no: int | None = None) -> str:
     """把同一个东西的不同写法归成一个键。
 
-    赛季编号的位置在各个来源里不统一：弈子表里是 ``DA_Ahri19``，官方阵容和 Riot 接口里是
+    赛季编号的位置在各个来源里不统一：弈子表里是 ``DA_Ahri19``，Riot 接口里是
     ``DA_19_Ahri``；萨勒芬妮的独立形态是 ``DA_SeraphineIndie19`` 和 ``DA_Seraphine19_Indie``。
     去掉赛季编号和下划线再比较就一致了。加号要留着：``DA_AllThatShimmers`` 和
     ``DA_AllThatShimmers+`` 是两个不同的强化符文。
@@ -48,7 +48,7 @@ class UnitStats:
 @dataclass(frozen=True)
 class Unit:
     id: str
-    planner_id: str  # 腾讯的 chessId，官方阵容的抽牌顺序用它
+    planner_id: str  # 腾讯的 chessId
     name: str
     cost: int
     traits: tuple[str, ...]
@@ -110,40 +110,6 @@ class Augment:
 
 
 @dataclass(frozen=True)
-class Slot:
-    """阵容里的一个弈子。行 1 是最前排，列从左到右 1 到 7。"""
-
-    unit: str
-    row: int
-    col: int
-    items: tuple[str, ...] = ()
-    carry: bool = False
-    star: int = 1
-
-
-@dataclass(frozen=True)
-class Lineup:
-    id: str
-    name: str
-    grade: str  # 官方给的评级：SS / S / A……，是人工评的，不是胜率
-    author: str
-    updated: str
-    patch: str
-    level: int
-    final: tuple[Slot, ...]
-    early: tuple[Slot, ...] = ()
-    middle: tuple[Slot, ...] = ()
-    augments: tuple[str, ...] = ()
-    augments_alt: tuple[str, ...] = ()
-    component_order: tuple[str, ...] = ()
-    tips: tuple[tuple[str, str], ...] = ()  # 作者写的打法说明，文字归作者，显示时要带作者名
-
-    @property
-    def carries(self) -> tuple[Slot, ...]:
-        return tuple(s for s in self.final if s.carry)
-
-
-@dataclass(frozen=True)
 class Catalog:
     season: str  # 例如 2026.S19
     patch: str  # 英雄联盟的版本号，例如 16.24
@@ -152,7 +118,6 @@ class Catalog:
     traits: Mapping[str, Trait]
     items: Mapping[str, Item]
     augments: Mapping[str, Augment]
-    lineups: tuple[Lineup, ...] = ()
     warnings: tuple[str, ...] = ()  # 跳过的坏条目，给命令行和日志看
     _index: dict[str, dict[str, str]] = field(default_factory=dict, repr=False, compare=False)
 
@@ -195,5 +160,5 @@ class Catalog:
         return (
             f"云顶 S{self.set_no}（{self.patch}，{self.updated[:10]}）："
             f"{len(self.units)} 个弈子、{len(self.traits)} 个羁绊、{len(self.items)} 件装备、"
-            f"{len(self.augments)} 个强化符文、{len(self.lineups)} 套官方推荐阵容"
+            f"{len(self.augments)} 个海克斯"
         )
