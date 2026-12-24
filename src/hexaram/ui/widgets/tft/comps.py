@@ -2,23 +2,24 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath
+from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy
 
 from hexaram.data.tft import Catalog
 from hexaram.engine.tft import CompRating
 from hexaram.ui.icons import IconCache
-from hexaram.ui.theme import Theme, paint_tier_badge
+from hexaram.ui.theme import Theme
+from hexaram.ui.theme.pixels import paint_stars
+from hexaram.ui.theme.shapes import paint_arrow, paint_row_focus, paint_tier
 from hexaram.ui.widgets.gear import wrap_names
-from hexaram.ui.widgets.icons import IconWidget, paint_hex_icon, paint_item_icon
-from hexaram.ui.widgets.tft.table import CHEVRON, PAD, Column, Columns, paint_chevron
-from hexaram.ui.widgets.tft.units import UnitCell, paint_unit, short_name, unit_tip
+from hexaram.ui.widgets.icons import IconWidget, paint_icon, paint_item_icon
+from hexaram.ui.widgets.tft.table import CHEVRON, Column, Columns
+from hexaram.ui.widgets.tft.units import FACE_ZOOM, UnitCell, paint_name, paint_unit, short_name, unit_tip
 
-COMP_COLUMNS = (Column("平均名次", 60, "lead"), Column("前四率", 52), Column("第一率", 52, optional=True), Column("选用率", 52))
+COMP_COLUMNS = (Column("平均名次", 66, "lead"), Column("前四率", 54), Column("第一率", 54, optional=True), Column("选用率", 56))
 MAX_UNITS = 10  # 一行最多画几个弈子，多出来的是可换的
 
 
@@ -55,21 +56,24 @@ class CompRow(IconWidget):
     """一套阵容：名字、弈子，右边是数字。主 C 画得大一些，带着装备。点一下展开。"""
 
     clicked = Signal()
-    H, LEAD_W, UNIT_W, UNIT_MIN = 74, 58, 39, 34
-    LEAD_R, UNIT_R, NAME_W = 20.0, 16.0, 152
+    H, NAME_W, TOP = 84, 152, 12
+    LEAD, LEAD_W = 40, 60  # 主 C 的头像多大，占多宽
+    UNIT, UNIT_W, UNIT_MIN = 32, 40, 35
+    level = 1.0  # 旁边的行被指着时退后，见 widgets/fade.py
 
-    def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, info: CompInfo, show_badge: bool = False) -> None:
-        """show_badge：单独拿出来用、左边没有档位标签时，把档位画在行里，箭头也不画。"""
+    def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, info: CompInfo, show_badge: bool = False,
+                 best: bool = False) -> None:
+        """show_badge：单独拿出来用、左边没有档位标签时，把档位画在行里，箭头也不画。best：整页里最好的一套。"""
         super().__init__(theme, icons)
-        self.catalog, self.info, self.show_badge = catalog, info, show_badge
-        self.columns = Columns(COMP_COLUMNS, tail=PAD if show_badge else CHEVRON)
-        self.left = 46 if show_badge else PAD
+        self.catalog, self.info, self.show_badge, self.best = catalog, info, show_badge, best
+        self.columns = Columns(COMP_COLUMNS, tail=0 if show_badge else CHEVRON)
+        self.left = 40 if show_badge else 0
         self.opened = False
         self.setFixedHeight(self.H)
         self.setMinimumWidth(480)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setCursor(Qt.PointingHandCursor)
-        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFocusPolicy(Qt.TabFocus)
         self.setAccessibleName(f"{info.title} {info.sub}")
         self.setMouseTracking(True)
 
@@ -89,96 +93,86 @@ class CompRow(IconWidget):
             super().keyPressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        pos = event.position()
-        hit = next((c for c, at, r in self._spots() if math.hypot(at.x() - pos.x(), at.y() - pos.y()) < r), None)
+        hit = next((cell for cell, box in self._spots() if box.contains(event.position())), None)
         self.setToolTip(unit_tip(self.catalog, hit) if hit is not None else "")
 
-    def enterEvent(self, event) -> None:  # noqa: N802
-        self.update()
-
-    def leaveEvent(self, event) -> None:  # noqa: N802
-        self.update()
-
     # ------------------------------------------------------------------ 绘制
-    def _numbers_left(self) -> float:
-        return self.columns.place(self.width())[0][1].x()
+    def name_room(self) -> int:
+        """名字最多写多宽。"""
+        return self.NAME_W - 14
 
-    def _spots(self) -> list[tuple[UnitCell, QPointF, float]]:
-        """每个弈子的中心和半径。地方不够时先不画可换的，再收紧；主 C 不收，不然装备会叠在一起。"""
-        x = self.left + self.NAME_W
+    def _spots(self) -> list[tuple[UnitCell, QRectF]]:
+        """每个弈子的头像在哪。地方不够时先不画可换的，再收紧、画小；主 C 不收，不然装备会叠在一起。"""
+        x = float(self.left + self.NAME_W)
         cells = list(self.info.cells)
         leads = sum(c.lead for c in cells)
-        room = self._numbers_left() - 14 - x - leads * self.LEAD_W
+        room = self.columns.place(self.width())[0][1].x() - 8 - x - leads * self.LEAD_W
         while len(cells) > leads + 1 and cells[-1].faded and room / (len(cells) - leads) < self.UNIT_MIN:
             cells.pop()
-        step = min(self.UNIT_W, room / max(1, len(cells) - leads))
+        step = min(self.UNIT_W, int(room / max(1, len(cells) - leads)))
         out = []
         for cell in cells:
-            w = self.LEAD_W if cell.lead else step
-            out.append((cell, QPointF(x + w / 2, 37), self.LEAD_R if cell.lead else self.UNIT_R))
+            size, w = (self.LEAD, self.LEAD_W) if cell.lead else (min(self.UNIT, step - 2), step)
+            out.append((cell, QRectF(x, self.TOP + self.LEAD - size, size, size)))  # 底边对齐
             x += w
         return out
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        t, info = self.theme, self.info
+        t, info, w = self.theme, self.info, self.width()
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        w = self.width()
-        hot = self.underMouse() or self.hasFocus()
-        if hot and not self.opened:
-            bg = QPainterPath()
-            bg.addRoundedRect(QRectF(0, 1, w, self.H - 2), 10, 10)
-            p.fillPath(bg, t.soft("accent", 20))
+        p.setOpacity(self.level)
         if self.show_badge:
-            paint_tier_badge(p, t, QPointF(22, 37), 14, info.badge)
-        room = self.NAME_W - 14
-        p.setFont(t.font("kai", 18))
-        p.setPen(t.color("accent") if self.opened or hot else t.color("chalk"))
+            paint_tier(p, t, QRectF(0, self.TOP + 8, 24, 24), info.badge)
+        room = self.name_room()
+        p.setFont(t.font("row-title", 16))
+        p.setPen(t.color("ink"))
         fm = QFontMetrics(p.font())
         title = fm.elidedText(info.title, Qt.ElideRight, room)
-        p.drawText(QRectF(self.left, 13, room, 26), Qt.AlignLeft | Qt.AlignVCenter, title)
-        p.setFont(t.font("ui", 12))
-        p.setPen(t.color("dim"))
+        p.drawText(QRectF(self.left, self.TOP - 1, room, 24), Qt.AlignLeft | Qt.AlignVCenter, title)
+        p.setFont(t.font("small"))
+        p.setPen(t.color("fig-cap-ink"))
         x = self.left + fm.horizontalAdvance(title) + 8
         if info.tag and x + QFontMetrics(p.font()).horizontalAdvance(info.tag) <= self.left + room:
-            p.drawText(QRectF(x, 14, room, 26), Qt.AlignLeft | Qt.AlignVCenter, info.tag)
-        p.setPen(t.color("fog"))
-        p.drawText(QRectF(self.left, 38, room, 20), Qt.AlignLeft | Qt.AlignVCenter,
+            p.drawText(QRectF(x, self.TOP, room, 24), Qt.AlignLeft | Qt.AlignVCenter, info.tag)
+        p.drawText(QRectF(self.left, self.TOP + 24, room, 18), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(info.sub, Qt.ElideRight, room))
-        for cell, at, r in self._spots():
-            paint_unit(p, t, self.icons, self.catalog, at, r, cell, 16.0 if cell.lead else 10.0)
+        for cell, box in self._spots():
+            paint_unit(p, t, self.icons, self.catalog, box, cell, 15)
+        middle = self.TOP + self.LEAD // 2
         for i, rect in self.columns.place(w):
             lead = COMP_COLUMNS[i].kind == "lead"
-            p.setFont(t.font("num", 19 if lead else 14, QFont.DemiBold))
-            p.setPen(t.color("chalk" if lead else "fog"))
-            p.drawText(QRectF(rect.x(), 0, rect.width(), self.H), Qt.AlignRight | Qt.AlignVCenter, info.values[i])
+            p.setFont(t.font("stat", 18) if lead else t.font("data", 13))
+            p.setPen(t.color(("accent" if self.best else "ink") if lead else "ink-2"))
+            p.drawText(QRectF(rect.x(), middle - 14, rect.width(), 28), Qt.AlignRight | Qt.AlignVCenter, info.values[i])
         if not self.show_badge:
-            paint_chevron(p, QPointF(w - 11, self.H / 2), self.opened, t.color("accent" if hot else "dim"))
+            paint_arrow(p, QPointF(w - 9, middle), "up" if self.opened else "down",
+                        t.color("ink" if self.underMouse() or self.opened else "ink-3"))
+        if self.hasFocus():
+            paint_row_focus(p, t, w, self.H)
         p.end()
 
 
 # ---------------------------------------------------------------------- 点开以后
 class MemberStrip(IconWidget):
-    """一套阵容的固定成员，头像上写着名字。点一个看他的装备。"""
+    """一套阵容的固定成员，头像下面写着名字和费用。点一个看他的装备。"""
 
     unitClicked = Signal(str)
-    R, STEP = 26.0, 58.0
+    SIZE, STEP, TOP = 48, 64, 8
 
     def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, cells: list[UnitCell]) -> None:
         super().__init__(theme, icons)
         self.catalog, self.cells = catalog, cells
-        self.setFixedHeight(int(2 * self.R + 16))
+        self.setFixedHeight(self.TOP + self.SIZE + 38)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setMouseTracking(True)
         self.setAccessibleName("固定成员：" + "、".join(c.unit.name for c in cells))
 
-    def center(self, i: int) -> QPointF:
-        step = min(self.STEP, (self.width() - 2 * self.R) / max(1, len(self.cells) - 1))
-        return QPointF(self.R + i * step, self.R + 12)
+    def box(self, i: int) -> QRectF:
+        step = min(self.STEP, (self.width() - self.SIZE) / max(1, len(self.cells) - 1))
+        return QRectF(round(i * step), self.TOP, self.SIZE, self.SIZE)
 
     def _hit(self, pos: QPointF) -> UnitCell | None:
-        return next((c for i, c in enumerate(self.cells)
-                     if math.hypot(self.center(i).x() - pos.x(), self.center(i).y() - pos.y()) < self.R), None)
+        return next((c for i, c in enumerate(self.cells) if self.box(i).adjusted(0, 0, 0, 34).contains(pos)), None)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         cell = self._hit(event.position())
@@ -191,10 +185,17 @@ class MemberStrip(IconWidget):
             self.unitClicked.emit(cell.unit.id)
 
     def paintEvent(self, event) -> None:  # noqa: N802
+        t = self.theme
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         for i, cell in enumerate(self.cells):
-            paint_unit(p, self.theme, self.icons, self.catalog, self.center(i), self.R, cell, named=True)
+            box = self.box(i)
+            paint_icon(p, t, self.icons, cell.unit.icon, box, cell.unit.name, FACE_ZOOM)
+            if cell.star >= 3:
+                paint_stars(p, t, QPointF(box.center().x(), box.top()))
+            paint_name(p, t, box, cell.unit.name, self.STEP - self.SIZE)
+            p.setFont(t.font("micro"))
+            p.setPen(t.color("fig-cap-ink"))
+            p.drawText(QRectF(box.x(), box.bottom() + 20, box.width(), 14), Qt.AlignCenter, f"{cell.unit.cost} 费")
         p.end()
 
 
@@ -202,7 +203,8 @@ class UnitRow(IconWidget):
     """一个弈子一行：左边头像和名字，右边写什么由子类决定。点一下看他的全部装备。"""
 
     clicked = Signal(str)
-    H, NAME_X = 42, 40
+    H, FACE, NAME_X = 42, 28, 40
+    level = 1.0
 
     def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, cell: UnitCell) -> None:
         super().__init__(theme, icons)
@@ -216,19 +218,13 @@ class UnitRow(IconWidget):
         if event.button() == Qt.LeftButton:
             self.clicked.emit(self.cell.unit.id)
 
-    def enterEvent(self, event) -> None:  # noqa: N802
-        self.update()
-
-    def leaveEvent(self, event) -> None:  # noqa: N802
-        self.update()
-
     def paintEvent(self, event) -> None:  # noqa: N802
         t, u = self.theme, self.cell.unit
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        paint_hex_icon(p, t, self.icons, u.icon, QPointF(17, self.H / 2), 14, u.name, t.cost_color(u.cost), 1.6, zoom=1.08)
-        p.setFont(t.font("ui", 13))
-        p.setPen(t.color("accent") if self.underMouse() else t.color("chalk"))
+        p.setOpacity(self.level)
+        paint_icon(p, t, self.icons, u.icon, QRectF(0, (self.H - self.FACE) / 2, self.FACE, self.FACE), u.name, FACE_ZOOM)
+        p.setFont(t.font("cell"))
+        p.setPen(t.color("ink"))
         room = self.name_room()
         p.drawText(QRectF(self.NAME_X, 0, room, self.H), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(short_name(u.name), Qt.ElideRight, room))
@@ -246,7 +242,7 @@ class UnitRow(IconWidget):
 class HolderRow(UnitRow):
     """谁带什么：三件装备的图标和名字。"""
 
-    ITEMS_X, ITEM = 106, 26
+    ITEMS_X, ITEM = 112, 26
 
     def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, cell: UnitCell) -> None:
         super().__init__(theme, icons, catalog, cell)
@@ -259,12 +255,12 @@ class HolderRow(UnitRow):
         t, h, step = self.theme, self.H, self.ITEM + 4
         for k, it in enumerate(self.items):
             box = QRectF(self.ITEMS_X + k * step, (h - self.ITEM) / 2, self.ITEM, self.ITEM)
-            paint_item_icon(p, t, self.icons, box, it.name, it.icon, False, 5)
-        x = self.ITEMS_X + 3 * step + 6  # 名字左边对齐，不管带了几件
+            paint_item_icon(p, t, self.icons, box, it.name, it.icon)
+        x = self.ITEMS_X + 3 * step + 8  # 名字左边对齐，不管带了几件
         room = self.width() - x
         if room >= 110:  # 再窄就只留图标，名字在悬停提示里
-            p.setFont(t.font("ui", 12))
-            p.setPen(t.color("dim"))
+            p.setFont(t.font("small"))
+            p.setPen(t.color("fig-cap-ink"))
             fm, names = QFontMetrics(p.font()), [i.name for i in self.items]
             text = wrap_names(names, fm, room) or fm.elidedText("、".join(names), Qt.ElideRight, int(room))
             p.drawText(QRectF(x, 0, room, h), Qt.AlignLeft | Qt.AlignVCenter, text)
@@ -273,7 +269,7 @@ class HolderRow(UnitRow):
 class FlexRow(UnitRow):
     """可以换的弈子：多少对局上了他，那些对局平均第几名。"""
 
-    AVG_W, SHARE_W = 50, 96
+    AVG_W, SHARE_W = 56, 100
 
     def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, cell: UnitCell, share: str, avg: str) -> None:
         super().__init__(theme, icons, catalog, cell)
@@ -284,9 +280,9 @@ class FlexRow(UnitRow):
 
     def paint_rest(self, p: QPainter) -> None:
         t, w, h = self.theme, self.width(), self.H
-        p.setFont(t.font("num", 14, QFont.DemiBold))
-        p.setPen(t.color("fog"))
+        p.setFont(t.font("data"))
+        p.setPen(t.color("ink"))
         p.drawText(QRectF(w - self.AVG_W, 0, self.AVG_W, h), Qt.AlignRight | Qt.AlignVCenter, self.avg)
-        p.setFont(t.font("ui", 12))
-        p.setPen(t.color("dim"))
-        p.drawText(QRectF(w - self.AVG_W - self.SHARE_W, 0, self.SHARE_W - 8, h), Qt.AlignRight | Qt.AlignVCenter, self.share)
+        p.setFont(t.font("small"))
+        p.setPen(t.color("fig-cap-ink"))
+        p.drawText(QRectF(w - self.AVG_W - self.SHARE_W, 0, self.SHARE_W - 4, h), Qt.AlignRight | Qt.AlignVCenter, self.share)

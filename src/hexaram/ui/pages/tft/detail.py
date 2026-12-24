@@ -9,8 +9,9 @@ from hexaram.data.tft import Catalog
 from hexaram.data.tft.stats import CompUnit
 from hexaram.engine.tft import CompRating
 from hexaram.ui.context import UiContext
-from hexaram.ui.widgets.basic import label
-from hexaram.ui.widgets.tft.comps import FlexRow, HolderRow, MemberStrip
+from hexaram.ui.widgets.basic import COLUMN_GAP, label, rule
+from hexaram.ui.widgets.fade import Fader
+from hexaram.ui.widgets.tft.comps import FlexRow, HolderRow, MemberStrip, UnitRow
 from hexaram.ui.widgets.tft.units import UnitCell
 from hexaram.ui.wording import games_text
 
@@ -26,7 +27,7 @@ class CompDetail(QWidget):
         comp = rating.comp
         kit = (ctx.theme, ctx.icons, catalog)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 2, 14, 18)
+        lay.setContentsMargins(0, 4, 0, 28)
         lay.setSpacing(8)
         known = [u for u in comp.units if u.unit in catalog.units]
         core = sorted((u for u in known if u in comp.core), key=lambda u: (catalog.units[u.unit].cost, -u.share))
@@ -34,19 +35,20 @@ class CompDetail(QWidget):
         self.members = MemberStrip(*kit, [UnitCell(catalog.units[u.unit], 3 if u.star >= 2.5 else 0) for u in core])
         self.members.unitClicked.connect(self.unitClicked)
         lay.addWidget(self.members)
-        lay.addSpacing(6)
+        lay.addSpacing(10)
 
         holders = [HolderRow(*kit, UnitCell(catalog.units[u], items=items)) for u, items in comp.items.items()
                    if items and u in catalog.units]
         flex = sorted((u for u in known if u in comp.flex), key=lambda u: -u.share)
         cols = QHBoxLayout()
-        cols.setSpacing(36)
+        cols.setSpacing(COLUMN_GAP)
         cols.addLayout(self._column("谁带什么", holders, "没有固定的带法。"), 3)
         swaps = self._column("可以换的弈子", [self._flex(kit, catalog, u) for u in flex], "成员很固定，没有常换的。", "平均名次")
         if any(catalog.units[u.unit].cost >= 5 for u in flex):
             swaps.insertWidget(swaps.count() - 1, label(LATE, "faint", wrap=True))
         cols.addLayout(swaps, 2)
         lay.addLayout(cols)
+        Fader(self).set_rows(self.findChildren(UnitRow))
 
     @staticmethod
     def _flex(kit: tuple, catalog: Catalog, u: CompUnit) -> FlexRow:
@@ -60,7 +62,9 @@ class CompDetail(QWidget):
         if rows and caption:
             head.addWidget(label(caption, "faint"))
         col.addLayout(head)
-        col.addSpacing(2)
+        col.addSpacing(6)
+        col.addWidget(rule())
+        col.addSpacing(4)
         for row in rows:
             row.clicked.connect(self.unitClicked)
             col.addWidget(row)

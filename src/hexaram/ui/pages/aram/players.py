@@ -11,7 +11,8 @@ from hexaram.services.players import DONE, READING
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.players import PlayerLine, PlayerTable
-from hexaram.ui.widgets.basic import Toggle, Verdict, label
+from hexaram.ui.widgets.basic import COLUMN_GAP, Toggle, Verdict, label
+from hexaram.ui.widgets.blank import Blank
 
 OFF = "可以看队友和对手最近的战绩"
 WHAT = ("打开右边的开关以后，进选人时查四个队友，进了加载界面再查对面五个人：最近一二十局里打了几局海斗、赢了几局。"
@@ -19,6 +20,7 @@ WHAT = ("打开右边的开关以后，进选人时查四个队友，进了加�
 WAITING = "等你进选人"
 WAITING_SUB = "进选人时查四个队友，进了加载界面再查对面五个人。只查海克斯大乱斗。"
 OFFLINE = "没连上英雄联盟客户端"
+FORGET = "只看这一局里的人，离开这一局就清掉。"
 NOTE = ("每个人最多查得到最近一二十局。小方块是最近十局的输赢，左边最新，实心是赢。最近没打过海斗的，写的是其他模式。"
         "局数这么少，胜率高低多半是运气，看个大概就好。")
 RISK = ("只查这一局里的人，读的是你自己的客户端。名字被游戏藏起来的、自己设成不公开战绩的不查。"
@@ -37,12 +39,14 @@ class PlayersPage(Page):
         self.columns = QWidget()
         row = QHBoxLayout(self.columns)
         row.setContentsMargins(0, 8, 0, 0)
-        row.setSpacing(48)
+        row.setSpacing(COLUMN_GAP)
         self.mates, self.foes = (PlayerTable(self.theme, self.icons, title) for title in ("队友", "对面"))
         self.later = label("进了加载界面才知道对面是谁", "faint")
         for w in (self.mates, self.foes, self.later):
             row.addWidget(w, 1, Qt.AlignTop)
         self.body.addWidget(self.columns)
+        self.blank = Blank(self.theme, FORGET)
+        self.body.addWidget(self.blank)
         self.why = label("", "faint", wrap=True)
         self.body.addWidget(self.why)
         self.note = self.add_note(NOTE)
@@ -61,6 +65,7 @@ class PlayersPage(Page):
         self.foes.set_lines(foes)
         for w in (self.columns, self.note):
             w.setVisible(bool(mates or foes))
+        self.blank.setVisible(not (mates or foes))
         self.foes.setVisible(bool(foes))
         self.later.setVisible(not foes)
         problem = self.c.players.problem

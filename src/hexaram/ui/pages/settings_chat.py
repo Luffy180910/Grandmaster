@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Qt, QTimer
-from PySide6.QtGui import QFontMetrics
-from PySide6.QtWidgets import QHBoxLayout, QPlainTextEdit, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QHBoxLayout, QPlainTextEdit, QVBoxLayout
 
 from hexaram.config import CHAT_LINES
 from hexaram.services.quick_chat import MAX_CHARS, MAX_LINES
 from hexaram.system.elevation import is_admin
-from hexaram.ui.widgets.basic import label
+from hexaram.ui.widgets.basic import button, label
+from hexaram.ui.widgets.prose import line_height
 
 KEYS = {"f6": "F6", "f7": "F7", "f8": "F8", "mouse4": "鼠标侧键（后退）", "mouse5": "鼠标侧键（前进）", "~": "~（数字 1 左边那个）"}
 RISK = (
@@ -52,10 +52,9 @@ class ChatSettings(QObject):
         self.lines = QPlainTextEdit("\n".join(self.chat.lines))
         self.lines.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.lines.setTabChangesFocus(True)
-        self.lines.setFixedHeight(MAX_LINES * QFontMetrics(self.page.theme.font("ui", 13)).lineSpacing() + 34)
+        self.lines.setFixedHeight(MAX_LINES * line_height(self.page.theme.font("cell")) + 34)
         self.hint = label(HINT, "faint", wrap=True)
-        self.btn_reset = QPushButton("恢复默认")
-        self.btn_reset.clicked.connect(lambda: self.lines.setPlainText("\n".join(CHAT_LINES)))
+        self.btn_reset = button("恢复默认", lambda: self.lines.setPlainText("\n".join(CHAT_LINES)))
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(SAVE_MS)
@@ -72,8 +71,7 @@ class ChatSettings(QObject):
         return box
 
     def _reopen(self) -> QHBoxLayout:
-        self.btn_admin = QPushButton("用管理员身份重新打开")
-        self.btn_admin.clicked.connect(self.page.adminRequested.emit)
+        self.btn_admin = button("用管理员身份重新打开", self.page.adminRequested.emit)
         self.admin_row = QHBoxLayout()
         self.admin_row.addWidget(self.btn_admin)
         self.admin_row.addStretch(1)

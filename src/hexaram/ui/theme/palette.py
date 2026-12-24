@@ -1,6 +1,12 @@
-"""配色：深色和浅色两套，强调色、档位色、稀有度色。
+"""颜色。名字和数值照 Paper Terminal 设计系统的 tokens.json，设计改了就对着改这里。
 
-颜色分工：麦秆黄只表示「推荐」，绿 / 红只表示胜率变高 / 变低，强调色（设置里可换）只用在当前位置和按钮上。
+暖色的纸、墨色的字、一个强调色。层次靠墨的深浅，不靠色块：
+- 纸：整页只铺 ``bg``；分隔只用一条 ``line-soft``。
+- 墨：标题和当前项 ``ink``，正文 ``ink-2``，小字 ``fig-cap-ink``。``ink-3`` 画控件的边和图表，浅色下不够写小字；
+  ``ink-4`` 只做装饰。
+- 强调色 ``accent``（设置里可换）一屏一处，只给推荐的那一个。按钮和当前页都只用墨色。
+- 胜率变高、变低用 ``diff-add``、``diff-del``，数字前面一定带加减号，不能只靠红绿分。
+- 档位、稀有度、费用不用颜色分：档位看墨的深浅，稀有度写字，费用画小格子。
 """
 
 from __future__ import annotations
@@ -9,82 +15,92 @@ from dataclasses import dataclass
 
 from PySide6.QtGui import QColor
 
-# 名称 → (深色模式, 浅色模式)。设置里保存的是深色模式的色值，浅色模式换成更深的同色系，保证看得清
-ACCENT_PAIRS: dict[str, tuple[str, str]] = {
-    "三蓝": ("#58C4DD", "#10708B"),
-    "黄铜": ("#D4A35E", "#88601A"),
-    "青绿": ("#5CD0B3", "#127460"),
-    "珊瑚": ("#E57A6E", "#B34133"),
-    "紫晶": ("#A48BE0", "#6A4DBE"),
-}
-
-
-ACCENTS: dict[str, str] = {name: pair[0] for name, pair in ACCENT_PAIRS.items()}
-DEFAULT_ACCENT = ACCENTS["三蓝"]
 MODES = {"light": "浅色", "dark": "深色"}
 
+LIGHT: dict[str, str] = {
+    "bg": "#faf9f5",
+    "bg-raised": "#f1efe8",
+    "panel": "#f2f0ea",  # 头像底
+    "panel-2": "#edeae2",  # 下拉菜单、悬停提示
+    "ink": "#141413",
+    "ink-2": "#4c4b45",
+    "ink-3": "#7b7a72",
+    "ink-4": "#a8a69d",
+    "fig-cap-ink": "#73726b",
+    "invert": "#141413",  # 实心按钮、实心标签，上面的字用 bg
+    "line": "#14141338",  # 独立浮着的面板的外框
+    "line-soft": "#1414131c",
+    "hover-row": "#1414130d",
+    "space-dot": "#87867f",
+    "diff-add": "#3e7a3e",
+    "diff-del": "#a04545",
+}
 
-TIER_COLORS: dict[str, str] = {
-    "S": "#F2C35E",
-    "A": "#E8A06A",
-    "B": "#93C7A4",
-    "C": "#93A6B8",
-    "D": "#6F8190",
+DARK: dict[str, str] = {
+    "bg": "#141413",
+    "bg-raised": "#1a1a18",
+    "panel": "#161514",
+    "panel-2": "#121110",
+    "ink": "#faf9f5",
+    "ink-2": "#b0aea5",
+    "ink-3": "#87867f",
+    "ink-4": "#5e5d59",
+    "fig-cap-ink": "#87867f",
+    "invert": "#faf9f5",
+    "line": "#faf9f529",
+    "line-soft": "#faf9f517",
+    "hover-row": "#faf9f50b",
+    "space-dot": "#87867f",
+    "diff-add": "#9ac29a",
+    "diff-del": "#c29a9a",
+}
+
+# 两种外观都一样的
+FIXED = {
+    "tile-ink": "#faf9f5",  # tile 方块上的图标和字
+    "shade": "#1e1d1b",  # 海克斯图标是浅色线条，垫在这种深色底上才看得清
 }
 
 
-TIER_COLORS_LIGHT: dict[str, str] = {
-    "S": "#8B5F07",
-    "A": "#A35226",
-    "B": "#3A744D",
-    "C": "#566A7C",
-    "D": "#63707B",
+@dataclass(frozen=True)
+class Brand:
+    """一种强调色：深色外观、浅色外观各用哪个。方块的底色 ``tile`` 两种外观都用浅色外观的那个。"""
+
+    dark: str
+    light: str
+
+
+# 设置里存的是深色外观的色值。第一个是默认的，取自设计系统的吉祥物墨点
+BRANDS: dict[str, Brand] = {
+    "墨蓝": Brand("#7198CA", "#4D74A8"),
+    "三蓝": Brand("#58C4DD", "#10708B"),
+    "黄铜": Brand("#D4A35E", "#88601A"),
+    "青绿": Brand("#5CD0B3", "#127460"),
+    "珊瑚": Brand("#E57A6E", "#B34133"),
+    "紫晶": Brand("#A48BE0", "#6A4DBE"),
 }
+ACCENTS: dict[str, str] = {name: brand.dark for name, brand in BRANDS.items()}
+DEFAULT_ACCENT = ACCENTS["墨蓝"]
 
 
-# 稀有度：棱彩 / 黄金 / 白银（和游戏里的卡框一致）
-RARITY_COLORS = {"prismatic": ("#B79BF0", "#7C5BC9"), "gold": ("#E2B45A", "#A06E08"), "silver": ("#AEBECB", "#6B7D8C")}
+def brand_for(accent: str) -> Brand:
+    """设置里的强调色 → 两种外观各用哪个。不在上面的颜色就自己调深一点。"""
+    for brand in BRANDS.values():
+        if brand.dark.lower() == accent.lower():
+            return brand
+    return Brand(accent, QColor(accent).darker(150).name())
 
 
-# 云顶弈子的费用（和游戏里的边框一致）：深色模式、浅色模式
-COST_COLORS = {1: ("#8C9BA8", "#7A8894"), 2: ("#4FB389", "#2C8A62"), 3: ("#5A9BE0", "#2F6FB5"), 4: ("#C06FD6", "#9A3FB4"),
-               5: ("#E2B45A", "#A06E08"), 7: ("#EE7F7F", "#C04545")}
+def tokens(mode: str, accent: str) -> dict[str, str]:
+    """一套外观的全部颜色。"""
+    brand = brand_for(accent)
+    return {**(DARK if mode == "dark" else LIGHT), **FIXED,
+            "accent": brand.dark if mode == "dark" else brand.light, "tile": brand.light}
 
 
-@dataclass
-class Palette:
-    ink: str = "#111A23"  # 页面底色
-    deck: str = "#0D151D"  # 侧栏
-    panel: str = "#1A2632"  # 卡片、输入框
-    line: str = "#2F404F"  # 输入框、按钮的描边
-    hair: str = "#1D2935"  # 分隔线（比描边更淡）
-    chalk: str = "#EDF3F7"  # 主要文字
-    fog: str = "#9DAEBC"  # 次要文字
-    dim: str = "#7E90A2"  # 更弱的文字
-    brass: str = "#E3B45C"  # 推荐
-    up: str = "#5FD1AE"  # 胜率变高
-    down: str = "#F0857A"  # 胜率变低
-    accent: str = DEFAULT_ACCENT
-
-
-DARK = Palette()
-LIGHT = Palette(
-    ink="#F1F5F8", deck="#E4ECF1", panel="#FFFFFF", line="#C3D0D9", hair="#DBE4EA",
-    chalk="#15212C", fog="#4C5D6B", dim="#5B6977", brass="#895E07", up="#107557", down="#B63E2D",
-    accent=ACCENT_PAIRS["三蓝"][1],
-)
-
-
-# 程序图标专用的底色，不要跟着界面配色一起改：图标会写进「海斗助手_ExecutionStub.exe」，这个文件一变，
-# Velopack 就生成不出增量包，大家只能下载完整包。非改不可时，改完要运行 packaging/make_icon.py
-ICON_PALETTE = Palette(ink="#131C27", deck="#182433", brass="#D4A35E")
-
-
-def accent_for(accent: str, mode: str) -> str:
-    """设置里的强调色（深色模式的色值）→ 当前模式下实际用的色值。"""
-    if mode != "light":
-        return accent
-    for dark, light in ACCENT_PAIRS.values():
-        if dark.lower() == accent.lower():
-            return light
-    return QColor(accent).darker(150).name()
+def parse(value: str) -> QColor:
+    """``#rrggbb`` 或 ``#rrggbbaa``（网页的写法，透明度在最后；Qt 自己认的是放在最前）。"""
+    color = QColor(value[:7])
+    if len(value) == 9:
+        color.setAlpha(int(value[7:], 16))
+    return color

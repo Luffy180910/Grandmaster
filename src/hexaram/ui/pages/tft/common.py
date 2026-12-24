@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft.stats import SOURCE_LABEL
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
-from hexaram.ui.widgets.basic import Verdict, rule
+from hexaram.ui.widgets.basic import Verdict, button, rule
+from hexaram.ui.widgets.tft.table import GroupLabel
 from hexaram.ui.wording import games_text
 
 RETRY = "检查一下网络，再点「重新下载」。"
@@ -21,11 +22,10 @@ class TftPage(Page):
     def __init__(self, ctx: UiContext, name: str, **kw) -> None:
         super().__init__(ctx, name, **kw)
         self.verdict = Verdict(self.theme, "正在读取云顶数据")
-        self.retry = QPushButton("重新下载")  # 没下载下来时才出现，放在页首下面
-        self.retry.clicked.connect(self.c.tft.update)
+        self.retry = button("重新下载", self.c.tft.update)  # 没下载下来时才出现，放在页首下面
         self.retry.hide()
         self.groups = QVBoxLayout()  # 一组一块，左边是标签
-        self.groups.setSpacing(18)
+        self.groups.setSpacing(0)
 
     # ------------------------------------------------------------------ 数据在不在
     def has_catalog(self) -> bool:
@@ -55,14 +55,19 @@ class TftPage(Page):
         super().add_head(verdict, *tools)
         self.body.addWidget(self.retry, 0, Qt.AlignLeft)
 
-    def add_group(self, tag: QWidget, content: QLayout) -> None:
-        """左边一栏标签，右边是这一组的内容。"""
+    def add_group(self, tag: GroupLabel, content: QLayout, spare: int = 0) -> None:
+        """上面一条细线，左边一栏标签，右边是这一组的内容。spare：内容不是一行一行的列表时，上下留多少空。"""
         box = QWidget()
-        lay = QHBoxLayout(box)
-        lay.setContentsMargins(0, 0, 0, 0)
+        col = QVBoxLayout(box)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        col.addWidget(rule())
+        lay = QHBoxLayout()
         lay.setSpacing(0)
         lay.addWidget(tag, 0, Qt.AlignTop)
+        content.setContentsMargins(0, spare, 0, spare)
         lay.addLayout(content, 1)
+        col.addLayout(lay)
         self.groups.addWidget(box)
 
     @staticmethod

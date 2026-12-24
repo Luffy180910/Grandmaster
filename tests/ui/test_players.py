@@ -75,7 +75,8 @@ def test_page_says_what_to_do(app):
     from hexaram.ui.pages.aram import players as mod
 
     page = app.window.players
-    assert page.verdict.text() == mod.OFFLINE and page.toggle.isChecked() and page.columns.isHidden()
+    assert page.verdict.text() == mod.OFFLINE and page.toggle.isChecked()
+    assert page.columns.isHidden() and not page.blank.isHidden()  # 没有内容时放墨点
     app.go("Lobby")
     assert page.verdict.text() == mod.WAITING
     page.toggle.setChecked(False)
@@ -89,7 +90,7 @@ def test_page_lists_both_sides(app):
     app.go("ChampSelect")
     app.sit(SEATS[:4])
     assert [x.row.name for x in page.mates.lines] == ["某人"] * 4 and page.mates.lines[0].hero == "强英雄"
-    assert page.foes.isHidden() and not page.later.isHidden()  # 选人时不知道对面是谁
+    assert page.foes.isHidden() and not page.later.isHidden() and page.blank.isHidden()  # 选人时不知道对面是谁
     assert page.verdict.text() == "队友胜率 60%"
     app.sit(results={**{f"p{i}": found() for i in range(4)}, **{f"p{i}": found(wins=1, losses=3) for i in range(4, 9)}})
     assert len(page.foes.lines) == 5 and not page.foes.isHidden() and page.later.isHidden()

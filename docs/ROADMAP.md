@@ -17,6 +17,7 @@
 - [x] 出装：三件套、命运之武器、「升级：X」联动
 - [x] GitHub Actions：测试 + Windows 打包
 - [x] 自动更新先走国内的 CNB，连不上再走 GitHub（v0.20）
+- [x] 界面照作者的设计系统 Paper Terminal 重做：主窗口、两个模式的页面和游戏上的面板（v0.25）
 - [ ] **在真实国服客户端上验证**：LCU 进程名与权限、Live Client 的 gameMode 是否为 `KIWI`、队列 ID 是否为 2400、悬浮窗位置与 DPI 缩放
 - [ ] 默认截屏区域按 16:9 常见分辨率校准
 

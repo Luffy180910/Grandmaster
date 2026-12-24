@@ -8,13 +8,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QRect, QRectF, Qt
+from PySide6.QtGui import QFontMetrics, QPainter
 
 from hexaram.engine.reroll import SelectionAdvice
 from hexaram.geometry import Box, Rect
 from hexaram.ui.ingame.passthrough import PassthroughWindow
-from hexaram.ui.theme import Theme, avatar_pixmap, paint_tier_badge
+from hexaram.ui.theme import Theme, paint_avatar
+from hexaram.ui.theme.shapes import fill, frame, paint_tier
 from hexaram.ui.wording import edge_text
 
 
@@ -110,7 +111,6 @@ class AugmentOverlay(PassthroughWindow):
         if not self._badges:
             return
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         for badge in self._badges:
             self._paint_badge(p, badge)
         if self._summary:
@@ -118,65 +118,53 @@ class AugmentOverlay(PassthroughWindow):
         p.end()
 
     def _paint_badge(self, p: QPainter, b: Badge) -> None:
+        """一张卡的提示。推荐的那张：强调色的边框，档位放在强调色的方块上。"""
         t = self.theme
-        f_delta = t.font("num", 22, QFont.DemiBold)
-        f_advice = t.font("ui", 12, QFont.DemiBold)
-        f_stats = t.font("ui", 11)
-        fm_d, fm_a, fm_s = QFontMetrics(f_delta), QFontMetrics(f_advice), QFontMetrics(f_stats)
-        text_w = max(fm_d.horizontalAdvance(b.delta), fm_a.horizontalAdvance(b.advice), fm_s.horizontalAdvance(b.stats),
-                     fm_s.horizontalAdvance(b.band))
-        hex_r = 19
-        width = 14 + hex_r * 2 + 12 + text_w + 16
-        band_h = fm_s.height() + 1 if b.band else 0
-        height = max(hex_r * 2 + 16, fm_d.height() + fm_a.height() + fm_s.height() + band_h + 14)
+        lines = [(b.delta, t.font("stat"), t.delta_color(b.delta_pp)),
+                 (b.advice, t.font("strong", 13), t.color("ink")), (b.stats, t.font("small", 11), t.color("ink-2"))]
+        if b.band:
+            lines.append((b.band, t.font("small", 11), t.color("ink-2")))
+        metrics = [QFontMetrics(font) for _, font, _ in lines]
+        text_w = max(fm.horizontalAdvance(text) for fm, (text, _, _) in zip(metrics, lines))
+        mark, pad = 38, 12
+        width = pad + mark + 12 + text_w + pad + 4
+        height = max(mark + 2 * pad, sum(fm.height() for fm in metrics) + 14)
         if b.frame is not None:
             cx, bottom = self._to_logical(b.frame.cx, b.frame.bottom - b.frame.h * 0.045)  # 让开卡框
-            rect = QRectF(cx - width / 2, bottom - height, width, height)
+            box = QRectF(round(cx - width / 2), round(bottom - height), width, height)
         else:
             cx, bottom = self._to_logical(b.box.cx, b.box.bottom)
-            rect = QRectF(cx - width / 2, bottom + self.offset_y / self.dpr(), width, height)
+            box = QRectF(round(cx - width / 2), round(bottom + self.offset_y / self.dpr()), width, height)
 
-        path = QPainterPath()
-        path.addRoundedRect(rect, 10, 10)
-        p.fillPath(path, t.soft("deck", 236))
+        p.fillRect(box, t.color("bg", 240))
+        frame(p, box, t.color("accent" if b.highlight else "line"), 2 if b.highlight else 1)
+        tier = QRectF(box.x() + pad, round(box.center().y() - mark / 2), mark, mark)
         if b.highlight:
-            p.setPen(QPen(t.color("brass"), 2.2))
-            p.drawPath(path)
-
-        paint_tier_badge(p, t, QPointF(rect.left() + 14 + hex_r, rect.center().y()), hex_r, b.tier)
-
-        x = rect.left() + 14 + hex_r * 2 + 12
-        y = rect.top() + 6
-        p.setFont(f_delta)
-        p.setPen(t.delta_color(b.delta_pp))
-        p.drawText(QRectF(x, y, text_w + 4, fm_d.height()), Qt.AlignLeft | Qt.AlignVCenter, b.delta)
-        y += fm_d.height()
-        p.setFont(f_advice)
-        strong = b.highlight or ("重随" in b.advice and "很小" not in b.advice)
-        p.setPen(t.color("brass") if strong else t.color("chalk"))
-        p.drawText(QRectF(x, y, text_w + 4, fm_a.height()), Qt.AlignLeft | Qt.AlignVCenter, b.advice)
-        y += fm_a.height() + 1
-        p.setFont(f_stats)
-        p.setPen(t.color("fog"))
-        p.drawText(QRectF(x, y, text_w + 4, fm_s.height()), Qt.AlignLeft | Qt.AlignVCenter, b.stats)
-        if b.band:
-            y += fm_s.height() + 1
-            p.setPen(t.color("fog"))
-            p.drawText(QRectF(x, y, text_w + 4, fm_s.height()), Qt.AlignLeft | Qt.AlignVCenter, b.band)
+            fill(p, tier.x(), tier.y(), mark, mark, t.color("tile"))
+            p.setFont(t.font("stat"))
+            p.setPen(t.color("tile-ink"))
+            p.drawText(tier, Qt.AlignCenter, b.tier)
+        else:
+            paint_tier(p, t, tier, b.tier)
+        x, y = tier.right() + 12, box.y() + 6
+        for fm, (text, font, color) in zip(metrics, lines):
+            p.setFont(font)
+            p.setPen(color)
+            p.drawText(QRectF(x, y, text_w + 4, fm.height()), Qt.AlignLeft | Qt.AlignVCenter, text)
+            y += fm.height()
 
     def _paint_summary(self, p: QPainter) -> None:
         t = self.theme
-        f = t.font("kai", 17)
-        fm = QFontMetrics(f)
-        width = min(self.width() - 40, fm.horizontalAdvance(self._summary) + 64)
-        rect = QRectF((self.width() - width) / 2, 14, width, fm.height() + 16)
-        path = QPainterPath()
-        path.addRoundedRect(rect, 10, 10)
-        p.fillPath(path, t.soft("deck", 228))
-        size = int(rect.height() - 8)
-        p.drawPixmap(int(rect.left() + 6), int(rect.top() + 4),
-                     avatar_pixmap(t, size, self._nickname, self._avatar, self.dpr()))
-        p.setFont(f)
-        p.setPen(t.color("chalk"))
-        p.drawText(rect.adjusted(size + 14, 0, -12, 0), Qt.AlignVCenter | Qt.AlignLeft,
-                   fm.elidedText(self._summary, Qt.ElideRight, int(width - 50)))
+        font = t.font("row-title", 16)
+        fm = QFontMetrics(font)
+        height = fm.height() + 16
+        face = height - 12
+        width = min(self.width() - 40, fm.horizontalAdvance(self._summary) + face + 34)
+        box = QRectF(round((self.width() - width) / 2), 14, width, height)
+        p.fillRect(box, t.color("bg", 232))
+        frame(p, box, t.color("line"))
+        paint_avatar(p, t, QRectF(box.x() + 6, box.y() + 6, face, face), self._nickname, self._avatar)
+        p.setFont(font)
+        p.setPen(t.color("ink"))
+        p.drawText(box.adjusted(face + 18, 0, -12, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                   fm.elidedText(self._summary, Qt.ElideRight, int(width - face - 30)))

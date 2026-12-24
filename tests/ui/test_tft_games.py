@@ -33,7 +33,7 @@ def test_off_by_default_and_explains_itself(window):
     open_tft(w)
     page = w.tft_games
     assert not w.s.tft_record and not page.toggle.isChecked()
-    assert page.verdict.text() == "可以记录自己的云顶对局" and "不上传" in page.verdict.sub.text() and page.btn_clear.isHidden()
+    assert page.verdict.text() == "可以记录自己的云顶对局" and "不上传" in page.blank.text.text() and page.btn_clear.isHidden()
     page.toggle.click()
     assert w.s.tft_record and page.verdict.text() == "还没有对局记录"
     assert "打开云顶客户端" in page.state.text() and page.btn_reload.isHidden()

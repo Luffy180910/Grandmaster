@@ -20,18 +20,18 @@ class PostGameHud(HudPanel):
     def __init__(self, theme: Theme, icons: IconCache | None) -> None:
         super().__init__(theme)
         self.title.setText("赛后小结")
-        self.verdict = self._label(16, "chalk", kai=True)
-        self.standing = self._label(12, "fog")
+        self.verdict = self._label("row-title", "ink")
+        self.standing = self._label("small", "ink-2")
         self.lay.addWidget(self.verdict)
         self.lay.addWidget(self.standing)
         self.sides = []
         for _ in range(2):
-            head, grades = self._label(12, "dim", wrap=False), GradeList(theme, icons)
+            head, grades = self._label("small", "fig-cap-ink", wrap=False), GradeList(theme, icons)
             head.setContentsMargins(0, 6, 0, 0)
             self.lay.addWidget(head)
             self.lay.addWidget(grades)
             self.sides.append((head, grades))
-        self.note = self._label(10, "dim")
+        self.note = self._label("micro", "fig-cap-ink")
         self.note.setText("6 分是平常水平。只看数据面板，当个参考")
         self.lay.addWidget(self.note)
 
