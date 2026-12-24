@@ -144,7 +144,7 @@ def test_notes_stay_out_of_the_way(app, mouse):
     assert panel.phrases.isHidden() and panel.rect().contains(panel.note.geometry())
     build.setGeometry(16, 200, 330, 420)
     build.show()
-    app.chat._say(GAME, "刚发过一句")
+    app.chat._say(GAME, "游戏不在最前面，没有发")
     assert not panel.geometry().intersects(build.geometry())  # 出装面板开着，放到它旁边
     app.chat._opened.emit(GAME)  # 话还没收起又按住了：换成短语
     assert panel.choosing and panel.phrases.isVisible() and "松开就发" in panel.note.text()

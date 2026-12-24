@@ -29,7 +29,8 @@ def test_opens_the_box_types_and_sends():
     keys = FakeKeyboard()
     assert type_line("先退，gg", lambda: True, keys) == ""
     assert keys.sent == [DOWN, UP, spell("先退，gg"), DOWN, UP]  # 整句话一次送，中间插不进别的键
-    assert all(pause > 0 for pause in keys.slept[:4])  # 每一步都给游戏留时间
+    assert all(pause > 0 for pause in keys.slept) and len(keys.slept) == 5  # 每一步都给游戏留时间，最后等聊天框收起来
+    assert keys.slept[1] == typist.OPEN_S and keys.slept[4] == typist.SHUT_S > 0.065  # League Akari 两句之间默认留 65 毫秒
 
 
 def test_every_character_goes_down_and_up():
