@@ -30,7 +30,6 @@ def data_dir_of(path: Path) -> Path:
 
 def cramped(root, theme, where: str) -> list[str]:
     """找出放不下的文字：单行标签和按钮的文字比控件宽、换行标签的高度不够、排行里的名字要省略。"""
-    from PySide6.QtCore import QRect, Qt
     from PySide6.QtGui import QFontMetrics
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
@@ -41,8 +40,8 @@ def cramped(root, theme, where: str) -> list[str]:
     from hexaram.ui.widgets.basic import ElidedLabel
     from hexaram.ui.widgets.gear import GearRow
     from hexaram.ui.widgets.tft.comps import CompRow
-    from hexaram.ui.widgets.tft.items import ITEM_COLUMNS, StrengthRow
-    from hexaram.ui.widgets.tft.table import GroupLabel, PAD
+    from hexaram.ui.widgets.tft.items import StrengthRow
+    from hexaram.ui.widgets.tft.table import GroupLabel
     from hexaram.ui.wording import champion_record_text, kda_text, reasons_text, record_text
 
     out = []
@@ -50,71 +49,67 @@ def cramped(root, theme, where: str) -> list[str]:
         if area.isVisible() and area.widget().width() > area.viewport().width() + 1:
             out.append(f"{where}：页面比窗口宽 {area.widget().width() - area.viewport().width()} 像素，右边会被切掉")
     for lb in root.findChildren(QLabel):
-        if not lb.isVisible() or not lb.text() or isinstance(lb, ElidedLabel) or "<" in lb.text():
+        if not lb.isVisible() or not lb.text() or isinstance(lb, ElidedLabel):
             continue
-        fm = QFontMetrics(lb.font())
         if lb.wordWrap():
-            need = fm.boundingRect(QRect(0, 0, lb.width(), 9999), Qt.TextWordWrap, lb.text()).height()
+            need = lb.heightForWidth(lb.width())
             if need > lb.height() + 2:
                 out.append(f"{where}：文字高 {need}，只有 {lb.height()}：{lb.text()[:30]}")
-        elif max(fm.horizontalAdvance(x) for x in lb.text().split("\n")) > lb.width() + 1:
+        elif max(QFontMetrics(lb.font()).horizontalAdvance(x) for x in lb.text().split("\n")) > lb.width() + 1:
             out.append(f"{where}：文字比标签宽：{lb.text()[:30]}")
     for b in root.findChildren(QPushButton):
         if b.isVisible() and b.sizeHint().width() > b.width() + 1:
             out.append(f"{where}：按钮文字放不下：{b.text()}")
-    for r in root.findChildren(RankList):
-        if r.isVisible():
-            room = r._columns()["name"].width() - 40
-            fm = QFontMetrics(theme.font("ui", 14))
-            out += [f"{where}：排行里的名字要省略：{s.augment.name}" for s, _ in r.rows
-                    if fm.horizontalAdvance(s.augment.name) > room]
 
-    def tight(what: str, text: str, role: str, px: int, room: float) -> None:
-        if QFontMetrics(theme.font(role, px)).horizontalAdvance(text) > room:
+    def tight(what: str, text: str, style: str, room: float, px: int | None = None) -> None:
+        if QFontMetrics(theme.font(style, px)).horizontalAdvance(text) > room:
             out.append(f"{where}：{what}要省略：{text}")
 
+    for ranks in root.findChildren(RankList):
+        if ranks.isVisible():
+            for score, _ in ranks.rows:
+                tight("排行里的名字", score.augment.name, "cell", ranks.name_room())
     for mine in root.findChildren(RecordList):
         if mine.isVisible():
             for line in mine.lines:
-                tight("战绩里的名字", line.name, "ui", 14, mine.name_width() - 6)
+                tight("战绩里的名字", line.name, "cell", mine.name_width() - 6)
     for people in root.findChildren(PlayerList):  # 名字太长可以省略，战绩不行
         if people.isVisible():
             for line in people.lines:
-                tight("战绩", record_text(line.row, short=True), "ui", 12, people.record_room())
+                tight("战绩", record_text(line.row, short=True), "small", people.record_room())
     for people in root.findChildren(PlayerTable):
         if people.isVisible():
             for line in [x for x in people.lines if x.row.form is not None]:
                 room = people.width() - people.LEFT
-                tight("场均", kda_text(line.row.form), "ui", 12, room - people.MARKS_W)
-                tight("英雄战绩", champion_record_text(line.row.form, line.hero), "ui", 12, room)
+                tight("场均", kda_text(line.row.form), "small", room - people.MARKS_W)
+                tight("英雄战绩", champion_record_text(line.row.form, line.hero), "small", room)
     for table in root.findChildren(GradeTable):
         if table.isVisible():
             for line in table.lines:
-                tight("战绩", table.fight_text(line), "ui", 12, table.fight_room())
-                tight("理由", reasons_text(line.grade, line.hero), "ui", 12, table.why_room())
+                tight("战绩", table.fight_text(line), "small", table.fight_room())
+                tight("理由", reasons_text(line.grade, line.hero), "small", table.why_room())
     for table in root.findChildren(GradeList):
         if table.isVisible():
             for line in table.lines:
-                tight("战绩", line.fight, "num", 12, table.FIGHT_W)
+                tight("战绩", line.fight, "fig-meta", table.FIGHT_W)
                 if line.grade.mark:
-                    tight("理由", reasons_text(line.grade, line.hero), "ui", 11, table.why_room())
+                    tight("理由", reasons_text(line.grade, line.hero), "small", table.why_room(), 11)
     for row in root.findChildren(CompRow):
         if row.isVisible():
-            tight("阵容名", row.info.title, "kai", 18, row.NAME_W - 14)
-            tight("阵容名", row.info.sub, "ui", 12, row.NAME_W - 14)
+            tight("阵容名", row.info.title, "row-title", row.name_room(), 16)
+            tight("阵容名", row.info.sub, "small", row.name_room())
     for row in root.findChildren(GearRow):
         if row.isVisible():
-            tight("装备名", row.gear.name, "ui", 14, row.width() - 118 - row.value_w)
+            tight("装备名", row.gear.name, "cell", row.name_room())
     for row in root.findChildren(StrengthRow):
         if row.isVisible():
-            room = ITEM_COLUMNS.place(row.width())[0][1].x() - PAD - (36 if row.show_badge else 0) - 55
-            tight("装备名", row.item.name, "ui", 14, room)
-            tight("配方", row.recipe, "ui", 12, room)
+            tight("装备名", row.item.name, "cell", row.name_room())
+            tight("配方", row.recipe, "small", row.name_room())
     for tag in root.findChildren(GroupLabel):
         if tag.isVisible():
-            tight("组名", tag.title, "ui", 14, tag.W - 4)
+            tight("组名", tag.title, "row-title", tag.W - 8)
             for line in tag.lines:
-                tight("组名", line, "ui", 12, tag.W - 4)
+                tight("组名", line, "fig-meta", tag.W - 8)
     return out
 
 
@@ -461,10 +456,14 @@ def main() -> int:
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
             hud.chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
             hud.chat.phrases.mark(2)
-            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build),
+            mates = hud.champ.mates.lines
+            for name, panel in (("hud-champ", hud.champ), ("hud-champ-mates", hud.champ),
+                                ("hud-build", hud.build), ("hud-build-start", hud.build),
                                 ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
                                 ("hud-loading-narrow", hud.loading[1]), ("hud-post-game", hud.post_game),
                                 ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
+                if name.startswith("hud-champ"):  # 没打开「查战绩」和打开了的
+                    hud.champ.set_mates(mates if name.endswith("mates") else [])
                 if name == "hud-chat-note":
                     hud.chat.show_note(NOT_ADMIN, QRect(0, 0, 1600, 900), None)
                 if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子
@@ -488,7 +487,7 @@ def main() -> int:
         w.close()
         w.deleteLater()
         settle()
-    print(f"字体：标题 {theme.fonts.kai}，正文 {theme.fonts.ui}，数字 {theme.fonts.num}")
+    print(f"字体：{theme.fonts.sans}、{theme.fonts.mono}，中文 {theme.fonts.chinese}")
     print(f"放不下的文字：{len(problems)} 处")
     for line in problems:
         print(f"  {line}")

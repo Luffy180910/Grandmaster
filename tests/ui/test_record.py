@@ -44,7 +44,7 @@ def test_explains_itself_when_empty(window):
     page = window.record
     window.sidebar.nav_buttons[RECORD].click()
     assert window.stack.currentIndex() == RECORD and window.champion_bar.isHidden()
-    assert page.verdict.text() == "还没有海斗对局记录" and "不上传" in page.verdict.sub.text()
+    assert page.verdict.text() == "还没有海斗对局记录" and "不上传" in page.blank.text.text()
     assert page.columns.isHidden() and page.btn_clear.isHidden() and page.note.isHidden()
     assert "没连上" in page.state.text() and page.btn_reload.isHidden()
     window.c.game.apply(ClientSnapshot(lcu_connected=True, phase="None"))

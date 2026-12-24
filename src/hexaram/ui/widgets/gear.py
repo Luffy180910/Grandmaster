@@ -5,12 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QFont, QFontMetrics, QPainter
+from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy
 
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.widgets.icons import IconWidget, paint_item_icon
+
+ICON = 32
 
 
 @dataclass(frozen=True)
@@ -37,11 +39,11 @@ def wrap_names(names: list[str], fm: QFontMetrics, room: float, lines_max: int =
 class GearRow(IconWidget):
     """一件装备：图标、名字（和一行说明），右边是多少人做、比平均好多少。"""
 
-    H = 46
+    H, NAME_X, SHARE_W = 46, ICON + 12, 78
 
     def __init__(self, theme: Theme, icons: IconCache | None, gear: Gear, share: str, value: str, delta: float,
                  note: str = "", note_strong: bool = False, value_w: int = 60) -> None:
-        """value：写出来的数字，按 delta 的正负上色。note_strong：说明是推荐的理由，用推荐色。"""
+        """value：写出来的数字，按 delta 的正负上色。note_strong：说明是推荐的理由，写得深一点。"""
         super().__init__(theme, icons)
         self.gear, self.share, self.value, self.delta = gear, share, value, delta
         self.note, self.note_strong, self.value_w = note, note_strong, value_w
@@ -52,42 +54,43 @@ class GearRow(IconWidget):
         if url == self.gear.icon:
             self.update()
 
+    def name_room(self) -> int:
+        """名字最多写多宽。"""
+        return self.width() - self.NAME_X - self.SHARE_W - self.value_w
+
     def paintEvent(self, event) -> None:  # noqa: N802
         t, g = self.theme, self.gear
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width(), self.height()
-        paint_item_icon(p, t, self.icons, QRectF(0, (h - 34) / 2, 34, 34), g.name, g.icon, g.owned, 6)
-        x, right = 46, self.value_w + 72
-        room = w - x - right
-        p.setFont(t.font("ui", 14))
-        p.setPen(t.color("chalk"))
-        name = QFontMetrics(p.font()).elidedText(g.name + ("（已做）" if g.owned else ""), Qt.ElideRight, int(room))
+        w, h, room = self.width(), self.height(), self.name_room()
+        paint_item_icon(p, t, self.icons, QRectF(0, (h - ICON) / 2, ICON, ICON), g.name, g.icon, g.owned)
+        p.setFont(t.font("cell"))
+        p.setPen(t.color("ink"))
+        name = QFontMetrics(p.font()).elidedText(g.name + ("（已做）" if g.owned else ""), Qt.ElideRight, room)
         if self.note:
-            p.drawText(QRectF(x, 3, room, h / 2), Qt.AlignLeft | Qt.AlignVCenter, name)
-            p.setFont(t.font("ui", 12))
-            p.setPen(t.color("brass") if self.note_strong else t.color("dim"))
-            p.drawText(QRectF(x, h / 2, room, h / 2 - 4), Qt.AlignLeft | Qt.AlignVCenter,
-                       QFontMetrics(p.font()).elidedText(self.note, Qt.ElideRight, int(room)))
+            p.drawText(QRectF(self.NAME_X, 4, room, h / 2 - 2), Qt.AlignLeft | Qt.AlignVCenter, name)
+            p.setFont(t.font("small"))
+            p.setPen(t.color("ink-2" if self.note_strong else "fig-cap-ink"))
+            p.drawText(QRectF(self.NAME_X, h / 2, room, h / 2 - 5), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(self.note, Qt.ElideRight, room))
         else:
-            p.drawText(QRectF(x, 0, room, h), Qt.AlignLeft | Qt.AlignVCenter, name)
-        p.setFont(t.font("ui", 12))
-        p.setPen(t.color("dim"))
-        p.drawText(QRectF(w - right, 0, 70, h), Qt.AlignRight | Qt.AlignVCenter, self.share)
-        p.setFont(t.font("num", 14, QFont.DemiBold))
+            p.drawText(QRectF(self.NAME_X, 0, room, h), Qt.AlignLeft | Qt.AlignVCenter, name)
+        p.setFont(t.font("small"))
+        p.setPen(t.color("fig-cap-ink"))
+        p.drawText(QRectF(w - self.value_w - self.SHARE_W, 0, self.SHARE_W - 4, h), Qt.AlignRight | Qt.AlignVCenter, self.share)
+        p.setFont(t.font("data"))
         p.setPen(t.delta_color(self.delta))
         p.drawText(QRectF(w - self.value_w, 0, self.value_w, h), Qt.AlignRight | Qt.AlignVCenter, self.value)
         p.end()
 
 
 class GearSetRow(IconWidget):
-    """几件一起出的一套：图标、名字，右边是成绩和多少人这样出。最好的一套用推荐色。"""
+    """几件一起出的一套：图标、名字，右边是成绩和多少人这样出。"""
 
-    H = 58
+    H, STEP = 58, ICON + 5
 
     def __init__(self, theme: Theme, icons: IconCache | None, gears: list[Gear], value: str, caption: str, best: bool,
                  delta: float | None = None, value_w: int = 116) -> None:
-        """delta：给了就按好坏上色（绿 / 红），不给就是普通文字。"""
+        """best：推荐的那一套，数字用强调色。delta：给了就按好坏上色，不用强调色。"""
         super().__init__(theme, icons)
         self.gears, self.value, self.caption = gears, value, caption
         self.best, self.delta, self.value_w = best, delta, value_w
@@ -97,27 +100,23 @@ class GearSetRow(IconWidget):
     def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        x = 0.0
-        for g in self.gears:
-            paint_item_icon(p, t, self.icons, QRectF(x, (h - 34) / 2, 34, 34), g.name, g.icon, g.owned, 6)
-            x += 41
-        right = self.value_w
-        room = w - x - 12 - right
+        for i, g in enumerate(self.gears):
+            paint_item_icon(p, t, self.icons, QRectF(i * self.STEP, (h - ICON) / 2, ICON, ICON), g.name, g.icon, g.owned)
+        x = len(self.gears) * self.STEP + 9
+        room = w - x - self.value_w - 6
         names = [g.name for g in self.gears]
-        p.setFont(t.font("ui", 13))
+        p.setFont(t.font("note"))
         text = wrap_names(names, QFontMetrics(p.font()), room)
         if not text:  # 窗口窄时字小一号，写成三行
-            p.setFont(t.font("ui", 12))
+            p.setFont(t.font("small"))
             text = wrap_names(names, QFontMetrics(p.font()), room, 3)
-        p.setPen(t.color("chalk") if self.best else t.color("fog"))
-        p.drawText(QRectF(x + 8, 0, room, h), Qt.AlignLeft | Qt.AlignVCenter, text)
-        p.setFont(t.font("num", 18, QFont.DemiBold))
-        plain = t.color("brass") if self.best else t.color("chalk")
-        p.setPen(plain if self.delta is None else t.delta_color(self.delta))
-        p.drawText(QRectF(w - right, 6, right, 24), Qt.AlignRight | Qt.AlignVCenter, self.value)
-        p.setFont(t.font("ui", 12))
-        p.setPen(t.color("dim"))
-        p.drawText(QRectF(w - right, 31, right, 18), Qt.AlignRight | Qt.AlignVCenter, self.caption)
+        p.setPen(t.color("ink" if self.best else "ink-2"))
+        p.drawText(QRectF(x, 0, room, h), Qt.AlignLeft | Qt.AlignVCenter, text)
+        p.setFont(t.font("stat", 18))
+        p.setPen(t.color("accent" if self.best else "ink") if self.delta is None else t.delta_color(self.delta))
+        p.drawText(QRectF(w - self.value_w, 7, self.value_w, 24), Qt.AlignRight | Qt.AlignVCenter, self.value)
+        p.setFont(t.font("small"))
+        p.setPen(t.color("fig-cap-ink"))
+        p.drawText(QRectF(w - self.value_w, 32, self.value_w, 18), Qt.AlignRight | Qt.AlignVCenter, self.caption)
         p.end()

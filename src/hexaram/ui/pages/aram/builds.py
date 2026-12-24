@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.engine.items import BuildAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
-from hexaram.ui.widgets.basic import Verdict, clear_layout, label, rule
 from hexaram.ui.widgets.aram.builds import BuildStrip, ItemRow, RouteRow
+from hexaram.ui.widgets.basic import COLUMN_GAP, clear_layout, label, rule
+from hexaram.ui.widgets.blank import Blank
 from hexaram.ui.wording import games_text
 
 EMPTY = "选好英雄后，这里是他的六件装备。"
 
 
 def _section(col: QVBoxLayout, title: str, first: bool = False):
-    """一个小标题加一列内容。"""
-    lb = label(title, "section")
-    lb.setContentsMargins(0, 0 if first else 22, 0, 6)
+    """一个小标题、一条细线，加一列内容。"""
+    lb = QWidget()
+    head = QVBoxLayout(lb)
+    head.setContentsMargins(0, 0 if first else 28, 0, 0)
+    head.setSpacing(8)
+    head.addWidget(label(title, "section"))
+    head.addWidget(rule())
     col.addWidget(lb)
     box = QVBoxLayout()
     box.setSpacing(0)
@@ -27,20 +32,19 @@ def _section(col: QVBoxLayout, title: str, first: bool = False):
 
 class BuildsPage(Page):
     def __init__(self, ctx: UiContext) -> None:
-        super().__init__(ctx, "出装", top=10)
+        super().__init__(ctx, "出装", top=24)
         lay = self.body
         self.route_count = 0
-        self._enemy_adjusted = False  # 已经按对面阵容把防装提前
-        self.verdict = Verdict(self.theme, EMPTY)
-        lay.addWidget(self.verdict)
+        self.blank = Blank(self.theme, EMPTY, lines="下")  # 上面就是页头的线
+        lay.addWidget(self.blank)
         self.strip = BuildStrip(self.theme, self.icons, size=64, captions=True)
         lay.addWidget(self.strip)
-        self.enemy_label = label("", "muted", wrap=True)
+        self.enemy_label = label("", "lead", wrap=True)
         lay.addWidget(self.enemy_label)
-        lay.addSpacing(14)
+        lay.addSpacing(16)
 
         cols = QHBoxLayout()
-        cols.setSpacing(48)
+        cols.setSpacing(COLUMN_GAP)
         left, right = QVBoxLayout(), QVBoxLayout()
         for col in (left, right):
             col.setSpacing(0)
@@ -63,10 +67,6 @@ class BuildsPage(Page):
                   self.enemy_label, self.hints_label, self.note):
             w.hide()
 
-    def recolor(self) -> None:
-        name = "brass" if self._enemy_adjusted else "fog"
-        self.enemy_label.setStyleSheet(f"color: {self.theme.color(name).name()};")
-
     def show_advice(self, advice: BuildAdvice | None) -> None:
         for box in (self.routes_box, self.destiny_box, self.next_box, self.boots_box):
             clear_layout(box)
@@ -74,20 +74,20 @@ class BuildsPage(Page):
         has = self.route_count > 0
         self.strip.setVisible(has)
         self.routes_title.setVisible(has)
-        self.verdict.setVisible(not has)
+        self.blank.setVisible(not has)
         self.note.setVisible(has)
         self.next_title.setVisible(advice is not None and bool(advice.next_items))
         self.boots_title.setVisible(advice is not None and bool(advice.boots))
         self.destiny_title.setVisible(advice is not None and bool(advice.destiny))
         if advice is None:
-            self.verdict.set_placeholder(EMPTY)
+            self.blank.text.setText(EMPTY)
             self.hints_label.hide()
             self.enemy_label.hide()
             return
         if has:
             self.strip.set_items(advice.full_build, core=len(advice.routes[advice.route_index].items))
         else:
-            self.verdict.set_placeholder("这个英雄暂时没有出装数据。")
+            self.blank.text.setText("这个英雄暂时没有出装数据。")
         self._show_enemy(advice)
         for i, route in enumerate(advice.routes):
             if i:
@@ -104,8 +104,7 @@ class BuildsPage(Page):
         self.hints_label.setVisible(bool(advice.hints))
 
     def _show_enemy(self, advice: BuildAdvice) -> None:
-        self._enemy_adjusted = advice.enemy is not None and any(o.reason for o in advice.next_items + advice.boots)
         if advice.enemy is not None:
-            self.enemy_label.setText(advice.enemy.label + ("，已把对应的防装提前" if self._enemy_adjusted else ""))
-            self.recolor()
+            adjusted = any(o.reason for o in advice.next_items + advice.boots)
+            self.enemy_label.setText(advice.enemy.label + ("，已把对应的防装提前" if adjusted else ""))
         self.enemy_label.setVisible(advice.enemy is not None)

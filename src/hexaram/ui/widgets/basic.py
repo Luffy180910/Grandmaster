@@ -1,28 +1,41 @@
-"""文字、分隔线、结论、分段按钮、开关等通用控件。"""
+"""文字、分隔线、按钮、结论、标签页、开关等通用控件。
+
+按钮、标签页、链接都只在按 Tab 键走到时才显示焦点：鼠标点过以后不会一直留着一个框。
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from typing import Callable
+
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QFontMetrics, QPainter, QPalette
 from PySide6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
     QCheckBox,
-    QFrame,
+    QComboBox,
     QHBoxLayout,
     QLabel,
     QLayout,
     QLineEdit,
     QPushButton,
+    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
 
-from hexaram.ui.theme import Theme, hex_path
+from hexaram.ui.theme import Theme
+from hexaram.ui.theme.shapes import fill, frame, paint_focus
+from hexaram.ui.widgets.prose import Prose
+
+LEAD_WIDTH = 720  # 结论和下面的补充最宽多少，再宽就不好读了
+TEXT_WIDTH = 660  # 说明、页尾这些长一点的文字最宽多少
+COLUMN_GAP = 44  # 左右两栏之间留多少
 
 
 def label(text: str = "", role: str | None = None, wrap: bool = False) -> QLabel:
-    lb = QLabel(text)
+    """role 决定字体和颜色，见 ``theme/stylesheet.py`` 的 LABELS。"""
+    lb = Prose(text) if wrap else QLabel(text)
     lb.setIndent(0)  # 样式表里的 QLabel 默认会缩进几个像素，和下面的内容对不齐
     if role:
         lb.setProperty("role", role)
@@ -30,10 +43,53 @@ def label(text: str = "", role: str | None = None, wrap: bool = False) -> QLabel
     return lb
 
 
-def rule() -> QFrame:
-    f = QFrame()
-    f.setObjectName("rule")
-    return f
+def restyle(w: QWidget, name: str, value: str) -> None:
+    """改一个样式表里用到的属性，马上生效。"""
+    if w.property(name) != value:
+        w.setProperty(name, value)
+        w.style().unpolish(w)
+        w.style().polish(w)
+
+
+class Rule(QWidget):
+    """一条分隔线。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(1)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        fill(p, 0, 0, self.width(), 1, self.palette().color(QPalette.Midlight))  # 见 Theme.qpalette
+        p.end()
+
+
+def rule() -> Rule:
+    return Rule()
+
+
+def button(text: str, on_click: Callable[[], object] | None = None, kind: str = "") -> QPushButton:
+    """kind：空的是描边按钮，primary 是实心的（一个区域只放一个），link 是没有边的文字。"""
+    b = QPushButton(text)
+    if kind:
+        b.setProperty("kind", kind)
+    b.setCursor(Qt.PointingHandCursor)
+    b.setFocusPolicy(Qt.TabFocus)
+    if on_click is not None:
+        b.clicked.connect(lambda: on_click())
+    return b
+
+
+def link_button(text: str = "", on_click: Callable[[], object] | None = None) -> QPushButton:
+    """没有边框的文字按钮。"""
+    return button(text, on_click, "link")
+
+
+def combo_box() -> QComboBox:
+    box = QComboBox()
+    box.setItemDelegate(QStyledItemDelegate(box))  # 换掉 Fusion 自己画的那种，样式表才管得到下拉列表的每一行
+    box.view().parentWidget().setStyleSheet("* {}")  # 下拉的外框自己也带一份样式表，Qt 才让整个程序的样式表管它
+    return box
 
 
 def search_box(placeholder: str) -> QLineEdit:
@@ -45,18 +101,10 @@ def search_box(placeholder: str) -> QLineEdit:
     return ed
 
 
-def link_button(text: str = "") -> QPushButton:
-    """没有边框的文字按钮。"""
-    b = QPushButton(text)
-    b.setProperty("kind", "link")
-    b.setCursor(Qt.PointingHandCursor)
-    return b
-
-
-def paint_text(p: QPainter, theme: Theme, box: QRectF, text: str, px: int, color: str, bold: bool = False,
-               right: bool = False, role: str = "ui") -> None:
-    """自绘控件里的一行字，放不下就省略。"""
-    font = theme.font(role, px, QFont.DemiBold if bold else QFont.Normal)
+def paint_text(p: QPainter, theme: Theme, box: QRectF, text: str, style: str, color: str, px: int | None = None,
+               weight: int | None = None, right: bool = False) -> None:
+    """自绘控件里的一行字，放不下就省略。style 和 color 是设计系统里的名字。"""
+    font = theme.font(style, px, weight)
     p.setFont(font)
     p.setPen(theme.color(color))
     p.drawText(box, (Qt.AlignRight if right else Qt.AlignLeft) | Qt.AlignVCenter,
@@ -90,7 +138,7 @@ class ElidedLabel(QLabel):
 
 
 class Verdict(QWidget):
-    """每页最上面的一句话结论（文楷），下面一行补充说明。"""
+    """每页最上面的一句话结论，下面一行补充说明。"""
 
     def __init__(self, theme: Theme, placeholder: str) -> None:
         super().__init__()
@@ -98,96 +146,79 @@ class Verdict(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
-        self.quiet = True
-        self.main = label(placeholder, wrap=True)
-        self.sub = label("", "muted", wrap=True)
+        self.main = label(placeholder, "quiet-title", wrap=True)
+        self.sub = label("", "lead", wrap=True)
+        self.sub.break_after = "。"
+        for w in (self.main, self.sub):
+            w.setMaximumWidth(LEAD_WIDTH)
+            lay.addWidget(w)
         self.sub.hide()
-        lay.addWidget(self.main)
-        lay.addWidget(self.sub)
-        self.set_placeholder(placeholder)
 
-    def set_placeholder(self, text: str, sub: str = "") -> None:
-        """还没有结论时：写现在是什么情况，下面一行写可以怎么做。"""
-        self.quiet = True
-        self.main.setText(text)
-        self.sub.setText(sub)
-        self.sub.setVisible(bool(sub))
-        self.recolor()
-
-    def set_text(self, main: str, sub: str = "") -> None:
-        self.quiet = False
+    def _show(self, role: str, main: str, sub: str) -> None:
         self.main.setText(main)
         self.sub.setText(sub)
         self.sub.setVisible(bool(sub))
-        self.recolor()
+        restyle(self.main, "role", role)
 
-    def recolor(self) -> None:
-        """字体和颜色都写在控件自己的样式里：用 setFont 的话，换主题重新应用样式表时会被还原。"""
-        t = self.theme
-        self.main.setStyleSheet(
-            f'font-family: "{t.fonts.kai}"; font-size: {20 if self.quiet else 27}px; '
-            f'color: {t.color("fog" if self.quiet else "chalk").name()};')
+    def set_placeholder(self, text: str, sub: str = "") -> None:
+        """还没有结论时：写现在是什么情况，下面一行写可以怎么做。"""
+        self._show("quiet-title", text, sub)
+
+    def set_text(self, main: str, sub: str = "") -> None:
+        self._show("title", main, sub)
 
     def text(self) -> str:
         return self.main.text()
 
 
 class Figures(QWidget):
-    """并排的几个数字：上面是数，下面写是什么。分成几组，组之间用竖线隔开；第一个数字最醒目。"""
+    """一排数字，上面是数，下面写是什么。一格一格用细线隔开。"""
 
-    COL, GAP = 74, 22
+    CELL, H = 68, 62
 
-    def __init__(self, theme: Theme, groups: list[list[tuple[str, str]]]) -> None:
+    def __init__(self, theme: Theme, figures: list[tuple[str, str]]) -> None:
         super().__init__()
-        self.theme, self.groups = theme, [g for g in groups if g]
-        self.setFixedSize(sum(len(g) for g in self.groups) * self.COL + self.GAP * max(0, len(self.groups) - 1), 52)
+        self.theme, self.figures = theme, figures
+        self.setFixedSize(len(figures) * self.CELL + 1, self.H)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
         p = QPainter(self)
-        x = 0.0
-        for k, group in enumerate(self.groups):
-            if k:
-                p.setPen(QPen(t.color("line"), 1))
-                p.drawLine(QPointF(x + self.GAP - 0.5, 8), QPointF(x + self.GAP - 0.5, 46))
-                x += self.GAP
-            for i, (value, caption) in enumerate(group):
-                lead = k == 0 and i == 0
-                p.setFont(t.font("num", 22 if lead else 16, QFont.DemiBold))
-                p.setPen(t.color("chalk" if lead else "fog"))
-                p.drawText(QRectF(x, 2, self.COL, 28), Qt.AlignRight | Qt.AlignVCenter, value)
-                p.setFont(t.font("ui", 12))
-                p.setPen(t.color("dim"))
-                p.drawText(QRectF(x, 31, self.COL, 18), Qt.AlignRight | Qt.AlignVCenter, caption)
-                x += self.COL
+        for i, (value, caption) in enumerate(self.figures):
+            x = i * self.CELL
+            fill(p, x, 0, 1, self.H, t.color("line-soft"))
+            p.setFont(t.font("stat", 20 if i == 0 else 16))
+            p.setPen(t.color("ink" if i == 0 else "ink-2"))
+            p.drawText(QRectF(x + 12, 6, self.CELL - 12, 28), Qt.AlignLeft | Qt.AlignVCenter, value)
+            p.setFont(t.font("fig-meta"))
+            p.setPen(t.color("fig-cap-ink"))
+            p.drawText(QRectF(x + 12, 36, self.CELL - 12, 20), Qt.AlignLeft | Qt.AlignVCenter, caption)
         p.end()
 
 
 class Segmented(QWidget):
-    changed = Signal(str)
+    """一排文字标签，选一个。选中的只是墨色更深，没有底色和下划线。"""
 
-    def __init__(self, options: list[tuple[str, str]], current: str, track: bool = False) -> None:
-        """track：几个按钮平分整行，放在一条底槽里，用来切换整个界面。"""
+    changed = Signal(str)
+    GAP = 22
+
+    def __init__(self, options: list[tuple[str, str]], current: str, large: bool = False) -> None:
+        """large：切换整个界面用的，字大一号。"""
         super().__init__()
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(*((3, 3, 3, 3) if track else (0, 0, 0, 0)))
-        lay.setSpacing(2)
-        if track:
-            self.setObjectName("track")
-            self.setAttribute(Qt.WA_StyledBackground, True)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(self.GAP)
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.buttons: dict[str, QPushButton] = {}
         for key, text in options:
-            b = QPushButton(text)
-            b.setProperty("kind", "track" if track else "seg")
+            b = button(text, lambda k=key: self._pick(k), "tab")
+            b.setProperty("large", "true" if large else "false")
             b.setCheckable(True)
-            b.setCursor(Qt.PointingHandCursor)
             b.setChecked(key == current)
-            b.clicked.connect(lambda _=False, k=key: self._pick(k))
             self.group.addButton(b)
             self.buttons[key] = b
-            lay.addWidget(b, 1 if track else 0)
+            lay.addWidget(b)
         self.current = current
 
     def _pick(self, key: str) -> None:
@@ -206,49 +237,61 @@ class Segmented(QWidget):
 
 
 class Toggle(QCheckBox):
-    """开关。行为和勾选框一样，只是画成滑动开关。"""
+    """开关。行为和勾选框一样，只是画成方的滑动开关：关着是空框，开着填满墨色。"""
+
+    TRACK_W, TRACK_H, KNOB, TEXT_X, H = 30, 16, 8, 42, 34
 
     def __init__(self, theme: Theme, text: str) -> None:
         super().__init__(text)
         self.theme = theme
         self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumHeight(28)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setMinimumHeight(self.H)
+
+    def _text_width(self) -> int:
+        return QFontMetrics(self.theme.font("cell")).horizontalAdvance(self.text())
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        fm = QFontMetrics(self.theme.font("ui", 13))
-        return QSize(46 + fm.horizontalAdvance(self.text()) + 6, 28)
+        return QSize(self.TEXT_X + self._text_width() + 6, self.H)
 
     def hitButton(self, pos) -> bool:  # noqa: N802
         return self.rect().contains(pos)
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        t = self.theme
+        t, on = self.theme, self.isChecked()
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        on = self.isChecked()
-        track = QRectF(1, self.height() / 2 - 9, 34, 18)
-        path = QPainterPath()
-        path.addRoundedRect(track, 9, 9)
-        p.fillPath(path, t.color("accent") if on else t.color("line"))
-        if self.hasFocus():
-            p.setPen(QPen(t.color("accent"), 1.2))
-            p.drawRoundedRect(track.adjusted(-1, -1, 1, 1), 10, 10)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#FFFFFF") if on or t.mode == "light" else t.color("fog"))
-        p.drawEllipse(QPointF(track.right() - 9 if on else track.left() + 9, track.center().y()), 6.2, 6.2)
-        p.setFont(t.font("ui", 13))
-        p.setPen(t.color("chalk"))
-        p.drawText(QRectF(46, 0, self.width() - 46, self.height()), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        track = QRectF(0, (self.height() - self.TRACK_H) // 2, self.TRACK_W, self.TRACK_H)
+        inset = (self.TRACK_H - self.KNOB) // 2
+        if on:
+            fill(p, track.x(), track.y(), track.width(), track.height(), t.color("invert"))
+        else:
+            frame(p, track, t.color("ink" if self.underMouse() else "ink-3"))
+        knob_x = track.right() - inset - self.KNOB if on else track.x() + inset
+        fill(p, knob_x, track.y() + inset, self.KNOB, self.KNOB, t.color("bg" if on else "ink-3"))
+        if self.hasFocus():  # 框住文字：滑块紧贴左边，外面没有地方画
+            paint_focus(p, t, QRectF(self.TEXT_X, 8, self._text_width(), self.height() - 16))
+        p.setFont(t.font("cell"))
+        p.setPen(t.color("ink"))
+        p.drawText(QRectF(self.TEXT_X, 0, self.width() - self.TEXT_X, self.height()), Qt.AlignVCenter | Qt.AlignLeft, self.text())
         p.end()
+
+    def enterEvent(self, event) -> None:  # noqa: N802
+        self.update()
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self.update()
 
 
 class SwatchButton(QAbstractButton):
+    """一种强调色。选中的外面多一圈墨框。"""
+
     def __init__(self, theme: Theme, color: str, name: str) -> None:
         super().__init__()
         self.theme = theme
         self.color = color
         self.setCheckable(True)
         self.setToolTip(name)
+        self.setAccessibleName(name)
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedSize(30, 30)
 
@@ -257,10 +300,8 @@ class SwatchButton(QAbstractButton):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        c = QPointF(15, 15)
-        p.fillPath(hex_path(c, 10), QColor(self.theme.accent_for(self.color)))
+        box = QRectF(6, 6, 18, 18)
+        p.fillRect(box, self.theme.swatch(self.color))
         if self.isChecked() or self.hasFocus():
-            p.setPen(QPen(self.theme.color("chalk"), 1.6))
-            p.drawPath(hex_path(c, 14))
+            paint_focus(p, self.theme, box)
         p.end()

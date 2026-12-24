@@ -9,12 +9,14 @@ from __future__ import annotations
 
 from typing import Callable
 
-from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFontMetrics, QPainter
+from PySide6.QtCore import QPoint, QRect, QRectF, QSize, QTimer
+from PySide6.QtGui import QCursor, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from hexaram.ui.ingame.panel import GAP, HudPanel
 from hexaram.ui.theme import Theme
+from hexaram.ui.theme.shapes import fill
+from hexaram.ui.widgets.basic import paint_text
 
 USAGE = "移到要说的那句上，松开就发；移开就不发"
 EMPTY = "还没有短语。在「设置 → 通用 → 快捷发话」里写几句"
@@ -25,7 +27,7 @@ FOLLOW_MS = 15
 class PhraseList(QWidget):
     """一句一行，鼠标指着的那句垫一块强调色。"""
 
-    ROW_H, PAD, PX = 30, 10, 14
+    ROW_H, PAD = 30, 10
 
     def __init__(self, theme: Theme) -> None:
         super().__init__()
@@ -52,19 +54,11 @@ class PhraseList(QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        font = t.font("ui", self.PX)
-        room = self.width() - 2 * self.PAD
         for i, phrase in enumerate(self.phrases):
             row = QRectF(0, i * self.ROW_H, self.width(), self.ROW_H)
             if i == self.marked:
-                p.setPen(Qt.NoPen)
-                p.setBrush(t.color("accent"))
-                p.drawRoundedRect(row.adjusted(0, 1, 0, -1), 6, 6)
-            p.setPen(QColor(t.on_accent()) if i == self.marked else t.color("chalk"))
-            p.setFont(font)
-            p.drawText(row.adjusted(self.PAD, 0, -self.PAD, 0), Qt.AlignLeft | Qt.AlignVCenter,
-                       QFontMetrics(font).elidedText(phrase, Qt.ElideRight, room))
+                fill(p, row.x(), row.y(), row.width(), row.height(), t.color("tile"))
+            paint_text(p, t, row.adjusted(self.PAD, 0, -self.PAD, 0), phrase, "cell", "tile-ink" if i == self.marked else "ink")
         p.end()
 
 
@@ -96,7 +90,7 @@ class ChatHud(HudPanel):
         self.on_point, self.mouse = on_point, mouse
         self.title.setText("发给队友")
         self.phrases = PhraseList(theme)
-        self.note = self._label(12, "fog")
+        self.note = self._label("note", "ink-2")
         self.lay.addWidget(self.phrases)
         self.lay.addWidget(self.note)
         self._start: QPoint | None = None  # 打开时鼠标在哪；动过以后是空的

@@ -37,13 +37,14 @@ def _run(checks: dict[str, object]) -> None:
     from hexaram.services.controller import Controller
     from hexaram.ui.ingame.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
+    from hexaram.ui.theme.fonts import MONO, SANS
     from hexaram.ui.window import MainWindow
 
     app = QApplication.instance() or QApplication([sys.argv[0]])
     theme = Theme.create()
     theme.apply(app)
     checks["platform"] = app.platformName()
-    checks["font_kai"] = theme.fonts.kai == "HexAram Kai"
+    checks["fonts"] = (theme.fonts.sans, theme.fonts.mono) == (SANS, MONO)
     _check_image_plugins(checks)
 
     settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, auto_update_app=False, ocr_backend="none")
@@ -112,7 +113,7 @@ def _check_image_plugins(checks: dict[str, object]) -> None:
     probe.fill(0x3366AA)
     probe.save(str(jpg), "JPG")
     checks["jpeg_plugin"] = not QImage(str(jpg)).isNull()
-    checks["svg"] = not QImage(str(ASSETS / "chevron.svg")).isNull()
+    checks["svg"] = not QImage(str(ASSETS / "chevron-light.svg")).isNull()
 
 
 def _check_hud(checks: dict[str, object], controller, theme, icons) -> None:

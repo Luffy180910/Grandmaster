@@ -8,16 +8,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Sequence
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtCore import QRectF
+from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy
 
 from hexaram.data.icon_urls import champion_icon_url
 from hexaram.services.players import PlayerRow
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
+from hexaram.ui.theme.shapes import fill, frame
 from hexaram.ui.widgets.basic import paint_text
-from hexaram.ui.widgets.icons import IconWidget, paint_hex_icon
+from hexaram.ui.widgets.icons import IconWidget, paint_icon
 from hexaram.ui.wording import champion_record_text, kda_text, player_text, record_text
 
 
@@ -27,25 +28,24 @@ class PlayerLine:
     hero: str  # 这一局用的英雄叫什么；还没定下来时为空
 
 
-def marks_width(count: int, size: float, gap: float) -> float:
+def marks_width(count: int, size: int, gap: int) -> int:
     return count * size + max(0, count - 1) * gap
 
 
-def paint_marks(p: QPainter, theme: Theme, x: float, cy: float, marks: Sequence[bool], size: float, gap: float) -> None:
+def paint_marks(p: QPainter, theme: Theme, x: float, y: float, marks: Sequence[bool], size: int, gap: int) -> None:
+    """一排输赢，左上角在 (x, y)。"""
     for i, won in enumerate(marks):
-        box = QRectF(x + i * (size + gap), cy - size / 2, size, size)
+        at = x + i * (size + gap)
         if won:
-            p.fillRect(box, theme.color("chalk"))
+            fill(p, at, y, size, size, theme.color("ink"))
         else:
-            p.setPen(QPen(theme.color("dim"), 1))
-            p.setBrush(Qt.NoBrush)
-            p.drawRect(box.adjusted(0.5, 0.5, -0.5, -0.5))
+            frame(p, QRectF(at, y, size, size), theme.color("ink-3"))
 
 
 class _Players(IconWidget):
-    """两种列表共用：放几行、画头像、画一段放不下就省略的字。"""
+    """两种列表共用：放几行、画头像。"""
 
-    ROW_H, ICON_R, TOP = 30, 11, 0
+    ROW_H, FACE, TOP = 30, 22, 0
 
     def __init__(self, theme: Theme, icons: IconCache | None) -> None:
         super().__init__(theme, icons)
@@ -57,13 +57,9 @@ class _Players(IconWidget):
         self.setFixedHeight(self.TOP + len(lines) * self.ROW_H)
         self.update()
 
-    def _icon(self, p: QPainter, line: PlayerLine, y: float) -> None:
-        r, url = self.ICON_R, champion_icon_url(line.row.champion) if line.row.champion else ""
-        paint_hex_icon(p, self.theme, self.icons, url, QPointF(r + 2, y + self.ROW_H / 2), r, line.hero, zoom=1.1)
-
-    def _text(self, p: QPainter, box: QRectF, text: str, px: int, color: str, bold: bool = False,
-              right: bool = False) -> None:
-        paint_text(p, self.theme, box, text, px, color, bold, right)
+    def _face(self, p: QPainter, line: PlayerLine, y: float) -> None:
+        url = champion_icon_url(line.row.champion) if line.row.champion else ""
+        paint_icon(p, self.theme, self.icons, url, QRectF(0, y + (self.ROW_H - self.FACE) // 2, self.FACE, self.FACE), line.hero)
 
 
 class PlayerList(_Players):
@@ -74,41 +70,40 @@ class PlayerList(_Players):
     def __init__(self, theme: Theme, icons: IconCache | None, roomy: bool = False) -> None:
         super().__init__(theme, icons)
         self.roomy = roomy
-        self.ROW_H, self.ICON_R = (44, 15) if roomy else (30, 11)
+        self.ROW_H, self.FACE = (46, 32) if roomy else (30, 22)
+        self.left = self.FACE + 10
 
     def record_room(self) -> int:
         """右边（分成两行时是下面）写战绩的地方有多宽。"""
-        left = 2 * self.ICON_R + 10
-        return self.width() - left if self.roomy else int((self.width() - left) * 0.56)
+        return self.width() - self.left if self.roomy else int((self.width() - self.left) * 0.56)
 
     def paintEvent(self, event) -> None:  # noqa: N802
+        t, w, left, room = self.theme, self.width(), self.left, self.record_room()
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        left, room = 2 * self.ICON_R + 10, self.record_room()
         for i, line in enumerate(self.lines):
             y, row = i * self.ROW_H, line.row
-            self._icon(p, line, y)
+            self._face(p, line, y)
             name, record = player_text(row), record_text(row, short=True)
-            color = "chalk" if row.name else "dim"
-            quiet = "chalk" if row.form is not None and row.form.mayhem else "fog"
+            color = "ink" if row.name else "fig-cap-ink"
+            told = "ink" if row.form is not None and row.form.mayhem else "ink-2"
             if not self.roomy:
-                name_w = self.width() - left - (room if record else 0)
-                self._text(p, QRectF(left, y, name_w - 6, self.ROW_H), name, 13, color)
-                self._text(p, QRectF(self.width() - room, y, room, self.ROW_H), record, 12, quiet, right=True)
+                name_w = w - left - (room if record else 0)
+                paint_text(p, t, QRectF(left, y, name_w - 6, self.ROW_H), name, "note", color)
+                paint_text(p, t, QRectF(w - room, y, room, self.ROW_H), record, "small", told, right=True)
                 continue
-            marks = row.form.marks if row.form is not None and self.width() >= self.MARKS_W else ()
+            marks = row.form.marks if row.form is not None and w >= self.MARKS_W else ()
             marks_w = marks_width(len(marks), self.MARK, self.MARK_GAP)
-            paint_marks(p, self.theme, self.width() - marks_w, y + 14, marks, self.MARK, self.MARK_GAP)
-            name_h = 24 if record else self.ROW_H
-            self._text(p, QRectF(left, y + (3 if record else 0), self.width() - left - marks_w - 8, name_h), name, 13, color, True)
-            self._text(p, QRectF(left, y + 22, room, 20), record, 12, quiet)
+            paint_marks(p, t, w - marks_w, y + 11, marks, self.MARK, self.MARK_GAP)
+            name_box = QRectF(left, y + (4 if record else 0), w - left - marks_w - 8, 22 if record else self.ROW_H)
+            paint_text(p, t, name_box, name, "note", color, weight=600)
+            paint_text(p, t, QRectF(left, y + 24, room, 18), record, "small", told)
         p.end()
 
 
 class PlayerTable(_Players):
     """页面里的一列：标题在上面，每人三行字。"""
 
-    ROW_H, ICON_R, TOP = 74, 21, 36
+    ROW_H, FACE, TOP = 76, 44, 34
     LEFT, MARK, MARK_GAP, MARKS_W = 58, 8, 3, 116
 
     def __init__(self, theme: Theme, icons: IconCache | None, title: str) -> None:
@@ -117,28 +112,28 @@ class PlayerTable(_Players):
         self.setMinimumWidth(self.LEFT + 270)
 
     def record_width(self, line: PlayerLine) -> int:
-        return QFontMetrics(self.theme.font("ui", 14, QFont.DemiBold)).horizontalAdvance(record_text(line.row)) + 2
+        return QFontMetrics(self.theme.font("strong")).horizontalAdvance(record_text(line.row)) + 2
 
     def paintEvent(self, event) -> None:  # noqa: N802
         t, w = self.theme, self.width()
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        self._text(p, QRectF(0, 0, w, self.TOP - 6), self.title, 15, "chalk", True)
+        paint_text(p, t, QRectF(0, 0, w, self.TOP - 10), self.title, "section-label", "ink")
         for i, line in enumerate(self.lines):
             y, row = self.TOP + i * self.ROW_H, line.row
-            p.setPen(QPen(t.color("hair"), 1))
-            p.drawLine(QPointF(0, y - 0.5), QPointF(w, y - 0.5))
-            self._icon(p, line, y)
+            fill(p, 0, y, w, 1, t.color("line-soft"))
+            self._face(p, line, y)
             record_w = self.record_width(line)
             text_h = 22 if row.form is not None else self.ROW_H - 18  # 没有战绩的只有一行，放在中间
-            self._text(p, QRectF(self.LEFT, y + 9, w - self.LEFT - record_w - 10, text_h), player_text(row), 14,
-                       "chalk" if row.name else "dim")
-            self._text(p, QRectF(w - record_w, y + 9, record_w, text_h), record_text(row), 14,
-                       "chalk" if row.form is not None and row.form.mayhem else "fog", row.form is not None, True)
+            paint_text(p, t, QRectF(self.LEFT, y + 10, w - self.LEFT - record_w - 10, text_h), player_text(row), "cell",
+                       "ink" if row.name else "fig-cap-ink")
+            paint_text(p, t, QRectF(w - record_w, y + 10, record_w, text_h), record_text(row), "strong",
+                       "ink" if row.form is not None and row.form.mayhem else "ink-2",
+                       weight=600 if row.form is not None else 400, right=True)
             if row.form is None:
                 continue
-            self._text(p, QRectF(self.LEFT, y + 30, w - self.LEFT - self.MARKS_W, 18), kda_text(row.form), 12, "fog")
+            paint_text(p, t, QRectF(self.LEFT, y + 31, w - self.LEFT - self.MARKS_W, 18), kda_text(row.form), "small", "ink-2")
             marks_w = marks_width(len(row.form.marks), self.MARK, self.MARK_GAP)
-            paint_marks(p, t, w - marks_w, y + 40, row.form.marks, self.MARK, self.MARK_GAP)
-            self._text(p, QRectF(self.LEFT, y + 48, w - self.LEFT, 18), champion_record_text(row.form, line.hero), 12, "dim")
+            paint_marks(p, t, w - marks_w, y + 37, row.form.marks, self.MARK, self.MARK_GAP)
+            paint_text(p, t, QRectF(self.LEFT, y + 49, w - self.LEFT, 18), champion_record_text(row.form, line.hero),
+                       "small", "fig-cap-ink")
         p.end()

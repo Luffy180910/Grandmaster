@@ -36,14 +36,9 @@ def is_trial(version: str | None = None) -> bool:
     return TRIAL_MARK in (app_version() if version is None else version)
 
 
-def for_testing() -> bool:
-    """只给作者试的东西能不能出现：试用版，或者从源码运行。"""
-    return is_trial() or app_version() == FROM_SOURCE
-
-
-def version_text() -> str:
-    """侧栏上的短写法：v0.21.30、试用 131、源码运行。"""
-    version = app_version()
+def version_text(version: str | None = None) -> str:
+    """侧栏上的短写法：v0.21.30、试用 131、源码运行。不给就是现在运行的版本。"""
+    version = version or app_version()
     if version == FROM_SOURCE:
         return "源码运行"
     return f"试用 {version.partition(TRIAL_MARK)[2]}" if is_trial(version) else f"v{version}"

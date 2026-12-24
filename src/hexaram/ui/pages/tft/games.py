@@ -5,21 +5,22 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout
 
 from hexaram.engine.tft_review import AugmentRecord, Review, augment_records, record, reviews
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.tft.common import TftPage
-from hexaram.ui.widgets.basic import Toggle, clear_layout, label, link_button
+from hexaram.ui.widgets.basic import Toggle, button, clear_layout, label, link_button
+from hexaram.ui.widgets.blank import Blank
 from hexaram.ui.widgets.tft.games import AugmentScore, GameCard
-from hexaram.ui.widgets.tft.table import PAD, GroupLabel
+from hexaram.ui.widgets.tft.table import GroupLabel
 
 SOLO = (0, 1090, 1100)  # 匹配和排位才算平均名次；双人、狂暴模式的名次不是一回事
 PAGE = 20
 MAX_AUGMENTS = 12
 WHAT = ("打开右上角的开关以后，局中会读选海克斯界面上的三个名字，和你自己每个回合的金币、等级、血量，"
-        "再从云顶客户端读你自己的战绩，打完在这里看。"
-        "记录只存在这台电脑上，不上传，别人的名字和阵容不会存；游戏里不会弹任何提示。")
+        "再从云顶客户端读你自己的战绩，打完在这里看。")
+PRIVATE = "记录只存在这台电脑上，不上传，别人的名字和阵容不会存；游戏里不会弹任何提示。"
 NOTE = ("海克斯的好坏要自己打很多局才看得出来：20 局的平均名次，误差还有 1 名左右。"
         "选了哪张是按卡消失前鼠标的位置猜的，猜错了点一下对的那张。"
         "点开一局看每个回合的金币、等级、血量，鼠标移上去看数字。选秀时画面上没有金币和等级，切出游戏的时候记不到，都会空着。")
@@ -38,11 +39,8 @@ class TftGamesPage(TftPage):
         self.toggle.toggled.connect(self.c.journal.set_enabled)
         self.add_head(self.verdict, self.toggle)
         self.state = label("", "faint")
-        self.btn_reload = link_button("重新读战绩")
-        self.btn_reload.clicked.connect(self.c.journal.read_history)
-        self.btn_clear = QPushButton("清空记录")
-        self.btn_clear.setProperty("kind", "link")
-        self.btn_clear.clicked.connect(self._clear)
+        self.btn_reload = link_button("重新读战绩", self.c.journal.read_history)
+        self.btn_clear = link_button("清空记录", self._clear)
         bar = QHBoxLayout()
         bar.setSpacing(18)
         bar.addWidget(self.state)
@@ -51,8 +49,9 @@ class TftGamesPage(TftPage):
         bar.addWidget(self.btn_clear)
         self.body.addLayout(bar)
         self.body.addLayout(self.groups)
-        self.btn_more = QPushButton(f"再看 {PAGE} 局")
-        self.btn_more.clicked.connect(self._more)
+        self.blank = Blank(self.theme, PRIVATE)
+        self.body.addWidget(self.blank)
+        self.btn_more = button(f"再看 {PAGE} 局", self._more)
         more = QHBoxLayout()
         more.addWidget(self.btn_more)
         more.addStretch(1)
@@ -76,6 +75,7 @@ class TftGamesPage(TftPage):
         self.btn_clear.setVisible(bool(games))
         self.btn_more.setVisible(len(games) > self.shown)
         self.note.setVisible(bool(games))
+        self.blank.setVisible(not games)
         if not games:
             self.verdict.set_placeholder("还没有对局记录" if self.c.settings.tft_record else "可以记录自己的云顶对局", WHAT)
             return
@@ -107,9 +107,8 @@ class TftGamesPage(TftPage):
     def _show_augments(self, found: list[AugmentRecord]) -> None:
         """选得多的在前：选过一两局的名次再好也说明不了什么。"""
         grid = QGridLayout()
-        grid.setContentsMargins(PAD, 0, 0, 0)
-        grid.setHorizontalSpacing(28)
-        grid.setVerticalSpacing(12)
+        grid.setHorizontalSpacing(36)
+        grid.setVerticalSpacing(16)
         shown = sorted(found, key=lambda r: (not r.enough, -r.gain if r.enough else -r.games, r.avg))[:MAX_AUGMENTS]
         for col in (0, 1):
             grid.setColumnStretch(col, 1)
@@ -117,7 +116,7 @@ class TftGamesPage(TftPage):
         self.scores = [AugmentScore(self.theme, self.icons, catalog, r) for r in shown]
         for i, w in enumerate(self.scores):
             grid.addWidget(w, i // 2, i % 2)
-        self.add_group(GroupLabel(self.theme, [f"{len(found)} 个"], title="选过的"), grid)
+        self.add_group(GroupLabel(self.theme, [f"{len(found)} 个"], title="选过的"), grid, spare=18)
 
     def show_client(self) -> None:
         """云顶客户端开了或关了：只改状态那一行，不用重排整页。"""
