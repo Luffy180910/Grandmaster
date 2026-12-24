@@ -3,7 +3,8 @@
 release.yml 里用，环境变量 GH_TOKEN 要能改 Release：
   python packaging/trial_line.py previous <releases 目录>             打包前：拿来上一个试用版，和它比着生成增量包
   python packaging/trial_line.py publish <releases 目录> <版本号> <说明>  打好以后：传上去
-  python packaging/trial_line.py follow <releases 目录> <版本号>        发了正式版以后：把它接在试用版后面
+  python packaging/trial_line.py follow <releases 目录> <版本号>        发了正式版以后：把它接在试用版后面。
+                                                                演练时加上 --dry-run，做出增量包、试装一遍，但不上传
 
 所有试用版放在同一个标成「预发布」的 Release 里（标签 trial-build）。普通使用者的软件只看最新的正式版，看不到它。
 里面的清单是一条线：正式版 → 试用版 → 试用版 → … → 下一个正式版，每个增量包都是和前一个比着做的，所以试用的人
@@ -145,7 +146,7 @@ def publish(github: TrialRelease, releases: Path, version: str, notes: str) -> s
     return f"试用版 {version} 已经发布，打开了试用开关的人点「检查更新」就能装上"
 
 
-def follow(github: TrialRelease, releases: Path, version: str) -> str:
+def follow(github: TrialRelease, releases: Path, version: str, dry_run: bool = False) -> str:
     entries, assets = github.line()
     latest = tip(entries)
     if latest is None or not is_trial(latest["Version"]):
@@ -159,6 +160,8 @@ def follow(github: TrialRelease, releases: Path, version: str) -> str:
         subprocess.run(["vpk", "delta", "generate", "--base", str(base), "--new", str(releases / full["FileName"]),
                         "--output", str(delta)], check=True, timeout=600)
         said = check_delta.compare(base, delta, releases / full["FileName"])
+        if dry_run:
+            return f"试过了，可以接在试用版 {latest['Version']} 后面。{said}"
         github.publish([full, delta_entry(full, delta), *older_deltas(entries)], [releases / full["FileName"], delta],
                        f"试用版（现在和正式版 v{version} 一样）", f"试用过的改动已经在正式版 v{version} 里了。")
     return f"正式版 {version} 接在试用版 {latest['Version']} 后面。{said}"
@@ -178,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("releases", type=Path)
     ap.add_argument("version", nargs="?", default="")
     ap.add_argument("notes", nargs="?", type=Path)
+    ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     github = TrialRelease(os.environ.get("GH_TOKEN", ""))
     try:
@@ -186,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.what == "publish":
             log(publish(github, args.releases, args.version, args.notes.read_text(encoding="utf-8") if args.notes else ""))
         else:
-            log(follow(github, args.releases, args.version))
+            log(follow(github, args.releases, args.version, args.dry_run))
     except (RuntimeError, OSError, KeyError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         log(f"::error::试用版没弄好：{exc}")
         return 1

@@ -106,6 +106,8 @@ def test_released_changes_join_the_line(world, line, tmp_path):
     folder = line.fresh()
     pack(folder, NEXT)
     line.new = folder / full(NEXT)
+    code, out = line("follow", folder, NEXT, "--dry-run")  # 演练：做出来试装一遍，不上传
+    assert code == 0 and "可以接在" in out and world.trial_feed()[0] == (T2, "Full")
     code, out = line("follow", folder, NEXT)
     assert code == 0 and "文件全部一致" in out and line.generated == [full(T2), full(NEXT)]
     assert world.trial_feed() == [(NEXT, "Full"), (NEXT, "Delta"), (T2, "Delta"), (T1, "Delta")]
