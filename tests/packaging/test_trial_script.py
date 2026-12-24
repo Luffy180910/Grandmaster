@@ -21,9 +21,9 @@ def clone(tmp_path):
     origin = tmp_path / "origin.git"
     run(tmp_path, "git", "init", "-q", "--bare", "-b", "main", str(origin))
 
-    def make(name):
+    def make(name, *options):
         folder = tmp_path / name
-        run(tmp_path, "git", "clone", "-q", str(origin), str(folder))
+        run(tmp_path, "git", "clone", "-q", *options, origin.as_uri(), str(folder))
         run(folder, "git", "config", "user.name", "t")
         run(folder, "git", "config", "user.email", "t@t")
 
@@ -48,14 +48,14 @@ def clone(tmp_path):
 
 
 def test_changes_from_several_chats_are_kept(clone):
-    one, two = clone("one"), clone("two")
+    one, two = clone("one"), clone("two", "--single-branch")  # 第二个只拉了 main，也要看得到 trial
     script = str(ROOT / "tools" / "trial.sh")
     one.save("feat/one", "one.txt", "x")
     assert "已经推送到 trial" in one("bash", script)
     two.save("feat/two", "two.txt", "x")
     two("bash", script)
-    two("git", "fetch", "-q")
-    files = two("git", "ls-tree", "--name-only", "origin/trial").split()
+    one("git", "fetch", "-q")
+    files = one("git", "ls-tree", "--name-only", "origin/trial").split()
     assert files == ["a.txt", "one.txt", "two.txt"]
     assert two("git", "branch", "--show-current").strip() == "feat/two"  # 手上的分支和文件不动
     assert not (two.folder / "one.txt").exists() and two("git", "worktree", "list").count("\n") == 1

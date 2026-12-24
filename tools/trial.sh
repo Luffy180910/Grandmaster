@@ -5,8 +5,14 @@
 set -euo pipefail
 branch=${1:-$(git branch --show-current)}
 [ -n "$branch" ] && [ "$branch" != trial ] || { echo "要在改动所在的分支上运行，或者写上分支名" >&2; exit 1; }
-git fetch -q origin
-start=$(git rev-parse -q --verify origin/trial || git rev-parse origin/main)
+# 写明要哪两个分支：有的仓库副本只拉了 main，直接 git fetch 看不到别的对话推上去的 trial
+git fetch -q origin +refs/heads/main:refs/remotes/origin/main
+if git ls-remote --exit-code --heads origin trial > /dev/null; then
+  git fetch -q origin +refs/heads/trial:refs/remotes/origin/trial
+  start=origin/trial
+else
+  start=origin/main
+fi
 tmp=$(mktemp -d)
 trap 'git worktree remove --force "$tmp" 2>/dev/null || true' EXIT
 git worktree add -q --detach "$tmp" "$start"
