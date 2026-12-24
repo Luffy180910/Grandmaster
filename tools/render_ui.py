@@ -131,7 +131,7 @@ def made_up_players(ds) -> tuple[tuple, dict]:
 
     dice = random.Random(11)
     heroes = [max(ds.champions.values(), key=lambda c: len(c.name)).id, *dice.sample(sorted(ds.champions), 8)]
-    names = ["今晚一定早睡", "雪人别冲了我害怕冲不动了", "小明", "嚎哭深渊老住户", "WWWWWWWWWWWWWWWW", "上单教父", "路人甲", "", "丢雪球的"]
+    names = ["今晚一定早睡", "雪人别冲了我害怕冲不动了", "小明", "嚎哭深渊老住户", "冰雪节摸鱼冠军", "上单教父", "路人甲", "", "丢雪球的"]
     states = [DONE, DONE, PRIVATE, DONE, DONE, DONE, FAILED, READING, DONE]
     seats, found = [], {}
     for i, (hero, name, state) in enumerate(zip(heroes, names, states)):

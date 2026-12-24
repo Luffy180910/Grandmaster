@@ -17,25 +17,30 @@
 |---|---|---|
 | `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
 | `ui/` | `window` 拼装；`modes` 两个模式各有哪些页面；`pages/` 一页一个文件，`widgets/` 自绘控件，两处都按模式分成 `aram/`（大乱斗）和 `tft/`（云顶），共用的放在外层；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
-| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`my_record` 什么时候读自己的海斗战绩；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
-| `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`tft` 云顶阵容排行、弈子带装、装备强度、`tft_augments` 云顶海克斯按给什么分组 | 纯 Python |
+| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`my_record` 什么时候读自己的海斗战绩；`players` 查这一局的队友和对手；`quick_chat` 快捷发话；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
+| `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`players` 队友和对手最近打得怎么样、`tft` 云顶阵容排行、弈子带装、装备强度、`tft_augments` 云顶海克斯按给什么分组 | 纯 Python |
 | `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
-| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只读 GET**，唯一的例外是 `LcuClient.accept_ready_check`（第 3 节第 1 条） |
-| `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`Dataset`、`my_games` 自己的海斗对局、图标地址规则 | 纯 Python + requests |
+| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只读 GET**，只有两个例外：`LcuClient.accept_ready_check` 和 `LcuClient.say_in_champ_select`（第 3 节第 1 条） |
+| `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`Dataset`、`match_history` 战绩原文怎么读、`my_games` 自己的海斗对局、`players` 别人最近的对局（只在内存里）、图标地址规则 | 纯 Python + requests |
 | `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的 | 同上 |
-| `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey`、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
+| `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey`、`chat_keys` 快捷发话的按键、`typist` 替玩家打字（只有这里会模拟按键）、`elevation` 管理员身份、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
 | `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
 
 其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`release_plan.py` 算版本号和更新说明，`check_delta.py` 试装增量包，`trial_line.py` 发试用版，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`changes/` 每个改动一个更新说明；`tools/trial.sh` 把一个分支做成试用版；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
 
 ## 3. 不能碰的线
 
-1. **只读，唯一的例外是自动接受对局**：只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不模拟键鼠、不自动选人或选海克斯。
+1. **只读，只有两个例外：自动接受对局、快捷发话**：其余只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不装键盘钩子、不模拟鼠标、不自动选人或选海克斯。模拟键盘只有快捷发话打字这一处。
    - 自动接受（`services/game_watcher.py`，设置 `auto_accept`）是作者 2026-12 同意加的，国服真机上用过，有效。规则上是灰色的（见 README「合规说明」），所以这几条不要改：默认关闭，升级也不能替人打开；自己点过接受或拒绝的以自己点的为准；开关旁边写明账号风险。
    - 找到对局就直接接受，没有倒数和取消：v0.19 有过一个倒数小窗，作者用过以后觉得挡画面，2026-12-24 要求去掉，不要再加回来。
    - 不要加随机延迟之类装成真人的做法，也不要在它前后接自动排队、自动选人：连起来就是挂机。
-   - 发出去的只有 `/lol-matchmaking/v1/ready-check/accept` 这一个请求，`tests/test_architecture.py` 会检查。要加别的写操作，先问作者。
-2. **不查别人**：没有作者明确同意，不做队友战绩查询；不保存其他玩家的身份信息；不批量抓取腾讯的非公开接口。
+   - 快捷发话（`services/quick_chat.py`，设置 `quick_chat`）是作者 2026-12-24 同意加的：对局里替玩家把短语打进聊天框，选人时交给客户端发。没查到有人因此被封，官方也没说过允许，所以这几条不要改：默认关闭，升级也不能替人打开；玩家按一下数字只发一句，两句之间至少隔 2 秒；不做连发、定时发、按局势自动发；不加随机停顿之类装成真人的做法；短语里不带队友和对手的战绩；设置里写明账号风险。
+   - 会模拟按键的只有 `system/typist.py`，只有 `services/quick_chat.py` 能用它。占用按键用系统的热键登记，只在英雄联盟的窗口在最前面、正在选人或者对局中的时候占用，用完就还。不要打开游戏的进程，也不要往游戏窗口发消息。
+   - 发给客户端的只有两个请求：`/lol-matchmaking/v1/ready-check/accept` 和选人聊天的 `/lol-chat/v1/conversations/<选人的那个>/messages`。这几条 `tests/test_architecture.py` 都会检查。要加别的写操作，先问作者。
+2. **只查这一局里的人，查完就忘**：队友和对手的战绩（`services/players.py`，设置 `lookup_players`）是作者 2026-12-24 同意加的，默认关闭。只在海克斯大乱斗里查正在打的这一局的人，一个人查一次；离开这一局就从内存里清掉，不写文件、不进日志、不上传、不发到聊天里。
+   - 名字被游戏藏起来的（`nameVisibilityType` 是 `HIDDEN`）、设成不公开战绩的（`privacy` 是 `PRIVATE`）不查。选人接口里另有一个打乱过的编号 `obfuscatedPuuid`，别的工具会拿它还原出是谁，我们不做：Riot 明确禁止识别被游戏藏起来的玩家。
+   - 不给队友和对手打分、排高低，也不写「坑」「躺」这类话：只数局数、胜场和杀人数。
+   - 不做输入名字查任何人、不存「遇到过谁」，不批量抓取腾讯的非公开接口。要做先问作者。
 3. **数据协议**：aramhex-data 不可商用，分发时保留署名和协议文件（`packaging/bundle_data.py` 已处理）。
 4. **云顶不做局内提示**：Riot 允许开局前就定好的固定推荐，不允许随局内情况变化的建议，也不能追踪对手；它的说法是「先自己打，打完再分析」。所以局中只能读屏记下自己选过的海克斯（`tft_record`，默认关闭），打完在「对局」页看。局中不要加悬浮面板、强度提示或「现在该拿什么」，不要读对手的盘面。
 5. **仓库是公开的**：不提交版权图片（作者头像只在本机设置里选；英雄头像、海克斯和装备图标只在打包时下载进安装包；带官方图标的截图也不提交）、密钥和个人信息。
@@ -63,6 +68,16 @@
   - 连上客户端读一次，每打完一局海斗读一次，没出现就隔一会儿再看，最多四次。不要改成定时读，也不要每次打开页面就读。
   - 一个人的对局很少，20 局的胜率光靠运气就能上下差 22 个百分点：只列局数和胜率，不评档位、不用红绿色，不到 20 局的写成灰色。海克斯和「同样的英雄拿它」大家的胜率比，不和它的总胜率比。
   - 海克斯编号和我们的数据是同一套（2026-12-24 和客户端的名单对过，237 个编号、名字都一样）。
+- **队友和对手的战绩**（`game/lcu/seats.py`、`data/players.py`、`engine/players.py`、`services/players.py`）：
+  - 是谁：选人时看选人会话的 `myTeam`（只有队友，看不到对面），进了加载界面看 `/lol-gameflow/v1/session` 的 `teamOne`、`teamTwo`。刚进去时可能还不全，所以加载时每次都读，游戏里的接口有回应以后就不读了。
+  - 每个人两个请求：`/lol-summoner/v2/summoners/puuid/<编号>`（名字、公不公开）、`/lol-match-history/v1/products/lol/<编号>/matches?begIndex=0&endIndex=19`。没查到隔 3 秒、8 秒再试，之后写「没查到」。
+  - 有海斗就只数海斗，一局都没有才数别的模式，并且写明。十几局的胜率光靠运气能差二三十个百分点，页面上写清楚这一点，不用红绿色。
+  - 加载界面的面板只放在十张卡的两边（`ui/ingame/loading.py`）。卡片总宽按窗口高度的 1.2 倍估的，**还没有在真机上核对**。
+- **快捷发话**（`system/chat_keys.py`、`system/typist.py`）：
+  - 游戏的聊天框不能粘贴，只能用 `SendInput` 送字：回车打开、整句话一次送进去、再回车。中文、标点、表情都试过。
+  - 数字键在按住 `~` 的时候要占用，不然按 1 会用掉一号格的装备；松开以后等数字键抬起来才还，不然还按着的数字会接着传给游戏。
+  - 游戏是管理员身份、助手不是的时候，登记热键不会报错，但按了收不到，按键直接进游戏，打的字也被悄悄丢掉（`Ctrl+Alt+B` 这些热键也一样）。所以国服要用管理员身份打开助手，设置里有按钮。这些是在 Windows 测试机上真的按出来的，见 `tests/system/test_chat_on_windows.py`。
+  - 用管理员身份重新打开时，先让出「只能开一个」的位置，下载好的新版本这次先不装。
 - **云顶资料**（`data/tft/`）：弈子、羁绊、装备、海克斯（强化符文），来自国服官网资料站公开的静态文件，打包时放进安装包，不提交到仓库。
   - 同一个弈子在不同来源里编号写法不同（`DA_Ahri19` / `DA_19_Ahri`），查找一律用 `Catalog.unit()` 这类方法，不要直接拿编号当字典键。
   - 海克斯的名字官网有时比游戏慢几天（游戏里已经是「Drop」，官网还写「节拍」），读屏会认不出来，所以再按编号对照 Riot 公开的静态资料（Data Dragon），不一样的记在 `Augment.aka`，识别和搜索两个都认（`data/tft/game_names.py`）。显示只用官网的：2026-12-23 两份差 4 个，哪份对说不准。
@@ -125,7 +140,8 @@ hexaram tft comps                                    # 云顶阵容排行；item
 - 海克斯图标（两个模式都是）是浅色线条，要放在深色底上（`HexIcon` 的 `rarity:`）。
 - 正在下载、没下载下来、搜不到时，用 `Verdict.set_placeholder` 写清楚现在是什么情况、可以怎么做，不要停在「正在读取」。
 - 颜色只从 `theme.color()` 取，深浅两套配色都在 `theme.py`，正文对比度不低于 4.5（有测试）。麦秆黄只表示「推荐」，绿 / 红只表示胜率变高 / 变低，强调色只用在当前位置和按钮。
-- 叠在客户端和游戏画面上的面板用 `theme.hud()`，始终深色。**不要挡东西**：选人面板放在客户端外面，屏幕上放不下时才往里挪；出装面板只在能买装备的时候（开局、阵亡）出现，选海克斯时让开；打别的模式时都不出现。
+- 叠在客户端和游戏画面上的面板用 `theme.hud()`，始终深色。**不要挡东西**：选人面板放在客户端外面，屏幕上放不下时才往里挪；出装面板只在能买装备的时候（开局、阵亡）出现，选海克斯时让开；加载界面的战绩放在十张卡两边，放不下就不显示，进了游戏马上消失；短语面板按住才出来。打别的模式时都不出现（短语面板除外，它不用数据）。
+- 输赢画成小方块，实心是赢、空心是输（`widgets/aram/players.py`），不用红绿色。
 - 控件里不要用 `setFont` 配合切换 `role` 再重新应用样式表，字体会被还原；会变字号的文字把字体写进控件自己的样式表（见 `Verdict.recolor`）。
 - 界面文字写给玩家看：不出现公式、E[X]、「阈值」「初始化」这类词。
 
