@@ -143,7 +143,7 @@ class QuickChat(QObject):
         self.pointed = index
 
     def _on_release(self) -> None:
-        if not self.holding:
+        if not self.holding:  # 按着的时候切走了，面板已经收起：不发
             return
         where, index, lines = self.where, self.pointed, self.lines
         self._close()
@@ -158,7 +158,7 @@ class QuickChat(QObject):
     def _close(self) -> None:
         self._timer.stop()
         if self.where:
-            self.where, self.holding, self.note, self.pointed = "", False, "", -1
+            self.where, self.holding, self.note = "", False, ""
             self.changed.emit()
 
     # ------------------------------------------------------------------ 发

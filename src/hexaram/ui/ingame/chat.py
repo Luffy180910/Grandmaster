@@ -119,7 +119,6 @@ class ChatHud(HudPanel):
 
     def show_note(self, text: str, window: QRect, taken: QRect | None) -> None:
         """没发出去之类的话，不列短语。"""
-        self._timer.stop()
         self.phrases.set_phrases([])
         self.note.setText(text)
         self.setGeometry(note_rect(window, self.fitted(), taken))

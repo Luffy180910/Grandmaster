@@ -96,7 +96,8 @@ def test_the_list_is_there_only_while_the_key_is_held(rig):
     rig.changed.connect(lambda: seen.append((rig.where, rig.holding)))
     keys.open(GAME)
     rig.point(3)
-    keys.cancel()  # 按着的时候切走了：不发
+    keys.cancel()  # 按着的时候切走了：不发，之后再松开也不发
+    keys.release()
     keys.open(GAME)
     assert rig.pointed == -1  # 上一次指着的不算数
     keys.release()  # 没指着哪一句就松开：也不发
@@ -133,6 +134,10 @@ def test_a_late_answer_does_not_interrupt_the_next_choice(rig):
     FakeKeys.made[-1].open(GAME)
     rig._sent.emit(GAME, "游戏不在最前面，没有发")
     assert rig.holding and rig.note == "" and not rig._timer.isActive()
+    FakeKeys.made[-1].release()
+    rig._say(GAME, "上一句没发出去")
+    FakeKeys.made[-1].open(GAME)  # 话还没收起又按住了：到时间不能把短语收掉
+    assert rig.holding and not rig._timer.isActive()
 
 
 def test_one_line_at_a_time_and_a_rest(rig):

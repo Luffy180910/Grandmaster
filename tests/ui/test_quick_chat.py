@@ -79,6 +79,10 @@ def test_point_at_a_line_and_release(app, mouse, monkeypatch):
     app.chat._released.emit()
     assert not panel.isVisible() and not panel.choosing
     assert wait_for(lambda: out == [CHAT_LINES[3]])
+    app.chat._opened.emit(GAME)  # 再打开：上次指着的不留着，指回同一句也算
+    assert panel.phrases.marked == app.chat.pointed == -1
+    mouse.over(3)
+    assert app.chat.pointed == 3
 
 
 def test_a_tap_or_moving_away_sends_nothing(app, mouse, monkeypatch):
@@ -105,15 +109,27 @@ def test_starts_on_nothing_wherever_the_mouse_is(app, mouse):
 
     panel, screen = app.hud.chat, QGuiApplication.primaryScreen().availableGeometry()
     for x in (screen.left(), screen.center().x(), screen.right()):
-        for y in (screen.top(), screen.center().y(), screen.bottom()):
+        for y in (screen.top(), screen.center().y(), screen.bottom() - 100, screen.bottom()):
             type(mouse).at = QPoint(x, y)
             app.chat._opened.emit(GAME)
             assert screen.contains(panel.geometry()), (x, y)
             row = panel.phrases.row_at(y - panel.y() - panel.phrases.y())
-            assert row == -1 or y == screen.top(), (x, y, row)  # 最上面一行像素放不下标题，靠「动了才算」挡住
-            panel.follow()
-            assert app.chat.pointed == -1
+            assert row == -1, (x, y, row)
             app.chat._released.emit()
+
+
+def test_a_small_screen(app, mouse):
+    """放大到 200% 的 1080p 屏幕：上下都放不下，刚打开时鼠标只能压在某一句上，动过才算在挑。"""
+    from PySide6.QtCore import QPoint, QRect
+
+    panel = app.hud.chat
+    type(mouse).at = QPoint(400, 270)
+    panel.open_menu(list(CHAT_LINES), QRect(0, 0, 960, 540))
+    assert QRect(0, 0, 960, 540).contains(panel.geometry()) and panel.geometry().contains(mouse.at)
+    mouse.to(401, 272)
+    assert app.chat.pointed == panel.phrases.marked == -1
+    mouse.to(404, 280)
+    assert app.chat.pointed == panel.phrases.marked >= 0
 
 
 def test_notes_stay_out_of_the_way(app, mouse):
@@ -126,7 +142,7 @@ def test_notes_stay_out_of_the_way(app, mouse):
     app.chat._say(GAME, "说明很长的时候会换好几行，" * 5)
     assert QRect(0, 0, 1600, 900).contains(panel.geometry()) and panel.x() == 16
     assert panel.phrases.isHidden() and panel.rect().contains(panel.note.geometry())
-    build.setGeometry(16, 200, 330, 300)
+    build.setGeometry(16, 200, 330, 420)
     build.show()
     app.chat._say(GAME, "刚发过一句")
     assert not panel.geometry().intersects(build.geometry())  # 出装面板开着，放到它旁边
