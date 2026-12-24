@@ -236,8 +236,8 @@ CNB（cnb.cool）是腾讯的代码托管，不登录就能下载，也能断点
 ### 程序里的更新
 
 - 什么时候查、失败后多久再试在 `services/update_service.py`：查到「已是最新」才记进 `checks.json`；失败后隔 2、10、30 分钟再试，都不行等明天。下好了新版本不算查过，万一退出时没装上，下次打开还能查出来。
-- 怎么下在 `system/updater.py`，依次查 CNB、GitHub 接口、GitHub 的 `releases/latest/download`。打开了试用开关的先查试用版；装着试用版时只跟着试用版走。Velopack 的请求默认没有超时，国内会永远卡在「正在检查」，所以检查和下载都要经过 `run_limited`。
-- CNB 说没有新版本时再问一下 GitHub，每个地址最多等 5 秒：万一哪次没同步成，软件不会一直停在旧版本。GitHub 连不上就以 CNB 的为准，不算失败。
+- 怎么下在 `system/updater.py`，CNB、GitHub 接口、GitHub 的 `releases/latest/download` 同时问，听谁的在 `system/update_ask.py`。打开了试用开关的先听试用版的；装着试用版时只跟着试用版走。Velopack 的请求默认没有超时，国内会永远卡在「正在检查」，所以检查和下载都放在单独的线程里限时等。不要改回一个一个问：接口那条 Velopack 要连着发十来个请求，国内每次都等到超时，v0.26 以前没有新版本时要等十几秒。
+- CNB 说没有新版本时还要听 GitHub 的：万一哪次没同步成，软件不会一直停在旧版本。玩家点的检查最多等到第 3 秒，后台自己查的等到第 20 秒。GitHub 连不上就以 CNB 的为准，不算失败。
 - Velopack 会先试增量包、装不上再下完整包，`AppUpdater.download` 把后面这步换成断点续传（`prefetch_full_package`），断了可以换另一个地址接着下。免安装版（Portable.zip）里没有完整包，第一次更新只能下完整包；Velopack 看到 packages 目录里已有完整包就直接用。
 - 程序只能开一个（`system/single_instance.py`），退出时 `os._exit`，避免后台线程拖住进程导致 Velopack 迟迟不能安装。
 - `tests/system/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了连不上、卡住、国内那份落后、增量包坏了这些情况；`tests/packaging/` 用假的 GitHub 和 CNB 覆盖版本号、试用版和同步。排查使用者的更新问题，先让他点设置里的「复制更新日志」，里面有每个地址的结果。

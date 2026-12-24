@@ -16,8 +16,9 @@ class FakeUpdater:
         self.update = update
         self.calls = []
 
-    def check(self):
+    def check(self, patient=False):
         self.calls.append("check")
+        self.patient = patient
         return self.update
 
     def download(self, upd, progress=None):
@@ -102,7 +103,7 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
         assert "已是最新" in w.sidebar.version_btn.text() and "检查" in w.settings_page.update_text.text()
         assert c.updates._timer.isActive() and c.updates._timer.interval() == 20 * 60 * 60_000  # 一天查一次
 
-        def boom():
+        def boom(patient):
             raise UpdateCheckFailed("国内（CNB）：没查成（os error 111）")
 
         fake.check = boom
@@ -123,7 +124,7 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
         assert c.updates.state["state"] == "idle" and c.updates._timer.interval() == 5 * 60_000
 
         c.game.snapshot = ClientSnapshot()
-        fake.check = lambda: AvailableUpdate("9.9.9", 1000, True, "", object())
+        fake.check = lambda patient: AvailableUpdate("9.9.9", 1000, True, "", object())
         w.sidebar.version_btn.click()  # 点版本号：检查并下载
         assert wait_for(lambda: c.updates.state["state"] == "ready")
         n = len(fake.calls)
@@ -151,7 +152,7 @@ def test_checked_once_a_day(qapp, tmp_path):
     fake = FakeUpdater(None)
     first = make_controller(tmp_path, fake, auto_update_data=False)
     first.updates.start()
-    assert wait_for(lambda: first.updates.state["state"] == "none")
+    assert wait_for(lambda: first.updates.state["state"] == "none") and fake.patient  # 自己查的，多等一会儿
     first.shutdown()
 
     again = make_controller(tmp_path, fake, auto_update_data=False)
@@ -160,7 +161,7 @@ def test_checked_once_a_day(qapp, tmp_path):
     assert fake.calls == ["check"]
     assert 19 * 3600_000 < again.updates._timer.interval() <= 20 * 3600_000  # 一直开着的话，到时间再查
     again.updates.check()  # 手动检查随时可以
-    assert wait_for(lambda: fake.calls == ["check", "check"])
+    assert wait_for(lambda: fake.calls == ["check", "check"]) and not fake.patient  # 玩家点的，要快
     again.shutdown()
 
 
@@ -207,7 +208,7 @@ def test_trial_switch(qapp, tmp_path, monkeypatch):
         def _packages(self):
             return waiting.parent
 
-        def check(self):
+        def check(self, patient=False):
             if self.back_to_stable:
                 return AvailableUpdate("0.20.29", 50 << 20, False, "", object(), is_downgrade=True)
             return AvailableUpdate("0.21.30-trial.7", 1000, True, "", object()) if self._sources != SOURCES else None

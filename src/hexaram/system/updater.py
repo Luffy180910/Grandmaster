@@ -12,7 +12,7 @@ Velopack 看到文件已经在了就直接用（文件按清单里的 SHA-256 �
 这时只能下完整包：增量包是和上一个正式版比着做的，装在试用版上会拼错。
 
 Velopack 的网络请求默认没有超时：国内连 GitHub 经常「连上了但收不到数据」，检查会永远停在那里。所以检查
-和下载都放在单独的线程里限时等待，这个地址不行就换下一个。
+和下载都放在单独的线程里限时等待。检查时几个地址同时问，听谁的见 :mod:`hexaram.system.update_ask`。
 
 只有通过 Velopack 安装包或免安装包运行的程序才能自动更新；源码运行或旧版手动解压包会得到
 :class:`UpdaterUnavailable`。
@@ -29,6 +29,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Sequence
 
+from hexaram.system.update_ask import NoAnswer, Round
 from hexaram.system.update_sources import SOURCES, UpdateSource
 from hexaram.version import app_version, is_trial, version_key
 
@@ -36,8 +37,8 @@ PACK_ID = "HaidouAssistant"
 DOWNLOAD_TIMEOUT = (8.0, 30.0)  # (连接, 两次收到数据之间)
 DOWNLOAD_ATTEMPTS = 8
 CHUNK = 256 * 1024
-CHECK_TIMEOUT = 20.0  # 每个地址检查新版本最多等多久
-CONFIRM_TIMEOUT = 5.0  # 国内已经说没有新版本，再向 GitHub 确认时每个地址最多等多久
+CHECK_TIMEOUT = 20.0  # 检查新版本最多等多久，几个地址同时问，一起算
+CONFIRM_TIMEOUT = 3.0  # 国内已经说没有新版本，等 GitHub 确认最多等到第几秒；反过来 GitHub 先答了，也给国内留这么久
 STALL_TIMEOUT = 180.0  # 下载时多久没有任何进展算卡住
 
 
@@ -223,56 +224,45 @@ class AppUpdater:
         except Exception:
             return None
 
-    def check(self) -> AvailableUpdate | None:
+    def check(self, patient: bool = False) -> AvailableUpdate | None:
         """有新版本时返回它，确实是最新时返回 None；所有地址都没连上时抛 :class:`UpdateCheckFailed`。
 
-        有试用版的地址时先查它们，没有新的再查正式版。
+        有试用版的地址时先看它们，没有新的再看正式版；都是同时问的。patient：后台自己查的，没有人在等，
+        国内说没有新版本时，多等一会儿 GitHub 的确认。
         """
-        self.trace = []
-        failed = False
+        managers = [self.manager(i) for i in range(len(self._sources))]  # 不是装好的程序时，在这里就会报出来
+        asking = Round([(source, lambda s=source, m=manager: self._ask(s, m)) for source, manager in zip(self._sources, managers)])
+        confirm = self.check_timeout if patient else self.confirm_timeout
+        best, failed = None, False
         for trial in (True, False):
-            group = [i for i, source in enumerate(self._sources) if source.trial is trial]
+            group = [a for a in asking.answers if a.source.trial is trial]
             try:
-                if group and (found := self._ask(group)):
-                    return found
-            except UpdateCheckFailed:  # 另一组有新版本的话照样更新；都没有的话要说出来，不能显示「已是最新」
+                if group and (best := asking.settle(group, self.confirm_timeout, confirm, self.check_timeout)):
+                    break
+            except NoAnswer:  # 另一组有新版本的话照样更新；都没有的话要说出来，不能显示「已是最新」
                 failed = True
-        if failed:
+        self.trace = asking.trace(settled=best is not None or not failed)
+        for index, answer in enumerate(asking.answers):
+            if answer is best:
+                self._active = index
+            elif answer.error or not answer.done:  # 卡住的那个不再用
+                self._managers.pop(index, None)
+        if best is None and failed:
             raise UpdateCheckFailed("；".join(self.trace))
-        return None
+        return best.found if best else None
 
-    def _ask(self, group: Sequence[int]) -> AvailableUpdate | None:
-        """依次问这几个地址。
-
-        国内那份是从 GitHub 同步过去的，万一哪次没同步成，它会一直说没有新版本。所以这时再问一下 GitHub；
-        GitHub 连不上就以国内的为准，不算失败。
-        """
-        mirror_answered = False
-        for index in group:
-            source, manager = self._sources[index], self.manager(index)
-            try:
-                info = run_limited(manager.check_for_updates, self.confirm_timeout if mirror_answered else self.check_timeout)
-            except Exception as exc:  # noqa: BLE001  换下一个地址
-                self._managers.pop(index, None)  # 卡住的那个不再用
-                if not (source.trial and "status: 404" in str(exc)):  # 404 是还没有发过试用版，不算没连上
-                    self.trace.append(f"{source.name}：没查成（{exc}）")
-                    continue
-                info = None
-            self._active = index
-            found = summarize(info) if info else None
-            if found and is_trial(found.version) and not source.trial:  # 放错了地方的试用版，不能发给所有人
-                self.trace.append(f"{source.name}：是试用版 {found.version}，不装")
-                found = None
-            else:
-                self.trace.append(f"{source.name}：" + (f"有新版本 {found.version}" if found else "没有新版本"))
-            if found and self.back_to_stable:
-                found = self._without_deltas(found)
-            if found or not source.mirror:
-                return found
-            mirror_answered = True
-        if mirror_answered:
-            return None
-        raise UpdateCheckFailed("；".join(self.trace))
+    def _ask(self, source: UpdateSource, manager) -> tuple[AvailableUpdate | None, str]:
+        """问一个地址，在后台线程里运行：（新版本，查到了但不能用时的说明）。"""
+        try:
+            info = manager.check_for_updates()
+        except Exception as exc:  # noqa: BLE001
+            if source.trial and "status: 404" in str(exc):  # 还没有发过试用版，不算没连上
+                return None, ""
+            raise
+        found = summarize(info) if info else None
+        if found and is_trial(found.version) and not source.trial:  # 放错了地方的试用版，不能发给所有人
+            return None, f"是试用版 {found.version}，不装"
+        return self._without_deltas(found) if found and self.back_to_stable else found, ""
 
     @staticmethod
     def _without_deltas(found: AvailableUpdate) -> AvailableUpdate:
