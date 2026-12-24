@@ -60,7 +60,7 @@ def test_core_does_not_depend_on_qt():
 
 
 def test_only_three_things_are_ever_sent_to_the_client():
-    """读客户端和游戏的这一层，除了接受对局、选人时发一句话、试用版的替补席测试，全部只读（AGENTS.md 第 3 节第 1 条）。
+    """读客户端和游戏的这一层，除了接受对局、选人时发一句话、自定义房间里换替补席上的英雄，全部只读（AGENTS.md 第 3 节第 1 条）。
 
     要加别的写操作，先问作者。
     """
@@ -81,11 +81,11 @@ def names_in(path: Path) -> set[str]:
 
 
 def test_bench_swaps_come_only_from_a_click():
-    """替补席测试：能发换人的只有 services/bench_test.py，会叫它发的只有页面上的按钮。别的功能不能拿来自动换。"""
+    """替补席：能发换人的只有 services/bench.py，会叫它发的只有页面上的按钮。别的功能不能拿来自动换。"""
     senders = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "swap_in_custom_room" in names_in(p)}
-    assert senders == {"services/bench_test.py"}
+    assert senders == {"services/bench.py"}
     clickers = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "swap" in names_in(p)}
-    assert clickers == {"ui/pages/aram/bench_test.py"}
+    assert clickers == {"ui/pages/aram/bench.py"}
 
 
 def test_keys_are_only_typed_in_one_place():

@@ -1,4 +1,4 @@
-"""替补席测试页：替补席上的英雄每人一个按钮，冷却中的点了先排上，结果列在下面。"""
+"""替补席页：替补席上的英雄每人一个按钮，点一下就换，最近几次列在下面。"""
 
 import time
 
@@ -8,7 +8,7 @@ pytest.importorskip("PySide6")
 
 from hexaram.config import Settings  # noqa: E402
 from hexaram.game.lcu import ChampSelectState, SwapReply  # noqa: E402
-from hexaram.services.bench_test import (  # noqa: E402
+from hexaram.services.bench import (  # noqa: E402
     CANCELLED, FINAL, GONE, KEEP, LANDED, LEFT, NOT_CUSTOM, OFFLINE, TOO_LATE, Try,
 )
 
@@ -32,7 +32,7 @@ def app(qapp, mini_dir, tmp_path):
         c.bench.session = ChampSelectState(0, 9, (), tuple(bench), enabled, 0, phase) if custom is not None else None
         c.bench.changed.emit()
 
-    c.window, c.page, c.clicked, c.room = w, w.bench_test, clicked, room
+    c.window, c.page, c.clicked, c.room = w, w.bench, clicked, room
     yield c
     c.shutdown()
     w.close()
@@ -43,9 +43,22 @@ def test_every_state_says_what_to_do(app):
     for args in ((None,), (False, (1, 2)), (True, (), False), (True, ()), (True, (1, 2))):
         app.room(*args)
         seen.append(page.verdict.text())
-        assert len(page.slots) == (2 if args == (True, (1, 2)) else 0), args  # 匹配到的对局里没有按钮可点
-        assert page.note.isHidden() is (not page.slots)
+        ready = args == (True, (1, 2))
+        assert len(page.slots) == (2 if ready else 0), args  # 匹配到的对局里没有按钮可点
+        assert page.note.isHidden() is not ready and page.blank.isHidden() is ready
     assert seen == ["等你进自定义房间的选人", "这一局是匹配到的，不能用", "这个房间没有替补席", "替补席上还没有英雄", "替补席上有 2 个英雄"]
+
+
+def test_a_full_room_fits(app, mini_dir):
+    """五个人的房间，替补席上最多有十来个：换行放，窗口最窄时也不会超出去。"""
+    from hexaram.ui.pages.aram.bench import ACROSS, SLOT_W
+
+    app.room(True, range(1, 11))
+    wall = app.page.wall
+    places = [wall.getItemPosition(wall.indexOf(s))[:2] for s in app.page.slots]
+    assert places == [(i // ACROSS, i % ACROSS) for i in range(10)]
+    narrowest = app.window.minimumWidth() - app.window.sidebar.width() - 2 * 36
+    assert ACROSS * SLOT_W + (ACROSS - 1) * wall.horizontalSpacing() <= narrowest
 
 
 def test_one_button_for_each_champion(app):
@@ -64,7 +77,7 @@ def test_one_button_for_each_champion(app):
 
 
 def test_waiting_shows_on_the_button(app):
-    """排上的那个写着还有几秒换，按钮变成取消；别的不变。"""
+    """还没换到的那个写着正在换，按钮变成取消；别的不变。"""
     ids = sorted(app.dataset.champions)[:3]
     bench, now = app.bench, time.monotonic()
     app.room(True, ids)
@@ -72,58 +85,35 @@ def test_waiting_shows_on_the_button(app):
     bench.changed.emit()
     slots = app.page.slots
     assert [s.button.text() for s in slots] == ["换"] * 3
-    assert slots[0].cooling.text() == "冷却过了" and slots[1].cooling.text().startswith("冷却还剩 ")
+    assert slots[0].state.text() == "可以换" and slots[1].state.text().startswith("冷却还剩 ")
     bench.tries = [Try(ids[1], "20:05:01", False, 2.0, now)]
     bench.changed.emit()
     assert [s.button.text() for s in slots] == ["换", "取消", "换"]
-    assert slots[1].cooling.text().endswith(" 秒后换") and slots[2].cooling.text().startswith("冷却还剩 ")
-    bench.tries = [Try(ids[0], "20:05:01", False, 0.0, now)]
-    bench.changed.emit()
-    assert [s.cooling.text() for s in slots][0] == "正在换" and slots[1].button.text() == "换"
+    assert slots[1].state.text() == "正在换" and slots[2].state.text().startswith("冷却还剩 ")
     app.room(True, ids, phase="BAN_PICK")
-    assert [s.cooling.text() for s in app.page.slots] == ["初选完就换", "初选中", "初选中"]
+    assert [s.state.text() for s in app.page.slots] == ["初选中", "初选完就换", "初选中"]
 
 
 def test_results(app):
-    from hexaram.ui.pages.aram.bench_test import result_text, when_text
+    from hexaram.ui.pages.aram.bench import result_text, when_text
 
-    t = lambda end="", reply=None, **k: Try(1, "20:05:01", k.pop("early", False), k.pop("cooling", 0.0), 0.0, 1, 0.0, reply, end, **k)  # noqa: E731
+    t = lambda end="", reply=None, **k: Try(1, "20:05:01", k.pop("early", False), k.pop("cooling", 0.0), 0.0, 3, 0.0, reply, end, **k)  # noqa: E731
     ok = SwapReply(True, 204)
     for one, text in (
-            (t(), "等着换"), (t(reply=ok), "等着换"),
-            (t(LANDED, ok, took=3.041, from_lock=True), "换到了，开始冷却以后 3.04 秒"),
-            (t(LANDED, ok, took=0.06), "换到了，点了以后 0.06 秒"),
+            (t(), "等着换"), (t(reply=ok), "等着换"), (t(LANDED, ok, took=0.061), "换到了，0.06 秒"),
             (t(CANCELLED, ok), "取消了"), (t(GONE), "替补席上没有它了"), (t(LEFT), "选人结束了"),
-            (t(TOO_LATE, ok), "没换到，客户端一直回应成功"),
+            (t(TOO_LATE, ok), "没换到，试了 3 次"), (t(TOO_LATE), "没换到，试了 3 次"),
             (t(TOO_LATE, SwapReply(True, 500, "on cooldown")), "没换到，客户端不让换（on cooldown）"),
             (t(TOO_LATE, SwapReply(True, 404)), "没换到，客户端不让换（404）"),
-            (t(NOT_CUSTOM, SwapReply(False)), "客户端说不是自定义房间，没有发"),
+            (t(NOT_CUSTOM, SwapReply(False)), "客户端说不是自定义房间，没有换"),
             (t(OFFLINE, SwapReply(False, message="Timeout")), "没连上客户端（Timeout）")):
         assert result_text(one) == text
-    assert [when_text(x) for x in (t(cooling=1.84), t(), t(cooling=1.0, early=True))] == ["冷却还剩 1.8 秒", "冷却过了", "初选还没结束"]
+    assert [when_text(x) for x in (t(cooling=1.84), t(), t(cooling=1.0, early=True))] == ["冷却还剩 1.8 秒", "不在冷却", "初选还没结束"]
 
     page = app.page
     assert page.results.isHidden()
     app.bench.tries = [t(), t(LANDED, ok, took=0.06)]
     app.bench.changed.emit()
-    shown = [[cell.text() for cell in row] for row in page.cells if not row[0].isHidden()]
-    assert not page.results.isHidden() and len(page.cells) == KEEP
-    assert [(row[0], row[3], row[4]) for row in shown] == [("20:05:01", "1 次", "等着换"), ("20:05:01", "1 次", "换到了，点了以后 0.06 秒")]
-
-
-def test_only_in_test_builds(app):
-    """从源码运行和试用版里有这一页，正式版里没有。"""
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    from hexaram.ui.modes import BENCH_TEST, MODE_PAGES
-
-    assert BENCH_TEST in MODE_PAGES["aram"] and not app.window.sidebar.nav_buttons[BENCH_TEST].isHidden()
-    code = ("from hexaram import version; version.app_version = lambda: '{}'\n"
-            "from hexaram.ui.modes import BENCH_TEST, MODE_PAGES; print(BENCH_TEST in MODE_PAGES['aram'])")
-    src = str(Path(__file__).resolve().parents[2] / "src")
-    for name, there in (("0.24.30", "False"), ("0.24.30-trial.131", "True")):
-        done = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {src!r})\n" + code.format(name)],
-                              capture_output=True, text=True)
-        assert done.stdout.strip() == there, (name, done.stderr)
+    shown = [[cell.text() for cell in cells] for line, cells in page.results.rows if not line.isHidden()]
+    assert not page.results.isHidden() and page.blank.isHidden() and len(page.results.rows) == KEEP
+    assert [(row[0], row[2], row[3]) for row in shown] == [("20:05:01", "不在冷却", "等着换"), ("20:05:01", "不在冷却", "换到了，0.06 秒")]

@@ -1,8 +1,8 @@
-"""LCU REST 客户端。除了接受对局、在选人时发一句话和试用版的替补席测试，全部只读。
+"""LCU REST 客户端。除了接受对局、在选人时发一句话、在自定义房间里换替补席上的英雄，全部只读。
 
 用 GET 请求读取游戏阶段、队列、选人会话和战绩，不自动换人、不自动选海克斯，符合「给建议、由玩家自己决定」的原则。
 会往客户端发东西的只有 :meth:`LcuClient.accept_ready_check` 和 :meth:`LcuClient.say_in_champ_select`，
-都要玩家自己打开对应的开关才会用到；试用版里还有 :meth:`LcuClient.swap_in_custom_room`，只在自定义房间里发
+都要玩家自己打开对应的开关才会用到；还有 :meth:`LcuClient.swap_in_custom_room`，只在自定义房间里、玩家点了才发
 （规矩写在 AGENTS.md 第 3 节）。
 """
 
@@ -116,14 +116,14 @@ class LcuClient:
                                  json={"type": "chat", "body": text}, timeout=self.timeout)
         return resp.status_code < 300
 
-    # ------------------------------------------------------------------ 替补席测试：只在试用版里，只在自定义房间里能用
+    # ------------------------------------------------------------------ 换替补席上的英雄：只在自定义房间里能用
     def in_custom_room(self) -> bool:
         return is_custom_room(self.get(GAMEFLOW))
 
     def swap_in_custom_room(self, champion_id: int) -> SwapReply:
-        """换成替补席上的一个英雄。冷却期间发过去也会回应成功，英雄不动。
+        """换成替补席上的一个英雄，不等客户端界面上的三秒。
 
-        每次发之前都重新问一遍客户端是不是自定义房间，说是才发。匹配到的对局里，冷却是留给队友的时间，不能抢，
+        每次发之前都重新问一遍客户端是不是自定义房间，说是才发。匹配到的对局里，那三秒是留给队友的，不能这样抢，
         所以这一步写在这里，不做成开关，也不给参数。
         """
         if not self.in_custom_room():

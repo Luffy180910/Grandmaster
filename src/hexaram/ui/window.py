@@ -16,11 +16,11 @@ from hexaram.ui.context import UiContext
 from hexaram.ui.icons import IconCache
 from hexaram.ui.ingame.overlay import AugmentOverlay
 from hexaram.ui.modes import (
-    ARAM, AUGMENTS, BENCH_TEST, BUILDS, HEROES, MODE_PAGES, PLAYERS, POST_GAME, RECORD, SETTINGS, TFT, TFT_AUGMENTS, TFT_COMPS,
+    ARAM, AUGMENTS, BENCH, BUILDS, HEROES, MODE_PAGES, PLAYERS, POST_GAME, RECORD, SETTINGS, TFT, TFT_AUGMENTS, TFT_COMPS,
     TFT_GAMES, TFT_ITEMS, TFT_UNITS,
 )
 from hexaram.ui.pages.aram.augments import AugmentsPage
-from hexaram.ui.pages.aram.bench_test import BenchTestPage
+from hexaram.ui.pages.aram.bench import BenchPage
 from hexaram.ui.pages.aram.builds import BuildsPage
 from hexaram.ui.pages.aram.heroes import HeroesPage
 from hexaram.ui.pages.aram.players import PlayersPage
@@ -70,14 +70,14 @@ class MainWindow(QMainWindow):
         self.tft_comps = TftCompsPage(ctx)
         self.tft_units = TftUnitsPage(ctx)
         self.tft_items = TftItemsPage(ctx)
+        self.bench = BenchPage(ctx)
         self.tft_augments = TftAugmentsPage(ctx)
         self.tft_games = TftGamesPage(ctx)
         self.settings_page = SettingsPage(ctx)
-        self.bench_test = BenchTestPage(ctx)
         by_index = {HEROES: self.heroes, AUGMENTS: self.augments, BUILDS: self.builds, PLAYERS: self.players,
                     POST_GAME: self.post_game, RECORD: self.record, TFT_COMPS: self.tft_comps, TFT_UNITS: self.tft_units,
                     TFT_ITEMS: self.tft_items, TFT_AUGMENTS: self.tft_augments, TFT_GAMES: self.tft_games,
-                    SETTINGS: self.settings_page, BENCH_TEST: self.bench_test}
+                    SETTINGS: self.settings_page, BENCH: self.bench}
         pages: list[Page] = [by_index[i] for i in sorted(by_index)]
         self.sidebar = Sidebar(ctx, [p.accessibleName() for p in pages])
         self.game_mode = ""
@@ -146,7 +146,7 @@ class MainWindow(QMainWindow):
         c.buildChanged.connect(self.builds.show_advice)
         c.record.changed.connect(self.record.refresh)
         c.players.changed.connect(self.players.refresh)
-        c.bench.changed.connect(self.bench_test.refresh)
+        c.bench.changed.connect(self.bench.refresh)
         c.post_game.changed.connect(self.post_game.refresh)
         c.data.bandGapsChanged.connect(self._on_band_gaps)
         for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games):

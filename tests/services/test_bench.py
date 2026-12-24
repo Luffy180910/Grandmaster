@@ -1,4 +1,4 @@
-"""替补席测试：只在自定义房间里能点；冷却中的先排上，一结束就换；英雄真的变了才算换到。"""
+"""替补席：只在自定义房间里能点；冷却中的点了也马上换，没换到就接着试；英雄真的变了才算换到。"""
 
 import threading
 import time
@@ -9,7 +9,7 @@ pytest.importorskip("PySide6")
 
 from hexaram.config import Settings  # noqa: E402
 from hexaram.game.lcu import LcuClient, LcuCredentials, SwapReply  # noqa: E402
-from hexaram.services import bench_test as mod  # noqa: E402
+from hexaram.services import bench as mod  # noqa: E402
 from hexaram.services.game_watcher import GameWatcher  # noqa: E402
 from hexaram.services.models import ClientSnapshot  # noqa: E402
 from hexaram.services.workers import Workers  # noqa: E402
@@ -21,12 +21,16 @@ FIRST = "BAN_PICK"  # 初选
 
 
 class Room:
-    """假的自定义房间。冷却归服务器管，提前发过去回应成功、英雄不动；要等三秒的几种照英雄联盟维基写的来。"""
+    """假的自定义房间。那三秒只是客户端界面上的，直接换就换到（国服的自定义房间就是这样）；初选还没结束时回应成功、英雄不动。
+
+    ``strict``：服务器也在等那三秒。没有碰到过，不过碰到了也要换得成。要等的几种照英雄联盟维基写的来。
+    """
 
     def __init__(self, client: FakeClient, clock: list[float]) -> None:
         self.clock, self.mine, self.bench, self.custom = clock, 1, [22, 99], True
         self.asked: list[tuple[float, int]] = []  # 开始以后第几秒、要换哪个
         self.locks: dict[int, float] = {}
+        self.strict = False
         self.begin(FIRST)
         client.routes["/lol-gameflow/v1/session"] = lambda _q: {
             "phase": "ChampSelect",
@@ -52,7 +56,7 @@ class Room:
         self.asked.append((round(now - 100, 2), wanted))
         if wanted not in self.bench:
             return 500
-        if self.phase == mod.FINAL and now >= max(self.free, self.locks.get(wanted, 0)):
+        if self.phase == mod.FINAL and (not self.strict or now >= max(self.free, self.locks.get(wanted, 0))):
             self.bench[self.bench.index(wanted)], self.mine = self.mine, wanted
             self.free = now + 3.0  # 自己刚换过，也要等
         return 204
@@ -64,13 +68,13 @@ def rig(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(mod.time, "monotonic", lambda: clock[0])
     for name in ("LOOK_MS", "WAIT_MS", "SLOW_MS"):
         monkeypatch.setattr(mod, name, 1)
-    on_look = mod.BenchTest._on_look
-    monkeypatch.setattr(mod.BenchTest, "_on_look", lambda self, *a: (on_look(self, *a), looks.append(a[2])))
+    on_look = mod.Bench._on_look
+    monkeypatch.setattr(mod.Bench, "_on_look", lambda self, *a: (on_look(self, *a), looks.append(a[2])))
     client = FakeClient(tmp_path)
     settings, workers = Settings(), Workers()
     game = GameWatcher(settings, workers)
     game._lcu = LcuClient(LcuCredentials(client.server.server_port, "secret", "http"))
-    test = mod.BenchTest(workers, game)
+    test = mod.Bench(workers, game)
     test.client, test.room, test.clock, test.looks = client, Room(client, clock), clock, looks
     yield test
     test.stop()
@@ -130,21 +134,35 @@ def test_when_to_try():
     assert len(tried) < mod.MOST
 
 
-def test_a_cooling_one_is_taken_as_soon_as_it_comes_free(rig):
+def test_a_cooling_one_is_taken_at_once(rig):
+    """最平常的情况：冷却还没过就点，一次就换到，换下来的马上又能换回来。"""
     enter(rig)
     assert rig.custom is True and rig.session.bench_champion_ids == (22, 99)
     tick(rig, 0.4)
     click(rig, 99)
-    t = rig.want
-    assert t.cooling == pytest.approx(2.6) and rig.want is rig.tries[0] and not t.early
-    tick(rig, 2.5)
-    assert t.end == "" and t.reply == SwapReply(True, 204) and rig.session.my_champion_id == 1  # 回应成功，英雄没动
+    t = rig.tries[0]
+    assert (t.end, t.times, t.early) == (mod.LANDED, 1, False) and t.cooling == pytest.approx(2.6)
+    assert rig.want is None and rig.session.my_champion_id == 99 and rig.session.bench_champion_ids == (22, 1)
+    click(rig, 1)
+    assert rig.session.my_champion_id == 1 and rig.room.asked == [(0.41, 99), (0.41, 1)]
+    tick(rig, 4.0, 0.2)
+    assert len(rig.room.asked) == 2  # 换到以后不再发
+
+
+def test_when_the_server_waits_too(rig):
+    """服务器也在等那三秒：回应成功、英雄不动，接着试，一结束就换到。"""
+    rig.room.strict = True
+    enter(rig)
     tick(rig, 0.4)
-    assert t.end == mod.LANDED and rig.want is None and rig.session.my_champion_id == 99
-    assert t.from_lock and 3.0 <= t.took <= 3.2 and t.times == len(rig.room.asked) <= 8
-    assert {c for _at, c in rig.room.asked} == {99} and rig.room.asked[0][0] == 0.41  # 刚点就先试了一次
+    click(rig, 99)
+    t = rig.want
+    tick(rig, 2.5)
+    assert t.end == "" and t.reply == SwapReply(True, 204) and rig.session.my_champion_id == 1
+    tick(rig, 0.4)
+    assert t.end == mod.LANDED and rig.session.my_champion_id == 99
+    assert 2.6 <= t.took <= 2.8 and t.times == len(rig.room.asked) <= 8 and {c for _at, c in rig.room.asked} == {99}
     tick(rig, 2.0)
-    assert len(rig.room.asked) == t.times  # 换到以后不再发
+    assert len(rig.room.asked) == t.times
 
 
 def test_a_free_one_is_taken_at_once(rig):
@@ -152,11 +170,12 @@ def test_a_free_one_is_taken_at_once(rig):
     tick(rig, 3.5)
     click(rig, 22)
     t = rig.tries[0]
-    assert (t.end, t.times, t.cooling, t.from_lock, t.took) == (mod.LANDED, 1, 0, False, 0)
+    assert (t.end, t.times, t.cooling, t.took) == (mod.LANDED, 1, 0, 0)
 
 
 def test_after_a_swap_everything_waits_again(rig):
-    """自己换过一次以后，换下来的和别的都要等三秒。"""
+    """自己换过一次以后，客户端上换下来的和别的都要等三秒。"""
+    rig.room.strict = True
     enter(rig)
     tick(rig, 3.5)
     click(rig, 22)
@@ -169,6 +188,7 @@ def test_after_a_swap_everything_waits_again(rig):
 
 
 def test_each_one_has_its_own_cooldown(rig):
+    rig.room.strict = True
     enter(rig)
     assert rig.cooling(22) == mod.COOLDOWN_S
     tick(rig, 5.0, 0.5)
@@ -181,39 +201,48 @@ def test_each_one_has_its_own_cooldown(rig):
 
 
 def test_waits_for_the_first_picks(rig):
-    """初选还没结束就点了：隔一秒试一次，不放弃；进了最后阶段再等三秒。"""
+    """初选还没结束就点了：隔一秒试一次，不放弃；最后阶段一开始马上换。"""
     enter(rig, FIRST)
     tick(rig, 1.0, 0.5)
     click(rig, 99)
     t = rig.want
     tick(rig, 12.0, 0.25)
     assert t.early and rig.want is t and t.times <= 13
+    tick(rig, 0.1)  # 刚试过不久
+    sent = len(rig.room.asked)
+    rig.room.begin(mod.FINAL)
+    tick(rig, 0.05)
+    assert t.end == mod.LANDED and len(rig.room.asked) == sent + 1  # 不用等下一次
+
+
+def test_waits_for_the_first_picks_and_the_server(rig):
+    rig.room.strict = True
+    enter(rig, FIRST)
+    click(rig, 99)
+    tick(rig, 10.0, 0.25)
     rig.room.begin(mod.FINAL)
     tick(rig, 0.05)
     assert rig.cooling(99) == pytest.approx(3.0)
     tick(rig, 2.7)
-    assert rig.want is t
+    assert rig.want is not None
     tick(rig, 0.4)
-    assert t.end == mod.LANDED and 3.0 <= t.took <= 3.2 and t.times <= 24
+    assert rig.tries[0].end == mod.LANDED and rig.tries[0].times <= 24
 
 
 def test_opened_in_the_middle(rig):
-    """选到一半才打开助手，不知道冷却什么时候开始的：点了先试一次就换到了，也不说是冷却开始几秒以后。"""
+    """选到一半才打开助手，不知道冷却什么时候开始的：照样一点就换。"""
+    rig.room.strict = True
     rig.room.begin(mod.FINAL, ago=10.0)
     enter(rig)
     tick(rig, 0.5)
     assert rig.cooling(22) == pytest.approx(2.5)
     click(rig, 22)
-    t = rig.tries[0]
-    assert (t.end, t.times, t.from_lock, t.took) == (mod.LANDED, 1, False, 0)
-    tick(rig, 1.0, 0.25)
-    click(rig, 99)
-    tick(rig, 2.4)
-    assert rig.tries[0].end == mod.LANDED and rig.tries[0].from_lock and 3.0 <= rig.tries[0].took <= 3.2  # 这次是看着开始的
+    assert (rig.tries[0].end, rig.tries[0].times) == (mod.LANDED, 1)
 
 
 def test_a_free_one_that_does_not_move(rig):
     """冷却早就过了，点了却没换到（比如队友刚好也在换）：从点的时候起勤快地再试几次，不是马上放弃。"""
+    rig.room.strict = True
     enter(rig)
     tick(rig, 20.0, 1.0)
     rig.room.free = rig.clock[0] + 0.5
@@ -224,6 +253,7 @@ def test_a_free_one_that_does_not_move(rig):
 
 
 def test_one_at_a_time(rig):
+    rig.room.strict = True
     enter(rig)
     rig.swap(22)
     rig.swap(99)
@@ -238,6 +268,7 @@ def test_one_at_a_time(rig):
 
 
 def test_taken_by_someone_else(rig):
+    rig.room.strict = True
     enter(rig)
     click(rig, 99)
     tick(rig, 1.0, 0.25)
@@ -267,7 +298,7 @@ def test_gives_up(rig, status):
 def test_there_is_a_limit(rig, monkeypatch):
     monkeypatch.setattr(mod, "GIVE_UP_S", 1000.0)
     enter(rig)
-    rig.room.free = float("inf")
+    rig.room.strict, rig.room.free = True, float("inf")
     click(rig, 22)
     tick(rig, 60.0, 1.0)
     assert rig.tries[0].end == mod.TOO_LATE and len(rig.room.asked) == mod.MOST
@@ -275,11 +306,12 @@ def test_there_is_a_limit(rig, monkeypatch):
 
 def test_nothing_is_sent_in_a_matched_game(rig):
     rig.room.custom = False
-    enter(rig)
-    assert rig.custom is False
+    rig.game.apply(SELECTING)
+    assert until(lambda: rig.custom is False) and rig.session is None
     rig.swap(99)
     tick(rig, 4.0, 0.5)
     assert rig.tries == [] and rig.room.asked == []
+    assert SESSION not in rig.client.sent("GET")  # 替补席上有谁也不看
 
 
 def test_asks_again_right_before_every_request(rig):
@@ -293,6 +325,7 @@ def test_asks_again_right_before_every_request(rig):
 
 def test_waits_for_the_answer_before_asking_again(rig):
     """上一次还没回应的时候改点别的：等回应到了再发，不会几个请求叠在一起。"""
+    rig.room.strict = True
     enter(rig)
     tick(rig, 3.5)
     gate, room = threading.Event(), rig.room
@@ -307,6 +340,7 @@ def test_waits_for_the_answer_before_asking_again(rig):
 
 
 def test_stops_when_the_room_turns_out_to_be_matched(rig):
+    rig.room.strict = True
     enter(rig)
     click(rig, 99)
     rig._asking = True  # 正好没在试
@@ -327,6 +361,7 @@ def test_the_client_goes_away(rig):
 
 
 def test_one_missed_read_changes_nothing(rig):
+    rig.room.strict = True
     enter(rig)
     tick(rig, 1.0, 0.25)
     click(rig, 99)
@@ -345,11 +380,12 @@ def test_one_missed_read_changes_nothing(rig):
     rig._room_at = mod.NEVER  # 正好轮到重新问是不是自定义房间
     assert until(lambda: LcuClient.in_custom_room is ask) and calm(rig) and rig.custom is True and rig.want is not None
     tick(rig, 1.7)
-    assert rig.tries[0].end == mod.LANDED and 3.0 <= rig.tries[0].took <= 3.2
+    assert rig.tries[0].end == mod.LANDED and 2.0 <= rig.tries[0].took <= 2.2
 
 
 def test_only_works_while_selecting(rig):
     assert not rig._timer.isActive()
+    rig.room.strict = True
     enter(rig)
     rig.swap(99)
     rig.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress"))
@@ -369,21 +405,3 @@ def test_keeps_only_the_latest(rig):
     for k in range(mod.KEEP + 3):
         rig.swap((22, 99)[k % 2])
     assert len(rig.tries) == mod.KEEP and [t.end for t in rig.tries] == ["", *[mod.CANCELLED] * (mod.KEEP - 1)]
-
-
-def test_not_in_the_public_version(qapp, monkeypatch):
-    """正式版里不看、不发，也没有这一页。"""
-    from hexaram import version
-
-    for name, allowed in (("0.24.30", False), ("0.24.30-trial.131", True), (version.FROM_SOURCE, True)):
-        monkeypatch.setattr(version, "app_version", lambda name=name: name)
-        assert version.for_testing() is allowed, name
-    monkeypatch.setattr(mod, "for_testing", lambda: False)
-    workers = Workers()
-    game = GameWatcher(Settings(), workers)
-    test = mod.BenchTest(workers, game)
-    game.apply(SELECTING)
-    assert not test._timer.isActive()
-    test.swap(99)
-    assert test.tries == []
-    workers.shutdown()

@@ -178,7 +178,7 @@ def test_accept_only_when_the_player_has_not_answered():
         assert other.session.posts == []
 
 
-# ---------------------------------------------------------------------- 替补席测试
+# ---------------------------------------------------------------------- 换替补席上的英雄
 FLOW = "/lol-gameflow/v1/session"
 CUSTOM = {"phase": "ChampSelect", "gameData": {"isCustomGame": True, "queue": {"id": 3270, "category": "Custom"}}}
 NOT_CUSTOM = {
