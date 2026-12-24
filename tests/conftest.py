@@ -192,6 +192,25 @@ def qapp():
 
 
 @pytest.fixture(autouse=True)
+def _wait_for_the_background(monkeypatch):
+    """收尾时等后台线程做完再放手。
+
+    后台正做着的事还拿着界面对象。测试先结束的话，那个对象会在后台线程里被删掉，界面线程正好在处理它的信号时，
+    整个测试进程就崩了（2026-12-24 在 Windows 上碰到过）。软件里这些对象一直用到退出，没有这个问题。
+    """
+    from hexaram.services.workers import Workers
+
+    stop = Workers.shutdown
+
+    def stop_and_wait(self: Workers) -> None:
+        stop(self)
+        for pool in (self.net, self.poll, self.ocr, self.chat):
+            pool.shutdown(wait=True)
+
+    monkeypatch.setattr(Workers, "shutdown", stop_and_wait)
+
+
+@pytest.fixture(autouse=True)
 def _no_icon_download(monkeypatch):
     """界面测试不下载图标：没有图标时显示文字，正好也检查了这条退路。"""
     try:
