@@ -1,4 +1,4 @@
-"""自己的云顶对局：名次和阵容来自客户端的战绩，选过的海克斯来自读屏（战绩里没有海克斯）。
+"""自己的云顶对局：名次和阵容来自客户端的战绩，选过的海克斯、每回合的金币等级血量来自读屏（战绩里没有）。
 
 只存自己的，同一局里别人的名字、编号和阵容读到就丢掉。存在本机的一个文件里，不上传。
 """
@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, astuple, dataclass, replace
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -45,6 +45,32 @@ class Offer:
     rerolled: tuple[str, ...] = ()  # 刷新掉的
     picked: str = ""  # 选了哪张，不知道时为空
     confirmed: bool = False  # 玩家自己点过；否则是按鼠标位置猜的
+
+
+@dataclass(frozen=True)
+class Round:
+    """一个回合里自己的金币、等级、血量。没读出来的是 None。"""
+
+    stage: str  # 「3-2」
+    gold: int | None = None  # 回合结束时剩多少，利息按它算
+    peak: int | None = None  # 这个回合里最多有过多少，减去 gold 大致就是花掉的
+    level: int | None = None  # 回合结束时
+    hp: int | None = None  # 这个回合打完以后
+
+
+@dataclass(frozen=True)
+class Track:
+    """一局里各个回合。中途重开过本程序的话，一局会有好几段。"""
+
+    at: float  # 第一次看到的时间，也当编号用
+    end: float
+    rounds: tuple[Round, ...]
+
+
+def stage_order(stage: str) -> tuple[int, int]:
+    """「3-2」→ (3, 2)，排先后用。"""
+    a, _, b = stage.partition("-")
+    return _int(a), _int(b)
 
 
 def _int(value: Any) -> int:
@@ -105,6 +131,7 @@ class Journal:
         self.path = path
         self.games: list[Game] = []  # 新的在前
         self.offers: list[Offer] = []  # 旧的在前
+        self.tracks: list[Track] = []  # 旧的在前
         self._load()
 
     def _load(self) -> None:
@@ -115,10 +142,12 @@ class Journal:
             self.games = [Game(**{**g, "pieces": tuple(Piece(p["unit"], p["star"], tuple(p["items"])) for p in g["pieces"])})
                           for g in raw["games"]]
             self.offers = [Offer(**{**o, "choices": tuple(o["choices"]), "rerolled": tuple(o["rerolled"])}) for o in raw["offers"]]
+            # 以前的文件里没有这一项。不要为它改 SCHEMA：装回旧版本时，旧版本会把编号不认识的文件当成空的
+            self.tracks = [Track(t["at"], t["end"], tuple(Round(*r) for r in t["rounds"])) for t in raw.get("tracks", ())]
         except FileNotFoundError:
             return
         except (OSError, ValueError, KeyError, TypeError):
-            self.games, self.offers = [], []
+            self.games, self.offers, self.tracks = [], [], []
             try:  # 文件坏了：留一份，别让下一次保存盖掉
                 self.path.replace(self.path.with_suffix(".bad"))
             except OSError:
@@ -127,7 +156,8 @@ class Journal:
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        data = {"schema": SCHEMA, "games": [asdict(g) for g in self.games], "offers": [asdict(o) for o in self.offers]}
+        data = {"schema": SCHEMA, "games": [asdict(g) for g in self.games], "offers": [asdict(o) for o in self.offers],
+                "tracks": [{"at": t.at, "end": t.end, "rounds": [astuple(r) for r in t.rounds]} for t in self.tracks]}
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path)
 
@@ -139,12 +169,18 @@ class Journal:
         self.games = sorted([*self.games, *new], key=lambda g: -g.end)[:MAX_GAMES]
         if len(self.games) == MAX_GAMES:
             self.offers = [o for o in self.offers if o.at >= self.games[-1].start]
+            self.tracks = [t for t in self.tracks if t.end >= self.games[-1].start]
         self._save()
         return True
 
     def put_offer(self, offer: Offer) -> None:
         """同一次选择收起来又打开时，换掉原来那条。"""
         self.offers = sorted([*(o for o in self.offers if o.at != offer.at), offer], key=lambda o: o.at)
+        self._save()
+
+    def put_track(self, track: Track) -> None:
+        """一局里每过一个回合存一次，换掉原来那条。"""
+        self.tracks = sorted([*(t for t in self.tracks if t.at != track.at), track], key=lambda t: t.at)
         self._save()
 
     def pick(self, at: float, augment: str) -> None:
@@ -156,5 +192,5 @@ class Journal:
                 return
 
     def clear(self) -> None:
-        self.games, self.offers = [], []
+        self.games, self.offers, self.tracks = [], [], []
         self.path.unlink(missing_ok=True)

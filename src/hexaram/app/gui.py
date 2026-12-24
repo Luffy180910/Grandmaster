@@ -28,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     from hexaram.config import Settings
     from hexaram.services.controller import Controller
     from hexaram.system.elevation import is_admin
-    from hexaram.system.hotkey import GlobalHotkey
+    from hexaram.system.hotkey import GameHotkeys
     from hexaram.system.single_instance import SingleInstance
     from hexaram.ui.ingame.hud import HudManager
     from hexaram.ui.ingame.overlay import AugmentOverlay
@@ -54,16 +54,13 @@ def main(argv: list[str] | None = None) -> int:
     hud = HudManager(controller, theme, window.icons)
     window.hud = hud
 
-    hotkeys = [
-        GlobalHotkey(settings.hotkey, controller.hotkeyPressed.emit),
-        GlobalHotkey(settings.hud_build_hotkey, hud.toggleRequested.emit),
-    ]
-    for hk in hotkeys:
+    hotkeys = GameHotkeys()
+    for spec, action in ((settings.hotkey, controller.hotkeyPressed.emit), (settings.hud_build_hotkey, hud.toggleRequested.emit)):
         try:
-            if not hk.start() and sys.platform == "win32":
-                window.statusBar().showMessage(hk.error or "热键注册失败", 8000)
+            hotkeys.add(spec, action)
         except ValueError as exc:
             QMessageBox.warning(window, "热键设置有误", str(exc))
+    hotkeys.start()
 
     def bring_to_front() -> None:
         window.showNormal()
@@ -87,8 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     window.show()
     QTimer.singleShot(0, controller.start)
     code = app.exec()
-    for hk in hotkeys:
-        hk.stop()
+    hotkeys.stop()
     hud.close()
     controller.shutdown(install)  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
     # 不等后台线程（例如卡在联网上的请求）结束，立刻退出。Velopack 要等本进程退出才开始安装，

@@ -139,4 +139,4 @@ def test_keys_can_be_read_by_the_listener():
     from hexaram.ui.pages.settings_chat import KEYS
 
     assert Settings().chat_key == TILDE and TILDE in KEYS
-    assert all(parse_hotkey(key)[0] == 0 for key in KEYS if key != TILDE)
+    assert all(not parse_hotkey(key)[0] for key in KEYS if key != TILDE)

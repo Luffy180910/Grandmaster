@@ -16,9 +16,10 @@ import sys
 import threading
 from typing import Callable
 
-from hexaram.system.hotkey import MOD_NOREPEAT, WM_HOTKEY, parse_hotkey
+from hexaram.system.hotkey import parse_hotkey
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS
 
+MOD_NOREPEAT, WM_HOTKEY = 0x4000, 0x0312
 GAME, SELECT = "game", "select"
 PLACES = {GAME_WINDOW_CLASS: GAME, CLIENT_WINDOW_CLASS: SELECT}
 TILDE = "~"

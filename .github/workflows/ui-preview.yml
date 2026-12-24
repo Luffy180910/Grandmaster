@@ -29,13 +29,17 @@ jobs:
           bash tools/get_data.sh "$RUNNER_TEMP/aramhex-data"
           python packaging/bundle_data.py "$RUNNER_TEMP/aramhex-data" "$RUNNER_TEMP/data" --icons
           du -sh "$RUNNER_TEMP/data/icons"
+          # 云顶的资料和统计。GitHub 的机器在海外，连腾讯偶尔会超时；一直下不到就不画云顶的页面
+          for i in 1 2 3; do hexaram tft --dir "$RUNNER_TEMP/tft" update && break || sleep 20; done
+          [ -d "$RUNNER_TEMP/tft/stats" ] || { echo "::warning::云顶资料没下载下来，这次不画云顶的页面"; rm -rf "$RUNNER_TEMP/tft"; }
           ls -la /c/Windows/Fonts | grep -i -E "msyh|bahn" || true
       - name: 渲染
         shell: bash
         run: |
-          python tools/render_ui.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/ui" --icons "$RUNNER_TEMP/data/icons" --full
+          [ -d "$RUNNER_TEMP/tft" ] && TFT=(--tft "$RUNNER_TEMP/tft") || TFT=()
+          python tools/render_ui.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/ui" --icons "$RUNNER_TEMP/data/icons" "${TFT[@]}" --full
           # 最小窗口也检查一遍，看有没有放不下的内容
-          python tools/render_ui.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/ui/min" --icons "$RUNNER_TEMP/data/icons" --width 1080 --height 640
+          python tools/render_ui.py "$RUNNER_TEMP/data" "$RUNNER_TEMP/ui/min" --icons "$RUNNER_TEMP/data/icons" "${TFT[@]}" --width 1080 --height 640
       - uses: actions/upload-artifact@v4
         with:
           name: ui-preview
