@@ -5,13 +5,15 @@
 - 按住的那个键，只有英雄联盟的窗口在最前面、而且正在选人或者对局中，才占用；
 - 数字键只在按住的时候占用。不占用的话，按 1 会用掉一号格的装备。松开以后也要等数字键抬起来才放，
   不然还按着的那个数字会接着传给游戏。
+
+游戏用管理员身份运行、本程序不是的时候，Windows 不会把热键告诉我们，按了没有任何反应（在 Windows 上试过，
+见 tests/system/test_chat_on_windows.py）。反过来，收得到热键，字就打得进去。
 """
 
 from __future__ import annotations
 
 import sys
 import threading
-import time
 from typing import Callable
 
 from hexaram.system.hotkey import MOD_NOREPEAT, WM_HOTKEY, parse_hotkey
@@ -23,7 +25,6 @@ TILDE = "~"
 DIGITS = {n: 0x30 + n for n in range(1, 10)}  # 编号 → 虚拟键，主键盘上面那一排 1 到 9
 HOLD = 100  # 按住的那个键登记时用的编号
 IDLE_S, OPEN_S = 0.12, 0.02  # 平时、按住的时候，隔多久看一次
-UNSEEN_S = 4.0  # 看不到键有没有松开时，隔这么久自己收起
 
 
 class Win32Keys:
@@ -74,13 +75,13 @@ class Win32Keys:
 class ChatKeys:
     """在单独的线程里等按键。几个回调都在那个线程里调用：
 
-    - on_open(在哪里, 看不看得到键有没有松开)、on_pick(第几句)、on_close()
+    - on_open(在哪里)、on_pick(第几句)、on_close()
     - on_taken(按住的那个键是不是被别的程序占了)，有变化时才调用
 
     places：现在哪些地方可以用，由外面随时改：选人时是 {SELECT}，对局中是 {GAME}，其他时候为空。
     """
 
-    def __init__(self, key: str, on_open: Callable[[str, bool], None], on_pick: Callable[[int], None],
+    def __init__(self, key: str, on_open: Callable[[str], None], on_pick: Callable[[int], None],
                  on_close: Callable[[], None], on_taken: Callable[[bool], None],
                  make_api: Callable[[], Win32Keys] = Win32Keys) -> None:
         self.key, self.on_open, self.on_pick, self.on_close, self.on_taken = key, on_open, on_pick, on_close, on_taken
@@ -90,7 +91,6 @@ class ChatKeys:
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
         self._place = ""  # 面板开着时，是在哪里
-        self._until: float | None = None  # 看不到键有没有松开时，到什么时候收起
         self._armed = False
         self._digits: set[int] = set()  # 占用着的数字
         self._used: set[int] = set()  # 按过、还没抬起来的数字
@@ -130,10 +130,8 @@ class ChatKeys:
 
     def _look(self) -> None:
         where = self._where()
-        if self._place:
-            over = time.monotonic() >= self._until if self._until is not None else not self.api.is_down(self._vk)
-            if over or where != self._place:
-                self._close()
+        if self._place and (where != self._place or not self.api.is_down(self._vk)):
+            self._close()
         self._used = {n for n in self._used if self.api.is_down(DIGITS[n])}
         if not self._place:
             for number in [n for n in self._digits if not self.api.is_down(DIGITS[n])]:
@@ -151,29 +149,16 @@ class ChatKeys:
     def _pressed(self, number: int) -> None:
         """按住不放时键盘会不停重复，系统说好了不为重复的通知，但有的键盘和软件发出来的它认不出，所以这里再挡一道。"""
         if number == HOLD:
-            if self._place and self._until is not None:  # 看不到松没松开的时候，再按一下就收起
-                self._close()
-            elif not self._place and (where := self._where()):
-                self._open(where)
+            if not self._place and (where := self._where()):
+                self._place = where
+                self._digits |= {n for n, vk in DIGITS.items() if n not in self._digits and self.api.register(n, vk)}
+                self.on_open(where)
         elif self._place and number in self._digits and number not in self._used:
             self._used.add(number)
             self.on_pick(number)
-            if self._until is not None:
-                self._close()
-
-    def _open(self, where: str) -> None:
-        """刚按下却看不到键是按着的：游戏或客户端是用管理员身份运行的，本程序不是，Windows 不给看。
-
-        选人时不用打字，改成按一下打开、过一会儿自己收起；对局里反正打不了字，只让外面说明原因，不占用数字键。
-        """
-        seen = self.api.is_down(self._vk)
-        self._place, self._until = where, None if seen else time.monotonic() + UNSEEN_S
-        if seen or where == SELECT:
-            self._digits |= {n for n, vk in DIGITS.items() if n not in self._digits and self.api.register(n, vk)}
-        self.on_open(where, seen)
 
     def _close(self) -> None:
-        self._place, self._until = "", None
+        self._place = ""
         self.on_close()
 
     def _end(self) -> None:

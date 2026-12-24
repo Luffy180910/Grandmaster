@@ -20,15 +20,12 @@ from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import ClientSnapshot
 from hexaram.services.workers import Workers
 from hexaram.system.chat_keys import GAME, SELECT, ChatKeys
-from hexaram.system.elevation import is_admin
 from hexaram.system.typist import type_line
 from hexaram.system.windows import GAME_WINDOW_CLASS, window_info
 
 MAX_LINES = 9  # 数字键 1 到 9
 MAX_CHARS = 40
 REST_S = 2.0  # 两句之间至少隔这么久，免得刷屏被禁言
-NEED_ADMIN = "游戏是用管理员身份运行的，助手也要这样打开才能替你打字。「设置 → 通用 → 快捷发话」里有按钮"
-MAYBE_ADMIN = "没发出去的话，用管理员身份打开助手再试"
 TOO_FAST = "刚发过一句，等一下再按"
 NO_ROOM = "没发出去：客户端里没有找到选人的聊天"
 
@@ -46,7 +43,7 @@ def tidy(lines: Iterable[str]) -> list[str]:
 class QuickChat(QObject):
     changed = Signal()  # 面板要出来、收起，或者上面的提示变了；设置变了
 
-    _opened = Signal(str, bool)
+    _opened = Signal(str)
     _picked = Signal(int)
     _closed = Signal()
     _took = Signal(bool)
@@ -57,7 +54,6 @@ class QuickChat(QObject):
         self.settings, self.workers, self.game = settings, workers, game
         self.where = ""  # 面板开着时，是在对局里还是在选人；收起时为空
         self.note = ""  # 面板最下面的提示
-        self.blocked = False  # 面板开着，但是发不了：只写原因，不列短语
         self.key_taken = False  # 按住的那个键被别的程序占了
         self._keys: ChatKeys | None = None
         self._sending = False
@@ -119,13 +115,8 @@ class QuickChat(QObject):
         if self._keys is not None:
             self._keys.places = self._places(snap)
 
-    def _on_open(self, where: str, seen: bool) -> None:
+    def _on_open(self, where: str) -> None:
         self.where, self.note = where, ""
-        self.blocked = where == GAME and not seen
-        if self.blocked:
-            self.note = NEED_ADMIN
-        elif where == GAME and not is_admin():
-            self.note = MAYBE_ADMIN
         self.changed.emit()
 
     def _on_close(self) -> None:
@@ -141,7 +132,7 @@ class QuickChat(QObject):
     def send(self, number: int) -> None:
         """发第几句，从 1 数。"""
         lines, where = self.lines, self.where
-        if not where or self.blocked or not 1 <= number <= len(lines):
+        if not where or not 1 <= number <= len(lines):
             return
         if self._sending or time.monotonic() - self._last < REST_S:
             self._say(TOO_FAST)

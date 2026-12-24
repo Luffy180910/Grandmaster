@@ -19,7 +19,6 @@ def app(qapp, mini_dir, tmp_path, monkeypatch):
     from hexaram.ui.theme import Theme
     from hexaram.ui.window import MainWindow
 
-    monkeypatch.setattr(quick_chat, "is_admin", lambda: True)
     monkeypatch.setattr(quick_chat.ChatKeys, "start", lambda self: False)  # 不真的占用键盘
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
     settings.save = lambda *a, **k: None
@@ -40,7 +39,7 @@ def app(qapp, mini_dir, tmp_path, monkeypatch):
 def test_panel_is_there_only_while_the_key_is_held(app):
     panel = app.hud.chat
     assert not panel.isVisible()
-    app.chat._opened.emit(GAME, True)
+    app.chat._opened.emit(GAME)
     assert panel.isVisible() and panel.phrases.phrases == list(CHAT_LINES)
     assert panel.note.text() == "按数字发出去，松开收起"
     panel.grab()
@@ -52,32 +51,24 @@ def test_panel_sits_in_the_window_it_is_for(app):
     from PySide6.QtCore import QRect
 
     panel, build = app.hud.chat, app.hud.build
-    app.chat._opened.emit(SELECT, True)
+    app.chat._opened.emit(SELECT)
     assert QRect(100, 100, 600, 500).contains(panel.geometry())
     app.chat._closed.emit()
-    app.chat._opened.emit(GAME, True)
+    app.chat._opened.emit(GAME)
     assert QRect(0, 0, 1600, 900).contains(panel.geometry()) and panel.x() == 16
     app.chat._closed.emit()
     build.setGeometry(16, 200, 330, 300)
     build.show()
-    app.chat._opened.emit(GAME, True)
+    app.chat._opened.emit(GAME)
     assert not panel.geometry().intersects(build.geometry())  # 出装面板开着，放到它旁边
     app.windows.clear()
     app.chat.changed.emit()
     assert not panel.isVisible()  # 窗口没了
 
 
-def test_reason_is_shown_instead_of_phrases(app):
-    from hexaram.services.quick_chat import NEED_ADMIN
-
-    panel = app.hud.chat
-    app.chat._opened.emit(GAME, False)
-    assert panel.isVisible() and panel.phrases.phrases == [] and panel.note.text() == NEED_ADMIN
-
-
 def test_long_notes_do_not_cover_the_phrases(app, qapp):
     panel = app.hud.chat
-    app.chat._opened.emit(GAME, True)
+    app.chat._opened.emit(GAME)
     app.chat._say("说明很长的时候会换好几行，" * 5)
     qapp.processEvents()
     assert not panel.note.geometry().intersects(panel.phrases.geometry())
@@ -86,7 +77,7 @@ def test_long_notes_do_not_cover_the_phrases(app, qapp):
 
 def test_no_phrases(app):
     app.chat.set_lines([])
-    app.chat._opened.emit(GAME, True)
+    app.chat._opened.emit(GAME)
     assert "还没有短语" in app.hud.chat.note.text()
 
 
@@ -110,6 +101,8 @@ def test_settings_start_with_only_the_switch(app, monkeypatch):
     assert rows(app) == [True, True, True, True, False, True] and app.group.admin.text() == settings_chat.IS_ADMIN
     app.group.toggle.setChecked(False)
     assert app.chat._keys is None and rows(app) == [False] * 6
+    app.group.always.setChecked(True)  # 选过「以后都用管理员身份」：关掉发话以后，也要找得到地方关它
+    assert rows(app) == [False, False, False, True, False, True]
 
 
 def test_editing_phrases(app):

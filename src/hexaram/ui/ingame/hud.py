@@ -228,7 +228,7 @@ class HudManager(QObject):
         if window is None:
             self.chat.hide()
             return
-        self.chat.set_content([] if chat.blocked else chat.lines, chat.note)
+        self.chat.set_content(chat.lines, chat.note)
         self.chat.place(locate(window.rect)[0], self.build.geometry() if self.build.isVisible() else None)
         self.chat.show()
         self.chat.update()

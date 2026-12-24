@@ -149,7 +149,7 @@ keys = Win32Keys()
 def say(*words):
     print(*words, flush=True)
 say("registered", keys.register(HOLD, 0xC0))
-end, got = time.time() + 15, []
+end, got = time.time() + 5, []
 while time.time() < end and not got:
     got = keys.wait(0.05)
 say("pressed", got)
@@ -161,9 +161,9 @@ say("done")
 
 
 def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
-    """普通身份的程序遇上管理员身份的窗口：热键收得到，但看不到键有没有松开，打的字被丢掉。
+    """普通身份的程序遇上管理员身份的窗口：登记热键不报错，但按了收不到，打的字也被悄悄丢掉。
 
-    国服的游戏就是管理员身份的。快捷发话靠「刚按下却看不到」发现权限不够，告诉玩家换成管理员身份打开。
+    国服的游戏就是管理员身份的，所以设置里要写明：助手也要用管理员身份打开。
     """
     script = tmp_path / "plain.py"
     script.write_text(PLAIN, encoding="utf-8")
@@ -175,6 +175,7 @@ def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
     try:
         assert game.pump(30.0, lambda: any(x.startswith("registered") for x in lines)), lines
         assert game.come_to_front()
+        game.keys.clear()
         player.press(TILDE, SCAN)
         assert game.pump(20.0, lambda: "done\n" in lines), lines
         game.pump(0.3)
@@ -183,6 +184,5 @@ def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
     report = dict(x.strip().partition(" ")[::2] for x in lines)
     print(report, game)
     assert report["lowered"].startswith("True") and report["registered"] == "True", report
-    assert report["pressed"] == "[100]" and report["front"] == GAME_WINDOW_CLASS, report
-    assert 0x41 not in game.keys, report  # 打的字没有进去
-    assert report["seen"] == "False", report
+    assert report["front"] == GAME_WINDOW_CLASS and report["pressed"] == "[]", report
+    assert game.keys == [TILDE], report  # 玩家按的直接进了游戏；程序打的 A 没有进去

@@ -19,7 +19,6 @@ class FakeApi:
         self.front, self.down, self.registered, self.queue = "", set(), {}, []
         self.leaked: list[int] = []  # 传给游戏的键
         self.refused: set[int] = set()  # 被别的程序占了的键
-        self.visible = True  # 看不看得到键有没有按着
 
     def code(self, key: str) -> int:
         return TILDE_VK if key == "~" else mod.parse_hotkey(key)[1]
@@ -38,7 +37,7 @@ class FakeApi:
         del self.registered[number]
 
     def is_down(self, vk: int) -> bool:
-        return self.visible and vk in self.down
+        return vk in self.down
 
     def wait(self, _seconds: float) -> list[int]:
         got, self.queue = self.queue, []
@@ -54,13 +53,12 @@ class FakeApi:
 
 
 @pytest.fixture()
-def rig(monkeypatch):
-    api, seen, clock = FakeApi(), [], [100.0]
-    monkeypatch.setattr(mod.time, "monotonic", lambda: clock[0])
-    keys = ChatKeys("~", lambda where, held: seen.append(("open", where, held)), lambda n: seen.append(n),
+def rig():
+    api, seen = FakeApi(), []
+    keys = ChatKeys("~", lambda where: seen.append(("open", where)), lambda n: seen.append(n),
                     lambda: seen.append("close"), lambda taken: seen.append(("taken", taken)), lambda: api)
     keys._begin()
-    keys.api_, keys.seen, keys.clock = api, seen, clock
+    keys.api_, keys.seen = api, seen
     keys.step = lambda: keys._step(0)
     return keys
 
@@ -93,7 +91,7 @@ def test_hold_pick_release(rig):
     api = ready(rig)
     api.press(TILDE_VK)
     rig.step()
-    assert rig.seen == [("open", GAME, True)] and set(api.registered) == {HOLD, *DIGITS}
+    assert rig.seen == [("open", GAME)] and set(api.registered) == {HOLD, *DIGITS}
     api.press(DIGITS[3])
     rig.step()
     api.release(DIGITS[3])
@@ -115,7 +113,7 @@ def test_repeats_are_ignored_when_windows_lets_them_through(rig):
     for _ in range(3):
         api.press(DIGITS[1])
         rig.step()
-    assert rig.seen == [("open", GAME, True), 1]
+    assert rig.seen == [("open", GAME), 1]
     api.release(DIGITS[1])
     rig.step()
     api.press(DIGITS[1])  # 抬起来再按才算第二次
@@ -150,7 +148,7 @@ def test_closes_when_the_window_changes(rig):
     rig.step()
     api.front = "Chrome"
     rig.step()
-    assert rig.seen == [("open", GAME, True), "close"] and api.registered == {}
+    assert rig.seen == [("open", GAME), "close"] and api.registered == {}
 
 
 def test_closes_when_the_game_ends(rig):
@@ -162,35 +160,16 @@ def test_closes_when_the_game_ends(rig):
     assert rig.seen[-1] == "close" and api.registered == {}
 
 
-def test_game_run_as_admin_is_noticed(rig):
-    """看不到键按着没有，说明游戏的权限比我们高：告诉外面，不占用数字键，过一会儿自己收起。"""
-    api = ready(rig)
-    api.visible = False
-    api.press(TILDE_VK)
-    rig.step()
-    assert rig.seen == [("open", GAME, False)] and api.registered == {HOLD: TILDE_VK}
-    rig.clock[0] += mod.UNSEEN_S - 0.1
-    rig.step()
-    assert len(rig.seen) == 1
-    rig.clock[0] += 0.2
-    rig.step()
-    assert rig.seen[1:] == ["close"]
-
-
-def test_client_run_as_admin_still_works_in_champ_select(rig):
+def test_works_in_champ_select_too(rig):
     api = ready(rig, SELECT)
-    api.visible = False
     api.press(TILDE_VK)
+    api.press(DIGITS[2])  # 按得很快：数字比我们占用得还早，就归客户端了
     rig.step()
-    assert rig.seen == [("open", SELECT, False)] and set(api.registered) == {HOLD, *DIGITS}
+    assert rig.seen == [("open", SELECT)] and api.leaked == [DIGITS[2]]
+    api.release(DIGITS[2])
     api.press(DIGITS[2])
     rig.step()
-    assert rig.seen[1:] == [2, "close"] and api.registered == {HOLD: TILDE_VK}  # 选完就收起
-    api.press(TILDE_VK)
-    rig.step()
-    api.press(TILDE_VK)  # 再按一下也收起
-    rig.step()
-    assert rig.seen[3:] == [("open", SELECT, False), "close"]
+    assert rig.seen[1:] == [2]
 
 
 def test_key_taken_by_another_program(rig):

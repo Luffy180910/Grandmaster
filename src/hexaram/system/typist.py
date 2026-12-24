@@ -20,7 +20,7 @@ LET_GO_S = 0.6  # 等玩家松开 Shift 这些键，最多等这么久
 
 NOT_IN_FRONT = "游戏不在最前面，没有发"
 HELD = "先松开 Shift、Ctrl、Alt，再按数字"
-BLOCKED = "Windows 没让打字，要用管理员身份打开助手"
+BLOCKED = "Windows 没让打字，没有发出去"
 NOT_WINDOWS = "只能在 Windows 上用"
 
 Event = tuple[int, int, int]  # 虚拟键、扫描码（送字的时候是这个字）、标志
@@ -83,7 +83,7 @@ def type_line(text: str, in_front: Callable[[], bool], keyboard: Keyboard | None
     """把一句话打进聊天框发出去。返回空字符串表示都按完了，否则是没发的原因。
 
     聊天框原来要是关着的。每一步之前都看一眼游戏还在不在最前面，切走了就停下，免得打到别的窗口里。
-    按完了不等于发出去了：游戏用管理员身份运行、而本程序不是的时候，Windows 会把按键悄悄丢掉，这里看不出来。
+    游戏用管理员身份运行、而本程序不是的时候，Windows 会把按键悄悄丢掉，这里看不出来；不过那时热键也收不到，走不到这里。
     """
     if keyboard is None:
         if sys.platform != "win32":

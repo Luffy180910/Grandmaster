@@ -41,7 +41,6 @@ def rig(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "ChatKeys", FakeKeys)
     monkeypatch.setattr(mod, "type_line", lambda text, front: typed.append(text) or "")
     monkeypatch.setattr(mod.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(mod, "is_admin", lambda: True)
     client = FakeClient(tmp_path)
     client.routes["/lol-chat/v1/conversations"] = [
         {"id": "friend@pvp.net", "type": "chat", "lastMessage": {"body": "私聊"}}, {"id": ROOM, "type": "championSelect"}]
@@ -55,7 +54,7 @@ def rig(qapp, tmp_path, monkeypatch):
 
     def press(number: int, where: str = GAME) -> None:
         if not chat.where:
-            FakeKeys.made[-1].opened(where, True)
+            FakeKeys.made[-1].opened(where)
         FakeKeys.made[-1].pick(number)
 
     chat.client, chat.typed, chat.clock, chat.press = client, typed, clock, press
@@ -144,22 +143,6 @@ def test_numbers_without_a_phrase_do_nothing(rig):
     assert rested(rig)
 
 
-def test_needs_admin_when_the_game_has_it(rig, monkeypatch):
-    keys = FakeKeys.made[-1]
-    keys.opened(GAME, False)
-    assert rig.blocked and rig.note == mod.NEED_ADMIN
-    keys.pick(1)
-    assert rested(rig) and not wait_for(lambda: rig.typed, timeout=0.1)
-    keys.close()
-    assert (rig.where, rig.note) == ("", "")
-    keys.opened(SELECT, False)  # 选人时不用打字，照样能发
-    assert not rig.blocked and rig.note == ""
-    keys.close()
-    monkeypatch.setattr(mod, "is_admin", lambda: False)
-    keys.opened(GAME, True)
-    assert not rig.blocked and rig.note == mod.MAYBE_ADMIN
-
-
 def test_only_listens_in_champ_select_and_in_game(rig):
     keys = FakeKeys.made[-1]
     live = LiveState("CLASSIC", 5.0, "", "", 3, (), False)
@@ -173,7 +156,7 @@ def test_only_listens_in_champ_select_and_in_game(rig):
 
 def test_switching_it_and_changing_the_key(rig):
     first = FakeKeys.made[-1]
-    first.opened(GAME, True)
+    first.opened(GAME)
     rig.set_enabled(False)
     assert not first.running and rig.where == "" and rig.settings.quick_chat is False
     rig.set_key("f6")  # 关着的时候换键不会打开它

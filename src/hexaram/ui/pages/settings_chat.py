@@ -21,8 +21,8 @@ RISK = (
 TAKEN = "这个键被别的程序占用了。换一个，或者关掉那个程序：WeGame 的一键喊话用的也是「~」"
 HINT = f"一行一句，从上到下是数字 1 到 {MAX_LINES}，每句最多 {MAX_CHARS} 个字"
 TOO_MANY = f"只能用前 {MAX_LINES} 句，后面的按不到"
-IS_ADMIN = "正在用管理员身份运行，对局里可以用"
-NOT_ADMIN = "国服的游戏是用管理员身份运行的，助手也要用管理员身份打开，对局里才发得出去。选人时不需要"
+IS_ADMIN = "正在用管理员身份运行"
+NOT_ADMIN = "国服的游戏是用管理员身份运行的，助手也要用管理员身份打开，不然在游戏里按了没有反应"
 SAVE_MS = 400  # 停下来不打字这么久就保存
 
 
@@ -39,7 +39,7 @@ class ChatSettings(QObject):
         self.key = page._choice(KEYS, "chat_key", lambda: self.chat.set_key(self.s.chat_key))
         self.taken = label(TAKEN, "muted", wrap=True)
         self.admin = label("", "muted", wrap=True)
-        self.always = page._toggle("以后打开时都用管理员身份，Windows 每次会问一下", "run_as_admin")
+        self.always = page._toggle("以后打开时都用管理员身份，Windows 每次会问一下", "run_as_admin", self.refresh)
         for name, field in (("按住的键", self.key), ("", self.taken), ("短语", self._phrases()), ("权限", self.admin),
                             ("", self._reopen()), ("", self.always)):
             page._row(self.form, name, field)
@@ -89,10 +89,13 @@ class ChatSettings(QObject):
         self.hint.setText(TOO_MANY if sum(bool(x.strip()) for x in lines) > MAX_LINES else HINT)
 
     def refresh(self) -> None:
-        """没打开时只留开关和说明。"""
+        """没打开时只留开关和说明；选过「以后都用管理员身份」的，那几行一直留着，不然没有地方关。"""
         on, admin = self.s.quick_chat, is_admin()
         for field in self.fields:
             self.form.setRowVisible(field, on)
         self.form.setRowVisible(self.taken, on and self.chat.key_taken)
-        self.form.setRowVisible(self.admin_row, on and not admin)
+        rights = on or self.s.run_as_admin
+        self.form.setRowVisible(self.admin, rights)
+        self.form.setRowVisible(self.admin_row, rights and not admin)
+        self.form.setRowVisible(self.always, rights)
         self.admin.setText(IS_ADMIN if admin else NOT_ADMIN)

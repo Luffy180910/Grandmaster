@@ -194,7 +194,7 @@ def main() -> int:
     from hexaram.geometry import Box, Rect
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
-    from hexaram.services.quick_chat import NEED_ADMIN
+    from hexaram.services.quick_chat import TOO_FAST
     from hexaram.system.windows import WindowInfo
     from hexaram.ui import window as mw
     from hexaram.ui.icons import IconCache
@@ -349,9 +349,9 @@ def main() -> int:
             hud.chat.set_content(c.chat.lines, "")
             for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build),
                                 ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
-                                ("hud-loading-narrow", hud.loading[1]), ("hud-chat", hud.chat), ("hud-chat-admin", hud.chat)):
-                if name == "hud-chat-admin":
-                    hud.chat.set_content([], NEED_ADMIN)
+                                ("hud-loading-narrow", hud.loading[1]), ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
+                if name == "hud-chat-note":
+                    hud.chat.set_content(["长" * 40, *c.chat.lines[:3]], TOO_FAST)
                 if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子
                     panel.WIDTH = 200 if name.endswith("narrow") else 300
                     panel.setFixedWidth(panel.WIDTH)
