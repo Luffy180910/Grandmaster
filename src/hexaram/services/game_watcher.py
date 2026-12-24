@@ -112,6 +112,8 @@ class GameWatcher(QObject):
         elif snap.phase in IN_GAME_PHASES:
             # 中途打开本程序时选人阶段没拿到队列，这里补一次
             snap.queue_id = self.snapshot.queue_id or lcu.queue_id()
+            # 刚进加载界面时客户端可能还没给编号，每次都再读；游戏开始以后就不读了
+            snap.game_id = self.snapshot.game_id or (0 if self.snapshot.live else lcu.game_id())
             if self.settings.lookup_players:
                 snap.seats = self._both_teams(lcu)
 

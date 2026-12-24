@@ -96,11 +96,25 @@ def test_only_quick_chat_can_type():
     assert speakers == {"services/quick_chat.py"}
 
 
+WRITING = {"write_text", "write_bytes", "open", "dump", "dumps", "logging", "print"}
+
+
 def test_looking_up_players_stays_in_memory():
     """查到的队友和对手战绩不写文件，也不和发话连起来（AGENTS.md 第 3 节第 2 条）。"""
     for name in ("services/players.py", "data/players.py", "engine/players.py", "game/lcu/seats.py"):
-        assert not names_in(SRC / name) & {"write_text", "write_bytes", "open", "dump", "dumps", "logging", "print"}, name
+        assert not names_in(SRC / name) & WRITING, name
     assert not {n for n in imports(SRC / "services/quick_chat.py") if "players" in n}
+
+
+def test_judging_players_stays_in_memory():
+    """赛后小结给别人打分，只给自己看：不写文件，也不和发话、上局查的战绩连起来（AGENTS.md 第 3 节第 2 条）。"""
+    files = ("services/post_game.py", "data/post_game.py", "engine/post_game.py", "ui/pages/aram/post_game.py",
+             "ui/widgets/aram/post_game.py", "ui/ingame/post_game.py")
+    for name in files:
+        assert not names_in(SRC / name) & (WRITING | {"clipboard", "setClipboard"}), name
+        assert not {n for n in imports(SRC / name) if n.endswith((".players", ".quick_chat", ".typist"))}, name
+    for name in ("services/quick_chat.py", "services/players.py", "engine/players.py", "data/players.py"):
+        assert not {n for n in imports(SRC / name) if "post_game" in n}, name
 
 
 def test_files_stay_small():

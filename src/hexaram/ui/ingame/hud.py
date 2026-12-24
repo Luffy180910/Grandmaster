@@ -5,6 +5,7 @@
 - 加载界面：两边各一块，队友和对面最近的战绩（:mod:`hexaram.ui.ingame.loading`），进了游戏就消失。
 - 出装面板：局内贴在游戏画面左侧，默认在能买装备的时候（开局、阵亡）显示，也可以用热键常驻。
   正在选海克斯时让开，选完再出来。
+- 赛后小结：结算时放在客户端外面，和选人面板同一边（:mod:`hexaram.ui.ingame.post_game`），离开结算画面就收起来。
 - 短语面板：按住快捷发话的键时才出来（:mod:`hexaram.ui.ingame.chat`）。
 - 选海克斯的提示由 :mod:`hexaram.ui.ingame.overlay` 画在每张卡底部。
 
@@ -23,6 +24,7 @@ from hexaram.engine.items import BuildAdvice, first_buys
 from hexaram.geometry import Rect
 from hexaram.services.models import IN_GAME_PHASES
 from hexaram.services.players import HIDDEN, NOBODY
+from hexaram.services.post_game import SCREENS
 from hexaram.system.chat_keys import GAME
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo, window_info
 from hexaram.ui.icons import IconCache
@@ -30,6 +32,7 @@ from hexaram.ui.ingame.chat import ChatHud
 from hexaram.ui.ingame.loading import LoadingHud
 from hexaram.ui.ingame.panel import GAP, HudPanel, beside_rect, inside_rect
 from hexaram.ui.ingame.passthrough import locate
+from hexaram.ui.ingame.post_game import PostGameHud
 from hexaram.ui.theme import Theme
 from hexaram.ui.widgets.aram.builds import BuildStrip
 from hexaram.ui.widgets.aram.champions import ChampionBars
@@ -53,6 +56,7 @@ class HudState:
     closed: bool = False  # 用热键收起来了
     ours: bool = True  # 是海克斯大乱斗，或者说不准是什么模式
     loading: bool = False  # 在加载界面，游戏还没开始
+    reviewed: bool = False  # 刚打完的这一局评好了
 
 
 def champ_hud_visible(enabled: bool, s: HudState) -> bool:
@@ -71,6 +75,10 @@ def build_hud_visible(mode: str, s: HudState) -> bool:
 
 def loading_hud_visible(enabled: bool, s: HudState) -> bool:
     return bool(enabled and s.ours and s.loading and s.game and s.game.foreground)
+
+
+def post_game_hud_visible(enabled: bool, s: HudState) -> bool:
+    return bool(enabled and s.reviewed and s.phase in SCREENS and s.client and s.client.foreground)
 
 
 # ====================================================================== 选人面板
@@ -184,6 +192,7 @@ class HudManager(QObject):
         self.champ = ChampSelectHud(theme, icons)
         self.build = BuildHud(theme, icons, self.s.hud_build_hotkey)
         self.loading = tuple(LoadingHud(theme, icons, right) for right in (False, True))
+        self.post_game = PostGameHud(theme, icons)
         self.chat = ChatHud(theme)
         self._game_since: float | None = None  # 什么时候进的游戏（加载界面）
         self._has_champ = False
@@ -193,6 +202,7 @@ class HudManager(QObject):
         controller.champSelectChanged.connect(self._on_champ)
         controller.buildChanged.connect(self._on_build)
         controller.players.changed.connect(self._on_players)
+        controller.post_game.changed.connect(self._on_post_game)
         controller.chat.changed.connect(self._on_chat)
         controller.clientChanged.connect(lambda _snap: self.refresh())  # 阶段、阵亡状态变化时立即刷新
         controller.selectionChanged.connect(lambda _view: self.refresh())  # 选海克斯时马上让开
@@ -222,6 +232,12 @@ class HudManager(QObject):
         self.champ.set_mates(sides[0])
         for panel, lines in zip(self.loading, sides):
             panel.set_lines(lines)
+        self.refresh()
+
+    def _on_post_game(self) -> None:
+        review, ds = self.c.post_game.review, self.c.dataset
+        if review is not None and ds is not None:
+            self.post_game.set_review(review, ds.champion_name)
         self.refresh()
 
     def _on_chat(self) -> None:
@@ -276,6 +292,7 @@ class HudManager(QObject):
             closed=self.closed,
             ours=snap.is_mayhem(self.s.queue_ids) or bool(select and select.bench_enabled),
             loading=self._loading(),
+            reviewed=self.c.post_game.review is not None,
         )
 
     def refresh(self) -> None:
@@ -295,12 +312,18 @@ class HudManager(QObject):
             self.build.update()
         else:
             self.build.hide()
+        if post_game_hud_visible(self.s.hud_post_game, st):
+            self.post_game.place(st.client.rect, self.s.hud_champ_side)
+            self.post_game.show()
+            self.post_game.update()
+        else:
+            self.post_game.hide()
         loading = loading_hud_visible(self.s.hud_loading, st)
         for panel in self.loading:
             panel.setVisible(loading and panel.place(st.game.rect))
 
     def panels(self) -> tuple[HudPanel, ...]:
-        return (self.champ, self.build, *self.loading, self.chat)
+        return (self.champ, self.build, *self.loading, self.post_game, self.chat)
 
     def set_accent(self, accent: str) -> None:
         self.theme.set_look(accent, "dark")

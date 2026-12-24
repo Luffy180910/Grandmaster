@@ -34,6 +34,7 @@ class ClientSnapshot:
     phase: str | None = None
     queue_id: int | None = None
     champ_select: ChampSelectState | None = None
+    game_id: int = 0  # 正在打的这一局的编号，打完以后靠它认是哪一局
     seats: tuple[Seat, ...] = ()  # 这一局里的其他人；打开了「查战绩」才读
     live: LiveState | None = None
     owned_champions: set[int] | None = None

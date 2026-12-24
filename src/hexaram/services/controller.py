@@ -9,6 +9,7 @@
 - ``tft``      云顶资料和统计（:class:`~hexaram.services.tft_service.TftService`），切到云顶时才启动
 - ``record``   自己的海斗战绩（:class:`~hexaram.services.my_record.MyRecord`）
 - ``players``  这一局的队友和对手最近的战绩（:class:`~hexaram.services.players.PlayerLookup`），打开了才查
+- ``post_game``  打完一局谁 C 谁坑（:class:`~hexaram.services.post_game.PostGame`）
 - ``chat``     快捷发话（:class:`~hexaram.services.quick_chat.QuickChat`），打开了才占用按键
 - ``journal``  自己的云顶对局（:class:`~hexaram.services.tft_recorder.TftRecorder`），打开记录才工作
 
@@ -30,6 +31,7 @@ from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES, POST_GAME_PHASES, ClientSnapshot, SelectionView
 from hexaram.services.my_record import MyRecord
 from hexaram.services.players import PlayerLookup
+from hexaram.services.post_game import PostGame
 from hexaram.services.quick_chat import QuickChat
 from hexaram.services.round_tracker import RoundTracker
 from hexaram.services.scan_service import ScanService
@@ -63,6 +65,7 @@ class Controller(QObject):
         self.updates = UpdateService(settings, self.workers, self.game, self.checks, self)
         self.record = MyRecord(settings, self.workers, self.game, self)
         self.players = PlayerLookup(settings, self.workers, self.game, self)
+        self.post_game = PostGame(settings, self.workers, self.game, self.data, self)
         self.chat = QuickChat(settings, self.workers, self.game, self)
         self.tft = TftService(settings, self.workers, self.checks, self)
         self.journal = TftRecorder(settings, self.workers, self.game, self.scan, self.tft, self)
@@ -117,6 +120,7 @@ class Controller(QObject):
         self.scan.stop()
         self.record.stop()
         self.players.stop()
+        self.post_game.stop()
         self.journal.stop()
         self.updates.stop(install)
         self.workers.shutdown()

@@ -64,11 +64,11 @@ def showing(app) -> list[bool]:
 
 
 # ---------------------------------------------------------------------- 单独一页
-def test_page_is_in_the_sidebar_before_my_own_record():
-    from hexaram.ui.modes import ARAM, MODE_PAGES, PLAYERS, RECORD, SETTINGS
+def test_page_is_in_the_sidebar_after_the_build():
+    from hexaram.ui.modes import ARAM, BUILDS, MODE_PAGES, PLAYERS, SETTINGS
 
     pages = MODE_PAGES[ARAM]
-    assert pages.index(PLAYERS) == pages.index(RECORD) - 1 and SETTINGS > PLAYERS
+    assert pages.index(PLAYERS) == pages.index(BUILDS) + 1 and SETTINGS > PLAYERS
 
 
 def test_page_says_what_to_do(app):

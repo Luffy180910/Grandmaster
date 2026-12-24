@@ -103,6 +103,7 @@ class Settings:
     hud_champ_select: bool = True  # 选人时在客户端旁边显示胜率面板
     hud_champ_side: str = "right"  # right | left
     hud_loading: bool = True  # 加载界面两边显示队友和对手的战绩，要先打开 lookup_players
+    hud_post_game: bool = True  # 打完在客户端旁边显示赛后小结：谁 C、谁坑
     hud_build: str = "dead"  # 局内出装面板：dead（开局和阵亡时显示）| always | off
     hud_build_hotkey: str = "ctrl+alt+b"
 

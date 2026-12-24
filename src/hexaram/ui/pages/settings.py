@@ -81,7 +81,7 @@ def _in_row(*widgets: QWidget) -> QHBoxLayout:
 class SettingsPage(Page):
     lookChanged = Signal()  # 深浅或强调色
     profileChanged = Signal()  # 昵称、签名、主页、头像
-    hudChanged = Signal()  # 选人面板、出装面板
+    hudChanged = Signal()  # 叠在客户端和游戏上的几块面板
     overlayToggled = Signal(bool)  # 三张卡下面的提示
     adminRequested = Signal()  # 用管理员身份重新打开
 
@@ -356,6 +356,7 @@ class SettingsPage(Page):
                                         label(f"按 {self.s.hud_build_hotkey.upper()} 可以随时显示或隐藏", "faint")), spacing=12)
         self._row(form, "加载界面", self._toggle("两边显示队友和对手的战绩，要先在「队友对手」页打开", "hud_loading",
                                              self.hudChanged.emit))
+        self._row(form, "赛后小结", self._toggle("打完在客户端旁边显示谁 C、谁坑", "hud_post_game", self.hudChanged.emit))
         spin = QDoubleSpinBox()
         spin.setRange(0.0, 10.0)
         spin.setDecimals(1)
