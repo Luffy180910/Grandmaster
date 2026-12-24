@@ -131,7 +131,7 @@ jobs:
           $pack = @("pack", "-u", $env:PACK_ID, "-v", $version, "-p", "dist\HexAram", "-e", "HexAram.exe",
             "--packTitle", "海斗助手", "--packAuthors", "Luffy180910", "-i", "packaging\app.ico",
             "--releaseNotes", "dist\release_notes.md", "-o", "releases")
-          if ($env:KIND -eq "trial") { $pack += "--noInst", "--noPortable" }  # 试用版都是在软件里更新的，用不着安装包
+          if ($env:KIND -eq "trial") { $pack += "--noInst" }  # 试用版都是在软件里更新的，用不着安装包
           vpk @pack
           if ($LASTEXITCODE -eq 0) { python packaging\check_delta.py releases }
           if ($LASTEXITCODE -ne 0) {
