@@ -106,6 +106,23 @@ def test_hold_pick_release(rig):
     assert rig.seen[3:] == ["close"] and api.registered == {HOLD: TILDE_VK}
 
 
+def test_repeats_are_ignored_when_windows_lets_them_through(rig):
+    """有的键盘按住不放时会不停发「按下」，系统认不出是重复：面板不能收起，也不能一直发。"""
+    api = ready(rig)
+    for _ in range(3):
+        api.press(TILDE_VK)
+        rig.step()
+    for _ in range(3):
+        api.press(DIGITS[1])
+        rig.step()
+    assert rig.seen == [("open", GAME, True), 1]
+    api.release(DIGITS[1])
+    rig.step()
+    api.press(DIGITS[1])  # 抬起来再按才算第二次
+    rig.step()
+    assert rig.seen[2:] == [1] and api.leaked == []
+
+
 def test_a_digit_still_held_does_not_reach_the_game(rig):
     """先松开 ~、数字还按着：那个数字要占到它抬起来，不然会接着传给游戏，用掉装备。"""
     api = ready(rig)

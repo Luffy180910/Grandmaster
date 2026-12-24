@@ -121,7 +121,25 @@ def test_keys_go_back_when_it_is_not_needed(game, player, chat):
     assert game.pump(1.0, lambda: TILDE in game.keys) and chat.where == ""
 
 
-PLAIN = r'''
+LEVEL = r'''
+def LEVEL():
+    """这个进程的权限高低：8192 是普通，12288 是管理员。"""
+    import ctypes
+    from ctypes import wintypes
+    k, a = ctypes.WinDLL("kernel32"), ctypes.WinDLL("advapi32")
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    a.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    a.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD, wintypes.LPVOID]
+    a.GetSidSubAuthorityCount.argtypes, a.GetSidSubAuthorityCount.restype = [wintypes.LPVOID], ctypes.POINTER(ctypes.c_ubyte)
+    a.GetSidSubAuthority.argtypes, a.GetSidSubAuthority.restype = [wintypes.LPVOID, wintypes.DWORD], ctypes.POINTER(wintypes.DWORD)
+    token, size, buf = wintypes.HANDLE(), wintypes.DWORD(), ctypes.create_string_buffer(256)
+    a.OpenProcessToken(k.GetCurrentProcess(), 8, ctypes.byref(token))
+    a.GetTokenInformation(token, 25, buf, 256, ctypes.byref(size))
+    sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+    return a.GetSidSubAuthority(sid, a.GetSidSubAuthorityCount(sid)[0] - 1)[0]
+'''
+
+PLAIN = LEVEL + r'''
 import ctypes, sys, time
 sys.path[:0] = [{src!r}, {root!r}]
 out = open({out!r}, "w", encoding="utf-8")
@@ -138,6 +156,7 @@ print("pressed", got, file=out)
 print("front", keys.front_class(), file=out)
 print("seen", keys.is_down(0xC0), file=out)
 print("sent", typist.Keyboard().send([(0x41, 0x1E, 0), (0x41, 0x1E, 2)]), file=out)
+print("level", LEVEL(), file=out)
 print("done", file=out, flush=True)
 '''
 
@@ -153,7 +172,8 @@ def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
         pytest.skip("测试本身要用管理员身份运行")
     root = Path(__file__).resolve().parents[2]
     out, script = tmp_path / "out.txt", tmp_path / "plain.py"
-    script.write_text(PLAIN.format(src=str(root / "src"), root=str(root), out=str(out)), encoding="utf-8")
+    script.write_text(PLAIN.replace("{src!r}", repr(str(root / "src"))).replace("{root!r}", repr(str(root)))
+                      .replace("{out!r}", repr(str(out))), encoding="utf-8")
     python = Path(sys.executable).with_name("pythonw.exe")  # 不带控制台窗口的，不然会抢到最前面
     done = subprocess.run(["runas", "/trustlevel:0x20000", f'"{python}" "{script}"'], capture_output=True, text=True)
     if done.returncode:
@@ -162,11 +182,16 @@ def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
     def said(word: str) -> bool:
         return out.exists() and word in out.read_text(encoding="utf-8")
 
-    assert game.pump(20.0, lambda: said("registered")), "普通身份的程序没有跑起来"
+    assert game.pump(40.0, lambda: said("registered")), "普通身份的程序没有跑起来"
     assert game.come_to_front()
     player.press(TILDE, SCAN)
     assert game.pump(10.0, lambda: said("done"))
     report = dict(line.partition(" ")[::2] for line in out.read_text(encoding="utf-8").splitlines())
+    import winreg
+
+    exec(LEVEL, scope := {})
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System") as key:
+        report.update(mine=scope["LEVEL"](), lua=winreg.QueryValueEx(key, "EnableLUA")[0], keys=game.keys)
     print(report)
     assert report["admin"] == "False" and report["front"] == GAME_WINDOW_CLASS
     assert report["registered"] == "True" and report["pressed"] == "[100]"

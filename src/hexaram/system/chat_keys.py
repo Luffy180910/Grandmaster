@@ -93,6 +93,7 @@ class ChatKeys:
         self._until: float | None = None  # 看不到键有没有松开时，到什么时候收起
         self._armed = False
         self._digits: set[int] = set()  # 占用着的数字
+        self._used: set[int] = set()  # 按过、还没抬起来的数字
 
     def start(self) -> bool:
         if sys.platform != "win32" and self._make_api is Win32Keys:
@@ -133,6 +134,7 @@ class ChatKeys:
             over = time.monotonic() >= self._until if self._until is not None else not self.api.is_down(self._vk)
             if over or where != self._place:
                 self._close()
+        self._used = {n for n in self._used if self.api.is_down(DIGITS[n])}
         if not self._place:
             for number in [n for n in self._digits if not self.api.is_down(DIGITS[n])]:
                 self.api.unregister(number)
@@ -147,12 +149,14 @@ class ChatKeys:
             self._armed = False
 
     def _pressed(self, number: int) -> None:
+        """按住不放时键盘会不停重复，系统说好了不为重复的通知，但有的键盘和软件发出来的它认不出，所以这里再挡一道。"""
         if number == HOLD:
-            if self._place:  # 看不到松没松开的时候，再按一下就收起
+            if self._place and self._until is not None:  # 看不到松没松开的时候，再按一下就收起
                 self._close()
-            elif where := self._where():
+            elif not self._place and (where := self._where()):
                 self._open(where)
-        elif self._place and number in self._digits:
+        elif self._place and number in self._digits and number not in self._used:
+            self._used.add(number)
             self.on_pick(number)
             if self._until is not None:
                 self._close()
@@ -178,4 +182,5 @@ class ChatKeys:
         for number in (*self._digits, *([HOLD] if self._armed else ())):
             self.api.unregister(number)
         self._digits.clear()
+        self._used.clear()
         self._armed = False
