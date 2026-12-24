@@ -7,7 +7,7 @@ from typing import Callable
 from hexaram.engine.post_game import Review
 from hexaram.geometry import Rect
 from hexaram.ui.icons import IconCache
-from hexaram.ui.ingame.panel import GAP, HudPanel, beside_rect
+from hexaram.ui.ingame.panel import GAP, HudPanel, clear_rect
 from hexaram.ui.ingame.passthrough import locate
 from hexaram.ui.theme import Theme
 from hexaram.ui.widgets.aram.post_game import GradeLine, GradeList
@@ -46,4 +46,4 @@ class PostGameHud(HudPanel):
 
     def place(self, client: Rect, side: str) -> None:
         window, screen = locate(client)
-        self.setGeometry(beside_rect(window, screen, self.fitted(), side, 0.08, GAP))
+        self.setGeometry(clear_rect(window, screen, self.fitted(), side, 0.08, GAP))

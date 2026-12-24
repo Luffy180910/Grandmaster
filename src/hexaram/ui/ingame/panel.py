@@ -27,6 +27,13 @@ def beside_rect(window: QRect, screen: QRect, size: QSize, side: str, top_frac: 
     return QRect(QPoint(x, y), size)
 
 
+def clear_rect(window: QRect, screen: QRect, size: QSize, side: str, top_frac: float, gap: int) -> QRect:
+    """放在窗口外面，先看想要的那一侧，放不下就换另一侧；两侧都放不下时才按 :func:`beside_rect` 往窗口里挪。"""
+    other = "left" if side == "right" else "right"
+    rects = [beside_rect(window, screen, size, s, top_frac, gap) for s in (side, other)]
+    return next((r for r in rects if not r.intersects(window)), rects[0])
+
+
 class HudPanel(PassthroughWindow):
     WIDTH = 320
 
