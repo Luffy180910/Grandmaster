@@ -57,13 +57,13 @@ def make_update(sha=None):
 def test_prefetch_resumes_after_disconnects(tmp_path):
     sess = FlakySession()
     progress = []
-    path = prefetch_full_package(make_update(), progress.append, session=sess, directory=tmp_path, sleep=lambda s: None)
+    path = prefetch_full_package(make_update(), progress.append, ["https://cnb"], tmp_path, sess, lambda s: None)
     assert path.read_bytes() == DATA and path.name.endswith("-full.nupkg")
     assert sess.calls[0] == 0 and len(sess.calls) >= 2 and all(b > a for a, b in zip(sess.calls, sess.calls[1:]))  # 每次都接着已下好的部分
     assert not list(tmp_path.glob("*.hexdl")) and progress and max(progress) <= 99
     # 再来一次：文件已在且校验通过，不再请求
     sess.calls.clear()
-    prefetch_full_package(make_update(), session=sess, directory=tmp_path, sleep=lambda s: None)
+    prefetch_full_package(make_update(), None, ["https://cnb"], tmp_path, sess, lambda s: None)
     assert sess.calls == []
 
 
@@ -84,7 +84,7 @@ def test_prefetch_switches_address(tmp_path):
             }
             return answer.get(len(calls)) or Resp(206, DATA[start:])
 
-    path = prefetch_full_package(make_update(), None, ["https://cnb", "https://github"], Session(), tmp_path, waits.append)
+    path = prefetch_full_package(make_update(), None, ["https://cnb/v1", "https://github/v1"], tmp_path, Session(), waits.append)
     assert path.read_bytes() == DATA
     assert calls == [("cnb", False), ("github", False), ("github", True), ("cnb", True), ("github", True), ("cnb", True)]
     assert len(waits) == 3  # 第 2、3、5 次以后：下到一半断了，或者两个地址都试过一遍了；还有没试过的地址就不等
@@ -96,7 +96,7 @@ def test_prefetch_rejects_bad_checksum(tmp_path):
             return Resp(200, DATA)
 
     with pytest.raises(OSError):
-        prefetch_full_package(make_update(sha="00" * 32), session=Good(), directory=tmp_path, sleep=lambda s: None)
+        prefetch_full_package(make_update(sha="00" * 32), None, ["https://cnb"], tmp_path, Good(), lambda s: None)
     assert not list(tmp_path.iterdir())  # 坏文件已删除
 
 

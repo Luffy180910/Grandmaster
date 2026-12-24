@@ -8,6 +8,9 @@
 清单（releases.win.json）不是照搬，而是把最近十个版本的合在一起，这些版本的增量包也都带上：软件只看得到 CNB 上最新的
 那一个版本，只放一个增量包的话，隔了几个版本没更新的人就要下完整包。文件全部传好、核对过，才把它设为最新版本，
 所以使用者看不到传到一半的样子。旧版本在 CNB 上用不着，只留几个，GitHub 上的不动。
+
+试用版（``trial_line.py`` 发到 GitHub 上的那一个 Release）也同步一份，照搬就行。它不能变成「最新版本」，不然所有人都会
+收到，所以换清单之前和之后都看一眼「最新版本」还是不是正式版。
 """
 
 from __future__ import annotations
@@ -23,12 +26,14 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from hexaram.system.update_sources import CNB_RELEASES, CNB_REPO, GITHUB_REPO  # noqa: E402
+from hexaram.system.update_sources import CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
+from hexaram.version import is_trial  # noqa: E402
 
 GITHUB_API = "https://api.github.com"
 CNB_API = "https://api.cnb.cool"
@@ -86,13 +91,28 @@ def request(method: str, url: str, headers: dict | None = None, data=None, timeo
 
 
 # ---------------------------------------------------------------------- GitHub
-def recent_releases() -> list[dict]:
-    """最近的正式版本，新的在前。"""
+def github(path: str):
     token = os.environ.get("GH_TOKEN", "")
     headers = {"Accept": "application/vnd.github+json", **({"Authorization": f"Bearer {token}"} if token else {})}
-    with request("GET", f"{GITHUB_API}/repos/{GITHUB_REPO}/releases?per_page={VERSIONS}", headers) as resp:
-        found = [r for r in json.load(resp) if version(r["tag_name"]) and not r["draft"] and not r["prerelease"]]
-    return sorted(found, key=lambda r: version(r["tag_name"]), reverse=True)
+    with request("GET", f"{GITHUB_API}/repos/{GITHUB_REPO}/{path}", headers) as resp:
+        return json.load(resp)
+
+
+def recent_releases() -> list[dict]:
+    """最近的正式版本，新的在前。"""
+    found = [r for r in github(f"releases?per_page={VERSIONS + 5}")  # 多要几个：里面可能有试用版
+             if version(r["tag_name"]) and not r["draft"] and not r["prerelease"]]
+    return sorted(found, key=lambda r: version(r["tag_name"]), reverse=True)[:VERSIONS]
+
+
+def trial_release() -> dict | None:
+    """试用版的 Release；还没有时返回 None。"""
+    try:
+        return github(f"releases/tags/{TRIAL_TAG}")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
 
 
 def plan(releases: list[dict]) -> tuple[bytes, dict[str, dict]]:
@@ -155,11 +175,11 @@ class Cnb:
             raise MirrorError(f"CNB 返回 HTTP {exc.code}：{exc.read().decode('utf-8', errors='replace')[:300]}") from exc
         return json.loads(raw) if raw.strip() else {}
 
-    def release(self, tag: str, title: str) -> str:
+    def release(self, tag: str, title: str, prerelease: bool = False) -> str:
         """这个版本的 Release 编号；没有就新建一个，先不设为最新版本。"""
         found = self.call("GET", f"releases/tags/{tag}") or self.call("POST", "releases", {
             "tag_name": tag, "target_commitish": "main", "name": title,
-            "draft": False, "prerelease": False, "make_latest": "false"})
+            "draft": False, "prerelease": prerelease, "make_latest": "false"})
         return found["id"]
 
     def sizes(self, release_id: str) -> dict[str, int]:
@@ -176,9 +196,40 @@ class Cnb:
         confirm = urljoin(CNB_API, ticket["verify_url"])
         self.call("POST", confirm if "ttl=" in confirm else confirm + ("&" if "?" in confirm else "?") + "ttl=0")
 
-    def publish(self, release_id: str, title: str, notes: str) -> None:
+    def copy(self, release_id: str, files: dict[str, dict]) -> None:
+        """把 GitHub 上的这些文件传过来，上次传好的不重传。"""
+        have = self.sizes(release_id)
+        with tempfile.TemporaryDirectory() as tmp:
+            def one(name: str) -> None:
+                size = files[name]["size"]
+                if have.get(name) == size:
+                    log(f"{name} 上次已经传好")
+                    return
+                path, started = Path(tmp, name), time.monotonic()
+                fetch(files[name], path)
+                self.upload(release_id, name, path)
+                path.unlink()
+                log(f"{name} 传好了（{size / 1e6:.1f} MB，{time.monotonic() - started:.0f} 秒）")
+
+            with ThreadPoolExecutor(4) as pool:
+                list(pool.map(one, files))  # 有一个没传成就在这里报错，其他的照样传完，下次不用重传
+
+    def finish(self, release_id: str, feed: bytes, files: dict[str, dict], title: str, notes: str, latest: bool) -> None:
+        """包都传好了：换上清单，核对大小，再改标题和说明。latest 是设为最新版本，不是的标成预发布。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, FEED)
+            path.write_bytes(feed)
+            self.upload(release_id, FEED, path)
+        want, have = {FEED: len(feed), **{name: a["size"] for name, a in files.items()}}, self.sizes(release_id)
+        if wrong := [name for name in want if have.get(name) != want[name]]:
+            raise MirrorError("CNB 上的文件不完整：" + "、".join(wrong))
         self.call("PATCH", f"releases/{release_id}", {
-            "name": title, "body": notes, "draft": False, "prerelease": False, "make_latest": "true"})
+            "name": title, "body": notes, "draft": False, "prerelease": not latest, "make_latest": "true" if latest else "false"})
+
+    def keep_only(self, release_id: str, names: set[str]) -> None:
+        for asset in (self.call("GET", f"releases/{release_id}") or {}).get("assets") or []:
+            if asset["name"] not in names:
+                self.call("DELETE", f"releases/{release_id}/assets/{asset['id']}")
 
     def prune(self, latest: str) -> None:
         """删掉 CNB 上比较早的版本，腾出空间。"""
@@ -215,10 +266,10 @@ def ensure_main(token: str) -> None:
 
 
 # ---------------------------------------------------------------------- 核对
-def public_feed() -> bytes | None:
+def public_feed(where: str = "latest/download") -> bytes | None:
     """使用者现在从 CNB 看到的清单；还没有时返回 None。"""
     try:
-        with request("GET", f"{CNB_RELEASES}/latest/download/{FEED}{QUERY}", SOFTWARE) as resp:
+        with request("GET", f"{CNB_RELEASES}/{where}/{FEED}{QUERY}", SOFTWARE) as resp:
             return resp.read()
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
@@ -226,16 +277,16 @@ def public_feed() -> bytes | None:
         raise
 
 
-def check_public(feed: bytes, files: dict[str, dict]) -> None:
+def check_public(feed: bytes, files: dict[str, dict], where: str = "latest/download") -> None:
     """不登录看一遍：清单是新的，每个文件都能下、能断点续传、大小对得上。"""
     for wait in (*SETTLE, None):
-        if public_feed() == feed:
+        if public_feed(where) == feed:
             break
         if wait is None:
-            raise MirrorError("已经设为最新版本，但是从 CNB 看到的清单还是旧的")
+            raise MirrorError("已经传好了，但是从 CNB 看到的清单还是旧的")
         time.sleep(wait)
     for name, asset in files.items():
-        with request("GET", f"{CNB_RELEASES}/latest/download/{name}", {**SOFTWARE, "Range": "bytes=0-0"}) as resp:
+        with request("GET", f"{CNB_RELEASES}/{where}/{name}", {**SOFTWARE, "Range": "bytes=0-0"}) as resp:
             total = (resp.headers.get("Content-Range") or "").rpartition("/")[2]
             if resp.status != 206 or total != str(asset["size"]):
                 raise MirrorError(f"从 CNB 下载 {name} 不对：HTTP {resp.status}，"
@@ -256,30 +307,51 @@ def mirror(token: str, dry_run: bool = False) -> str:
     ensure_main(token)
     cnb = Cnb(token)
     release_id = cnb.release(tag, title)
-    have = cnb.sizes(release_id)
-    with tempfile.TemporaryDirectory() as tmp:
-        for name, asset in files.items():
-            if have.get(name) == asset["size"]:
-                log(f"{name} 上次已经传好")
-                continue
-            path, started = Path(tmp, name), time.monotonic()
-            fetch(asset, path)
-            cnb.upload(release_id, name, path)
-            path.unlink()
-            log(f"{name} 传好了（{asset['size'] / 1e6:.1f} MB，{time.monotonic() - started:.0f} 秒）")
-        path = Path(tmp, FEED)
-        path.write_bytes(feed)
-        cnb.upload(release_id, FEED, path)
-    want, have = {FEED: len(feed), **{name: a["size"] for name, a in files.items()}}, cnb.sizes(release_id)
-    if wrong := [name for name in want if have.get(name) != want[name]]:
-        raise MirrorError("CNB 上的文件不完整：" + "、".join(wrong))
-    cnb.publish(release_id, title, releases[0].get("body") or "")
+    cnb.copy(release_id, files)
+    cnb.finish(release_id, feed, files, title, releases[0].get("body") or "", latest=True)
     check_public(feed, files)
     try:
         cnb.prune(tag)
     except (MirrorError, OSError) as exc:  # 已经同步好了，不算失败
         log(f"::warning::CNB 上的旧版本没删掉：{exc}")
     return f"{tag} 已经同步到 CNB：{summary}"
+
+
+def mirror_trial(token: str, dry_run: bool = False) -> str:
+    release = trial_release()
+    assets = {a["name"]: a for a in (release or {}).get("assets") or []}
+    if release is None or FEED not in assets:
+        return "还没有试用版"
+    with request("GET", assets[FEED]["browser_download_url"]) as resp:
+        feed = resp.read()
+    entries = json.loads(feed.decode("utf-8-sig"))["Assets"]
+    where, newest = f"download/{TRIAL_TAG}", next(e["Version"] for e in entries if e["Type"] == "Full")
+    if public_feed(where) == feed:
+        return f"CNB 上的试用版已经是 {newest}，不用同步"
+    files = {e["FileName"]: assets[e["FileName"]] for e in entries}
+    if dry_run:
+        return f"要同步试用版 {newest}：{len(files)} 个文件"
+    cnb = Cnb(token)
+    title = release.get("name") or TRIAL_TAG
+    release_id = cnb.release(TRIAL_TAG, title, prerelease=True)
+    cnb.copy(release_id, files)
+    check_latest_is_stable(cnb)
+    cnb.finish(release_id, feed, files, title, release.get("body") or "", latest=False)
+    check_latest_is_stable(cnb)
+    check_public(feed, files, where)
+    cnb.keep_only(release_id, {FEED, *files})
+    return f"试用版 {newest} 已经同步到 CNB"
+
+
+def check_latest_is_stable(cnb: Cnb) -> None:
+    """所有人的软件都看「最新版本」，它必须是正式版。万一 CNB 把试用版当成了最新的，马上改回来，并且报错。"""
+    feed = public_feed()
+    versions = [e["Version"] for e in json.loads(feed.decode("utf-8-sig"))["Assets"]] if feed else []
+    if versions and not any(is_trial(v) for v in versions):
+        return
+    tag = recent_releases()[0]["tag_name"]
+    cnb.call("PATCH", f"releases/{cnb.release(tag, tag)}", {"draft": False, "prerelease": False, "make_latest": "true"})
+    raise MirrorError(f"CNB 上的最新版本不是正式版，已经改回 {tag}。先不要再发试用版，查清原因")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -292,12 +364,14 @@ def main(argv: list[str] | None = None) -> int:
     if not token and not args.dry_run:
         log("::warning::没有设置 CNB_TOKEN，这次不同步到国内，使用者还是从 GitHub 更新")
         return 0
-    try:
-        log(mirror(token, args.dry_run))
-    except (MirrorError, OSError, KeyError, ValueError, subprocess.TimeoutExpired) as exc:
-        log(f"::error::没有同步到国内：{exc}")
-        return 1
-    return 0
+    failed = 0
+    for what, job in (("正式版", mirror), ("试用版", mirror_trial)):  # 一个没成也试另一个
+        try:
+            log(job(token, args.dry_run))
+        except (MirrorError, OSError, KeyError, ValueError, StopIteration, subprocess.TimeoutExpired) as exc:
+            failed = 1
+            log(f"::error::{what}没有同步到国内：{exc}")
+    return failed
 
 
 if __name__ == "__main__":

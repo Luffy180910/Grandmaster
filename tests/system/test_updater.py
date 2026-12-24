@@ -1,12 +1,15 @@
 """Velopack 更新器：整理信息、超时和备用地址。不联网，部分用真正的 Velopack 库配本机服务器。"""
 
 import time
+import zipfile
 from types import SimpleNamespace
 
 import pytest
 
+from hexaram.system import updater
 from hexaram.system.update_sources import UpdateSource
 from hexaram.system.updater import AppUpdater, AvailableUpdate, UpdateCheckFailed, UpdaterUnavailable, summarize
+from hexaram.version import version_key
 
 
 def source(url, name="GitHub", mirror=False):
@@ -39,6 +42,12 @@ FEED = {"Assets": [{"PackageId": "HaidouAssistant", "Version": "0.10.28", "Type"
                     "Size": 53587309, "NotesMarkdown": "", "NotesHTML": ""}]}
 
 
+MANIFEST = ('<?xml version="1.0" encoding="utf-8"?>'
+            '<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd"><metadata>'
+            "<id>HaidouAssistant</id><title>t</title><version>{version}</version><channel>win</channel>"
+            "<mainExe>HexAram.exe</mainExe><os>win</os><rid>win</rid></metadata></package>")
+
+
 def installed_app(tmp_path, version):
     """在临时目录里摆出一个「已安装某个版本」的样子。"""
     velopack = pytest.importorskip("velopack")
@@ -47,11 +56,7 @@ def installed_app(tmp_path, version):
     (root / "packages").mkdir()
     (root / "Update.exe").write_bytes(b"x")
     manifest = root / "current" / "sq.version"
-    manifest.write_text(
-        '<?xml version="1.0" encoding="utf-8"?>'
-        '<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd"><metadata>'
-        f"<id>HaidouAssistant</id><title>t</title><version>{version}</version><channel>win</channel>"
-        "<mainExe>HexAram.exe</mainExe><os>win</os><rid>win</rid></metadata></package>", encoding="utf-8")
+    manifest.write_text(MANIFEST.format(version=version), encoding="utf-8")
     return velopack.VelopackLocatorConfig(root, root / "Update.exe", root / "packages", manifest, root / "current", False)
 
 
@@ -174,8 +179,6 @@ def test_download_stall_is_reported():
 
 def test_broken_delta_falls_back_to_resumable_full_download(monkeypatch):
     """中间有一版没有增量包：装不上，Velopack 自己下完整包又断了，改成断点续传地下，下好再交给它。"""
-    from hexaram.system import updater
-
     class Manager:
         calls, ready = 0, False
 
@@ -184,9 +187,9 @@ def test_broken_delta_falls_back_to_resumable_full_download(monkeypatch):
             if not self.ready:
                 raise RuntimeError("network error")
 
-    def prefetch(update, progress, releases):
+    def prefetch(update, progress, folders, directory):
         manager.ready = True
-        assert releases == ["https://github", "https://cnb"]  # 先用查到新版本的那个地址，再用别的
+        assert folders == ["https://github/download/v0.16.30", "https://cnb/download/v0.16.30"]  # 先用查到新版本的那个地址
         return "HaidouAssistant-0.16.30-full.nupkg"
 
     manager = Manager()
@@ -203,14 +206,91 @@ def test_broken_delta_falls_back_to_resumable_full_download(monkeypatch):
 
 def test_stalled_delta_asks_for_a_restart(monkeypatch):
     """卡住的线程还占着更新包目录：完整包下好以后，要重新打开程序才能装。"""
-    from hexaram.system import updater
-
     class Manager:
         def download_updates(self, info, progress):
             time.sleep(30)
 
     u = AppUpdater([source("")], stall_timeout=0.3)
     u._managers[0] = Manager()
-    monkeypatch.setattr(updater, "prefetch_full_package", lambda update, progress, releases: "full.nupkg")
+    monkeypatch.setattr(updater, "prefetch_full_package", lambda update, progress, folders, directory: "full.nupkg")
     with pytest.raises(OSError, match="再打开"):
         u.download(AvailableUpdate("0.16.30", 1, True, "", object()))
+
+
+# ---------------------------------------------------------------------- 试用版
+def feed(*versions):
+    """清单里有这几个版本的完整包，最新的那个还有增量包。"""
+    full = FEED["Assets"][0]
+    entries = [{**full, "Version": v, "FileName": f"HaidouAssistant-{v}-full.nupkg"} for v in versions]
+    return {"Assets": [*entries, {**entries[0], "Type": "Delta", "Size": 9, "FileName": f"HaidouAssistant-{versions[0]}-delta.nupkg"}]}
+
+
+def trial_source(url, name="试用版"):
+    return UpdateSource(name, url, lambda v: v.HttpSource(url), trial=True)
+
+
+def test_version_order():
+    order = ["0.9.30", "0.20.29", "0.21.29-trial.9", "0.21.29-trial.131", "0.21.29", "0.21.30-trial.140", "0.21.30"]
+    assert sorted(reversed(order), key=version_key) == order
+
+
+def test_trial_is_only_offered_with_the_switch_on(tmp_path, serve):
+    """打开了开关：先查试用版，没有再查正式版。没打开的：只看正式版，正式版的地址里就算混进了试用版也不装。"""
+    locator = installed_app(tmp_path, "0.20.29")
+    stable, trial = source(serve(feed("0.20.30"))), trial_source(serve(feed("0.21.30-trial.131")))
+    assert AppUpdater([trial, stable], locator).check().version == "0.21.30-trial.131"
+    assert AppUpdater([stable], locator).check().version == "0.20.30"
+    u = AppUpdater([trial_source(serve("not found", 404)), stable], locator)  # 还没有发过试用版
+    assert u.check().version == "0.20.30" and "没有新版本" in u.trace[0]
+    u = AppUpdater([source(serve(feed("0.21.30-trial.131")))], locator)
+    assert u.check() is None and "是试用版" in u.trace[0]
+
+
+def test_unreachable_trial_is_not_reported_as_up_to_date(tmp_path, serve, silent_url):
+    locator = installed_app(tmp_path, "0.20.29")
+    broken = trial_source(silent_url)
+    with pytest.raises(UpdateCheckFailed, match="试用版：没查成"):
+        AppUpdater([broken, source(serve(feed("0.20.29")))], locator, check_timeout=0.5).check()
+    assert AppUpdater([broken, source(serve(feed("0.20.30")))], locator, check_timeout=0.5).check().version == "0.20.30"
+
+
+@pytest.mark.parametrize("stable, downgrade", [("0.20.29", True), ("0.21.30", False)])
+def test_back_to_the_stable_version(tmp_path, serve, monkeypatch, stable, downgrade):
+    """装着试用版、关掉了开关：装回正式版。只用完整包，增量包是和上一个正式版比着做的，装在试用版上会拼错。"""
+    trial = "0.21.29-trial.131"
+    locator = installed_app(tmp_path, trial)
+    packages = tmp_path / f"app-{trial}" / "packages"
+    with zipfile.ZipFile(packages / f"HaidouAssistant-{trial}-full.nupkg", "w") as z:
+        z.write(tmp_path / f"app-{trial}" / "current" / "sq.version", "HaidouAssistant.nuspec")
+    url = serve(feed(stable))
+    if downgrade:
+        assert AppUpdater([source(url)], locator).check() is None  # 平时不会装比现在旧的
+    u = AppUpdater([source(url)], locator, back_to_stable=True)
+    found = u.check()
+    assert found.version == stable and found.is_downgrade is downgrade
+    assert not found.is_delta and not found.info.DeltasToTarget and found.download_bytes == 53587309
+
+    def prefetch(update, progress, folders, directory):
+        assert folders == [f"{url}/download/v{stable}"] and directory == packages
+        (directory / f"HaidouAssistant-{stable}-full.nupkg").write_bytes(b"full package")
+
+    monkeypatch.setattr(updater, "prefetch_full_package", prefetch)
+    u.download(found)
+    # 比正式版新的试用版不能留着，不然下次打开软件时 Velopack 会自己把它装回去；旧的它会自己清理
+    left = {p.name for p in packages.glob("*.nupkg")}
+    assert left == {f"HaidouAssistant-{stable}-full.nupkg"} | (set() if downgrade else {f"HaidouAssistant-{trial}-full.nupkg"})
+
+
+def test_trial_downloads_come_from_the_trial_release(monkeypatch):
+    class Manager:
+        def download_updates(self, info, progress):
+            pass
+
+    stable, trial = source("https://github"), trial_source("https://cnb")
+    asked = []
+    monkeypatch.setattr(updater, "prefetch_full_package", lambda update, progress, folders, directory: asked.append(folders))
+    for index in (0, 1):
+        u = AppUpdater([trial, stable])
+        u._active, u._managers[index] = index, Manager()
+        u.download(AvailableUpdate("0.21.30", 1, False, "", object()))
+    assert asked == [["https://cnb/download/trial-build"], ["https://github/download/v0.21.30"]]

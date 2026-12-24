@@ -26,7 +26,7 @@ jobs:
       - name: 准备数据和图标
         shell: bash
         run: |
-          git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+          bash tools/get_data.sh "$RUNNER_TEMP/aramhex-data"
           python packaging/bundle_data.py "$RUNNER_TEMP/aramhex-data" "$RUNNER_TEMP/data" --icons
           du -sh "$RUNNER_TEMP/data/icons"
           ls -la /c/Windows/Fonts | grep -i -E "msyh|bahn" || true

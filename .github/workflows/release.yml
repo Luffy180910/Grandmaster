@@ -4,17 +4,23 @@ name: Release
 # 再同步一份到国内的 CNB。程序先从 CNB 更新，不行再从 GitHub，并且只下载变化的部分（增量包）。
 # 两个模式的数据和图标都在包里，跟着版本一起更新。
 #
-# 版本号：<pyproject 的主.次>.<数据更新序号>，例如 0.5.28。
-# - 推送到 main：版本号或数据有变化（对应标签还没发布过）才打包发布；改了代码要发新版就把 pyproject 的次版本号加 1
+# 版本号：主.次.数据期数，例如 0.21.30，由 packaging/release_plan.py 自动算：changes/ 里有新的说明文件就把「次」加 1。
+# - 推送到 main：有新的说明文件或者新一期数据才打包发布，几分钟后所有人都能更新到
+# - 推送到 trial：打一个试用版（0.22.30-trial.131），只有打开了试用开关的人收得到，见 packaging/trial_line.py
 # - 推送到 refactor/ 开头的分支：照正式发布的步骤打包、自检、生成并试装增量包，但不发布；再用这个分支的更新代码，
 #   从国内和 GitHub 各更新一次。改了打包、更新或者挪动了很多文件，合并前先在这里跑一遍
 # - 每天定时检查一次 aramhex-data，有新数据就自动发一个带新数据的版本（对已安装的用户只是一个很小的增量更新）
 on:
   push:
-    branches: [main, "refactor/**"]
+    branches: [main, trial, "refactor/**"]
   schedule:
     - cron: "23 2 * * *" # 每天 UTC 02:23（北京时间 10:23）
   workflow_dispatch:
+
+# 同一个分支一次只跑一个：版本号是接着已经发布的算的，两次一起跑会算出同一个号。演练只看最新的一次
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/refactor/') }}
 
 permissions:
   contents: write
@@ -27,28 +33,26 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
+      kind: ${{ steps.plan.outputs.kind }} # release 正式发布，trial 试用版，rehearsal 演练
       build: ${{ steps.plan.outputs.build }}
+      number: ${{ steps.plan.outputs.number }}
+      suffix: ${{ steps.plan.outputs.suffix }}
+      follow: ${{ steps.plan.outputs.follow }}
+      notes: ${{ steps.plan.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
-      - name: 检查是否需要打包
+        with:
+          fetch-depth: 0 # 要看以前的标签和说明文件，才知道版本号和这一版的变化
+      - name: 算版本号和更新说明
         id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          MM=$(python3 -c 'import tomllib; v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("."); print(".".join(v[:2]))')
-          SEQ=$(curl -fsSL https://raw.githubusercontent.com/czgreat/aramhex-data/main/latest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["seq"])')
-          TAG="v${MM}.${SEQ}"
-          echo "目标版本：$TAG"
-          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && [ "$GITHUB_REF" = "refs/heads/main" ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "build=0" >> "$GITHUB_OUTPUT"   # 已发布过，不重复打包
-          else
-            echo "build=1" >> "$GITHUB_OUTPUT"
-          fi
+        run: python3 packaging/release_plan.py
 
   windows:
     needs: plan
     if: needs.plan.outputs.build == '1'
     runs-on: windows-latest
+    env:
+      KIND: ${{ needs.plan.outputs.kind }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,31 +60,44 @@ jobs:
           python-version: "3.12"
       - name: 获取最新对局数据，确定版本号
         shell: bash
+        env:
+          NUMBER: ${{ needs.plan.outputs.number }}
+          SUFFIX: ${{ needs.plan.outputs.suffix }}
         run: |
-          git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+          bash tools/get_data.sh "$RUNNER_TEMP/aramhex-data"
           # 云顶统计，作者同意放进安装包。拿不到就用上一个版本里的，不耽误大乱斗发新数据
           git clone --depth 1 https://github.com/carsonhu/tftstats-site.git "$RUNNER_TEMP/tftstats-site" || echo "::warning::没有拿到 tftstats 的数据"
-          MM=$(python -c 'import tomllib; v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("."); print(".".join(v[:2]))')
           read SEQ PATCH < <(python -c 'import json, os; m = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "aramhex-data", "latest.json"), encoding="utf-8-sig")); print(m["seq"], m["patch"])')
-          echo "APP_VERSION=${MM}.${SEQ}" >> "$GITHUB_ENV"
+          VERSION="${NUMBER}.${SEQ}${SUFFIX}"
+          echo "APP_VERSION=${VERSION}" >> "$GITHUB_ENV"
           echo "DATA_SEQ=${SEQ}" >> "$GITHUB_ENV"
           echo "DATA_PATCH=${PATCH}" >> "$GITHUB_ENV"
-          printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\nBUILT_AT = %s\n' "${MM}.${SEQ}" "${SEQ}" "$(date +%s)" > src/hexaram/_build.py
-          echo "版本号 ${MM}.${SEQ}"
+          printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\nBUILT_AT = %s\n' "${VERSION}" "${SEQ}" "$(date +%s)" > src/hexaram/_build.py
+          echo "版本号 ${VERSION}"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.dotnet/tools
+          key: vpk-${{ env.VPK_VERSION }}
       - name: 下载上一个版本
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # 两个用处：和它比着生成增量包；这次下载不到的图标和云顶资料从它里面拿
-          dotnet tool install -g vpk --version $env:VPK_VERSION
-          if ($LASTEXITCODE -ne 0) { throw "vpk 没装上" }
+          if (-not (Get-Command vpk -ErrorAction SilentlyContinue)) {
+            dotnet tool install -g vpk --version $env:VPK_VERSION
+            if ($LASTEXITCODE -ne 0) { throw "vpk 没装上" }
+          }
           foreach ($wait in 10, 30, 0) {
             vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep $wait
           }
-          $old = Get-ChildItem releases -Filter "*-full.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($env:KIND -eq "trial") {
+            python packaging\trial_line.py previous releases
+            if ($LASTEXITCODE -ne 0) { throw "没有拿到上一个试用版" }
+          }
+          $old = Get-ChildItem releases -Filter "*-full.nupkg" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($old) {
             python -m zipfile -e $old.FullName "$env:RUNNER_TEMP\previous"
             "HEXARAM_PREVIOUS_DATA=$env:RUNNER_TEMP\previous\lib\app\data" >> $env:GITHUB_ENV
@@ -106,32 +123,29 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "界面自检失败：$($p.ExitCode)" }
       - name: 生成安装包、免安装包和增量包（Velopack），试装增量包
         shell: pwsh
+        env:
+          NOTES: ${{ needs.plan.outputs.notes }}
         run: |
-          $release = $env:GITHUB_REF -eq "refs/heads/main"
-          $version = if ($release) { $env:APP_VERSION } else { "99.0.0" }  # 不发布时随便用一个比已发布的都新的
-          Get-Content packaging\RELEASE_NOTES.md, dist\data_notes.md | Set-Content -Encoding utf8 dist\release_notes.md
+          $version = if ($env:KIND -eq "rehearsal") { "99.0.0" } else { $env:APP_VERSION }  # 演练时随便用一个比已发布的都新的
+          @($env:NOTES) + (Get-Content dist\data_notes.md) | Set-Content -Encoding utf8 dist\release_notes.md
           $pack = @("pack", "-u", $env:PACK_ID, "-v", $version, "-p", "dist\HexAram", "-e", "HexAram.exe",
             "--packTitle", "海斗助手", "--packAuthors", "Luffy180910", "-i", "packaging\app.ico",
             "--releaseNotes", "dist\release_notes.md", "-o", "releases")
+          if ($env:KIND -eq "trial") { $pack += "--noInst" }  # 试用版都是在软件里更新的，用不着安装包
           vpk @pack
           if ($LASTEXITCODE -eq 0) { python packaging\check_delta.py releases }
           if ($LASTEXITCODE -ne 0) {
             # 多半是「海斗助手_ExecutionStub.exe」变了：换过图标，或者升级了 vpk（见 AGENTS.md 第 7 节）。
             # 正式发布时改为只发完整包，用户仍然能更新，只是要多下载几十 MB
-            if (-not $release) { throw "增量包不能用" }
+            if ($env:KIND -eq "rehearsal") { throw "增量包不能用" }
             Write-Host "::warning::增量包不能用，改为只发完整包"
             Remove-Item "releases\*$version*" -ErrorAction SilentlyContinue
             vpk @pack --delta none
             if ($LASTEXITCODE -ne 0) { throw "vpk pack 失败" }
           }
-          Get-ChildItem releases | ForEach-Object { "{0,-50} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) }
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main'
-        with:
-          name: HexAram-velopack
-          path: releases/*
+          Get-ChildItem releases | ForEach-Object { "{0,-60} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) }
       - name: 发布到 GitHub Releases
-        if: github.ref == 'refs/heads/main'
+        if: needs.plan.outputs.kind == 'release'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,6 +157,31 @@ jobs:
             --tag "v$env:APP_VERSION" --targetCommitish $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw "vpk upload 失败" }
           gh release edit "v$env:APP_VERSION" --notes-file dist\release_notes.md
+      - name: 发布试用版
+        if: needs.plan.outputs.kind == 'trial'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python packaging\trial_line.py publish releases $env:APP_VERSION dist\release_notes.md
+      - name: 试用版的改动都在这一版里了，让试用的人也更新过来
+        if: needs.plan.outputs.kind == 'release' && needs.plan.outputs.follow == '1'
+        continue-on-error: true # 没接上不影响正式版，下次发布会再试
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python packaging\trial_line.py follow releases $env:APP_VERSION
+      - name: 演练：正式版能不能接在试用版后面
+        if: needs.plan.outputs.kind == 'rehearsal'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python packaging\trial_line.py follow releases 99.0.0 --dry-run
+      - uses: actions/upload-artifact@v4
+        if: failure() && needs.plan.outputs.kind != 'rehearsal' # 没发布成时留一份，方便查
+        with:
+          name: HexAram-velopack
+          path: releases/*
+          if-no-files-found: ignore
 
   china:
     # 每次都跑，不管这次有没有发新版本：上次没同步成的，第二天会自动补上。没同步成会报错，GitHub 会发邮件
@@ -157,7 +196,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: 把最新版本同步到 CNB
+      - name: 把最新的正式版和试用版同步到 CNB
         env:
           GH_TOKEN: ${{ github.token }}
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }} # 过期了要重新建一个，见 AGENTS.md 第 7 节
@@ -166,8 +205,8 @@ jobs:
   try-update:
     # 改了更新代码，合并前真的更新一次：它要是坏了，装出去的软件就再也收不到更新，没法远程修好
     name: 演练：从国内和 GitHub 各更新一次
-    needs: china
-    if: ${{ !cancelled() && needs.china.result == 'success' && github.ref != 'refs/heads/main' }}
+    needs: [plan, china]
+    if: ${{ !cancelled() && needs.china.result == 'success' && needs.plan.outputs.kind == 'rehearsal' }}
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:

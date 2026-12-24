@@ -26,7 +26,7 @@
 | `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey`、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
 | `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
 
-其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`check_delta.py` 试装增量包，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
+其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`release_plan.py` 算版本号和更新说明，`check_delta.py` 试装增量包，`trial_line.py` 发试用版，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`changes/` 每个改动一个更新说明；`tools/trial.sh` 把一个分支做成试用版；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
 
 ## 3. 不能碰的线
 
@@ -91,8 +91,9 @@
 
 ```bash
 pip install -e ".[gui,dev]"
-QT_QPA_PLATFORM=offscreen pytest                     # 全部测试（界面测试用无窗口模式）
-HEXARAM_REAL_DATA=/path/to/aramhex-data pytest      # 加上真实数据的回归检查
+QT_QPA_PLATFORM=offscreen pytest -n logical          # 全部测试（界面测试用无窗口模式），几个一起跑
+bash tools/get_data.sh ../aramhex-data               # 下载最新一期真实数据，几秒就好，不用克隆整个仓库
+HEXARAM_REAL_DATA=../aramhex-data pytest             # 加上真实数据的回归检查
 
 hexaram champs --top 20
 hexaram augments 亚索 --rarity gold                  # 含分段对比
@@ -105,6 +106,7 @@ hexaram tft comps                                    # 云顶阵容排行；item
 
 - 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，两套外观、最小窗口（`--width 1080 --height 640`）都看一遍，「放不下的文字」要是 0 处。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。
 - `docs/` 里的截图对应 README，用不带 `--icons` 的渲染结果，界面有明显变化时一起更新。
+- 界面测试开的窗口，每个测试结束后由 `tests/ui/conftest.py` 真正删掉。只关不删会越积越多，每次换主题都要把它们全部重画：以前整套测试因此慢了两倍多，加了测试发现越跑越慢时先看这里。
 - 测试不要访问真实网络：控制器测试里关掉 `auto_update_data` 和 `auto_update_app`，或者注入假的 HTTP 会话。
 
 ### 界面约定
@@ -132,19 +134,32 @@ hexaram tft comps                                    # 云顶阵容排行；item
 4. **平时尽量不联网**：只有每天查一次新版本（`update_service.CHECK_HOURS`）。数据一周没确认过、又没有新版本时才单独去查（`Controller._refresh_data`、`data/freshness.py`），安装包里没有的图标用到才下。不要加每次启动、每次打开某一页就发的请求；设置里的手动更新随时可以。
 5. **没更新成要说出来**：两边都连不上时显示失败，不能显示「已是最新」；增量包装不上时自动改下完整包，断了能接着下。
 6. **不打扰人**：都在后台做，对局中不检查；下载好以后关掉程序时自动装，不强制重启。
-7. **先演练再发布**：改了打包、更新、依赖版本或程序图标，先推送到 `refactor/` 开头的分支：它照正式发布的步骤打包、自检、生成并试装增量包，但不发布；再装着上一个版本，用这个分支的更新代码从国内和 GitHub 各更新一次（`try_update.py`）。都通过了才合并：更新代码要是坏了，装出去的软件就再也收不到更新，没法远程修好。其他改动跑完测试就行，推送后不用守着等结果，下次动手前再看一眼上一版有没有增量包。
-8. **合并到 `main` 就等于发布**：升了版本号的改动几分钟后自动上线，使用者的软件下次检查时就会自动下载。合并前要作者同意。
+7. **先演练再发布**：改了打包、更新、依赖版本或程序图标，先推送到 `refactor/` 开头的分支：它照正式发布的步骤打包、自检、生成并试装增量包，但不发布；再用这个分支的更新代码从国内和 GitHub 各更新一次，真的装上，有试用版时换过去、换回来也走一遍（`try_update.py`）。都通过了才合并：更新代码要是坏了，装出去的软件就再也收不到更新，没法远程修好。其他改动跑完测试就行，推送后不用守着等结果，下次动手前再看一眼上一版有没有增量包。
+8. **合并到 `main` 就等于发布**：几分钟后自动上线，使用者的软件下次检查时就会自动下载。作者 2026-12 定的：
+   - **不用先问**：改文字、调布局、修小毛病。全部测试通过就合并发布，发完告诉作者改了什么。
+   - **要先问**：更新和打包、联网、自动操作、新功能，以及去掉功能、删除发布过的东西、拿不准算不算小改动的。可以先发试用版，作者试过再问。碰到第 3 节规矩的，动手做之前就要问。
 
 ### 版本号和发布流程
 
-- 版本号 `主.次.数据期数`，例如 `0.6.28`；tag 为 `v0.6.28`。`pyproject.toml` 的 `version` 和 `src/hexaram/__init__.py` 的 `__version__` 只写到「主.次.0」，期数由 CI 填。
-- **代码有改动就要升「次」版本号**：同一个「主.次」配同一期数据的 tag 已存在时，CI 会跳过发布。只整理代码、使用者看不出变化时可以不升，改动跟着下一期数据一起发出去。
-- 推送到 `main` 触发发布；每天北京时间 10:23 左右检查新数据，有新一期就自动发 `v主.次.新期数`。
+- 版本号 `主.次.数据期数`，例如 `0.21.30`；tag 为 `v0.21.30`。**不用手动改**：发布时由 `packaging/release_plan.py` 算，`changes/` 里有已经发布的版本没有的说明文件，就把「次」加 1，没有就只换期数。要跳大版本（例如 1.0）时才改 `pyproject.toml`。
+- **使用者看得出来的改动，在 `changes/` 里加一个说明文件**，写法见 `changes/README.md`。没有说明就不单独发新版本，跟着下一期数据一起发出去，只整理代码、改测试时就是这样。
+- 发布页的说明是 `packaging/RELEASE_NOTES.md` 加上这些说明文件，自动填。加了或者去掉了功能，顺手改那里的「功能」和「使用前」。
+- 推送到 `main` 触发发布；每天北京时间 10:23 左右检查新数据，有新一期就自动发 `v主.次.新期数`。同一个分支一次只跑一个，两次合并挨得很近时排队，不会算出同一个号。
 - 发布用 Velopack：CI 先下载上一个版本，生成增量包，用上一版的更新程序试装一遍（`packaging/check_delta.py`），再上传安装版 `Setup.exe`、免安装版 `Portable.zip`、完整包和增量包。增量包只改代码时几百 KB，带新数据一两 MB，换了大批图标时几 MB。
 - 发布以后，`release.yml` 的 `china` 任务把最新版本同步到 CNB。它每次都跑，上次没同步成的第二天会自动补上；没同步成会报错，GitHub 会给作者发邮件。
-- 每次发布要同时更新 `packaging/RELEASE_NOTES.md` 的「这一版的变化」。
 - **不要删除最新的几个 Release**，已安装的用户靠它们增量更新。当前会话不能删除 Release 和 tag，需要时请作者在 GitHub 网页上操作。
-- 打包时下不到的图标和云顶资料，用上一个版本安装包里的；加起来还缺一成以上才中止，多半是 CommunityDragon 或腾讯暂时连不上，重新运行即可。
+- 游戏版本没变时，图标直接用上一个版本安装包里的，不重新下载几百张。版本变了会重新下载，下不到的图标和云顶资料也用上一个版本的；加起来还缺一成以上才中止，多半是 CommunityDragon 或腾讯暂时连不上，重新运行即可。
+
+### 试用版
+
+给作者在国服真机上先试新功能，好用再发给大家。只有打开了开关的人收得到：在「设置 → 通用 → 更新」里连点五下「当前版本」后面的版本号，开关才会出现，普通使用者看不到。
+
+- **怎么发**：在改动所在的分支上提交好，运行 `bash tools/trial.sh`。它把 `main` 和这个分支合并进 `trial` 再推送，几分钟后作者点「检查更新」就能装上。不用先问作者，发好以后告诉他是「试用」几号（侧栏上显示的就是这个）、要试什么、在哪里看。
+- `trial` 是几个对话共用的：别人正在试的改动要留着，不要强推，也不要直接在上面改代码。不要了的改动用 `git revert` 撤掉再推一次。
+- 版本号是下一个「次」加上 `-trial.<第几次运行>`，例如 `0.22.30-trial.131`：比已经发布的都新，比下一个正式版旧。`trial` 里缺了已经发布的改动时 CI 会拒绝打包，先合并 `main`。
+- **试好了就把改动的分支合并进 `main`**（不是合并 `trial`，里面可能还有别的改动）。试用版里的改动都在正式版里了，CI 会把正式版接在试用版后面，试用的人也是增量更新过去；还有没发布的就先不接，不然正在试的功能会突然不见。
+- 文件放在 GitHub 和 CNB 上标签是 `trial-build` 的那一个 Release 里，每次都换掉旧的（`packaging/trial_line.py`）。它必须一直是「预发布」：所有人的软件都看「最新版本」，试用版要是成了最新版本，所有人都会收到。`mirror_cnb.py` 每次都会检查，发现不对就改回来并且报错。
+- 关掉开关就装回正式版，只能下完整包：增量包是和上一个正式版比着做的，装在试用版上会拼错。下好以后要删掉本机的试用版安装包，不然下次打开软件时 Velopack 会自己把它装回去。
 
 ### 增量包为什么会没有
 
@@ -169,16 +184,16 @@ CNB（cnb.cool）是腾讯的代码托管，不登录就能下载，也能断点
 ### 程序里的更新
 
 - 什么时候查、失败后多久再试在 `services/update_service.py`：查到「已是最新」才记进 `checks.json`；失败后隔 2、10、30 分钟再试，都不行等明天。下好了新版本不算查过，万一退出时没装上，下次打开还能查出来。
-- 怎么下在 `system/updater.py`，依次查 CNB、GitHub 接口、GitHub 的 `releases/latest/download`。Velopack 的请求默认没有超时，国内会永远卡在「正在检查」，所以检查和下载都要经过 `run_limited`。
+- 怎么下在 `system/updater.py`，依次查 CNB、GitHub 接口、GitHub 的 `releases/latest/download`。打开了试用开关的先查试用版；装着试用版时只跟着试用版走。Velopack 的请求默认没有超时，国内会永远卡在「正在检查」，所以检查和下载都要经过 `run_limited`。
 - CNB 说没有新版本时再问一下 GitHub，每个地址最多等 5 秒：万一哪次没同步成，软件不会一直停在旧版本。GitHub 连不上就以 CNB 的为准，不算失败。
 - Velopack 会先试增量包、装不上再下完整包，`AppUpdater.download` 把后面这步换成断点续传（`prefetch_full_package`），断了可以换另一个地址接着下。免安装版（Portable.zip）里没有完整包，第一次更新只能下完整包；Velopack 看到 packages 目录里已有完整包就直接用。
 - 程序只能开一个（`system/single_instance.py`），退出时 `os._exit`，避免后台线程拖住进程导致 Velopack 迟迟不能安装。
-- `tests/system/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了连不上、卡住、国内那份落后、增量包坏了这些情况；`tests/test_mirror_cnb.py` 用假的 GitHub 和 CNB 覆盖同步。排查使用者的更新问题，先让他点设置里的「复制更新日志」，里面有每个地址的结果。
+- `tests/system/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了连不上、卡住、国内那份落后、增量包坏了这些情况；`tests/packaging/` 用假的 GitHub 和 CNB 覆盖版本号、试用版和同步。排查使用者的更新问题，先让他点设置里的「复制更新日志」，里面有每个地址的结果。
 
 ## 8. 多智能体协作
 
 1. **分支隔离**：实验性改动不要直接进 `main`，用 `feat/<主题>`、`fix/<问题>` 或 `<智能体>-test` 分支。
-2. **可能有几个对话同时在改**：动手前和合并前都先 `git fetch`，看 `main` 和别的分支有没有动过；版本号在 `main` 的基础上往上加。0.16 就撞过一次：两边各做了一份，后合并的要重新整合。
+2. **可能有几个对话同时在改**：动手前和合并前都先 `git fetch`，看 `main` 和别的分支有没有动过。0.16 就撞过一次：两边各做了一份，后合并的要重新整合。版本号和更新说明是自动生成的，不用为它们协调。
 3. **先读后改，改动要小**：先确认现状和设计意图，不重复造轮子，不破坏已有抽象。
 4. **每次改动跑测试**：至少跑受影响的模块和全部无界面测试；只能在真实 Windows 客户端验证的部分要写明。
 5. **风格**：注释、文档、提交信息用简体中文，说明为什么改；类型注解完整（`from __future__ import annotations`），不可变数据用 `dataclass(frozen=True)`。

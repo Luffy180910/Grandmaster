@@ -76,18 +76,27 @@ def test_bundle_data_script(tmp_path, monkeypatch):
     assert bundled_dataset_dir(dest) == dest / manifest["path"]
     assert bundled_icons_dir() == dest / "icons" and bundled_tft_dir() is None
 
-    # 图标站点连不上时，用上一版安装包里的
+    # 有上一版安装包时：游戏版本没变就不再下载图标，变了才重新下载；站点连不上时用上一版的
+    face = icon_file_name(cdragon.as_uri() + "/v1/champion-icons/1.png")
+
+    def again(name):
+        target = tmp_path / name / "data"
+        out = subprocess.run(
+            [sys.executable, str(ROOT / "packaging" / "bundle_data.py"), str(repo), str(target), "--icons", "--previous", str(dest)],
+            capture_output=True, text=True, encoding="utf-8", check=True,
+            env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8", "HEXARAM_CDRAGON": cdragon.as_uri() + "/"},
+        ).stdout
+        assert "装备图标：1/" in out and "英雄头像：1/" in out and "海克斯图标：2/" in out
+        assert json.loads((target / "icons" / "augment_icons.json").read_text(encoding="utf-8")) == mapping
+        return (target / "icons" / face).read_bytes()
+
+    Image.new("RGBA", (300, 300), (20, 60, 220, 255)).save(cdragon / "v1" / "champion-icons" / "1.png")
+    assert again("same") == portrait
+    (dest / "latest.json").write_text(json.dumps({**manifest, "patch": "1.1"}), encoding="utf-8")
+    assert again("newer") != portrait
     shutil.rmtree(cdragon)
     icon.unlink()
-    again = tmp_path / "again" / "data"
-    out = subprocess.run(
-        [sys.executable, str(ROOT / "packaging" / "bundle_data.py"), str(repo), str(again), "--icons", "--previous", str(dest)],
-        capture_output=True, text=True, encoding="utf-8", check=True,
-        env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8", "HEXARAM_CDRAGON": cdragon.as_uri() + "/"},
-    ).stdout
-    assert "装备图标：1/" in out and "英雄头像：1/" in out and "海克斯图标：2/" in out
-    for name in ("augment_icons.json", icon_file_name(cdragon.as_uri() + "/v1/champion-icons/1.png")):
-        assert (again / "icons" / name).read_bytes() == (dest / "icons" / name).read_bytes()
+    assert again("offline") == portrait
 
 
 # ---------------------------------------------------------------------- 云顶

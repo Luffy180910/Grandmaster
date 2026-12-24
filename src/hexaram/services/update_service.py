@@ -11,7 +11,9 @@ from hexaram.data.freshness import CheckLog
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES
 from hexaram.services.workers import Workers
+from hexaram.system.update_sources import SOURCES, TRIAL_SOURCES
 from hexaram.system.updater import AppUpdater, UpdateCheckFailed, UpdaterUnavailable, update_diagnostics
+from hexaram.version import app_version, is_trial
 
 CHECK_KEY, CHECK_HOURS = "app", 20  # 一天查一次。不写 24：每天差不多时间开机的人，不会变成隔一天才查
 RETRY_MIN = (2, 10, 30)  # 检查或下载失败后隔几分钟再试，都不行就等明天
@@ -71,8 +73,21 @@ class UpdateService(QObject):
         self._timer.stop()
         self._set_state({"state": "checking", "text": "正在检查新版本…", "update": None})
         if self.updater is None:
-            self.updater = AppUpdater()
+            self.updater = self._new_updater()
         self.workers.net.submit(self._check_job, self.updater, auto)
+
+    def _new_updater(self) -> AppUpdater:
+        if not self.settings.trial_builds:
+            return AppUpdater(SOURCES, back_to_stable=is_trial())
+        # 装着试用版时只跟着试用版走：正式版里可能还没有正在试的改动。试用过的改动正式发布以后，会接在试用版后面
+        return AppUpdater(TRIAL_SOURCES if is_trial() else TRIAL_SOURCES + SOURCES)
+
+    def trial_changed(self) -> None:
+        """刚打开或者关掉了试用版：已经下好、还没装的不要了，马上重新查一次。"""
+        (self.updater or self._new_updater()).drop_newer_than(app_version())
+        self.updater = None
+        self._set_state({"state": "idle", "text": "", "update": None})
+        self.check()
 
     def download(self) -> None:
         update = self.state.get("update")
@@ -120,9 +135,9 @@ class UpdateService(QObject):
             now = datetime.now().strftime("%H:%M")
             emit({"state": "none", "text": f"已是最新版本（{now} 检查）", "update": None})
             return
+        what = "可以装回正式版" if update.is_downgrade else "发现试用版" if is_trial(update.version) else "发现新版本"
         kind = "增量" if update.is_delta else "完整"
-        emit({"state": "available", "text": f"发现新版本 v{update.version}（{kind}更新 {update.download_text}）",
-              "update": update})
+        emit({"state": "available", "text": f"{what} v{update.version}（{kind}更新 {update.download_text}）", "update": update})
         if auto:
             self._download_job(updater, update)
 

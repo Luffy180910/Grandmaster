@@ -4,6 +4,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+
 from hexaram.system.updater import AvailableUpdate, UpdateCheckFailed  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 
@@ -183,6 +186,64 @@ def test_new_version_brings_the_data(qapp, tmp_path, monkeypatch, found, asked):
     assert calls == []  # 正在查新版本，先等结果
     assert wait_for(lambda: c.updates.state["state"] in ("none", "ready"))
     assert bool(calls) is asked
+    c.shutdown()
+
+
+def test_trial_switch(qapp, tmp_path, monkeypatch):
+    """试用版的开关平时不显示，连点五下版本号才出来；打开、关掉都马上换一套地址重新查，下好没装的不要了。"""
+    from hexaram.services import update_service
+    from hexaram.system.update_sources import SOURCES, TRIAL_SOURCES
+    from hexaram.ui.theme import Theme
+    from hexaram.ui.window import MainWindow
+
+    made, version, waiting = [], ["0.20.29"], tmp_path / "packages" / "HaidouAssistant-0.21.30-trial.7-full.nupkg"
+    waiting.parent.mkdir()
+
+    class Updater(update_service.AppUpdater):
+        def __init__(self, sources, back_to_stable=False):
+            super().__init__(sources, back_to_stable=back_to_stable)
+            made.append((sources, back_to_stable))
+
+        def _packages(self):
+            return waiting.parent
+
+        def check(self):
+            if self.back_to_stable:
+                return AvailableUpdate("0.20.29", 50 << 20, False, "", object(), is_downgrade=True)
+            return AvailableUpdate("0.21.30-trial.7", 1000, True, "", object()) if self._sources != SOURCES else None
+
+    monkeypatch.setattr(update_service, "AppUpdater", Updater)
+    for name in ("is_trial", "app_version"):
+        real = getattr(update_service, name)
+        monkeypatch.setattr(update_service, name, lambda v=None, real=real, name=name: (
+            version[0] if name == "app_version" else real(v or version[0])))
+    c = make_controller(tmp_path, None, auto_update_data=False)
+    w = MainWindow(c, None, Theme.create())
+    page = w.settings_page
+    text = page.update_text.text
+    assert page.trial_toggle.isHidden() and page.trial_note.isHidden()
+    for _ in range(5):
+        QTest.mouseClick(page.version_label, Qt.LeftButton)
+    assert not page.trial_toggle.isHidden() and not page.trial_toggle.isChecked() and made == []
+
+    page.trial_toggle.click()
+    assert wait_for(lambda: c.updates.state["state"] == "available") and c.settings.trial_builds
+    assert made[-1] == (TRIAL_SOURCES + SOURCES, False) and "发现试用版 v0.21.30-trial.7（增量更新" in text()
+
+    c.updates._set_state({"state": "ready", "text": "", "update": c.updates.state["update"]})  # 下好了还没装，又关掉
+    waiting.write_bytes(b"x")
+    page.trial_toggle.click()
+    assert wait_for(lambda: c.updates.state["state"] == "none") and made[-1] == (SOURCES, False) and not waiting.exists()
+
+    version[0] = "0.21.30-trial.7"  # 装上了试用版
+    page.trial_toggle.click()
+    assert wait_for(lambda: c.updates.state["state"] == "available") and made[-1] == (TRIAL_SOURCES, False)
+    page.trial_toggle.click()
+    assert wait_for(lambda: "可以装回正式版 v0.20.29（完整更新 50.0 MB）" in text()) and made[-1] == (SOURCES, True)
+    c.shutdown()
+
+    c = make_controller(tmp_path, FakeUpdater(None), trial_builds=True)  # 打开过的一直显示
+    assert not MainWindow(c, None, Theme.create()).settings_page.trial_toggle.isHidden()
     c.shutdown()
 
 
