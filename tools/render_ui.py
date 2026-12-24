@@ -36,13 +36,14 @@ def cramped(root, theme, where: str) -> list[str]:
 
     from hexaram.ui.widgets.aram.augments import RankList
     from hexaram.ui.widgets.aram.players import PlayerList, PlayerTable
+    from hexaram.ui.widgets.aram.post_game import GradeList, GradeTable
     from hexaram.ui.widgets.aram.record import RecordList
     from hexaram.ui.widgets.basic import ElidedLabel
     from hexaram.ui.widgets.gear import GearRow
     from hexaram.ui.widgets.tft.comps import CompRow
     from hexaram.ui.widgets.tft.items import ITEM_COLUMNS, StrengthRow
     from hexaram.ui.widgets.tft.table import GroupLabel, PAD
-    from hexaram.ui.wording import champion_record_text, kda_text, record_text
+    from hexaram.ui.wording import champion_record_text, kda_text, reasons_text, record_text
 
     out = []
     for area in root.findChildren(QScrollArea):
@@ -86,6 +87,17 @@ def cramped(root, theme, where: str) -> list[str]:
                 room = people.width() - people.LEFT
                 tight("场均", kda_text(line.row.form), "ui", 12, room - people.MARKS_W)
                 tight("英雄战绩", champion_record_text(line.row.form, line.hero), "ui", 12, room)
+    for table in root.findChildren(GradeTable):
+        if table.isVisible():
+            for line in table.lines:
+                tight("战绩", table.fight_text(line), "ui", 12, table.fight_room())
+                tight("理由", reasons_text(line.grade, line.hero), "ui", 12, table.why_room())
+    for table in root.findChildren(GradeList):
+        if table.isVisible():
+            for line in table.lines:
+                tight("战绩", line.fight, "num", 12, table.FIGHT_W)
+                if line.grade.mark:
+                    tight("理由", reasons_text(line.grade, line.hero), "ui", 11, table.why_room())
     for row in root.findChildren(CompRow):
         if row.isVisible():
             tight("阵容名", row.info.title, "kai", 18, row.NAME_W - 14)
@@ -104,6 +116,28 @@ def cramped(root, theme, where: str) -> list[str]:
             for line in tag.lines:
                 tight("组名", line, "ui", 12, tag.W - 4)
     return out
+
+
+def made_up_battle(ds):
+    """编一局打完的：有人 C、有人坑、有人挂机，名字最长的英雄也在里面。"""
+    from hexaram.data.post_game import Battle, Fighter
+
+    dealer, front, helper = (3031, 3036, 3094), (3068, 3065, 3075), (6617, 3504, 6616)
+    longest = max(ds.champions.values(), key=lambda c: len(c.name)).name
+    rows = (  # 英雄、我方、杀死助、伤害、承伤、减免、治疗、控制、出装
+        ("金克丝", True, (24, 7, 15), 61200, 24100, 11800, 5200, 21, dealer),
+        ("赛恩", True, (9, 9, 28), 33800, 78100, 96400, 21900, 61, front),
+        ("亚索", True, (11, 10, 15), 30900, 38200, 27100, 9800, 34, dealer),
+        ("娜美", True, (2, 6, 38), 14100, 21900, 8800, 46200, 52, helper),
+        (longest, True, (3, 12, 21), 19800, 29800, 12100, 3100, 44, dealer),
+        ("艾克", False, (19, 8, 17), 58700, 47900, 41200, 30100, 30, dealer),
+        ("蒙多医生", False, (8, 10, 22), 34200, 82300, 88700, 61900, 12, front),
+        ("维迦", False, (11, 9, 20), 36900, 22700, 9100, 2400, 41, dealer),
+        ("薇恩", False, (5, 14, 16), 25900, 27100, 11900, 7700, 6, dealer),
+        ("凯南", False, (1, 8, 6), 6100, 14800, 7300, 900, 9, dealer))
+    return Battle(1, True, tuple(
+        Fighter(ds.champion_by_name(name).id, ally, name == "亚索", *kda, *numbers, items, penta=name == "艾克", away=name == "凯南")
+        for name, ally, kda, *numbers, items in rows))
 
 
 def made_up_games(ds, n: int = 96) -> list:
@@ -189,6 +223,7 @@ def main() -> int:
 
     from hexaram.config import Settings
     from hexaram.engine import build_advice
+    from hexaram.engine.post_game import review
     from hexaram.game.lcu import ChampSelectState
     from hexaram.game.live import LiveState
     from hexaram.geometry import Box, Rect
@@ -301,6 +336,10 @@ def main() -> int:
         c.players.seats = seats
         c.players.changed.emit()
         shot("5-players", mw.PLAYERS)
+        shot("5-post-game-empty", mw.POST_GAME)
+        c.post_game.state, c.post_game.review = "done", review(made_up_battle(ds), ds.items)
+        c.post_game.changed.emit()
+        shot("5-post-game", mw.POST_GAME)
         shot("5-record-empty", mw.RECORD)
         c.record.store.games = made_up_games(ds)
         c.record.changed.emit()
@@ -349,7 +388,8 @@ def main() -> int:
             hud.chat.set_content(c.chat.lines, "")
             for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build),
                                 ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
-                                ("hud-loading-narrow", hud.loading[1]), ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
+                                ("hud-loading-narrow", hud.loading[1]), ("hud-post-game", hud.post_game),
+                                ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
                 if name == "hud-chat-note":
                     hud.chat.set_content(["长" * 40, *c.chat.lines[:3]], TOO_FAST)
                 if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子

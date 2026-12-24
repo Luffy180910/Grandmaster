@@ -53,6 +53,16 @@ def link_button(text: str = "") -> QPushButton:
     return b
 
 
+def paint_text(p: QPainter, theme: Theme, box: QRectF, text: str, px: int, color: str, bold: bool = False,
+               right: bool = False, role: str = "ui") -> None:
+    """自绘控件里的一行字，放不下就省略。"""
+    font = theme.font(role, px, QFont.DemiBold if bold else QFont.Normal)
+    p.setFont(font)
+    p.setPen(theme.color(color))
+    p.drawText(box, (Qt.AlignRight if right else Qt.AlignLeft) | Qt.AlignVCenter,
+               QFontMetrics(font).elidedText(text, Qt.ElideRight, int(box.width())))
+
+
 def clear_layout(box: QLayout, keep: int = 0) -> None:
     """清掉布局里第 keep 个之后的控件。"""
     while box.count() > keep:

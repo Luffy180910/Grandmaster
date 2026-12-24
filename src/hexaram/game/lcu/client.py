@@ -138,8 +138,21 @@ class LcuClient:
         return data if isinstance(data, dict) else None
 
     def my_match(self, game_id: int) -> dict | None:
-        """自己打过的一局的详情。十个人的都在里面，只取自己的，别人的不要留。"""
+        """自己打过的一局的详情，十个人的都在里面。记自己的战绩时只取自己的；赛后小结只取数字，名字不要留。"""
         data = self.get(f"/lol-match-history/v1/games/{int(game_id)}")
+        return data if isinstance(data, dict) else None
+
+    # ------------------------------------------------------------------ 刚打完的一局：赛后小结用
+    def game_id(self) -> int:
+        """正在打的这一局的编号；还不知道时是 0。"""
+        session = self.get("/lol-gameflow/v1/session")
+        data = session.get("gameData") if isinstance(session, dict) else None
+        number = data.get("gameId") if isinstance(data, dict) else None
+        return number if isinstance(number, int) and number > 0 else 0
+
+    def end_of_game(self) -> dict | None:
+        """结算画面上的数据，十个人都有。还没准备好、已经离开结算画面时为空。"""
+        data = self.get("/lol-end-of-game/v1/eog-stats-block")
         return data if isinstance(data, dict) else None
 
     # ------------------------------------------------------------------ 队友和对手：打开了「查战绩」才用，只查正在打的这一局里的人

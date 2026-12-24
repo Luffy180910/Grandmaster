@@ -16,6 +16,7 @@ from hexaram.data.icon_urls import champion_icon_url
 from hexaram.services.players import PlayerRow
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
+from hexaram.ui.widgets.basic import paint_text
 from hexaram.ui.widgets.icons import IconWidget, paint_hex_icon
 from hexaram.ui.wording import champion_record_text, kda_text, player_text, record_text
 
@@ -62,11 +63,7 @@ class _Players(IconWidget):
 
     def _text(self, p: QPainter, box: QRectF, text: str, px: int, color: str, bold: bool = False,
               right: bool = False) -> None:
-        font = self.theme.font("ui", px, QFont.DemiBold if bold else QFont.Normal)
-        p.setFont(font)
-        p.setPen(self.theme.color(color))
-        p.drawText(box, (Qt.AlignRight if right else Qt.AlignLeft) | Qt.AlignVCenter,
-                   QFontMetrics(font).elidedText(text, Qt.ElideRight, int(box.width())))
+        paint_text(p, self.theme, box, text, px, color, bold, right)
 
 
 class PlayerList(_Players):

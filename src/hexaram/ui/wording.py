@@ -5,6 +5,9 @@ from __future__ import annotations
 import re
 
 from hexaram.engine import CardAdvice, SelectionAdvice
+from hexaram.engine.post_game import (
+    AWAY, BRAVE, CARRY, CONTROL, DAMAGE, DEATHS, FIGHTS, HEAL, LUCKY, SOAK, WEAK,
+)
 from hexaram.engine.tft import ITEM_TIERS, TIERS
 
 
@@ -80,6 +83,58 @@ def kda_text(form) -> str:
 def champion_record_text(form, hero: str) -> str:
     """「用寒冰 3 局 2 胜」；最近没用过这个英雄、还不知道用什么英雄时为空。"""
     return f"用{hero} {form.on_games} 局 {form.on_wins} 胜" if hero and form.on_games else ""
+
+
+# ---------------------------------------------------------------------- 赛后小结
+MARKS = {CARRY: "C", BRAVE: "尽力", WEAK: "坑", LUCKY: "躺赢", AWAY: "挂机"}
+SAYINGS = {  # 这一项好、差各怎么说：光看数字就看得出来的，和要跟别人比才看得出来的
+    DAMAGE: ("伤害占全队 {}", "伤害只占全队 {}", "伤害比别的{}高", "伤害比别的{}低"),
+    SOAK: ("承伤占全队 {}", "承伤只占全队 {}", "承伤比别的{}高", "承伤比别的{}低"),
+    DEATHS: ("只死了 {} 次", "死了 {} 次", "死得比别的{}少", "死得比别的{}多"),
+    HEAL: ("治疗占全队 {}", "治疗只占全队 {}", "治疗比别的{}多", "治疗比别的{}少"),
+    CONTROL: ("控制占全队 {}", "控制只占全队 {}", "控制比别的{}多", "控制比别的{}少"),
+    FIGHTS: ("参与了 {} 的击杀", "只参与了 {} 的击杀", "参团比别的{}多", "参团比别的{}少"),
+}
+
+
+def reason_text(reason, hero: str) -> str:
+    """「伤害占全队 34%，全场最高」「参团比别的璐璐少」。"""
+    text = SAYINGS[reason.measure][(0 if reason.plain else 2) + (not reason.good)]
+    if not reason.plain:
+        return text.format(hero)
+    if reason.measure == DEATHS:
+        return "一次没死" if not reason.value else text.format(f"{reason.value:.0f}") + ("，全场最多" * (reason.most and not reason.good))
+    return text.format(f"{reason.value:.0%}") + "，全场最高" * (reason.most and reason.good)
+
+
+def reasons_text(grade, hero: str) -> str:
+    """一两句话说为什么是这个分。太长时去掉「全场最高」这类补充。"""
+    hero = hero.split(" · ")[0]  # 「烈娜塔 · 戈拉斯克」一行里写不下两次
+    said = ["拿过五杀"] * grade.fighter.penta + [reason_text(r, hero) for r in grade.reasons]
+    if len("；".join(said)) > 26:
+        said = [text.split("，")[0] for text in said]
+    return "；".join(said) or f"和别的{hero}差不多"
+
+
+def review_text(review, name) -> str:
+    """最上面那句话。name：由英雄编号得到名字。"""
+    def who(*marks: str) -> str:
+        return "、".join("你" if g.fighter.me else name(g.fighter.champion) for g in review.marked(*marks))
+
+    carry, weak = who(CARRY), who(WEAK)
+    if not carry and not weak:
+        return "十个人打得差不多"
+    return (f"C 的是{carry}" if carry else "没人特别 C") + (f"，坑的是{weak}" if weak else "，没人特别坑")
+
+
+def standing_text(review) -> str:
+    """「赢了，你 7.6 分，十个人里排第 3」。"""
+    place, mine = next((i, g) for i, g in enumerate(review.grades, 1) if g.fighter.me)
+    return f"{'赢了' if review.battle.won else '输了'}，你 {mine.score:.1f} 分，全场第 {place}"
+
+
+def average_text(side) -> str:
+    return f"平均 {sum(g.score for g in side) / len(side):.1f} 分"
 
 
 # ---------------------------------------------------------------------- 云顶
