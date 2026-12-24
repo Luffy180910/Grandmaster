@@ -1,7 +1,7 @@
 import pytest
 
-from hexaram.data.aram import Augment, Champion, Dataset, DatasetMeta, Record
-from hexaram.engine.aram import AugmentModel, tier_for
+from grandmaster.data.aram import Augment, Champion, Dataset, DatasetMeta, Record
+from grandmaster.engine.aram import AugmentModel, tier_for
 
 
 def test_ordering_and_delta(model):

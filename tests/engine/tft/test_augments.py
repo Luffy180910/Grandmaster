@@ -2,9 +2,9 @@
 
 import pytest
 
-from hexaram.data.tft import Augment
-from hexaram.data.tft.tencent import parse_catalog
-from hexaram.engine.tft.augments import GROUPS, augment_group
+from grandmaster.data.tft import Augment
+from grandmaster.data.tft.tencent import parse_catalog
+from grandmaster.engine.tft.augments import GROUPS, augment_group
 from tests.data.tft import raw
 
 

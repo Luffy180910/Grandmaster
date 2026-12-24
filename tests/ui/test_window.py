@@ -6,16 +6,16 @@ pytest.importorskip("PySide6")
 
 
 def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.game.lcu.champ_select import ChampSelectState
-    from hexaram.geometry import Box, Rect
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui import window as mw
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
-    from hexaram.vision.matcher import DetectedCard
+    from grandmaster.config import Settings
+    from grandmaster.game.lcu.champ_select import ChampSelectState
+    from grandmaster.geometry import Box, Rect
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
+    from grandmaster.vision.matcher import DetectedCard
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
@@ -103,15 +103,15 @@ def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, mon
     """分段对比后台算好后，卡片、排行表和游戏内提示都显示「娱乐局用得更好」。"""
     import time
 
-    from hexaram.config import Settings
-    from hexaram.geometry import Box, Rect
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui import window as mw
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
-    from hexaram.vision.matcher import DetectedCard
+    from grandmaster.config import Settings
+    from grandmaster.geometry import Box, Rect
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
+    from grandmaster.vision.matcher import DetectedCard
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
@@ -158,14 +158,14 @@ def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, mon
 
 def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, monkeypatch):
     """首页英雄墙：按胜率排序、搜索、点一下切到该英雄的海克斯；深浅切换马上生效，游戏内提示保持深色。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui import window as mw
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.theme.fonts import SANS
-    from hexaram.ui.window import MainWindow
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.theme.fonts import SANS
+    from grandmaster.ui.window import MainWindow
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
@@ -225,15 +225,15 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
 
 def test_four_cards_waiting_and_unread_notes(qapp, mini_dir, tmp_path, monkeypatch):
     """四选一排成两行；有卡正在换时收起它和推荐；没认出来的要说明；提示画在卡片里面。"""
-    from hexaram.config import Settings
-    from hexaram.geometry import Box, Rect
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
-    from hexaram.vision.aram.cards import standard_layouts
-    from hexaram.vision.matcher import DetectedCard
+    from grandmaster.config import Settings
+    from grandmaster.geometry import Box, Rect
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
+    from grandmaster.vision.aram.cards import standard_layouts
+    from grandmaster.vision.matcher import DetectedCard
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
@@ -282,10 +282,10 @@ def test_four_cards_waiting_and_unread_notes(qapp, mini_dir, tmp_path, monkeypat
 
 def test_settings_are_grouped_by_mode(qapp, tmp_path, monkeypatch):
     """设置分成通用、大乱斗、云顶三组，一次只显示一组；两边数据的状态都能看到。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
-    from hexaram.ui.widgets.basic import Toggle
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.widgets.basic import Toggle
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
@@ -312,9 +312,9 @@ def test_settings_are_grouped_by_mode(qapp, tmp_path, monkeypatch):
 
 def test_manual_compare_sits_next_to_the_verdict(qapp, tmp_path, monkeypatch):
     """不在选卡时，海克斯页只留一句说明，排行紧跟在下面。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")

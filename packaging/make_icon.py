@@ -18,7 +18,7 @@ def main() -> None:
     from PIL import Image
     from PySide6.QtGui import QGuiApplication
 
-    from hexaram.ui.theme import app_icon
+    from grandmaster.ui.theme import app_icon
 
     app = QGuiApplication([])  # noqa: F841
     icon = app_icon()

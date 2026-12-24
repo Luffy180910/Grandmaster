@@ -1,7 +1,7 @@
 """分段对比：前 5% vs 娱乐局。"""
 
-from hexaram.data.aram import Champion, Record
-from hexaram.engine.aram import BandComparison
+from grandmaster.data.aram import Champion, Record
+from grandmaster.engine.aram import BandComparison
 
 
 def champs(**games_wins):

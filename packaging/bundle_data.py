@@ -26,14 +26,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from hexaram.data.icon_urls import (  # noqa: E402
+from grandmaster.data.aram.source import BAND_NAMES, DataSource  # noqa: E402
+from grandmaster.data.icon_urls import (  # noqa: E402
     AUGMENT_LIST,
     AUGMENT_MAP,
     asset_url,
     champion_icon_url,
     icon_file_name,
 )
-from hexaram.data.aram.source import BAND_NAMES, DataSource  # noqa: E402
 
 
 def main() -> int:

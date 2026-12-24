@@ -5,9 +5,9 @@ import threading
 
 import pytest
 
-from hexaram.system import hotkey as mod
-from hexaram.system.hotkey import IDLE_S, WATCH_S, GameHotkeys, parse_hotkey
-from hexaram.system.windows import GAME_WINDOW_CLASS
+from grandmaster.system import hotkey as mod
+from grandmaster.system.hotkey import IDLE_S, WATCH_S, GameHotkeys, parse_hotkey
+from grandmaster.system.windows import GAME_WINDOW_CLASS
 from tests.system.fake_keys import FakeKeys
 
 CTRL, ALT, SHIFT, WIN, RIGHT_WIN, H, B = 0x11, 0x12, 0x10, 0x5B, 0x5C, ord("H"), ord("B")

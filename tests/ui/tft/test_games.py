@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
+from grandmaster.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
 from tests.data.tft.history_raw import game, payload  # noqa: E402
 from tests.ui.tft.test_pages import open_tft, tags, texts  # noqa: E402
 from tests.ui.tft.test_pages import window as plain_window  # noqa: E402,F401
@@ -12,7 +12,7 @@ from tests.ui.tft.test_pages import window as plain_window  # noqa: E402,F401
 
 @pytest.fixture
 def window(plain_window, tmp_path):  # noqa: F811
-    from hexaram.data.tft.journal import Journal
+    from grandmaster.data.tft.journal import Journal
 
     plain_window.c.journal.journal = Journal(tmp_path / "journal.json")
     return plain_window
@@ -95,7 +95,7 @@ def test_rounds_of_a_game_open_and_close(window):
 
 
 def test_round_numbers_are_in_the_tooltip(window):
-    from hexaram.ui.widgets.tft.rounds import round_tip
+    from grandmaster.ui.widgets.tft.rounds import round_tip
 
     w = window
     open_tft(w)
@@ -115,7 +115,7 @@ def test_round_numbers_are_in_the_tooltip(window):
 
 
 def test_long_game_fits_in_a_narrow_window(window):
-    from hexaram.ui.widgets.tft.rounds import RoundChart
+    from grandmaster.ui.widgets.tft.rounds import RoundChart
 
     chart = RoundChart(window.theme, [Round(f"{1 + i // 7}-{1 + i % 7}", i, i, 9, 100 - i) for i in range(48)])
     chart.resize(chart.minimumWidth(), chart.height())
@@ -136,7 +136,7 @@ def test_clearing_needs_two_clicks(window):
 
 def test_client_of_its_own_switches_to_tft(window):
     """国服云顶是单独的客户端：开着它、英雄联盟那边闲着，就当作在玩云顶。"""
-    from hexaram.services.models import ClientSnapshot
+    from grandmaster.services.models import ClientSnapshot
 
     w = window
     w.c.game.apply(ClientSnapshot(tft_open=True))

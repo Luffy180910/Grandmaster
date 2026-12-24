@@ -1,6 +1,6 @@
 """从看到的画面推出：给了什么、刷新掉什么、选了哪张。"""
 
-from hexaram.services.tft.choices import ChoiceTracker
+from grandmaster.services.tft.choices import ChoiceTracker
 
 
 def test_pick_is_the_card_under_the_mouse():

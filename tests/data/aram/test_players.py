@@ -2,7 +2,7 @@
 
 from dataclasses import fields
 
-from hexaram.data.aram.players import Played, recent_games
+from grandmaster.data.aram.players import Played, recent_games
 from tests.data.aram.match_raw import ME, match, payload
 
 

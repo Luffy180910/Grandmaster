@@ -4,14 +4,14 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.data.aram.post_game import from_screen  # noqa: E402
-from hexaram.engine.aram.post_game import review  # noqa: E402
-from hexaram.geometry import Rect  # noqa: E402
-from hexaram.services.aram import post_game as service  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.system.windows import WindowInfo  # noqa: E402
-from hexaram.ui.wording import average_text, reasons_text, review_text, standing_text  # noqa: E402
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.data.aram.post_game import from_screen  # noqa: E402
+from grandmaster.engine.aram.post_game import review  # noqa: E402
+from grandmaster.geometry import Rect  # noqa: E402
+from grandmaster.services.aram import post_game as service  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.system.windows import WindowInfo  # noqa: E402
+from grandmaster.ui.wording import average_text, reasons_text, review_text, standing_text  # noqa: E402
 from tests.data.aram.post_game_raw import screen, ten  # noqa: E402
 
 STAR, POOR = dict(damage=95_000, kda=(28, 6, 20)), dict(damage=9_000, kda=(2, 18, 8))
@@ -21,10 +21,10 @@ CLIENT = WindowInfo(Rect(0, 0, 400, 600), True)
 @pytest.fixture()
 def app(qapp, mini_dir, tmp_path):
     """主窗口加悬浮面板；``finish`` 直接放上评好的一局，``go`` 换客户端的阶段。"""
-    from hexaram.services.controller import Controller
-    from hexaram.ui.ingame.hud import HudManager
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui.ingame.hud import HudManager
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
     settings.save = lambda *a, **k: None
@@ -95,7 +95,7 @@ def test_reasons_read_well():
 
 
 def test_long_reasons_drop_the_extras():
-    from hexaram.engine.aram.post_game import DAMAGE, SOAK, Reason
+    from grandmaster.engine.aram.post_game import DAMAGE, SOAK, Reason
 
     grade = judged(p1=STAR).grades[0]
     top = (Reason(DAMAGE, True, 0.39, True, True), Reason(SOAK, True, 0.66, True, True))
@@ -107,14 +107,14 @@ def test_long_reasons_drop_the_extras():
 
 # ---------------------------------------------------------------------- 单独一页
 def test_page_is_in_the_sidebar_before_my_own_record():
-    from hexaram.ui.modes import ARAM, MODE_PAGES, POST_GAME, RECORD, SETTINGS
+    from grandmaster.ui.modes import ARAM, MODE_PAGES, POST_GAME, RECORD, SETTINGS
 
     pages = MODE_PAGES[ARAM]
     assert pages.index(POST_GAME) == pages.index(RECORD) - 1 and SETTINGS > POST_GAME
 
 
 def test_page_says_what_is_going_on(app):
-    from hexaram.ui.pages.aram import post_game as mod
+    from grandmaster.ui.pages.aram import post_game as mod
 
     page = app.window.post_game
     assert page.verdict.text() == mod.WAITING and page.columns.isHidden() and page.note.isHidden()
@@ -207,7 +207,7 @@ def test_panel_does_not_cover_a_usual_client(app):
     """1920×1080 的屏幕、1280×720 的客户端居中：放在旁边，不挡客户端，也不超出屏幕。"""
     from PySide6.QtCore import QRect
 
-    from hexaram.ui.ingame.panel import GAP, clear_rect
+    from grandmaster.ui.ingame.panel import GAP, clear_rect
 
     app.finish(p1=STAR, p2=STAR, p3=POOR, p4=POOR, p5=STAR, p6=STAR, p8=POOR, p9=POOR)  # 每边都写满理由，最高的样子
     desk, size = QRect(0, 0, 1920, 1040), app.hud.post_game.fitted()
@@ -223,7 +223,7 @@ def test_panel_does_not_cover_a_usual_client(app):
 
 
 def test_switch_is_on_by_default_and_in_the_settings(app):
-    from hexaram.ui.widgets.basic import Toggle
+    from grandmaster.ui.widgets.basic import Toggle
 
     assert Settings().hud_post_game is True
     page = app.window.settings_page

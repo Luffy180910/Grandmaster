@@ -1,7 +1,7 @@
 """从一次次读到的数字推出：每个回合剩多少金币、几级、多少血。"""
 
-from hexaram.data.tft.journal import Round
-from hexaram.services.tft.rounds import DOUBT, GONE_S, SAME_GAME_S, RoundLog
+from grandmaster.data.tft.journal import Round
+from grandmaster.services.tft.rounds import DOUBT, GONE_S, SAME_GAME_S, RoundLog
 
 TICK = 0.5
 

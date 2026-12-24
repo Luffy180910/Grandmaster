@@ -1,7 +1,7 @@
 import pytest
 
-from hexaram.engine.aram import ChampionAdvisor, build_advice
-from hexaram.engine.aram.items import _base_item_id
+from grandmaster.engine.aram import ChampionAdvisor, build_advice
+from grandmaster.engine.aram.items import _base_item_id
 
 
 def test_bench_swap_recommended(mini_ds):

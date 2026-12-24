@@ -1,6 +1,6 @@
 import pytest
 
-from hexaram.data.aram import DESTINY_AUGMENT_ID, Dataset, DatasetError
+from grandmaster.data.aram import DESTINY_AUGMENT_ID, Dataset, DatasetError
 
 
 def test_load_basic(mini_ds):
@@ -43,7 +43,7 @@ def test_invalid_dir(tmp_path):
 
 
 def test_champion_from_live_title(mini_dir):
-    from hexaram.data.aram import Dataset
+    from grandmaster.data.aram import Dataset
 
     ds = Dataset.load(mini_dir)
     champ = ds.champions[1]

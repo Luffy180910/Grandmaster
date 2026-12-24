@@ -2,8 +2,8 @@
 
 import pytest
 
-from hexaram.geometry import Box, Rect
-from hexaram.vision.aram.cards import find_standard, layout_from_names, search, standard_layouts, widest_strip
+from grandmaster.geometry import Box, Rect
+from grandmaster.vision.aram.cards import find_standard, layout_from_names, search, standard_layouts, widest_strip
 from tests.vision.screens import WINDOW, Screen
 
 
@@ -47,7 +47,7 @@ def test_search_finds_scaled_or_moved_cards(n, scale, shift):
     assert layout.count == n and layout.scale == pytest.approx(scale, abs=0.01)
     assert layout.name_y == pytest.approx(192 + shift + 253 * scale, abs=5)
     region = layout.strip(WINDOW)
-    from hexaram.vision.aram.cards import check
+    from grandmaster.vision.aram.cards import check
 
     assert check(screen.grab(region), region, WINDOW, layout) == [True] * n
 

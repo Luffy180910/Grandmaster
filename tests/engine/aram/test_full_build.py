@@ -1,7 +1,7 @@
 """完整出装：三件套 + 鞋 + 后两件、候选排序、按对面阵容调整防装。"""
 
-from hexaram.data.aram import Dataset
-from hexaram.engine.aram.items import build_advice, enemy_profile, magic_ratio
+from grandmaster.data.aram import Dataset
+from grandmaster.engine.aram.items import build_advice, enemy_profile, magic_ratio
 
 
 def test_dataset_reads_item_and_boot_stats(mini_dir):
@@ -56,7 +56,7 @@ def test_owned_items_marked_and_route_follows_owned(mini_dir):
 
 
 def test_live_parses_enemy_champions():
-    from hexaram.game.live import parse_live
+    from grandmaster.game.live import parse_live
 
     data = {
         "gameData": {"gameMode": "KIWI", "gameTime": 100},
@@ -73,7 +73,7 @@ def test_live_parses_enemy_champions():
 
 
 def test_first_buys_follow_the_recipe_and_the_gold(mini_ds):
-    from hexaram.engine.aram.items import first_buys
+    from grandmaster.engine.aram.items import first_buys
 
     assert mini_ds.items[3157].parts == (1058, 1026) and mini_ds.items[3031].parts == ()
     assert first_buys(mini_ds, 3157, 3250) == [3157]  # 钱够就直接买整件

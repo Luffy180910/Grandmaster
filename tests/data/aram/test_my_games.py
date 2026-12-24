@@ -4,8 +4,17 @@ import json
 
 import pytest
 
-from hexaram.data.aram.my_games import (
-    MAX_GAMES, MAX_PAGES, PAGE, MyGame, MyGames, history_rows, is_mayhem, parse_game, read_history, started,
+from grandmaster.data.aram.my_games import (
+    MAX_GAMES,
+    MAX_PAGES,
+    PAGE,
+    MyGame,
+    MyGames,
+    history_rows,
+    is_mayhem,
+    parse_game,
+    read_history,
+    started,
 )
 from tests.data.aram.match_raw import ME, OTHER, match, payload
 

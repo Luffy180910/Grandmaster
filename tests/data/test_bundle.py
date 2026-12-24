@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from hexaram.data.aram import Dataset
-from hexaram.data.bundled import bundled_data_root, bundled_seq
+from grandmaster.data.aram import Dataset
+from grandmaster.data.bundled import bundled_data_root, bundled_seq
 from tests.data.tft import raw, stats_raw
 from tests.helpers import FakeHttp, make_repo
 
@@ -52,27 +52,27 @@ def test_bundle_data_script(tmp_path, monkeypatch):
     out = subprocess.run(
         [sys.executable, str(ROOT / "packaging" / "bundle_data.py"), str(repo), str(dest), "--notes", str(notes), "--icons"],
         capture_output=True, text=True, encoding="utf-8", check=True,
-        env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8", "HEXARAM_CDRAGON": cdragon.as_uri() + "/"},
+        env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8", "GRANDMASTER_CDRAGON": cdragon.as_uri() + "/"},
     ).stdout
     assert "TAG_SUFFIX=data12" in out
     assert "装备图标：1/" in out and "英雄头像：1/" in out and "海克斯图标：2/" in out  # 缺失的被跳过
     assert len(list((dest / "icons").glob("*.png"))) == 4
     mapping = json.loads((dest / "icons" / "augment_icons.json").read_text(encoding="utf-8"))
     assert mapping["101"].endswith("/assets/a_large.png") and mapping["102"].endswith("/assets/b_small.png")
-    from hexaram.data.icon_urls import icon_file_name
+    from grandmaster.data.icon_urls import icon_file_name
     portrait = (dest / "icons" / icon_file_name(cdragon.as_uri() + "/v1/champion-icons/1.png")).read_bytes()
     assert portrait[:3] == b"\xff\xd8\xff" and len(portrait) < 5000  # 缩小并转成 JPEG
     assert (dest / "LICENSE").exists() and (dest / "DATA.txt").exists()
     assert all(p.name.isascii() for p in dest.rglob("*"))  # 中文名的文件一变，增量包就生成不出来
     assert "CC BY-NC 4.0" in notes.read_text(encoding="utf-8")
-    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(dest))
+    monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(dest))
     assert bundled_data_root() == dest
     assert bundled_seq(dest) == 12
     manifest = json.loads((dest / "latest.json").read_text(encoding="utf-8"))
     ds = Dataset.load(dest / manifest["path"], band="high")
     assert ds.band == "high" and ds.champion_by_name("强英雄")
     assert ds.meta.seq == 12  # 数据目录里的 manifest.json
-    from hexaram.data.bundled import bundled_dataset_dir, bundled_icons_dir, bundled_tft_dir
+    from grandmaster.data.bundled import bundled_dataset_dir, bundled_icons_dir, bundled_tft_dir
     assert bundled_dataset_dir(dest) == dest / manifest["path"]
     assert bundled_icons_dir() == dest / "icons" and bundled_tft_dir() is None
 
@@ -84,7 +84,7 @@ def test_bundle_data_script(tmp_path, monkeypatch):
         out = subprocess.run(
             [sys.executable, str(ROOT / "packaging" / "bundle_data.py"), str(repo), str(target), "--icons", "--previous", str(dest)],
             capture_output=True, text=True, encoding="utf-8", check=True,
-            env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8", "HEXARAM_CDRAGON": cdragon.as_uri() + "/"},
+            env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8", "GRANDMASTER_CDRAGON": cdragon.as_uri() + "/"},
         ).stdout
         assert "装备图标：1/" in out and "英雄头像：1/" in out and "海克斯图标：2/" in out
         assert json.loads((target / "icons" / "augment_icons.json").read_text(encoding="utf-8")) == mapping
@@ -140,15 +140,15 @@ def names(folder):
 
 
 def test_bundle_tft_then_open_offline(tmp_path, pack, monkeypatch):
-    from hexaram.data.bundled import bundled_tft_dir
-    from hexaram.data.icon_urls import icon_file_name
-    from hexaram.data.tft.local import load_local
+    from grandmaster.data.bundled import bundled_tft_dir
+    from grandmaster.data.icon_urls import icon_file_name
+    from grandmaster.data.tft.local import load_local
 
     dest, notes = tmp_path / "data", tmp_path / "notes.md"
     dest.mkdir()
     (dest / "latest.json").write_text("{}", encoding="utf-8")
     assert pack(dest, "--tftstats", pack.site, "--notes", notes) == 0
-    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(dest))
+    monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(dest))
     catalog, stats = load_local([bundled_tft_dir(), tmp_path / "没有缓存"])
     assert catalog.set_no == 19 and [s.games for s in stats.values()] == [28153, 14725, 20000]
     icons = {r.icon for rows in (catalog.units, catalog.items, catalog.augments) for r in rows.values() if r.icon}
@@ -159,7 +159,7 @@ def test_bundle_tft_then_open_offline(tmp_path, pack, monkeypatch):
 
 
 def test_bundle_tft_without_stats(tmp_path, pack, capsys):
-    from hexaram.data.tft.local import load_local
+    from grandmaster.data.tft.local import load_local
 
     data = tmp_path / "data"
     assert pack(data) == 0 and "tftstats" not in (data / "DATA.txt").read_text(encoding="utf-8")
@@ -175,7 +175,7 @@ def test_bundle_tft_without_stats(tmp_path, pack, capsys):
 
 
 def test_bundle_tft_reuses_the_previous_package(tmp_path, pack):
-    from hexaram.data.tft.local import load_local
+    from grandmaster.data.tft.local import load_local
 
     old, new, offline = tmp_path / "old", tmp_path / "new", tmp_path / "offline"
     pack(old, "--tftstats", pack.site)
@@ -208,8 +208,8 @@ def test_give_up_when_icon_site_is_down(tmp_path, pack, monkeypatch):
 
 
 def test_local_tft_prefers_the_newer_copy(tmp_path):
-    from hexaram.data.tft.local import load_local
-    from hexaram.data.tft.stats_source import updated
+    from grandmaster.data.tft.local import load_local
+    from grandmaster.data.tft.stats_source import updated
 
     old, new = tmp_path / "bundled", tmp_path / "cache"
     stats_raw.write_tft(old, updated="2026-12-20 08:00 UTC")

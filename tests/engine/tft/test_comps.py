@@ -4,9 +4,19 @@ from dataclasses import replace
 
 import pytest
 
-from hexaram.data.tft.stats import ItemRecord, Place, UnitRecord, parse_tftstats
-from hexaram.data.tft.tencent import parse_catalog
-from hexaram.engine.tft.comps import AVG_PLACE, average_place, item_group, rank_items, rate_builds, rate_comps, rate_items, shrink, tier_of
+from grandmaster.data.tft.stats import ItemRecord, Place, UnitRecord, parse_tftstats
+from grandmaster.data.tft.tencent import parse_catalog
+from grandmaster.engine.tft.comps import (
+    AVG_PLACE,
+    average_place,
+    item_group,
+    rank_items,
+    rate_builds,
+    rate_comps,
+    rate_items,
+    shrink,
+    tier_of,
+)
 from tests.data.tft import raw, stats_raw
 
 
@@ -81,7 +91,7 @@ def test_few_games_do_not_top_the_item_list(stats, catalog):
 
 
 def test_crowns_are_not_compared_with_normal_items(catalog):
-    from hexaram.data.tft import Item
+    from grandmaster.data.tft import Item
 
     parts = {i: Item(i, i, 1, "") for i in ("DA_Component_Spatula", "DA_Component_FryingPan", "DA_Component_BFSword")}
     c = replace(catalog, items={**catalog.items, **parts})

@@ -1,6 +1,6 @@
 """数现在是第几次选海克斯。"""
 
-from hexaram.services.aram.round_tracker import RoundTracker
+from grandmaster.services.aram.round_tracker import RoundTracker
 
 
 def test_counts_screens_not_rerolls():

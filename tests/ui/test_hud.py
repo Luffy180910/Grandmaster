@@ -4,14 +4,14 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.geometry import Rect  # noqa: E402
-from hexaram.system.windows import WindowInfo  # noqa: E402
+from grandmaster.geometry import Rect  # noqa: E402
+from grandmaster.system.windows import WindowInfo  # noqa: E402
 
 
 def test_build_panel_stays_inside_the_game(qapp):
     from PySide6.QtCore import QRect, QSize
 
-    from hexaram.ui.ingame.hud import inside_rect
+    from grandmaster.ui.ingame.hud import inside_rect
 
     game = QRect(100, 50, 1280, 720)
     assert inside_rect(game, QSize(300, 200), 0.2, 16) == QRect(116, 50 + 144, 300, 200)
@@ -23,7 +23,7 @@ def test_champ_panel_sits_beside_the_client(qapp):
     """放在客户端外面，不挡客户端；旁边放不下时往里挪，刚好不超出屏幕。"""
     from PySide6.QtCore import QRect, QSize
 
-    from hexaram.ui.ingame.hud import beside_rect
+    from grandmaster.ui.ingame.hud import beside_rect
 
     screen, size = QRect(0, 0, 1920, 1040), QSize(350, 400)
     client = QRect(200, 100, 1280, 720)
@@ -44,7 +44,7 @@ def test_champ_panel_does_not_touch_a_usual_client(qapp):
     """1920 宽的屏幕，1280 宽的客户端居中：右边那一条正好放得下。"""
     from PySide6.QtCore import QRect, QSize
 
-    from hexaram.ui.ingame.hud import GAP, ChampSelectHud, beside_rect
+    from grandmaster.ui.ingame.hud import GAP, ChampSelectHud, beside_rect
 
     client, screen = QRect(320, 180, 1280, 720), QRect(0, 0, 1920, 1040)
     for side in ("left", "right"):
@@ -56,8 +56,8 @@ def test_panels_stay_dark_in_light_mode(qapp):
     """面板始终是深色的，字不能跟着浅色外观变成深色。"""
     from PySide6.QtGui import QImage
 
-    from hexaram.ui.ingame.hud import BuildHud, ChampSelectHud
-    from hexaram.ui.theme import Theme
+    from grandmaster.ui.ingame.hud import BuildHud, ChampSelectHud
+    from grandmaster.ui.theme import Theme
 
     style, palette, font = qapp.styleSheet(), qapp.palette(), qapp.font()
     theme = Theme.create(mode="light")
@@ -85,7 +85,7 @@ def test_windows_are_located_on_their_own_screen(qapp, monkeypatch):
     from PySide6.QtCore import QRect
     from PySide6.QtGui import QGuiApplication
 
-    from hexaram.ui.ingame.passthrough import locate
+    from grandmaster.ui.ingame.passthrough import locate
 
     class Screen:
         def __init__(self, x, y, w, h, scale):
@@ -109,7 +109,7 @@ def test_windows_are_located_on_their_own_screen(qapp, monkeypatch):
 
 
 def test_visibility_rules():
-    from hexaram.ui.ingame.hud import HudState, build_hud_visible, champ_hud_visible
+    from grandmaster.ui.ingame.hud import HudState, build_hud_visible, champ_hud_visible
 
     fg = WindowInfo(Rect(0, 0, 100, 100), True)
     bg = WindowInfo(Rect(0, 0, 100, 100), False)
@@ -138,13 +138,13 @@ def test_visibility_rules():
 
 
 def test_hud_manager_flow(qapp, mini_dir, tmp_path):
-    from hexaram.config import Settings
-    from hexaram.game.lcu.champ_select import ChampSelectState
-    from hexaram.game.live import LiveState
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui.ingame.hud import HudManager
-    from hexaram.ui.theme import Theme
+    from grandmaster.config import Settings
+    from grandmaster.game.lcu.champ_select import ChampSelectState
+    from grandmaster.game.live import LiveState
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui.ingame.hud import HudManager
+    from grandmaster.ui.theme import Theme
 
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
     settings.save = lambda *a, **k: None
@@ -194,12 +194,12 @@ def test_hud_manager_flow(qapp, mini_dir, tmp_path):
 @pytest.fixture()
 def ingame(qapp, mini_dir, tmp_path):
     """正在打海斗，游戏在最前面；``play`` 改一下游戏里的状态。"""
-    from hexaram.config import Settings
-    from hexaram.game.live import LiveState
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui.ingame.hud import HudManager
-    from hexaram.ui.theme import Theme
+    from grandmaster.config import Settings
+    from grandmaster.game.live import LiveState
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui.ingame.hud import HudManager
+    from grandmaster.ui.theme import Theme
 
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
     settings.save = lambda *a, **k: None
@@ -244,8 +244,8 @@ def test_build_panel_stays_away_in_other_modes(ingame):
 
 
 def test_champ_panel_needs_a_mode_it_knows(ingame):
-    from hexaram.game.lcu.champ_select import ChampSelectState
-    from hexaram.services.models import ClientSnapshot
+    from grandmaster.game.lcu.champ_select import ChampSelectState
+    from grandmaster.services.models import ClientSnapshot
 
     c, hud, _play = ingame
     hud.window_finder = lambda cls: WindowInfo(Rect(0, 0, 400, 600), True)
@@ -261,8 +261,8 @@ def test_champ_panel_needs_a_mode_it_knows(ingame):
 
 
 def test_build_panel_makes_room_for_the_cards(ingame):
-    from hexaram.geometry import Box
-    from hexaram.vision.matcher import DetectedCard
+    from grandmaster.geometry import Box
+    from grandmaster.vision.matcher import DetectedCard
 
     c, hud, play = ingame
     play(5.0, gold=1400)

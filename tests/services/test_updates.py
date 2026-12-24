@@ -7,7 +7,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
-from hexaram.system.updater import AvailableUpdate, UpdateCheckFailed  # noqa: E402
+from grandmaster.system.updater import AvailableUpdate, UpdateCheckFailed  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 
 
@@ -34,11 +34,11 @@ class FakeUpdater:
 
 
 def test_update_flow_in_ui(qapp, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
@@ -83,12 +83,12 @@ def test_update_flow_in_ui(qapp, tmp_path, monkeypatch):
 
 def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
     """已是最新也会每天再查；失败时几分钟后重试；对局中先不查。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui import window as mw
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
@@ -136,8 +136,8 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
 
 
 def make_controller(tmp_path, updater, **settings):
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
 
     s = Settings(data_dir=str(tmp_path / "data"), ocr_backend="none", **settings)
     s.save = lambda *a, **k: None
@@ -192,10 +192,10 @@ def test_new_version_brings_the_data(qapp, tmp_path, monkeypatch, found, asked):
 
 def test_trial_switch(qapp, tmp_path, monkeypatch):
     """试用版的开关平时不显示，连点五下版本号才出来；打开、关掉都马上换一套地址重新查，下好没装的不要了。"""
-    from hexaram.services import update_service
-    from hexaram.system.update_sources import SOURCES, TRIAL_SOURCES
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.services import update_service
+    from grandmaster.system.update_sources import SOURCES, TRIAL_SOURCES
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     made, version, waiting = [], ["0.20.29"], tmp_path / "packages" / "HaidouAssistant-0.21.30-trial.7-full.nupkg"
     waiting.parent.mkdir()
@@ -267,8 +267,8 @@ def test_recent_data_is_not_checked(qapp, tmp_path, monkeypatch):
 
 def test_reopening_as_admin_leaves_the_update_for_later(qapp, tmp_path):
     """换成管理员身份重新打开时，新开的那个马上就在用这些文件，退出时不能装。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
 
     for install, calls in ((False, []), (True, ["exit"])):
         settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")

@@ -2,15 +2,15 @@
 
 import pytest
 
-from hexaram.data.tft.journal import Game, Offer, Piece, Round, Track
-from hexaram.engine.tft.comps import rate_comps
-from hexaram.engine.tft.review import augment_records, level_ups, merge_rounds, record, reviews
+from grandmaster.data.tft.journal import Game, Offer, Piece, Round, Track
+from grandmaster.engine.tft.comps import rate_comps
+from grandmaster.engine.tft.review import augment_records, level_ups, merge_rounds, record, reviews
 from tests.data.tft import stats_raw
 
 
 @pytest.fixture(scope="module")
 def tft(tmp_path_factory):
-    from hexaram.data.tft.local import load_local
+    from grandmaster.data.tft.local import load_local
 
     folder = tmp_path_factory.mktemp("tft")
     stats_raw.write_tft(folder)

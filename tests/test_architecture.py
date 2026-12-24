@@ -3,7 +3,7 @@
 import ast
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "hexaram"
+SRC = Path(__file__).resolve().parents[1] / "src" / "grandmaster"
 BASE = {"geometry", "config", "version"}
 # 每一层可以引用哪些层（自己和 BASE 总是可以）
 ALLOWED = {
@@ -48,7 +48,7 @@ def test_dependencies_point_downwards():
         allowed = ALLOWED.get(layer, set()) | BASE | {layer, "_build"}
         for name in imports(path):
             parts = name.split(".")
-            if parts[0] == "hexaram" and len(parts) > 1 and parts[1] not in allowed:
+            if parts[0] == "grandmaster" and len(parts) > 1 and parts[1] not in allowed:
                 wrong.append(f"{path.relative_to(SRC)} 引用了 {name}")
     assert not wrong, "\n".join(sorted(wrong))
 
@@ -107,7 +107,7 @@ def test_keys_are_only_typed_in_one_place():
 
 def test_only_quick_chat_can_type():
     """打字只能从快捷发话那里用：别的功能不能顺手拿来自动发东西。"""
-    users = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "hexaram.system.typist" in imports(p)}
+    users = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "grandmaster.system.typist" in imports(p)}
     assert users == {"services/quick_chat.py"}
     speakers = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "say_in_champ_select" in names_in(p)}
     assert speakers == {"services/quick_chat.py"}

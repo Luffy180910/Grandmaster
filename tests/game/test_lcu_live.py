@@ -1,11 +1,18 @@
 
 import pytest
 
-from hexaram.game.lcu import (
-    LcuAccessDenied, LcuClient, LcuCredentials, SwapReply, is_custom_room, parse_cmdline, parse_lockfile, parse_session,
+from grandmaster.game.lcu import (
+    LcuAccessDenied,
+    LcuClient,
+    LcuCredentials,
+    SwapReply,
+    is_custom_room,
+    parse_cmdline,
+    parse_lockfile,
+    parse_session,
 )
-from hexaram.game.lcu import credentials as cred_mod
-from hexaram.game.live import parse_live
+from grandmaster.game.lcu import credentials as cred_mod
+from grandmaster.game.live import parse_live
 
 
 def test_parse_cmdline_variants():

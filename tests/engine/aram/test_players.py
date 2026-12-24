@@ -2,8 +2,8 @@
 
 import pytest
 
-from hexaram.data.aram.players import Played
-from hexaram.engine.aram.players import MARKS, form, side
+from grandmaster.data.aram.players import Played
+from grandmaster.engine.aram.players import MARKS, form, side
 
 
 def game(win: bool = True, champion: int = 1, mayhem: bool = True, kda=(6, 4, 20)) -> Played:

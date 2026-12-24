@@ -44,16 +44,16 @@ dev = [
 ]
 
 [project.scripts]
-hexaram = "hexaram.app.cli:main"
+grandmaster = "grandmaster.app.cli:main"
 
 [project.gui-scripts]
-hexaram-gui = "hexaram.app.gui:main"
+grandmaster-gui = "grandmaster.app.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"hexaram.ui" = ["assets/*"]
+"grandmaster.ui" = ["assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

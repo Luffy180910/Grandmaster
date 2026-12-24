@@ -6,9 +6,9 @@ pytest.importorskip("PIL")
 
 from PIL import Image, ImageDraw  # noqa: E402
 
-from hexaram.geometry import Box, Rect  # noqa: E402
-from hexaram.vision.tft import cards as tft  # noqa: E402
-from hexaram.vision.matcher import AugmentMatcher, OcrLine, tft_family, tft_key, tft_marks  # noqa: E402
+from grandmaster.geometry import Box, Rect  # noqa: E402
+from grandmaster.vision.matcher import AugmentMatcher, OcrLine, tft_family, tft_key, tft_marks  # noqa: E402
+from grandmaster.vision.tft import cards as tft  # noqa: E402
 
 NAMES = {0: "部分飞升", 1: "盲盒 I", 2: "盲盒 II", 3: "盲盒 III", 4: "认知税", 5: "认知税+", 6: "D个痛快！", 7: "成吨的属性", 8: "成吨的属性！"}
 

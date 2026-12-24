@@ -58,7 +58,7 @@ def test_missing_delta(check):
 
 def test_download_links_match_the_software():
     """说明里写的国内下载地址，要和软件更新用的是同一个仓库。"""
-    from hexaram.system.update_sources import CNB_REPO
+    from grandmaster.system.update_sources import CNB_REPO
 
     for name in ("README.md", "packaging/RELEASE_NOTES.md"):
         links = re.findall(r"https://cnb\.cool/[^/\s)]+/[^/\s)]+", (ROOT / name).read_text(encoding="utf-8"))

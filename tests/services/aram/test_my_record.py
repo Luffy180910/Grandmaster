@@ -6,12 +6,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.game.lcu import LcuClient, LcuCredentials  # noqa: E402
-from hexaram.services.aram import my_record as mod  # noqa: E402
-from hexaram.services.game_watcher import GameWatcher  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.services.workers import Workers  # noqa: E402
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.game.lcu import LcuClient, LcuCredentials  # noqa: E402
+from grandmaster.services.aram import my_record as mod  # noqa: E402
+from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.services.workers import Workers  # noqa: E402
 from tests.data.aram.match_raw import ME, match, payload  # noqa: E402
 from tests.helpers import FakeClient, wait_for  # noqa: E402
 

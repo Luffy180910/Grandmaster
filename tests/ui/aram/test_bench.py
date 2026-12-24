@@ -6,18 +6,27 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.game.lcu import ChampSelectState, SwapReply  # noqa: E402
-from hexaram.services.aram.bench import (  # noqa: E402
-    CANCELLED, FINAL, GONE, KEEP, LANDED, LEFT, NOT_CUSTOM, OFFLINE, TOO_LATE, Try,
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.game.lcu import ChampSelectState, SwapReply  # noqa: E402
+from grandmaster.services.aram.bench import (  # noqa: E402
+    CANCELLED,
+    FINAL,
+    GONE,
+    KEEP,
+    LANDED,
+    LEFT,
+    NOT_CUSTOM,
+    OFFLINE,
+    TOO_LATE,
+    Try,
 )
 
 
 @pytest.fixture()
 def app(qapp, mini_dir, tmp_path):
-    from hexaram.services.controller import Controller
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
     settings.save = lambda *a, **k: None
@@ -51,7 +60,7 @@ def test_every_state_says_what_to_do(app):
 
 def test_a_full_room_fits(app, mini_dir):
     """五个人的房间，替补席上最多有十来个：换行放，窗口最窄时也不会超出去。"""
-    from hexaram.ui.pages.aram.bench import ACROSS, SLOT_W
+    from grandmaster.ui.pages.aram.bench import ACROSS, SLOT_W
 
     app.room(True, range(1, 11))
     wall = app.page.wall
@@ -95,7 +104,7 @@ def test_waiting_shows_on_the_button(app):
 
 
 def test_results(app):
-    from hexaram.ui.pages.aram.bench import result_text, when_text
+    from grandmaster.ui.pages.aram.bench import result_text, when_text
 
     t = lambda end="", reply=None, **k: Try(1, "20:05:01", k.pop("early", False), k.pop("cooling", 0.0), 0.0, 3, 0.0, reply, end, **k)  # noqa: E731
     ok = SwapReply(True, 204)

@@ -4,13 +4,13 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.game.lcu import LcuClient, LcuCredentials  # noqa: E402
-from hexaram.game.live import LiveState  # noqa: E402
-from hexaram.services.aram import players as mod  # noqa: E402
-from hexaram.services.game_watcher import GameWatcher  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.services.workers import Workers  # noqa: E402
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.game.lcu import LcuClient, LcuCredentials  # noqa: E402
+from grandmaster.game.live import LiveState  # noqa: E402
+from grandmaster.services.aram import players as mod  # noqa: E402
+from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.services.workers import Workers  # noqa: E402
 from tests.data.aram.match_raw import ME, match, payload  # noqa: E402
 from tests.helpers import FakeClient, wait_for  # noqa: E402
 
@@ -92,7 +92,7 @@ def test_off_by_default_and_then_nothing_is_read(rig):
 
 
 def test_off_means_off_even_if_seats_are_known(rig):
-    from hexaram.game.lcu import Seat
+    from grandmaster.game.lcu import Seat
 
     rig.settings.lookup_players = False
     rig.watcher.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, seats=(Seat("a1", 1, True),)))
@@ -253,7 +253,7 @@ def test_teams_are_read_until_the_game_starts(rig):
 
 
 def test_results_never_reach_a_file(rig, tmp_path, monkeypatch):
-    from hexaram import config
+    from grandmaster import config
 
     home = tmp_path / "home"
     monkeypatch.setattr(config, "app_data_dir", lambda: home)

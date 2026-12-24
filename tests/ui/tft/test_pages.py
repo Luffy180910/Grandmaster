@@ -13,12 +13,12 @@ from tests.helpers import FakeHttp, wait_for  # noqa: E402
 
 @pytest.fixture
 def window(qapp, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
-    monkeypatch.setattr("hexaram.ui.icons.IconCache._request", lambda self, url: None)
+    monkeypatch.setattr("grandmaster.ui.icons.IconCache._request", lambda self, url: None)
     stats_raw.write_tft(tmp_path / "data" / "tft")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
     saved = []
@@ -38,7 +38,7 @@ def open_tft(w):
 
 def tags(page):
     """每一组左边的标签：档位或组名，加下面几行小字。"""
-    from hexaram.ui.widgets.tft.table import GroupLabel
+    from grandmaster.ui.widgets.tft.table import GroupLabel
 
     boxes = [page.groups.itemAt(i).widget() for i in range(page.groups.count())]
     return [(tag.tier or tag.title, *tag.lines) for box in boxes for tag in box.findChildren(GroupLabel)]
@@ -52,7 +52,7 @@ def texts(page):
 
 # ---------------------------------------------------------------------- 模式
 def test_modes_show_their_own_pages(window):
-    from hexaram.ui.modes import MODE_PAGES, SETTINGS
+    from grandmaster.ui.modes import MODE_PAGES, SETTINGS
 
     w = window
     buttons = [w.sidebar.nav_buttons[i] for i in (*MODE_PAGES["aram"], *MODE_PAGES["tft"], SETTINGS)]  # 从上到下
@@ -72,7 +72,7 @@ def test_number_keys_open_pages(window, qapp):
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
-    from hexaram.ui.modes import MODE_PAGES, SETTINGS
+    from grandmaster.ui.modes import MODE_PAGES, SETTINGS
 
     w = window
     w.show()
@@ -103,7 +103,7 @@ def test_number_keys_open_pages(window, qapp):
 
 
 def test_follow_client_only_on_change(window):
-    from hexaram.services.models import ClientSnapshot
+    from grandmaster.services.models import ClientSnapshot
 
     w = window
     lobby = lambda q: ClientSnapshot(lcu_connected=True, phase="Lobby", queue_id=q)  # noqa: E731
@@ -156,9 +156,9 @@ def test_comps_search_and_styles(window):
 
 
 def test_comp_detail(window):
-    from hexaram.data.tft.stats import CompUnit
-    from hexaram.ui.pages.tft.detail import CompDetail
-    from hexaram.ui.widgets.tft.comps import FlexRow, HolderRow
+    from grandmaster.data.tft.stats import CompUnit
+    from grandmaster.ui.pages.tft.detail import CompDetail
+    from grandmaster.ui.widgets.tft.comps import FlexRow, HolderRow
 
     w = window
     open_tft(w)
@@ -186,7 +186,7 @@ def test_comp_detail(window):
 
 def test_column_names_line_up_with_rows(window):
     """列名和下面的数字要对齐，窗口窄时一起省掉同一列。"""
-    from hexaram.ui.widgets.tft.table import GroupLabel
+    from grandmaster.ui.widgets.tft.table import GroupLabel
 
     w = window
     open_tft(w)
@@ -203,7 +203,7 @@ def test_column_names_line_up_with_rows(window):
 
 # ---------------------------------------------------------------------- 弈子
 def test_units_page(window):
-    from hexaram.ui.widgets.gear import GearRow, GearSetRow
+    from grandmaster.ui.widgets.gear import GearRow, GearSetRow
 
     w = window
     open_tft(w)
@@ -255,7 +255,7 @@ def test_items_page(window):
 
 # ---------------------------------------------------------------------- 海克斯
 def test_augments_page(window, monkeypatch):
-    from hexaram.ui.pages.tft import augments
+    from grandmaster.ui.pages.tft import augments
 
     w = window
     open_tft(w)
@@ -283,7 +283,7 @@ def test_augments_page(window, monkeypatch):
 
 # ---------------------------------------------------------------------- 几页之间跳转
 def test_jump_between_pages(window):
-    from hexaram.ui.widgets.tft.comps import CompRow
+    from grandmaster.ui.widgets.tft.comps import CompRow
 
     w = window
     open_tft(w)
@@ -410,10 +410,10 @@ def test_bundled_data_shows_without_network(qapp, tmp_path, monkeypatch):
     """刚装好、连不上网：切到云顶就有数据和图标，一次网络请求都没有。"""
     from PySide6.QtGui import QImage
 
-    from hexaram.config import Settings
-    from hexaram.data.icon_urls import icon_file_name
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
+    from grandmaster.config import Settings
+    from grandmaster.data.icon_urls import icon_file_name
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
 
     package = tmp_path / "package"
     catalog = stats_raw.write_tft(package / "tft")
@@ -423,10 +423,10 @@ def test_bundled_data_shows_without_network(qapp, tmp_path, monkeypatch):
     picture.fill(0x336699)
     for unit in catalog.units.values():
         assert picture.save(str(package / "icons" / icon_file_name(unit.icon)), "PNG")
-    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(package))
+    monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(package))
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     asked = []
-    monkeypatch.setattr("hexaram.ui.icons.IconCache._request", lambda self, url: asked.append(url))
+    monkeypatch.setattr("grandmaster.ui.icons.IconCache._request", lambda self, url: asked.append(url))
     settings = Settings(data_dir=str(tmp_path / "data"), ocr_backend="none")
     settings.save = lambda *a, **k: None
     controller = Controller(settings)

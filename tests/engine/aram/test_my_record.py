@@ -2,8 +2,8 @@
 
 import pytest
 
-from hexaram.data.aram.my_games import MyGame
-from hexaram.engine.aram.my_record import ENOUGH, Tally, by_augment, by_champion, total
+from grandmaster.data.aram.my_games import MyGame
+from grandmaster.engine.aram.my_record import ENOUGH, Tally, by_augment, by_champion, total
 
 
 def game(gid: int, champion: int, augments=(), win: bool = True) -> MyGame:

@@ -4,7 +4,7 @@
                                [--tft 云顶缓存目录]
 
 不连客户端、不联网，用固定的英雄和海克斯。图标目录由 ``packaging/bundle_data.py --icons`` 生成；
-不给的话英雄和海克斯只显示名字的第一个字。云顶缓存目录由 ``hexaram tft --dir <目录> update`` 生成。
+不给的话英雄和海克斯只显示名字的第一个字。云顶缓存目录由 ``grandmaster tft --dir <目录> update`` 生成。
 """
 
 from __future__ import annotations
@@ -33,16 +33,16 @@ def cramped(root, theme, where: str) -> list[str]:
     from PySide6.QtGui import QFontMetrics
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
-    from hexaram.ui.widgets.aram.augments import RankList
-    from hexaram.ui.widgets.aram.players import PlayerList, PlayerTable
-    from hexaram.ui.widgets.aram.post_game import GradeList, GradeTable
-    from hexaram.ui.widgets.aram.record import RecordList
-    from hexaram.ui.widgets.basic import ElidedLabel
-    from hexaram.ui.widgets.gear import GearRow
-    from hexaram.ui.widgets.tft.comps import CompRow
-    from hexaram.ui.widgets.tft.items import StrengthRow
-    from hexaram.ui.widgets.tft.table import GroupLabel
-    from hexaram.ui.wording import champion_record_text, kda_text, reasons_text, record_text
+    from grandmaster.ui.widgets.aram.augments import RankList
+    from grandmaster.ui.widgets.aram.players import PlayerList, PlayerTable
+    from grandmaster.ui.widgets.aram.post_game import GradeList, GradeTable
+    from grandmaster.ui.widgets.aram.record import RecordList
+    from grandmaster.ui.widgets.basic import ElidedLabel
+    from grandmaster.ui.widgets.gear import GearRow
+    from grandmaster.ui.widgets.tft.comps import CompRow
+    from grandmaster.ui.widgets.tft.items import StrengthRow
+    from grandmaster.ui.widgets.tft.table import GroupLabel
+    from grandmaster.ui.wording import champion_record_text, kda_text, reasons_text, record_text
 
     out = []
     for area in root.findChildren(QScrollArea):
@@ -115,7 +115,7 @@ def cramped(root, theme, where: str) -> list[str]:
 
 def made_up_battle(ds):
     """编一局打完的：有人 C、有人坑、有人挂机，名字最长的英雄也在里面。"""
-    from hexaram.data.aram.post_game import Battle, Fighter
+    from grandmaster.data.aram.post_game import Battle, Fighter
 
     dealer, front, helper = (3031, 3036, 3094), (3068, 3065, 3075), (6617, 3504, 6616)
     longest = max(ds.champions.values(), key=lambda c: len(c.name)).name
@@ -137,8 +137,8 @@ def made_up_battle(ds):
 
 def made_up_swaps(bench, ds) -> None:
     """编一个自定义房间：替补席上有好几个英雄，点过几次，各种结果都有。"""
-    from hexaram.game.lcu import ChampSelectState, SwapReply
-    from hexaram.services.aram import bench as bt
+    from grandmaster.game.lcu import ChampSelectState, SwapReply
+    from grandmaster.services.aram import bench as bt
 
     longest = max(ds.champions.values(), key=lambda c: len(c.name)).id  # 名字最长的也要放得下
     a, b, c, *others = (ds.champion_by_name(name).id for name in ("墨菲特", "亚索", "金克丝", "拉克丝", "锤石", "盖伦"))
@@ -161,7 +161,7 @@ def made_up_games(ds, n: int = 96) -> list:
     """编一份自己的战绩：常玩十几个英雄，每局四个海克斯，胜负随便给。"""
     import random
 
-    from hexaram.data.aram.my_games import MyGame
+    from grandmaster.data.aram.my_games import MyGame
 
     dice = random.Random(7)
     heroes = sorted(ds.champions, key=lambda c: -ds.champions[c].games)[:18]
@@ -176,9 +176,9 @@ def made_up_players(ds) -> tuple[tuple, dict]:
     """编一局的队友和对手：各种情况都有，名字有长有短。"""
     import random
 
-    from hexaram.data.aram.players import Played
-    from hexaram.game.lcu import Seat
-    from hexaram.services.aram.players import DONE, FAILED, PRIVATE, READING, Found
+    from grandmaster.data.aram.players import Played
+    from grandmaster.game.lcu import Seat
+    from grandmaster.services.aram.players import DONE, FAILED, PRIVATE, READING, Found
 
     dice = random.Random(11)
     heroes = [max(ds.champions.values(), key=lambda c: len(c.name)).id, *dice.sample(sorted(ds.champions), 8)]
@@ -198,7 +198,7 @@ def made_up_tft(catalog, folder: Path, n: int = 6):
     """编几局自己的云顶对局：名次、阵容、选过的海克斯，和每个回合的金币、等级、血量。"""
     import random
 
-    from hexaram.data.tft.journal import Game, Journal, Offer, Piece, Round, Track
+    from grandmaster.data.tft.journal import Game, Journal, Offer, Piece, Round, Track
 
     dice = random.Random(3)
     units = sorted((u for u in catalog.units.values() if 1 <= u.cost <= 5), key=lambda u: u.id)
@@ -252,7 +252,7 @@ def overlay_shot(overlay, layout, window, path: Path) -> None:
 
 def show_latest_version() -> None:
     """从源码运行没有版本号，截图上写最近发布的那个。"""
-    from hexaram import version
+    from grandmaster import version
 
     done = subprocess.run(["git", "tag", "--list", "v*", "--sort=-v:refname"], cwd=Path(__file__).parent, capture_output=True, text=True)
     if tags := done.stdout.split():
@@ -276,24 +276,24 @@ def main() -> int:
     from PySide6.QtGui import QColor, QImage, QPainter
     from PySide6.QtWidgets import QApplication
 
-    from hexaram.config import Settings
-    from hexaram.data.tft.journal import Journal
-    from hexaram.engine.aram import build_advice
-    from hexaram.engine.aram.post_game import review
-    from hexaram.game.lcu import ChampSelectState
-    from hexaram.game.live import LiveState
-    from hexaram.geometry import Box, Rect
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.services.quick_chat import NOT_ADMIN
-    from hexaram.system.windows import WindowInfo
-    from hexaram.ui import window as mw
-    from hexaram.ui.icons import IconCache
-    from hexaram.ui.ingame.hud import HudManager
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.vision.aram.cards import standard_layouts
-    from hexaram.vision.matcher import DetectedCard
+    from grandmaster.config import Settings
+    from grandmaster.data.tft.journal import Journal
+    from grandmaster.engine.aram import build_advice
+    from grandmaster.engine.aram.post_game import review
+    from grandmaster.game.lcu import ChampSelectState
+    from grandmaster.game.live import LiveState
+    from grandmaster.geometry import Box, Rect
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.services.quick_chat import NOT_ADMIN
+    from grandmaster.system.windows import WindowInfo
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.icons import IconCache
+    from grandmaster.ui.ingame.hud import HudManager
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.vision.aram.cards import standard_layouts
+    from grandmaster.vision.matcher import DetectedCard
 
     IconCache._request = lambda self, url: None  # 不联网
     app = QApplication([])

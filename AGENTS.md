@@ -13,7 +13,7 @@
 
 依赖只能从上往下：`app → ui → services → engine / vision / game / data / system → geometry、config、version`。`tests/test_architecture.py` 会检查引用方向、哪些层不能用 Qt，以及单个文件不超过 450 行。
 
-| 目录（`src/hexaram/` 下） | 职责 | 约束 |
+| 目录（`src/grandmaster/` 下） | 职责 | 约束 |
 |---|---|---|
 | `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
 | `ui/` | `window` 拼装；`modes` 两个模式各有哪些页面；`pages/` 一页一个文件，`widgets/` 自绘控件，两处都按模式分成 `aram/`（大乱斗）和 `tft/`（云顶），共用的放在外层；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
@@ -110,7 +110,7 @@
   - 海克斯在战绩、本地文件、日志里都没有（14.23 起 Riot 去掉了），只能读屏。选了哪张画面上看不出来，按卡消失前鼠标在哪张卡上猜，界面上标「猜的」，可以改。
   - 名字只差罗马数字的（「盲盒 I / II / III」）必须一字不差才认，少读了数字就当没认出来：记错比没记更糟。「拥抱」和「拥抱 II」这种，数字没读到时会认成前一个（2,160 次里出现过 1 次）。
   - 选海克斯的位置照国服 S19 真机截图量的（`vision/tft.py` 开头的常量）。黄金的卡框和棱彩一样，只是图标颜色不同，白银的还没见过。改了以后把分支命名为 `feat/tft-screen…` 推送，`识别检查` 会在 Windows 上把全部名字认一遍。
-  - 自己的回合、金币、等级、血量不用文字识别，直接和 `vision/tft_hud.py` 里的标准字形比（Windows OCR 试过：一两位的数字有 5% 读不出来，还会把 7 认成 1）。位置和字形照一整局国服 S19 的录像量的（2-1 到 6-5）：每秒取 4 帧，金币变了 348 次、血量 58 次，逐个和画面对过，没有读错；窗口从 720p 到 4K 结果一样。录像是压缩过的，真机更清楚，所以又把画面变锐、变糊、变暗、加噪点各读了一遍：会漏读一些，没有认错。宁可漏读，不要认错，要放宽 `FAR`、`CLEAR` 先这样试过。游戏换了字体会全都读不出来，但不会读错，那时要重新量：用 `_runs`、`cell` 从新的录像里切出每个数字，同一个数字的取平均，写成 `SHAPES`；`hexaram tft screen 截图.png` 可以看一张图读出了什么。录像和截图里有别的玩家的名字，不要提交。
+  - 自己的回合、金币、等级、血量不用文字识别，直接和 `vision/tft_hud.py` 里的标准字形比（Windows OCR 试过：一两位的数字有 5% 读不出来，还会把 7 认成 1）。位置和字形照一整局国服 S19 的录像量的（2-1 到 6-5）：每秒取 4 帧，金币变了 348 次、血量 58 次，逐个和画面对过，没有读错；窗口从 720p 到 4K 结果一样。录像是压缩过的，真机更清楚，所以又把画面变锐、变糊、变暗、加噪点各读了一遍：会漏读一些，没有认错。宁可漏读，不要认错，要放宽 `FAR`、`CLEAR` 先这样试过。游戏换了字体会全都读不出来，但不会读错，那时要重新量：用 `_runs`、`cell` 从新的录像里切出每个数字，同一个数字的取平均，写成 `SHAPES`；`grandmaster tft screen 截图.png` 可以看一张图读出了什么。录像和截图里有别的玩家的名字，不要提交。
   - 自己的血量固定在右上角最上面那一格，不在下面按血量排的列表里，所以不用看别人的。选秀时画面上没有金币和等级，看弈子介绍、选装备时会被挡住，读不到是正常的。不是 16:9 的窗口还没见过真机画面。
   - 每个回合记一条：金币记回合结束时剩的和这个回合里最多有过的，等级、血量记回合结束时的（`services/tft_rounds.py`）。回合号正在变的时候不记，发下来的钱要算在新的回合里；连着两次读到一样的才算，数字刚变时 0.1 秒后就再看一次，不然连着花钱时会漏掉最多有过多少；往回走的回合号、变低的等级要多看几次。自己出局以后不再记：留下来看别人打时，屏幕上的数字不是自己的。
   - 先出局的人可以不等这一局打完就开下一局，两局的时间会叠在一起，读屏记下的都算给后开的那局（`engine/tft_review.py` 的 `_playing`）。
@@ -132,15 +132,15 @@
 pip install -e ".[gui,dev]"
 QT_QPA_PLATFORM=offscreen pytest -n logical          # 全部测试（界面测试用无窗口模式），几个一起跑
 bash tools/get_data.sh ../aramhex-data               # 下载最新一期真实数据，几秒就好，不用克隆整个仓库
-HEXARAM_REAL_DATA=../aramhex-data pytest             # 加上真实数据的回归检查
+GRANDMASTER_REAL_DATA=../aramhex-data pytest             # 加上真实数据的回归检查
 
-hexaram champs --top 20
-hexaram augments 亚索 --rarity gold                  # 含分段对比
-hexaram pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预
-hexaram ocr-test 截图.png --crop
-hexaram tft update                                   # 云顶资料：下载、查询
-hexaram tft show 阿狸
-hexaram tft comps                                    # 云顶阵容排行；items 全部装备强度，items 阿狸 看他带什么
+grandmaster champs --top 20
+grandmaster augments 亚索 --rarity gold                  # 含分段对比
+grandmaster pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预
+grandmaster ocr-test 截图.png --crop
+grandmaster tft update                                   # 云顶资料：下载、查询
+grandmaster tft show 阿狸
+grandmaster tft comps                                    # 云顶阵容排行；items 全部装备强度，items 阿狸 看他带什么
 ```
 
 - 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，两套外观、最小窗口（`--width 1080 --height 640`）都看一遍，「放不下的文字」要是 0 处。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。

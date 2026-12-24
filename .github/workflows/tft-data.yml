@@ -5,7 +5,7 @@ name: 云顶资料检查
 on:
   push:
     branches: ["feat/tft**"]
-    paths: ["src/hexaram/data/tft/**", "src/hexaram/engine/tft/comps.py", "src/hexaram/app/cli_tft.py", "tests/data/tft/**", ".github/workflows/tft-data.yml"]
+    paths: ["src/grandmaster/data/tft/**", "src/grandmaster/engine/tft/**", "src/grandmaster/app/cli_tft.py", "tests/data/tft/**", ".github/workflows/tft-data.yml"]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PYTHONIOENCODING: utf-8
-      HEXARAM_REAL_TFT: ${{ github.workspace }}/.tft-cache
+      GRANDMASTER_REAL_TFT: ${{ github.workspace }}/.tft-cache
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,11 +25,11 @@ jobs:
       - run: python -m pip install -q -e ".[dev]"
       - name: 下载并解析
         run: | # GitHub 的机器在海外，连腾讯偶尔会超时，多试两次
-          hexaram tft --dir "$HEXARAM_REAL_TFT" update || { sleep 20; hexaram tft --dir "$HEXARAM_REAL_TFT" update; } || { sleep 40; hexaram tft --dir "$HEXARAM_REAL_TFT" update; }
+          grandmaster tft --dir "$GRANDMASTER_REAL_TFT" update || { sleep 20; grandmaster tft --dir "$GRANDMASTER_REAL_TFT" update; } || { sleep 40; grandmaster tft --dir "$GRANDMASTER_REAL_TFT" update; }
       - name: 抽查
         run: |
-          hexaram tft --dir "$HEXARAM_REAL_TFT" units
-          for name in 阿狸 法师 无尽之刃 高级贷款; do hexaram tft --dir "$HEXARAM_REAL_TFT" show "$name"; done
-          hexaram tft --dir "$HEXARAM_REAL_TFT" items --top 3
+          grandmaster tft --dir "$GRANDMASTER_REAL_TFT" units
+          for name in 阿狸 法师 无尽之刃 高级贷款; do grandmaster tft --dir "$GRANDMASTER_REAL_TFT" show "$name"; done
+          grandmaster tft --dir "$GRANDMASTER_REAL_TFT" items --top 3
       - name: 检查
         run: pytest -rs tests/data/tft/test_real_tft.py

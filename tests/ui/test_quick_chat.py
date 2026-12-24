@@ -4,20 +4,20 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import CHAT_LINES, Settings  # noqa: E402
-from hexaram.geometry import Rect  # noqa: E402
-from hexaram.system.chat_keys import GAME, SELECT  # noqa: E402
-from hexaram.system.windows import WindowInfo  # noqa: E402
+from grandmaster.config import CHAT_LINES, Settings  # noqa: E402
+from grandmaster.geometry import Rect  # noqa: E402
+from grandmaster.system.chat_keys import GAME, SELECT  # noqa: E402
+from grandmaster.system.windows import WindowInfo  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 
 
 @pytest.fixture()
 def app(qapp, mini_dir, tmp_path, monkeypatch):
-    from hexaram.services import quick_chat
-    from hexaram.services.controller import Controller
-    from hexaram.ui.ingame.hud import HudManager
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.services import quick_chat
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui.ingame.hud import HudManager
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     monkeypatch.setattr(quick_chat.ChatKeys, "start", lambda self: False)  # 不真的占用键盘
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
@@ -59,7 +59,7 @@ def mouse(app):
 
 
 def sent(app, monkeypatch) -> list[str]:
-    from hexaram.services import quick_chat
+    from grandmaster.services import quick_chat
 
     out: list[str] = []
     monkeypatch.setattr(quick_chat, "type_line", lambda text, _front: out.append(text) or "")
@@ -202,7 +202,7 @@ def rows(app) -> list[bool]:
 
 
 def test_settings_start_with_only_the_switch(app, monkeypatch):
-    from hexaram.ui.pages import settings_chat
+    from grandmaster.ui.pages import settings_chat
 
     monkeypatch.setattr(settings_chat, "is_admin", lambda: False)
     assert app.settings.quick_chat is False and rows(app) == [False] * 6
@@ -250,8 +250,8 @@ def test_asking_for_admin(app):
 
 def test_keys_can_be_read_by_the_listener():
     """设置里能选的键都要认得，一个键一个编号；默认的那个要在里面。"""
-    from hexaram.system.chat_keys import key_code
-    from hexaram.ui.pages.settings_chat import KEYS
+    from grandmaster.system.chat_keys import key_code
+    from grandmaster.ui.pages.settings_chat import KEYS
     from tests.system.fake_keys import FakeKeys
 
     assert Settings().chat_key in KEYS

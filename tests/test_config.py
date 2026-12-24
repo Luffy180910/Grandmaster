@@ -2,7 +2,7 @@
 
 import json
 
-from hexaram.config import PROFILE_VERSION, Settings
+from grandmaster.config import PROFILE_VERSION, Settings
 
 
 def test_old_default_profile_is_migrated(tmp_path):

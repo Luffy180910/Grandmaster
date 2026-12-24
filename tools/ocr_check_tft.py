@@ -1,6 +1,6 @@
 """在 Windows 上测云顶选海克斯的界面：把国服全部海克斯名轮流放上去，用真正的识别流程认一遍。
 
-画面照真机截图的尺寸和颜色现画，不含游戏画面。用法：python tools/ocr_check_tft.py <hexaram tft 的缓存目录>
+画面照真机截图的尺寸和颜色现画，不含游戏画面。用法：python tools/ocr_check_tft.py <grandmaster tft 的缓存目录>
 认错超过 0.5%、或者没认出来超过 3% 就算没通过。
 """
 
@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 def draw(names: list[str], font_path: str, width: int, height: int, stage: str):
     from PIL import Image, ImageDraw, ImageFont
 
-    from hexaram.geometry import Rect
-    from hexaram.vision.tft.cards import cards as tft
+    from grandmaster.geometry import Rect
+    from grandmaster.vision.tft.cards import cards as tft
 
     window = Rect(0, 0, width, height)
     k = tft.scale_of(window)
@@ -43,11 +43,11 @@ def draw(names: list[str], font_path: str, width: int, height: int, stage: str):
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    from hexaram.data.tft.local import load_local
-    from hexaram.services.tft.recorder import augment_names
-    from hexaram.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
-    from hexaram.vision.ocr import create_backend
-    from hexaram.vision.tft.cards import TftScanner
+    from grandmaster.data.tft.local import load_local
+    from grandmaster.services.tft.recorder import augment_names
+    from grandmaster.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
+    from grandmaster.vision.ocr import create_backend
+    from grandmaster.vision.tft.cards import TftScanner
 
     catalog = load_local((Path(sys.argv[1]),))[0]
     ids, names = augment_names(catalog)

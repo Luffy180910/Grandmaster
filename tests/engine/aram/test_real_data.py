@@ -1,4 +1,4 @@
-"""用真实的 aramhex-data 做的检查。设置 HEXARAM_REAL_DATA=<仓库根目录或数据目录> 时运行。"""
+"""用真实的 aramhex-data 做的检查。设置 GRANDMASTER_REAL_DATA=<仓库根目录或数据目录> 时运行。"""
 
 import json
 import os
@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-REAL = os.environ.get("HEXARAM_REAL_DATA")
-pytestmark = pytest.mark.skipif(not REAL, reason="未设置 HEXARAM_REAL_DATA")
+REAL = os.environ.get("GRANDMASTER_REAL_DATA")
+pytestmark = pytest.mark.skipif(not REAL, reason="未设置 GRANDMASTER_REAL_DATA")
 
 
 @pytest.fixture(scope="module")
 def real():
-    from hexaram.data.aram import Dataset
-    from hexaram.engine.aram import AugmentModel
+    from grandmaster.data.aram import Dataset
+    from grandmaster.engine.aram import AugmentModel
 
     root = Path(REAL)
     if (root / "latest.json").exists():
@@ -24,7 +24,7 @@ def real():
 
 
 def test_augment_names_normalize_uniquely(real):
-    from hexaram.vision.matcher import AugmentMatcher, normalize
+    from grandmaster.vision.matcher import AugmentMatcher, normalize
 
     ds, _ = real
     # 归一化后同名的只允许是「只差感叹号」的情况（例如 罪恶快感 / 罪恶快感！）
@@ -56,7 +56,7 @@ def test_every_champion_has_a_pool(real):
 
 
 def test_reroll_advice_on_real_data(real):
-    from hexaram.engine.aram import advise_selection
+    from grandmaster.engine.aram import advise_selection
 
     ds, model = real
     cid = max(ds.champions.values(), key=lambda c: c.games).id
@@ -68,7 +68,7 @@ def test_reroll_advice_on_real_data(real):
 
 def test_band_gaps_are_rare_and_balanced(real):
     """分段对比只标出少数明显的组合，前 5% 相对娱乐局没有整体的放大或压缩。"""
-    from hexaram.engine.aram import BandComparison
+    from grandmaster.engine.aram import BandComparison
 
     ds, _ = real
     bc = BandComparison.load(ds.directory, excluded=ds.meta.excluded_augments)
@@ -86,7 +86,7 @@ def test_band_gaps_are_rare_and_balanced(real):
 
 def test_full_builds_on_real_data(real):
     """每个有三件套的英雄都能凑出完整出装；伤害类型估算对典型英雄说得通。"""
-    from hexaram.engine.aram.items import build_advice, magic_ratio
+    from grandmaster.engine.aram.items import build_advice, magic_ratio
 
     ds, model = real
     short = []
@@ -105,7 +105,7 @@ def test_full_builds_on_real_data(real):
 
 def test_first_buys_on_real_data(real):
     """开局 1400 金币，每个英雄的第一件装备都要说得出先买什么，而且买得起。"""
-    from hexaram.engine.aram.items import first_buys
+    from grandmaster.engine.aram.items import first_buys
 
     ds, _ = real
     for cid, routes in ds.core_builds.items():

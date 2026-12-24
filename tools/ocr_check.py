@@ -40,10 +40,10 @@ def draw_screen(names: list[str], font_path: str, height: int, glow: bool):
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    from hexaram.geometry import Rect
-    from hexaram.vision.matcher import AugmentMatcher, normalize
-    from hexaram.vision.ocr import WindowsOcrBackend
-    from hexaram.vision.aram.scanner import CardScanner
+    from grandmaster.geometry import Rect
+    from grandmaster.vision.aram.scanner import CardScanner
+    from grandmaster.vision.matcher import AugmentMatcher, normalize
+    from grandmaster.vision.ocr import WindowsOcrBackend
 
     names = {int(k): v["name"] for k, v in json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig")).items()}
     engine, matcher = WindowsOcrBackend("zh-Hans-CN"), AugmentMatcher(names)

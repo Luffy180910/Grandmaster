@@ -6,10 +6,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.services.aram import scan_policy as policy  # noqa: E402
-from hexaram.services.aram.card_tracker import CardTracker, Gone, Show, Waiting  # noqa: E402
-from hexaram.vision.matcher import AugmentMatcher, DetectedCard  # noqa: E402
-from hexaram.vision.aram.scanner import Slot  # noqa: E402
+from grandmaster.services.aram import scan_policy as policy  # noqa: E402
+from grandmaster.services.aram.card_tracker import CardTracker, Gone, Show, Waiting  # noqa: E402
+from grandmaster.vision.aram.scanner import Slot  # noqa: E402
+from grandmaster.vision.matcher import AugmentMatcher, DetectedCard  # noqa: E402
 from tests.vision.screens import Screen, make_scanner  # noqa: E402
 
 FLIP_S = 0.6  # 重随翻牌动画大约多久
@@ -22,7 +22,7 @@ class Game:
         self.c, self.now = controller, 1000.0
         self.screen = Screen([])
         self.log: list[tuple[float, object]] = []
-        monkeypatch.setattr("hexaram.services.aram.scan_service.time.time", lambda: self.now)
+        monkeypatch.setattr("grandmaster.services.aram.scan_service.time.time", lambda: self.now)
         monkeypatch.setattr(controller.workers.ocr, "submit", lambda fn, *a: fn(*a))
         monkeypatch.setattr(controller.scan, "debug_dir", lambda: tmp_path / "shots")
         self.use(AugmentMatcher(controller.dataset.augment_names()))
@@ -49,8 +49,8 @@ def game(tmp_path, mini_dir, monkeypatch):
     from PySide6.QtWidgets import QApplication
 
     QApplication.instance() or QApplication([])
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
 
     s = Settings(data_dir=str(tmp_path / "d"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
     s.save = lambda *a, **k: None
@@ -63,13 +63,13 @@ def game(tmp_path, mini_dir, monkeypatch):
 
 
 def live(dead=False, t=600.0, mode="KIWI"):
-    from hexaram.game.live import LiveState
+    from grandmaster.game.live import LiveState
 
     return LiveState(mode, t, "盖伦", "", 9, (), dead)
 
 
 def snap(live_state, phase="InProgress", queue=2400):
-    from hexaram.services.models import ClientSnapshot
+    from grandmaster.services.models import ClientSnapshot
 
     return ClientSnapshot(lcu_connected=True, phase=phase, queue_id=queue, live=live_state)
 
@@ -181,7 +181,7 @@ def test_closing_the_screen_clears_quickly(game):
 
 
 def test_scoreboard_does_not_duplicate_history(game):
-    from hexaram.geometry import Rect
+    from grandmaster.geometry import Rect
 
     game.screen.names = ["金色甲", "金色乙", "金色丙"]
     game.play(1)

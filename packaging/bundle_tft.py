@@ -26,10 +26,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from bundle_data import NOTE_FILE, save_all  # noqa: E402
 
-from hexaram.data.tft import Catalog, TftDataError, TftSource  # noqa: E402
-from hexaram.data.tft.source import load_catalog  # noqa: E402
-from hexaram.data.tft.stats import SOURCE_LABEL, StatsFormatError  # noqa: E402
-from hexaram.data.tft.stats_source import BASE_URL, ByRank, StatsSource, StatsUnavailable  # noqa: E402
+from grandmaster.data.tft import Catalog, TftDataError, TftSource  # noqa: E402
+from grandmaster.data.tft.source import load_catalog  # noqa: E402
+from grandmaster.data.tft.stats import SOURCE_LABEL, StatsFormatError  # noqa: E402
+from grandmaster.data.tft.stats_source import BASE_URL, ByRank, StatsSource, StatsUnavailable  # noqa: E402
 
 UNIT_PX, ITEM_PX, AUGMENT_PX = 128, 72, 80  # 界面里最大画到 68、36、46 逻辑像素，留出高分屏的余量
 WAITS = (10, 30, 60)  # 没下载下来，隔几秒再试

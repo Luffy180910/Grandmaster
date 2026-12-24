@@ -15,10 +15,10 @@ DAY = 24 * 3600
 @pytest.fixture
 def make(qapp, tmp_path, monkeypatch):
     """造一个服务。bundled：安装包里带了什么；online：连不连得上。"""
-    from hexaram.config import Settings
-    from hexaram.data.freshness import CheckLog
-    from hexaram.services.tft import service as tft_service
-    from hexaram.services.workers import Workers
+    from grandmaster.config import Settings
+    from grandmaster.data.freshness import CheckLog
+    from grandmaster.services.tft import service as tft_service
+    from grandmaster.services.workers import Workers
 
     made = []
 

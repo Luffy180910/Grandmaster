@@ -8,10 +8,10 @@ pytest.importorskip("PIL")
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter  # noqa: E402
 
-from hexaram.geometry import Rect  # noqa: E402
-from hexaram.vision.tft import hud as mod  # noqa: E402
-from hexaram.vision.tft.cards import place, scale_of  # noqa: E402
-from hexaram.vision.tft.hud import Hud, HudReader  # noqa: E402
+from grandmaster.geometry import Rect  # noqa: E402
+from grandmaster.vision.tft import hud as mod  # noqa: E402
+from grandmaster.vision.tft.cards import place, scale_of  # noqa: E402
+from grandmaster.vision.tft.hud import Hud, HudReader  # noqa: E402
 
 FULL = Rect(0, 0, 1920, 1080)
 EDGES, MIDDLE = {"stage": (0.5, 0), "bottom": (0.5, 1), "right": (1, 0)}, dict.fromkeys(("stage", "bottom", "right"), (0.5, 0.5))

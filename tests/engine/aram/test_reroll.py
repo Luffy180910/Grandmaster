@@ -2,7 +2,7 @@ import itertools
 
 import pytest
 
-from hexaram.engine.aram import advise_selection, card_reroll_gains
+from grandmaster.engine.aram import advise_selection, card_reroll_gains
 
 
 def brute_force_gain(deltas, pool, i):

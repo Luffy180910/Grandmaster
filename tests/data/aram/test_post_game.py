@@ -2,7 +2,7 @@
 
 import pytest
 
-from hexaram.data.aram.post_game import NotPlayedOut, from_history, from_screen
+from grandmaster.data.aram.post_game import NotPlayedOut, from_history, from_screen
 from tests.data.aram.match_raw import ME
 from tests.data.aram.post_game_raw import DEALER, history, screen, ten
 

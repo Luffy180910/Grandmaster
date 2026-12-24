@@ -110,7 +110,7 @@ cd hex-aram-assistant
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[gui,winocr]"      # 可选再加 rapidocr：pip install -e ".[rapidocr]"
-hexaram-gui                          # 或 python -m hexaram
+grandmaster-gui                          # 或 python -m grandmaster
 ```
 
 ### 使用前检查
@@ -118,7 +118,7 @@ hexaram-gui                          # 或 python -m hexaram
 - 游戏设置 → 视频 → 窗口模式选 **无边框** 或 **窗口**（全屏独占模式下悬浮窗显示不出来）。
 - OCR 用 Windows 自带的识别引擎，需要系统装有中文（简体）的「光学字符识别」组件。如果提示 OCR 不可用，「设置 → 大乱斗」会显示原因；缺中文组件时可以在 设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项 里下载「光学字符识别」，或用管理员 PowerShell 运行 `Add-WindowsCapability -Online -Name "Language.OCR~~~zh-CN~0.0.1.0"`。
 - 国服客户端由 WeGame 以管理员权限启动时，本程序可能需要**右键 → 以管理员身份运行**才能连上客户端。游戏里按热键没有反应，也是这个原因：Windows 不会把管理员窗口里按的键告诉普通程序。
-- 识别有问题时：在选海克斯的界面按 `Ctrl+Alt+H`，程序会存一张截图，在「设置 → 大乱斗 → 打开截图文件夹」里；整屏截图可以用 `hexaram ocr-test 截图.png` 试，文件夹里的截图加上 `--debug-shot`。
+- 识别有问题时：在选海克斯的界面按 `Ctrl+Alt+H`，程序会存一张截图，在「设置 → 大乱斗 → 打开截图文件夹」里；整屏截图可以用 `grandmaster ocr-test 截图.png` 试，文件夹里的截图加上 `--debug-shot`。
 
 ## 个性化
 
@@ -136,20 +136,20 @@ hexaram-gui                          # 或 python -m hexaram
 ## 命令行
 
 ```powershell
-hexaram update                                  # 下载 / 更新数据
-hexaram champs --top 20                         # 英雄胜率排行
-hexaram augments 亚索 --rarity gold             # 某英雄的海克斯排行（含前 5% 与娱乐局对比）
-hexaram pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预   # 比较几张海克斯（含重随建议）
-hexaram build 亚索 --owned 命运之武器            # 出装建议
-hexaram --band high augments 金克丝              # 只看前 5% 玩家
-hexaram ocr-test 截图.png                       # 用一张游戏截图试试识别
-hexaram lcu                                     # 检查客户端连接
-hexaram tft update                              # 下载云顶之弈资料（弈子、羁绊、装备、海克斯）
-hexaram tft show 阿狸                            # 按名字查云顶资料
-hexaram tft client                              # 检查能不能连上云顶客户端、读到自己的战绩
-hexaram tft screen 截图.png                     # 读一张选海克斯的截图，看认得对不对
-hexaram tft comps --rank gm                     # 云顶阵容排行：master 大师以上，gm 宗师以上，chal 王者
-hexaram tft items 阿狸                           # 某个弈子的装备排行
+grandmaster update                                  # 下载 / 更新数据
+grandmaster champs --top 20                         # 英雄胜率排行
+grandmaster augments 亚索 --rarity gold             # 某英雄的海克斯排行（含前 5% 与娱乐局对比）
+grandmaster pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预   # 比较几张海克斯（含重随建议）
+grandmaster build 亚索 --owned 命运之武器            # 出装建议
+grandmaster --band high augments 金克丝              # 只看前 5% 玩家
+grandmaster ocr-test 截图.png                       # 用一张游戏截图试试识别
+grandmaster lcu                                     # 检查客户端连接
+grandmaster tft update                              # 下载云顶之弈资料（弈子、羁绊、装备、海克斯）
+grandmaster tft show 阿狸                            # 按名字查云顶资料
+grandmaster tft client                              # 检查能不能连上云顶客户端、读到自己的战绩
+grandmaster tft screen 截图.png                     # 读一张选海克斯的截图，看认得对不对
+grandmaster tft comps --rank gm                     # 云顶阵容排行：master 大师以上，gm 宗师以上，chal 王者
+grandmaster tft items 阿狸                           # 某个弈子的装备排行
 ```
 
 示例输出（16.24 国服数据）：
@@ -167,7 +167,7 @@ hexaram tft items 阿狸                           # 某个弈子的装备排行
 上面的层可以用下面的，反过来不行（`tests/test_architecture.py` 会检查）：
 
 ```
-src/hexaram/
+src/grandmaster/
   app/        程序入口：gui（桌面程序）、cli（命令行）、selftest（打包后的自检）
   ui/         界面，只管显示和接收操作
     window.py    主窗口：拼装侧栏和页面，把服务的变化分发出去
@@ -210,14 +210,14 @@ packaging/    Windows 打包、内置数据和图标
 ```bash
 pip install -e ".[dev,gui]"
 pytest
-HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   # 用真实数据检查
+GRANDMASTER_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   # 用真实数据检查
 ```
 
 ## 数据来源与统计口径
 
 数据来自 [czgreat/aramhex-data](https://github.com/czgreat/aramhex-data)（国服各大区合计，每个版本数千万局），协议 **CC BY-NC 4.0**：需注明来源、**不能商用**。安装包里的 `data/` 目录附带数据原样副本、署名和协议全文；本项目和安装包都只能非商业使用（目前只给自己和朋友用）。
 
-各轮出现白银、黄金、棱彩的概率引用自 [ARAMKit](https://aramkit.cn/zh-CN/augment-rarity)（数据来源自该站）。每张海克斯在哪几轮出、稀有度之间差多少，是按国服统计自己推算的，写在 `src/hexaram/engine/rounds.py`。
+各轮出现白银、黄金、棱彩的概率引用自 [ARAMKit](https://aramkit.cn/zh-CN/augment-rarity)（数据来源自该站）。每张海克斯在哪几轮出、稀有度之间差多少，是按国服统计自己推算的，写在 `src/grandmaster/engine/rounds.py`。
 
 需要知道的局限：
 

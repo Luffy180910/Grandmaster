@@ -2,8 +2,8 @@
 
 import pytest
 
-from hexaram.engine.aram import rounds
-from hexaram.engine.aram.rounds import appears, earned_rounds, fit_round, rarity_edge, rarity_share
+from grandmaster.engine.aram import rounds
+from grandmaster.engine.aram.rounds import appears, earned_rounds, fit_round, rarity_edge, rarity_share
 
 
 def test_tables_are_consistent():

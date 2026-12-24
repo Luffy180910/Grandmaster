@@ -3,9 +3,9 @@
 import pytest
 from PIL import Image
 
-from hexaram.geometry import Box, Rect
-from hexaram.vision.aram.debug import save_scan_debug
-from hexaram.vision.matcher import AugmentMatcher, split_words
+from grandmaster.geometry import Box, Rect
+from grandmaster.vision.aram.debug import save_scan_debug
+from grandmaster.vision.matcher import AugmentMatcher, split_words
 from tests.vision.screens import Screen, make_scanner
 
 NAMES = {1: "水果化", 2: "大力", 3: "逃跑计划", 4: "小蜜蜂！！！", 5: "大师铸就", 6: "捐赠", 7: "重量级打击手", 8: "濒死悟道", 9: "升级：耀光"}

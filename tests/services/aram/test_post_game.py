@@ -4,16 +4,16 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.data.aram import Dataset  # noqa: E402
-from hexaram.engine.aram.post_game import CARRY, WEAK  # noqa: E402
-from hexaram.game.lcu import LcuClient, LcuCredentials  # noqa: E402
-from hexaram.game.live import LiveState  # noqa: E402
-from hexaram.services.aram import post_game as mod  # noqa: E402
-from hexaram.services.aram.data_service import DataService  # noqa: E402
-from hexaram.services.game_watcher import GameWatcher  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.services.workers import Workers  # noqa: E402
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.data.aram import Dataset  # noqa: E402
+from grandmaster.engine.aram.post_game import CARRY, WEAK  # noqa: E402
+from grandmaster.game.lcu import LcuClient, LcuCredentials  # noqa: E402
+from grandmaster.game.live import LiveState  # noqa: E402
+from grandmaster.services.aram import post_game as mod  # noqa: E402
+from grandmaster.services.aram.data_service import DataService  # noqa: E402
+from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.services.workers import Workers  # noqa: E402
 from tests.conftest import write_dataset  # noqa: E402
 from tests.data.aram.match_raw import ME  # noqa: E402
 from tests.data.aram.post_game_raw import history, screen, ten  # noqa: E402
@@ -223,7 +223,7 @@ def test_waits_for_the_item_data(rig):
 
 
 def test_nothing_is_written_down(rig, tmp_path, monkeypatch):
-    from hexaram import config
+    from grandmaster import config
 
     home = tmp_path / "home"
     monkeypatch.setattr(config, "app_data_dir", lambda: home)

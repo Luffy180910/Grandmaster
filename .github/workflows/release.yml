@@ -72,7 +72,7 @@ jobs:
           echo "APP_VERSION=${VERSION}" >> "$GITHUB_ENV"
           echo "DATA_SEQ=${SEQ}" >> "$GITHUB_ENV"
           echo "DATA_PATCH=${PATCH}" >> "$GITHUB_ENV"
-          printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\nBUILT_AT = %s\n' "${VERSION}" "${SEQ}" "$(date +%s)" > src/hexaram/_build.py
+          printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\nBUILT_AT = %s\n' "${VERSION}" "${SEQ}" "$(date +%s)" > src/grandmaster/_build.py
           echo "版本号 ${VERSION}"
       - uses: actions/cache@v4
         with:
@@ -100,7 +100,7 @@ jobs:
           $old = Get-ChildItem releases -Filter "*-full.nupkg" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if ($old) {
             python -m zipfile -e $old.FullName "$env:RUNNER_TEMP\previous"
-            "HEXARAM_PREVIOUS_DATA=$env:RUNNER_TEMP\previous\lib\app\data" >> $env:GITHUB_ENV
+            "GRANDMASTER_PREVIOUS_DATA=$env:RUNNER_TEMP\previous\lib\app\data" >> $env:GITHUB_ENV
           } else {
             Write-Host "::warning::没有下载到上一个版本，这次没有增量包"
           }
@@ -108,8 +108,8 @@ jobs:
       - name: 打包（含数据）
         shell: pwsh
         env:
-          HEXARAM_DATA_REPO: ${{ runner.temp }}/aramhex-data
-          HEXARAM_TFTSTATS_REPO: ${{ runner.temp }}/tftstats-site
+          GRANDMASTER_DATA_REPO: ${{ runner.temp }}/aramhex-data
+          GRANDMASTER_TFTSTATS_REPO: ${{ runner.temp }}/tftstats-site
         run: packaging\build_windows.ps1
       - name: 冒烟测试（命令行 + 界面自检）
         shell: pwsh

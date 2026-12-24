@@ -2,13 +2,28 @@
 
 import pytest
 
-from hexaram.data.aram import Item
-from hexaram.data.aram.post_game import from_screen
-from hexaram.engine.aram import post_game as engine
-from hexaram.engine.aram.post_game import (
-    AWAY, BRAVE, CARRY, CONTROL, DAMAGE, DEATHS, FIGHTS, HEAL, LUCKY, MEASURES, SOAK, USUAL, WEAK, build_kind, fair, review,
+from grandmaster.data.aram import Item
+from grandmaster.data.aram.post_game import from_screen
+from grandmaster.engine.aram import post_game as engine
+from grandmaster.engine.aram.post_game import (
+    AWAY,
+    BRAVE,
+    CARRY,
+    CONTROL,
+    DAMAGE,
+    DEATHS,
+    FIGHTS,
+    HEAL,
+    LUCKY,
+    MEASURES,
+    SOAK,
+    USUAL,
+    WEAK,
+    build_kind,
+    fair,
+    review,
 )
-from hexaram.engine.aram.usual import BY_BUILD, BY_CHAMPION, SPREAD
+from grandmaster.engine.aram.usual import BY_BUILD, BY_CHAMPION, SPREAD
 from tests.data.aram.post_game_raw import DEALER, FRONT, screen, ten
 
 HELPER = (6617, 3504)

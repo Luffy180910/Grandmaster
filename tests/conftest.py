@@ -171,14 +171,14 @@ def mini_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture()
 def mini_ds(mini_dir: Path):
-    from hexaram.data.aram import Dataset
+    from grandmaster.data.aram import Dataset
 
     return Dataset.load(mini_dir)
 
 
 @pytest.fixture()
 def model(mini_ds):
-    from hexaram.engine.aram import AugmentModel
+    from grandmaster.engine.aram import AugmentModel
 
     return AugmentModel(mini_ds, strength=300, champion_strength=2000, pool_filter_min=3)
 
@@ -198,7 +198,7 @@ def _wait_for_the_background(monkeypatch):
     后台正做着的事还拿着界面对象。测试先结束的话，那个对象会在后台线程里被删掉，界面线程正好在处理它的信号时，
     整个测试进程就崩了（2026-12-24 在 Windows 上碰到过）。软件里这些对象一直用到退出，没有这个问题。
     """
-    from hexaram.services.workers import Workers
+    from grandmaster.services.workers import Workers
 
     stop = Workers.shutdown
 
@@ -214,7 +214,7 @@ def _wait_for_the_background(monkeypatch):
 def _no_icon_download(monkeypatch):
     """界面测试不下载图标：没有图标时显示文字，正好也检查了这条退路。"""
     try:
-        from hexaram.ui.icons import IconCache
+        from grandmaster.ui.icons import IconCache
     except ImportError:  # 没装 PySide6
         return
     monkeypatch.setattr(IconCache, "_request", lambda self, url: None)

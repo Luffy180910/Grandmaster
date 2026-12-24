@@ -7,12 +7,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.game.lcu import LcuClient, LcuCredentials, SwapReply  # noqa: E402
-from hexaram.services.aram import bench as mod  # noqa: E402
-from hexaram.services.game_watcher import GameWatcher  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.services.workers import Workers  # noqa: E402
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.game.lcu import LcuClient, LcuCredentials, SwapReply  # noqa: E402
+from grandmaster.services.aram import bench as mod  # noqa: E402
+from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.services.workers import Workers  # noqa: E402
 from tests.helpers import FakeClient  # noqa: E402
 
 SESSION, SWAP = "/lol-champ-select/v1/session", "/lol-champ-select/v1/session/bench/swap/"

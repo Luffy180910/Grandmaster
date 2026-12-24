@@ -23,11 +23,11 @@ import zipfile
 from pathlib import Path
 
 from check_delta import UPDATER, contents, version
-from mirror_cnb import FEED, fetch, log, recent_releases, request, trial_release  # 它会把 src 加进搜索路径，要放在 hexaram 前面
+from mirror_cnb import FEED, fetch, log, recent_releases, request, trial_release  # 它会把 src 加进搜索路径，要放在 grandmaster 前面
 
-from hexaram.system.update_sources import SOURCES, TRIAL_SOURCES
-from hexaram.system.updater import PACK_ID, AppUpdater
-from hexaram.version import is_trial, version_key
+from grandmaster.system.update_sources import SOURCES, TRIAL_SOURCES
+from grandmaster.system.updater import PACK_ID, AppUpdater
+from grandmaster.version import is_trial, version_key
 
 ALL = {s.name: s for s in (*SOURCES, *TRIAL_SOURCES)}
 INSTALL_TIMEOUT = 120

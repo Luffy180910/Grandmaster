@@ -4,14 +4,14 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.data.aram.players import Played  # noqa: E402
-from hexaram.game.lcu import ChampSelectState, Seat  # noqa: E402
-from hexaram.game.live import LiveState  # noqa: E402
-from hexaram.geometry import Rect  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.services.aram.players import DONE, FAILED, PRIVATE, READING, Found  # noqa: E402
-from hexaram.system.windows import WindowInfo  # noqa: E402
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.data.aram.players import Played  # noqa: E402
+from grandmaster.game.lcu import ChampSelectState, Seat  # noqa: E402
+from grandmaster.game.live import LiveState  # noqa: E402
+from grandmaster.geometry import Rect  # noqa: E402
+from grandmaster.services.aram.players import DONE, FAILED, PRIVATE, READING, Found  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.system.windows import WindowInfo  # noqa: E402
 
 LIVE = LiveState("KIWI", 5.0, "强英雄", "", 3, (), False)
 SEATS = tuple(Seat(f"p{i}", 1 + i % 3, i < 4) for i in range(9))
@@ -28,10 +28,10 @@ def found(state: str = DONE, name: str = "某人", wins: int = 6, losses: int = 
 @pytest.fixture()
 def app(qapp, mini_dir, tmp_path):
     """主窗口加悬浮面板；``windows`` 改客户端和游戏窗口，``sit`` 直接放上查好的结果。"""
-    from hexaram.services.controller import Controller
-    from hexaram.ui.ingame.hud import HudManager
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui.ingame.hud import HudManager
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
                         ocr_backend="none", lookup_players=True)
@@ -65,14 +65,14 @@ def showing(app) -> list[bool]:
 
 # ---------------------------------------------------------------------- 单独一页
 def test_page_is_in_the_sidebar_after_the_build():
-    from hexaram.ui.modes import ARAM, BUILDS, MODE_PAGES, PLAYERS, SETTINGS
+    from grandmaster.ui.modes import ARAM, BUILDS, MODE_PAGES, PLAYERS, SETTINGS
 
     pages = MODE_PAGES[ARAM]
     assert pages.index(PLAYERS) == pages.index(BUILDS) + 1 and SETTINGS > PLAYERS
 
 
 def test_page_says_what_to_do(app):
-    from hexaram.ui.pages.aram import players as mod
+    from grandmaster.ui.pages.aram import players as mod
 
     page = app.window.players
     assert page.verdict.text() == mod.OFFLINE and page.toggle.isChecked()
@@ -152,7 +152,7 @@ def test_loading_panels_leave_when_the_game_starts(app):
 
 def test_loading_panels_do_not_stay_forever(app, monkeypatch):
     """读不到游戏里的状态时，也不能一直留在画面上。"""
-    from hexaram.ui.ingame import hud as mod
+    from grandmaster.ui.ingame import hud as mod
 
     clock = [1000.0]
     monkeypatch.setattr(mod.time, "monotonic", lambda: clock[0])
@@ -186,7 +186,7 @@ def test_loading_panels_only_when_wanted(app):
 
 
 def test_loading_panels_belong_to_mayhem(qapp):
-    from hexaram.ui.ingame.hud import HudState, loading_hud_visible
+    from grandmaster.ui.ingame.hud import HudState, loading_hud_visible
 
     here = WindowInfo(Rect(0, 0, 1920, 1080), True)
     base = dict(phase="InProgress", has_champ_advice=False, has_build_advice=False, client=None, game=here, is_dead=False,
@@ -200,7 +200,7 @@ def test_loading_panels_belong_to_mayhem(qapp):
 def test_loading_panels_stay_beside_the_cards(qapp):
     from PySide6.QtCore import QRect, QSize
 
-    from hexaram.ui.ingame.loading import CARDS, NARROWEST, WIDEST, side_rect, side_width
+    from grandmaster.ui.ingame.loading import CARDS, NARROWEST, WIDEST, side_rect, side_width
 
     for w, h in ((1920, 1080), (1600, 900), (1366, 768), (1280, 720), (1680, 1050), (2560, 1080), (3440, 1440)):
         window = QRect(100, 50, w, h)
@@ -215,9 +215,9 @@ def test_loading_panels_stay_beside_the_cards(qapp):
 
 # ---------------------------------------------------------------------- 文字
 def test_words():
-    from hexaram.engine.aram.players import form
-    from hexaram.services.aram.players import PlayerRow
-    from hexaram.ui.wording import champion_record_text, kda_text, player_text, record_text
+    from grandmaster.engine.aram.players import form
+    from grandmaster.services.aram.players import PlayerRow
+    from grandmaster.ui.wording import champion_record_text, kda_text, player_text, record_text
 
     mine, other = form(played(9, 5), 1), form(played(11, 9, mayhem=False), 2)
     assert record_text(PlayerRow(1, DONE, "某人", mine)) == "海斗 14 局 9 胜"

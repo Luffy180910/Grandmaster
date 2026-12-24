@@ -19,7 +19,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-ASSETS = Path(__file__).resolve().parents[1] / "src" / "hexaram" / "ui" / "assets"
+ASSETS = Path(__file__).resolve().parents[1] / "src" / "grandmaster" / "ui" / "assets"
 CHINESE_MARKS = {0x00B7}  # 间隔号；弯引号这些本来就不在下面的范围里
 LATIN = {*range(0x20, 0x7F), *range(0xA0, 0x180), 0x2013, 0x2212, 0x2190, 0x2192} - CHINESE_MARKS
 SYMBOLS = {0x2191, 0x2193, 0x2197, *range(0x2500, 0x25A0), *range(0x25A0, 0x2600)}  # 制表符和方块，只有等宽字体要

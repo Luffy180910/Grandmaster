@@ -4,16 +4,16 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.data.aram.my_games import MyGame, MyGames  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.ui.modes import RECORD  # noqa: E402
+from grandmaster.data.aram.my_games import MyGame, MyGames  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.ui.modes import RECORD  # noqa: E402
 
 
 @pytest.fixture()
 def window(qapp, mini_dir, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
@@ -104,9 +104,9 @@ def test_reload_reads_everything_again(window, monkeypatch):
 
 def test_record_opens_before_the_statistics_are_ready(qapp, tmp_path, monkeypatch):
     """统计数据还没读进来时也能看总胜率，不报错。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")

@@ -2,8 +2,8 @@
 
 import pytest
 
-from hexaram.data.tft import FormatError, match_key
-from hexaram.data.tft.tencent import clean_text, parse_catalog, parse_file
+from grandmaster.data.tft import FormatError, match_key
+from grandmaster.data.tft.tencent import clean_text, parse_catalog, parse_file
 from tests.data.tft import raw
 
 

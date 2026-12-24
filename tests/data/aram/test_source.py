@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from hexaram.data.aram import Dataset, DataSource, DataSourceError
+from grandmaster.data.aram import Dataset, DataSource, DataSourceError
 from tests.helpers import M1, M2, FakeHttp, make_repo, serve
 
 

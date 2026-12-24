@@ -6,10 +6,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.data.tft.journal import Round  # noqa: E402
-from hexaram.geometry import Rect  # noqa: E402
-from hexaram.vision.tft.cards import Choice, card_area  # noqa: E402
-from hexaram.vision.tft.hud import Hud  # noqa: E402
+from grandmaster.data.tft.journal import Round  # noqa: E402
+from grandmaster.geometry import Rect  # noqa: E402
+from grandmaster.vision.tft.cards import Choice, card_area  # noqa: E402
+from grandmaster.vision.tft.hud import Hud  # noqa: E402
 from tests.data.tft import stats_raw  # noqa: E402
 from tests.data.tft.history_raw import game, payload  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
@@ -19,12 +19,12 @@ WINDOW = Rect(0, 0, 1920, 1080)
 
 @pytest.fixture
 def rec(qapp, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.data.tft.local import load_local
-    from hexaram.services.tft import recorder as mod
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.services.workers import Workers
-    from hexaram.system.windows import Foreground
+    from grandmaster.config import Settings
+    from grandmaster.data.tft.local import load_local
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.services.tft import recorder as mod
+    from grandmaster.services.workers import Workers
+    from grandmaster.system.windows import Foreground
 
     folder = tmp_path / "tft"
     stats_raw.write_tft(folder)
@@ -111,8 +111,8 @@ def test_records_a_choice(rec):
 @pytest.fixture
 def quick(monkeypatch):
     """不用真等半秒看一眼、二十秒没看到才算打完。"""
-    monkeypatch.setattr("hexaram.services.tft.recorder.IDLE_GAP_S", 0.0)
-    monkeypatch.setattr("hexaram.services.tft.rounds.GONE_S", 0.2)
+    monkeypatch.setattr("grandmaster.services.tft.recorder.IDLE_GAP_S", 0.0)
+    monkeypatch.setattr("grandmaster.services.tft.rounds.GONE_S", 0.2)
 
 
 def test_records_my_numbers_every_round(rec, quick):
@@ -176,7 +176,7 @@ def test_without_ocr_only_the_choices_are_missing(rec, quick):
 
 def test_looks_again_at_once_when_a_number_just_changed(rec, monkeypatch):
     """连着花钱时一个数只停留一会儿，等下一个半秒就漏了。"""
-    monkeypatch.setattr("hexaram.services.tft.recorder.IDLE_GAP_S", 60.0)
+    monkeypatch.setattr("grandmaster.services.tft.recorder.IDLE_GAP_S", 60.0)
     hud = rec.calls["hud"]
     hud.seen = Hud("3-1", 40, 6, 88)
     run(rec, 0.3)
@@ -191,7 +191,7 @@ def test_looks_again_at_once_when_a_number_just_changed(rec, monkeypatch):
 
 
 def test_names_shared_by_two_augments_are_listed_once(rec):
-    from hexaram.services.tft.recorder import augment_names
+    from grandmaster.services.tft.recorder import augment_names
 
     ids, names = augment_names(rec.tft.catalog)
     assert len(ids) == len(names) == len(set(names.values())) and all(i in rec.tft.catalog.augments for i in ids)
