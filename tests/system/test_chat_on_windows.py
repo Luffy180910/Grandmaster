@@ -121,79 +121,66 @@ def test_keys_go_back_when_it_is_not_needed(game, player, chat):
     assert game.pump(1.0, lambda: TILDE in game.keys) and chat.where == ""
 
 
-LEVEL = r'''
-def LEVEL():
-    """这个进程的权限高低：8192 是普通，12288 是管理员。"""
-    import ctypes
-    from ctypes import wintypes
-    k, a = ctypes.WinDLL("kernel32"), ctypes.WinDLL("advapi32")
-    k.GetCurrentProcess.restype = wintypes.HANDLE
-    a.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-    a.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD, wintypes.LPVOID]
-    a.GetSidSubAuthorityCount.argtypes, a.GetSidSubAuthorityCount.restype = [wintypes.LPVOID], ctypes.POINTER(ctypes.c_ubyte)
-    a.GetSidSubAuthority.argtypes, a.GetSidSubAuthority.restype = [wintypes.LPVOID, wintypes.DWORD], ctypes.POINTER(wintypes.DWORD)
-    token, size, buf = wintypes.HANDLE(), wintypes.DWORD(), ctypes.create_string_buffer(256)
-    a.OpenProcessToken(k.GetCurrentProcess(), 8, ctypes.byref(token))
-    a.GetTokenInformation(token, 25, buf, 256, ctypes.byref(size))
-    sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
-    return a.GetSidSubAuthority(sid, a.GetSidSubAuthorityCount(sid)[0] - 1)[0]
-'''
-
-PLAIN = LEVEL + r'''
+PLAIN = r'''
 import ctypes, sys, time
-sys.path[:0] = [{src!r}, {root!r}]
-out = open({out!r}, "w", encoding="utf-8")
+from ctypes import wintypes
+
+# 先把自己降成普通程序的权限（测试机上什么都是管理员），要在用到窗口和键盘之前做
+advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+class Label(ctypes.Structure):
+    _fields_ = [("sid", wintypes.LPVOID), ("attributes", wintypes.DWORD)]
+kernel.GetCurrentProcess.restype = wintypes.HANDLE
+advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+advapi.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.LPVOID)]
+advapi.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+token, sid = wintypes.HANDLE(), wintypes.LPVOID()
+advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0088, ctypes.byref(token))
+advapi.ConvertStringSidToSidW("S-1-16-8192", ctypes.byref(sid))
+label = Label(sid.value, 0x20)
+lowered = advapi.SetTokenInformation(token, 25, ctypes.byref(label), ctypes.sizeof(label) + 12)
+
+sys.path.insert(0, sys.argv[1])
 from hexaram.system import typist
-from hexaram.system.chat_keys import Win32Keys, HOLD
-from hexaram.system.elevation import is_admin
+from hexaram.system.chat_keys import HOLD, Win32Keys
 keys = Win32Keys()
-print("admin", is_admin(), file=out)
-print("registered", keys.register(HOLD, 0xC0), file=out, flush=True)
-end, got = time.time() + 8, []
+def say(*words):
+    print(*words, flush=True)
+say("lowered", bool(lowered), ctypes.get_last_error())
+say("registered", keys.register(HOLD, 0xC0))
+end, got = time.time() + 15, []
 while time.time() < end and not got:
     got = keys.wait(0.05)
-print("pressed", got, file=out)
-print("front", keys.front_class(), file=out)
-print("seen", keys.is_down(0xC0), file=out)
-print("sent", typist.Keyboard().send([(0x41, 0x1E, 0), (0x41, 0x1E, 2)]), file=out)
-print("level", LEVEL(), file=out)
-print("done", file=out, flush=True)
+say("pressed", got)
+say("front", keys.front_class())
+say("seen", keys.is_down(0xC0))
+say("sent", typist.Keyboard().send([(0x41, 0x1E, 0), (0x41, 0x1E, 2)]))
+say("done")
 '''
 
 
 def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
-    """普通身份的程序遇上管理员身份的窗口：热键收得到，看不到键有没有松开，打的字被丢掉。
+    """普通身份的程序遇上管理员身份的窗口：热键收得到，但看不到键有没有松开，打的字被丢掉。
 
-    快捷发话就是靠「刚按下却看不到」发现权限不够的。
+    国服的游戏就是管理员身份的。快捷发话靠「刚按下却看不到」发现权限不够，告诉玩家换成管理员身份打开。
     """
-    from hexaram.system.elevation import is_admin
-
-    if not is_admin():
-        pytest.skip("测试本身要用管理员身份运行")
-    root = Path(__file__).resolve().parents[2]
-    out, script = tmp_path / "out.txt", tmp_path / "plain.py"
-    script.write_text(PLAIN.replace("{src!r}", repr(str(root / "src"))).replace("{root!r}", repr(str(root)))
-                      .replace("{out!r}", repr(str(out))), encoding="utf-8")
-    python = Path(sys.executable).with_name("pythonw.exe")  # 不带控制台窗口的，不然会抢到最前面
-    done = subprocess.run(["runas", "/trustlevel:0x20000", f'"{python}" "{script}"'], capture_output=True, text=True)
-    if done.returncode:
-        pytest.skip(f"这台机器不能换成普通身份：{done.stdout}{done.stderr}")
-
-    def said(word: str) -> bool:
-        return out.exists() and word in out.read_text(encoding="utf-8")
-
-    assert game.pump(40.0, lambda: said("registered")), "普通身份的程序没有跑起来"
-    assert game.come_to_front()
-    player.press(TILDE, SCAN)
-    assert game.pump(10.0, lambda: said("done"))
-    report = dict(line.partition(" ")[::2] for line in out.read_text(encoding="utf-8").splitlines())
-    import winreg
-
-    exec(LEVEL, scope := {})
-    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System") as key:
-        report.update(mine=scope["LEVEL"](), lua=winreg.QueryValueEx(key, "EnableLUA")[0], keys=game.keys)
-    print(report)
-    assert report["admin"] == "False" and report["front"] == GAME_WINDOW_CLASS
-    assert report["registered"] == "True" and report["pressed"] == "[100]"
+    script = tmp_path / "plain.py"
+    script.write_text(PLAIN, encoding="utf-8")
+    src = Path(__file__).resolve().parents[2] / "src"
+    program = subprocess.Popen([sys.executable, str(script), str(src)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    lines: list[str] = []
+    threading.Thread(target=lambda: lines.extend(iter(program.stdout.readline, "")), daemon=True).start()
+    try:
+        assert game.pump(30.0, lambda: any(x.startswith("registered") for x in lines)), lines
+        assert game.come_to_front()
+        player.press(TILDE, SCAN)
+        assert game.pump(20.0, lambda: "done\n" in lines), lines
+        game.pump(0.3)
+    finally:
+        program.kill()
+    report = dict(x.strip().partition(" ")[::2] for x in lines)
+    print(report, game)
+    assert report["lowered"].startswith("True") and report["registered"] == "True", report
+    assert report["pressed"] == "[100]" and report["front"] == GAME_WINDOW_CLASS, report
+    assert 0x41 not in game.keys, report  # 打的字没有进去
     assert report["seen"] == "False", report
-    assert 0x41 not in game.keys, report
