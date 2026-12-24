@@ -45,8 +45,8 @@ def framed(image, px: int):
     return ImageOps.expand(image, px, fill=255)
 
 
-def tiled(image, times: int):
-    """把字并排放几遍。两个字的名字、一两位的数字太短，识别会当成杂点跳过，放几遍就能读到。"""
+def twice(image):
+    """把字并排放两遍。两个字的名字太短，识别会当成杂点跳过，变成四个字就能读到。"""
     from PIL import Image
 
     box = image.point(lambda v: 255 if v < 140 else 0).getbbox()
@@ -54,14 +54,10 @@ def tiled(image, times: int):
         return image
     w, gap = box[2] - box[0], max(8, image.height // 4)
     part = image.crop((box[0], 0, box[2], image.height))
-    out = Image.new("L", (w * times + gap * (times + 1), image.height), 255)
-    for i in range(times):
-        out.paste(part, (gap + i * (w + gap), 0))
+    out = Image.new("L", (w * 2 + gap * 3, image.height), 255)
+    out.paste(part, (gap, 0))
+    out.paste(part, (gap * 2 + w, 0))
     return out
-
-
-def twice(image):
-    return tiled(image, 2)
 
 
 def enlarged(image, scale: float):

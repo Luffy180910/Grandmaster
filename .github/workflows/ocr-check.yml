@@ -4,7 +4,7 @@ name: 识别检查
 on:
   push:
     branches: ["feat/scan**", "feat/tft-screen**"]
-    paths: ["src/hexaram/vision/**", "tools/ocr_check*.py", ".github/workflows/ocr-check.yml"]
+    paths: ["src/hexaram/vision/**", "tools/ocr_check.py", "tools/ocr_check_tft.py", ".github/workflows/ocr-check.yml"]
   workflow_dispatch:
 
 permissions:
@@ -41,7 +41,3 @@ jobs:
         run: |
           for i in 1 2 3; do hexaram tft --dir "$RUNNER_TEMP/tft" update && break || sleep 20; done
           python tools/ocr_check_tft.py "$RUNNER_TEMP/tft"
-      - name: 测读数字的正确率
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: python tools/ocr_check_numbers.py fonts

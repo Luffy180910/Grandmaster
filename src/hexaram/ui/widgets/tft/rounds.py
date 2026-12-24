@@ -24,6 +24,8 @@ FULL_HP = 100
 
 def round_tip(r: Round) -> str:
     """鼠标指着一个回合时写什么。"""
+    if r.stage.endswith("-4") and r.gold is None and r.level is None and r.hp is not None:
+        return f"{r.stage}\n选秀，画面上没有金币和等级\n血量：{r.hp}"
     gold = "没读出来" if r.gold is None else f"剩 {r.gold}" + (f"，最多时 {r.peak}" if (r.peak or 0) > r.gold else "")
     level, hp = ("没读出来" if v is None else str(v) for v in (r.level, r.hp))
     return f"{r.stage}\n金币：{gold}\n等级：{level}\n血量：{hp}"

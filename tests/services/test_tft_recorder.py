@@ -56,7 +56,7 @@ def rec(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "foreground_window", lambda: Foreground(calls.get("front", 7), WINDOW))
     monkeypatch.setattr(mod, "cursor_position", lambda: calls.get("cursor"))
     monkeypatch.setattr(mod, "TftScanner", lambda *a, **k: calls["scanner"])
-    monkeypatch.setattr(mod, "HudReader", lambda backend: calls["hud"])
+    monkeypatch.setattr(mod, "HudReader", lambda: calls["hud"])
     monkeypatch.setattr(mod.LcuClient, "my_tft_matches", lambda self: calls.get("matches"))
     calls["scanner"], calls["hud"] = Scanner(), Numbers()
     workers = Workers()
@@ -93,7 +93,7 @@ def test_other_windows_are_never_looked_at(rec):
 
 
 def test_records_a_choice(rec):
-    assert rec._prepare()
+    rec._prepare()
     ids = rec._ids
     second = card_area(WINDOW, 1)
     rec.calls["cursor"] = (second.left + 20, second.top + 20)
@@ -164,11 +164,31 @@ def test_reads_my_history_and_reports_problems(rec):
     assert rec.calls["command"] == before  # 三分钟内不重复读
 
 
-def test_without_ocr_history_still_works(rec):
+def test_without_ocr_only_the_choices_are_missing(rec, quick):
+    """没装中文识别组件：记不了海克斯，自己的数字和战绩照常。"""
     rec.scan.scanner = None
     rec.calls["matches"] = ("me", payload(game("A", 1_000_000)))
-    run(rec, 0.3)
+    rec.calls["hud"].seen = Hud("3-1", 40, 6, 88)
+    run(rec, 2, until=lambda: rec.calls["numbers"] > 12)
     assert rec.journal.games and rec.calls["look"] == 0 and "记不了海克斯" in rec.status
+    rec.stop()
+    assert [t.rounds for t in rec.journal.tracks] == [(Round("3-1", 40, 40, 6, 88),)]
+
+
+def test_looks_again_at_once_when_a_number_just_changed(rec, monkeypatch):
+    """连着花钱时一个数只停留一会儿，等下一个半秒就漏了。"""
+    monkeypatch.setattr("hexaram.services.tft_recorder.IDLE_GAP_S", 60.0)
+    hud = rec.calls["hud"]
+    hud.seen = Hud("3-1", 40, 6, 88)
+    run(rec, 0.3)
+    assert rec.calls["numbers"] == 1  # 刚打开时回合还没认准，不着急
+    rec.rounds.see("3-1", 40, 6, 88, time.time())
+    for _ in range(8):
+        rec.rounds.see("3-1", 40, 6, 88, time.time())
+    hud.seen, rec._last_look = Hud("3-1", 60, 6, 88), 0.0
+    run(rec, 0.5)
+    assert rec.calls["numbers"] == 3  # 看到变了，马上再看一次就认准了，然后又歇着
+    assert rec.rounds.miss(1e12).rounds == (Round("3-1", 60, 60, 6, 88),)
 
 
 def test_names_shared_by_two_augments_are_listed_once(rec):

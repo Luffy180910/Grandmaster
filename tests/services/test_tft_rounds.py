@@ -97,3 +97,27 @@ def test_stops_after_being_knocked_out():
     assert len(p.saved) == count
     p.show("1-1", 0, 1, 100).hide()
     assert [r.stage for r in p.rounds] == ["1-1"]
+
+
+def test_asks_for_another_look_when_one_more_would_settle_it():
+    p = Play().show("3-1", 30, 6, 90)
+    assert not p.log.unsure
+    p.show("3-1", 28, 6, 90, times=1)
+    assert p.log.unsure
+    p.show("3-1", 28, 6, 90, times=1)
+    assert not p.log.unsure
+    p.show("3-1", 28, 5, 90, times=1)  # 等级不会变低，多半是看错了，慢慢再看
+    assert not p.log.unsure
+    p.show("3-1", 26, 6, 90, times=1).hide(1)  # 切出去了，着急也没用
+    assert not p.log.unsure
+
+
+def test_spending_everything_at_once_still_shows_what_i_had():
+    """发了钱马上连着刷新，每个数只停留 0.4 秒。平时半秒看一眼，刚变的 0.1 秒后再看。"""
+    log, shown = RoundLog(), [("6-4", 2)] * 60 + [("6-5", gold) for gold in (20, 18, 16, 14, 12, 10, 8) for _ in range(4)] + [("6-5", 0)] * 30
+    last = -1.0
+    for i, (stage, gold) in enumerate(shown):
+        if i / 10 - last >= (0.1 if log.unsure else TICK) - 1e-6:
+            last = i / 10
+            log.see(stage, gold, 10, 28, 1000 + last)
+    assert log.miss(1e9).rounds == (Round("6-4", 2, 2, 10, 28), Round("6-5", 0, 20, 10, 28))

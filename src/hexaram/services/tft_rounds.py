@@ -21,17 +21,20 @@ class _Steady:
 
     def __init__(self) -> None:
         self.value: int | str | None = None
+        self.close = False  # 刚变，再看到一次就算数
         self._next: int | str | None = None
         self._times = 0
 
     def see(self, value: int | str | None, need: int = SURE) -> bool:
         """这个数现在算不算数。"""
+        self.close = False
         if value is None:
             return False
         if value != self.value:
             self._times = self._times + 1 if value == self._next else 1
             self._next = value
             if self._times < need:
+                self.close = need == SURE
                 return False
             self.value = value
         self._next, self._times = None, 0
@@ -62,6 +65,11 @@ class RoundLog:
         self._stage, self._gold, self._level, self._hp = (_Steady() for _ in range(4))
         self._out = False  # 自己已经出局：留下来看别人打时，屏幕上的数字不是自己的
         self._told = True  # 最新的已经交出去存了
+
+    @property
+    def unsure(self) -> bool:
+        """有数字刚变、还没确认：早点再看一眼。连着花钱时一个数只停留不到半秒，慢了就漏掉。"""
+        return any(s.close for s in (self._stage, self._gold, self._level, self._hp))
 
     def see(self, stage: str, gold: int | None, level: int | None, hp: int | None, now: float) -> Track | None:
         """看到了一次。一个回合记完、自己出局或者开了新的一局时，返回要存的那一局。"""
@@ -104,6 +112,8 @@ class RoundLog:
 
     def miss(self, now: float) -> Track | None:
         """没看到。确定看不到了的那一下返回这一局。"""
+        for s in (self._stage, self._gold, self._level, self._hp):
+            s.close = False
         return self._finish() if now - self._end >= GONE_S else None
 
     def _finish(self) -> Track | None:

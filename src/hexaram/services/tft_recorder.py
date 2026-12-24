@@ -31,7 +31,7 @@ from hexaram.vision.tft import Choice, TftScanner, card_at
 from hexaram.vision.tft_hud import Hud, HudReader
 
 TICK_MS = 100
-IDLE_GAP_S = 0.5  # 没有选海克斯的界面时，隔这么久看一眼
+IDLE_GAP_S = 0.5  # 没在选海克斯、数字也没变时，隔这么久看一眼
 HISTORY_GAP_S = 180
 PID_GAP_S = 5.0
 
@@ -50,8 +50,8 @@ class TftRecorder(QObject):
         self.problem = ""  # 战绩读不到的原因，正常时为空
         self.tracker = ChoiceTracker()
         self.rounds = RoundLog()
-        self._scanner: TftScanner | None = None
-        self._hud: HudReader | None = None
+        self._scanner: TftScanner | None = None  # 没有识别组件或海克斯名单时没有，只记数字
+        self._hud = HudReader()
         self._ids: list[str] = []  # 识别用的编号 → 海克斯编号
         self._made_for: tuple | None = None
         self._busy = self._reading = False
@@ -89,7 +89,7 @@ class TftRecorder(QObject):
         if not self.game.snapshot.tft_open:
             return "打开云顶客户端后开始记录"
         if self._backend() is None:
-            return "文字识别不可用，只能读战绩，记不了海克斯和每个回合"
+            return "文字识别不可用，记不了海克斯；金币、等级、血量照常记录"
         return self.problem or "正在记录"
 
     def _backend(self):
@@ -102,32 +102,32 @@ class TftRecorder(QObject):
         now = time.time()
         if not self._reading and now - self._last_history >= HISTORY_GAP_S:
             self.read_history()
-        if not self._busy and now - self._last_look >= (0.0 if self.tracker.active else IDLE_GAP_S) and self._prepare():
+        soon = self.tracker.active or self.rounds.unsure
+        if not self._busy and now - self._last_look >= (0.0 if soon else IDLE_GAP_S):
+            self._prepare()
             self._busy, self._last_look = True, now
             self.workers.ocr.submit(self._look, self._scanner, self._hud)
 
-    def _prepare(self) -> bool:
+    def _prepare(self) -> None:
         """识别引擎或海克斯名单变了，重新准备一个。"""
         backend, catalog = self._backend(), self.tft.catalog
+        if catalog is None:
+            self.tft.start()
         if backend is None or catalog is None:
-            if catalog is None:
-                self.tft.start()
-            return False
-        if self._made_for != (id(backend), id(catalog)):
+            self._scanner = self._made_for = None
+        elif self._made_for != (id(backend), id(catalog)):
             self._made_for = (id(backend), id(catalog))
             self._scanner, self._ids = make_scanner(backend, catalog)
-            self._hud = HudReader(backend)
             self.tracker = ChoiceTracker(catalog.set_no or 0)
-        return True
 
     # ------------------------------------------------------------------ 看屏幕（后台线程）
-    def _look(self, scanner: TftScanner, hud: HudReader) -> None:
+    def _look(self, scanner: TftScanner | None, hud: HudReader) -> None:
         choice = cursor = numbers = None
         try:
             window = foreground_window()
             if window is not None and window.pid in self._pids():
                 cursor = cursor_position()
-                choice = scanner.look(window.rect)
+                choice = scanner.look(window.rect) if scanner else None
                 numbers = None if choice else hud.look(window.rect)
         except Exception:  # noqa: BLE001  截屏偶尔会失败，下次再看
             pass

@@ -47,6 +47,7 @@ def cmd_screen(args, settings: Settings, catalog: Catalog) -> int:
     from hexaram.services.tft_recorder import make_scanner
     from hexaram.vision.ocr import OcrUnavailable, create_backend
     from hexaram.vision.tft import cards_seen, strip_area
+    from hexaram.vision.tft_hud import HudReader
 
     image = Image.open(args.image).convert("RGB")
     window = Rect(0, 0, *image.size)
@@ -54,8 +55,15 @@ def cmd_screen(args, settings: Settings, catalog: Catalog) -> int:
     def grab(r: Rect):
         return image.crop((r.left, r.top, r.right, r.bottom))
 
+    hud = HudReader(grab).look(window)
+    numbers = "没看到回合" if hud is None else "，".join([f"回合 {hud.stage}", *(
+        f"{name} {'没读出来' if v is None else v}" for name, v in (("金币", hud.gold), ("等级", hud.level), ("血量", hud.hp)))])
+    print(f"{image.width}×{image.height}，自己的数字：{numbers}")
     seen = cards_seen(grab(strip_area(window)), window)
-    print(f"{image.width}×{image.height}，看到的卡：" + " ".join("有" if x else "无" for x in seen))
+    if sum(seen) < 2:
+        print("没有选海克斯的界面")
+        return 0 if hud else 1
+    print("看到的卡：" + " ".join("有" if x else "无" for x in seen))
     try:
         backend = create_backend(settings.ocr_backend if settings.ocr_backend != "none" else "auto", settings.ocr_language)
     except OcrUnavailable as exc:
@@ -63,7 +71,7 @@ def cmd_screen(args, settings: Settings, catalog: Catalog) -> int:
     scanner, ids = make_scanner(backend, catalog, grab)
     choice = scanner.look(window)
     if choice is None:
-        print("没有认出选海克斯的界面")
+        print("海克斯的名字都没认出来")
         return 1
     print("海克斯：" + "、".join(catalog.augments[ids[n]].name if n is not None else "没认出来" for n in choice.names))
     print(f"回合：{choice.stage or '没读出来'}（{backend.name}）")

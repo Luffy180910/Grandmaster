@@ -166,7 +166,7 @@ def add_parser(sub) -> None:
     tft = p.add_subparsers(dest="tft_cmd", required=True)
     tft.add_parser("update", help="下载 / 更新云顶资料").set_defaults(func=cmd_update)
     tft.add_parser("client", help="检查能不能连上云顶客户端、读到自己的战绩").set_defaults(func=cmd_client)
-    s = tft.add_parser("screen", help="读一张选海克斯的游戏截图，看认得对不对")
+    s = tft.add_parser("screen", help="读一张游戏截图，看海克斯和自己的金币、等级、血量认得对不对")
     s.add_argument("image")
     s.set_defaults(func=lambda args, settings: cmd_screen(args, settings, _catalog(args, settings)))
     s = tft.add_parser("units", help="弈子列表")
