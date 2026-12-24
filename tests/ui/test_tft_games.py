@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.data.tft.journal import Offer, parse_history  # noqa: E402
+from hexaram.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
 from tests.data.tft.history_raw import game, payload  # noqa: E402
 from tests.ui.test_tft import open_tft, tags, texts  # noqa: E402
 from tests.ui.test_tft import window as plain_window  # noqa: E402,F401
@@ -63,6 +63,64 @@ def test_long_lists_open_in_parts(window):
     assert len(page.cards) == 20 and not page.btn_more.isHidden()
     page.btn_more.click()
     assert len(page.cards) == 25 and page.btn_more.isHidden()
+
+
+ROUNDS = (Round("1-2", 0, 2, 1, 100), Round("2-1", 10, 14, 4, 100), Round("2-2"), Round("2-3", 31, 52, 5, 92), Round("3-1", 58, 64, 7, 41))
+
+
+def with_rounds(w, *games):
+    """给第几局（从旧到新）加上每个回合的记录。"""
+    for i in games:
+        end = 1_000_000 + i * 4000
+        w.c.journal.journal.put_track(Track(end - 1900, end - 60, ROUNDS))
+    w.c.journal.changed.emit()
+
+
+def test_rounds_of_a_game_open_and_close(window):
+    """最新一局默认展开；自己点过的，刷新以后保持原样。"""
+    w = window
+    open_tft(w)
+    fill(w)
+    page = w.tft_games
+    assert all(c.chart is None for c in page.cards)  # 以前的对局没有记过
+    with_rounds(w, 1, 2)
+    newest, middle, oldest = page.cards
+    assert oldest.chart is None and not newest.chart.isHidden() and middle.chart.isHidden()
+    newest.line.clicked.emit()
+    middle.line.clicked.emit()
+    assert newest.chart.isHidden() and not middle.chart.isHidden() and middle.line.opened
+    page.refresh()
+    newest, middle, _ = page.cards
+    assert newest.chart.isHidden() and not middle.chart.isHidden()
+
+
+def test_round_numbers_are_in_the_tooltip(window):
+    from hexaram.ui.widgets.tft.rounds import round_tip
+
+    w = window
+    open_tft(w)
+    fill(w, 1)
+    with_rounds(w, 0)
+    (card,) = w.tft_games.cards
+    chart = card.chart
+    chart.resize(700, chart.height())
+    assert [chart.at(chart.x(i)) for i in range(5)] == [0, 1, 2, 3, 4] and chart.at(chart.LEFT - 5) is None and chart.at(690) is None
+    assert [chart.rounds[i].stage for i in chart.stages()] == ["1-2", "2-1", "3-1"]
+    chart._point(3)
+    assert chart.toolTip() == "2-3\n金币：剩 31，最多时 52\n等级：5\n血量：92"
+    assert not chart.grab().isNull()  # 有没读出来的回合也画得出来
+    chart._point(None)
+    assert chart.toolTip() == ""
+    assert round_tip(ROUNDS[2]).count("没读出来") == 3 and round_tip(Round("4-1", 0, 0, 8, 7)).split("\n")[1] == "金币：剩 0"
+
+
+def test_long_game_fits_in_a_narrow_window(window):
+    from hexaram.ui.widgets.tft.rounds import RoundChart
+
+    chart = RoundChart(window.theme, [Round(f"{1 + i // 7}-{1 + i % 7}", i, i, 9, 100 - i) for i in range(48)])
+    chart.resize(chart.minimumWidth(), chart.height())
+    assert chart.x(47) + chart.step() / 2 <= chart.width() - chart.END + 0.01 and chart.step() > 4
+    assert not chart.grab().isNull()
 
 
 def test_clearing_needs_two_clicks(window):

@@ -1,4 +1,4 @@
-"""自己的云顶对局：每局打的哪套阵容、选了什么海克斯，哪些海克斯自己拿了名次好。
+"""自己的云顶对局：每局打的哪套阵容、选了什么海克斯、金币等级血量怎么走，哪些海克斯自己拿了名次好。
 
 一个人的对局很少，单局名次的随机波动又大（标准差约 2.3 名），所以每个海克斯都往自己的平均名次收缩，
 并且写明局数。这里只有相关关系：选得多的往往是当时本来就顺的局。
@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from typing import Sequence
 
-from hexaram.data.tft.journal import Game, Offer
+from hexaram.data.tft.journal import Game, Offer, Round, Track, stage_order
 from hexaram.data.tft.model import Catalog
 from hexaram.engine.tft import PLACE_SD, CompRating
 
@@ -25,6 +25,7 @@ class Review:
     game: Game
     offers: tuple[Offer, ...]
     comp: CompRating | None  # 打的是统计里的哪套阵容
+    rounds: tuple[Round, ...] = ()  # 每个回合的金币、等级、血量，没记到时为空
 
 
 @dataclass(frozen=True)
@@ -64,13 +65,55 @@ def closest_comp(game: Game, ratings: Sequence[CompRating], catalog: Catalog) ->
     return best
 
 
-def reviews(games: Sequence[Game], offers: Sequence[Offer], ratings: Sequence[CompRating], catalog: Catalog) -> list[Review]:
-    """把读屏记下的选择按时间配到对局上。对局新的在前。"""
+def _playing(games: Sequence[Game], at: float) -> str:
+    """这个时间在打哪一局。
+
+    先出局的人不用等这一局打完就能开下一局，两局的时间会叠在一起，那时在打的是后开的。
+    """
+    near = [g for g in games if g.start - EARLY_S <= at <= g.end + LATE_S]
+    return max(near, key=lambda g: (g.start <= at, g.start)).id if near else ""
+
+
+def merge_rounds(tracks: Sequence[Track]) -> tuple[Round, ...]:
+    """中途重开过程序的，一局有好几段，合成一段。同一个回合记了两次时，后来的补前面的。"""
+    found: dict[str, Round] = {}
+    for new in (r for t in sorted(tracks, key=lambda t: t.at) for r in t.rounds):
+        old = found.get(new.stage, new)
+        peaks = [p for p in (old.peak, new.peak) if p is not None]
+        found[new.stage] = Round(new.stage, _newer(old.gold, new.gold), max(peaks, default=None),
+                                 _newer(old.level, new.level), _newer(old.hp, new.hp))
+    return tuple(sorted(found.values(), key=lambda r: stage_order(r.stage)))
+
+
+def _newer(old: int | None, new: int | None) -> int | None:
+    return old if new is None else new
+
+
+def reviews(games: Sequence[Game], offers: Sequence[Offer], ratings: Sequence[CompRating], catalog: Catalog,
+            tracks: Sequence[Track] = ()) -> list[Review]:
+    """把读屏记下的选择和回合按时间配到对局上。对局新的在前。"""
+    chosen, played = {}, {}
+    for o in offers:
+        chosen.setdefault(_playing(games, o.at), []).append(o)
+    for t in tracks:
+        played.setdefault(_playing(games, t.end), []).append(t)
     out = []
     for g in games:
-        mine = tuple(o for o in offers if g.start - EARLY_S <= o.at <= g.end + LATE_S)
         same_set = g.set_no in (0, catalog.set_no)
-        out.append(Review(g, mine, closest_comp(g, ratings, catalog) if same_set else None))
+        out.append(Review(g, tuple(chosen.get(g.id, ())), closest_comp(g, ratings, catalog) if same_set else None,
+                          merge_rounds(played.get(g.id, ()))))
+    return out
+
+
+def level_ups(rounds: Sequence[Round]) -> list[tuple[int, int]]:
+    """升级发生在第几个回合（从 0 数），升到几级。第一次看到的等级不算升级；等级不会降，读低了的不算。"""
+    out, now = [], None
+    for i, r in enumerate(rounds):
+        if r.level is None:
+            continue
+        if now is not None and r.level > now:
+            out.append((i, r.level))
+        now = max(r.level, now or 0)
     return out
 
 

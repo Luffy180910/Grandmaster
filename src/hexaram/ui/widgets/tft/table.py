@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QFont, QPainter
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from hexaram.ui.theme import Theme, paint_tier_badge
@@ -14,6 +14,17 @@ from hexaram.ui.theme import Theme, paint_tier_badge
 PAD = 12  # 行里的内容往里缩一点，鼠标移上去时的底色才不会贴着字
 CHEVRON = 26  # 行的最右边有展开箭头时，给它留的地方
 NARROW = 760  # 行比这还窄时省掉不要紧的列
+
+
+def paint_chevron(p: QPainter, c: QPointF, opened: bool, color: QColor) -> None:
+    """行最右边的箭头：朝下是能点开，朝上是能收起来。"""
+    dy = -2.5 if opened else 2.5
+    path = QPainterPath(QPointF(c.x() - 5, c.y() - dy))
+    path.lineTo(c.x(), c.y() + dy)
+    path.lineTo(c.x() + 5, c.y() - dy)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(color, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.drawPath(path)
 
 
 @dataclass(frozen=True)

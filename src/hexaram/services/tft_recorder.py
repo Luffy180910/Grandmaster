@@ -1,4 +1,4 @@
-"""记录自己的云顶对局：局中看着选海克斯的界面，读出名字；平时从客户端读自己的战绩。
+"""记录自己的云顶对局：局中读选海克斯界面上的名字，和自己的金币、等级、血量；平时从客户端读自己的战绩。
 
 只记，不在游戏里提示。默认关闭，设置 ``tft_record`` 打开后才会截屏和读战绩；关掉时什么都不做。
 只在云顶窗口是当前窗口时截屏，免得截到别的程序。
@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from pathlib import Path
 
@@ -13,12 +14,13 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from hexaram.config import Settings, app_data_dir
 from hexaram.data.tft import Catalog
-from hexaram.data.tft.journal import Game, Journal, parse_history
+from hexaram.data.tft.journal import Game, Journal, Track, parse_history
 from hexaram.game.lcu import LcuClient
 from hexaram.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.scan_service import ScanService
 from hexaram.services.tft_choices import ChoiceTracker
+from hexaram.services.tft_rounds import RoundLog
 from hexaram.services.tft_service import TftService
 from hexaram.services.workers import Workers
 from hexaram.system.process import command_line, process_ids
@@ -26,6 +28,7 @@ from hexaram.system.windows import cursor_position, foreground_window
 from hexaram.vision.capture import grab
 from hexaram.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
 from hexaram.vision.tft import Choice, TftScanner, card_at
+from hexaram.vision.tft_hud import Hud, HudReader
 
 TICK_MS = 100
 IDLE_GAP_S = 0.5  # 没有选海克斯的界面时，隔这么久看一眼
@@ -36,7 +39,7 @@ PID_GAP_S = 5.0
 class TftRecorder(QObject):
     changed = Signal()  # 多了对局或选择，或者状态变了
 
-    _looked = Signal(object, object)  # Choice | None、鼠标位置
+    _looked = Signal(object, object, object)  # Choice | None、鼠标位置、Hud | None
     _history = Signal(object, str)  # list[Game] | None、出了什么问题
 
     def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, scan: ScanService, tft: TftService,
@@ -46,7 +49,9 @@ class TftRecorder(QObject):
         self.journal = Journal(path or app_data_dir() / "tft-journal.json")
         self.problem = ""  # 战绩读不到的原因，正常时为空
         self.tracker = ChoiceTracker()
+        self.rounds = RoundLog()
         self._scanner: TftScanner | None = None
+        self._hud: HudReader | None = None
         self._ids: list[str] = []  # 识别用的编号 → 海克斯编号
         self._made_for: tuple | None = None
         self._busy = self._reading = False
@@ -63,6 +68,7 @@ class TftRecorder(QObject):
 
     def stop(self) -> None:
         self._timer.stop()
+        self._keep(self.rounds.miss(math.inf))  # 一局没打完就关程序，记到哪算哪
 
     def set_enabled(self, on: bool) -> None:
         self.settings.tft_record = on
@@ -71,6 +77,8 @@ class TftRecorder(QObject):
         self.problem = ""
         if on:
             self.tft.start()  # 要有海克斯名单才认得出
+        else:
+            self._keep(self.rounds.miss(math.inf))
         self.changed.emit()
 
     @property
@@ -81,7 +89,7 @@ class TftRecorder(QObject):
         if not self.game.snapshot.tft_open:
             return "打开云顶客户端后开始记录"
         if self._backend() is None:
-            return "文字识别不可用，只能读战绩，记不了海克斯"
+            return "文字识别不可用，只能读战绩，记不了海克斯和每个回合"
         return self.problem or "正在记录"
 
     def _backend(self):
@@ -96,7 +104,7 @@ class TftRecorder(QObject):
             self.read_history()
         if not self._busy and now - self._last_look >= (0.0 if self.tracker.active else IDLE_GAP_S) and self._prepare():
             self._busy, self._last_look = True, now
-            self.workers.ocr.submit(self._look, self._scanner)
+            self.workers.ocr.submit(self._look, self._scanner, self._hud)
 
     def _prepare(self) -> bool:
         """识别引擎或海克斯名单变了，重新准备一个。"""
@@ -108,20 +116,22 @@ class TftRecorder(QObject):
         if self._made_for != (id(backend), id(catalog)):
             self._made_for = (id(backend), id(catalog))
             self._scanner, self._ids = make_scanner(backend, catalog)
+            self._hud = HudReader(backend)
             self.tracker = ChoiceTracker(catalog.set_no or 0)
         return True
 
     # ------------------------------------------------------------------ 看屏幕（后台线程）
-    def _look(self, scanner: TftScanner) -> None:
-        choice = cursor = None
+    def _look(self, scanner: TftScanner, hud: HudReader) -> None:
+        choice = cursor = numbers = None
         try:
             window = foreground_window()
             if window is not None and window.pid in self._pids():
                 cursor = cursor_position()
                 choice = scanner.look(window.rect)
+                numbers = None if choice else hud.look(window.rect)
         except Exception:  # noqa: BLE001  截屏偶尔会失败，下次再看
             pass
-        self._looked.emit(choice, cursor)
+        self._looked.emit(choice, cursor, numbers)
 
     def _pids(self) -> list[int]:
         at, pids = self._game_pids
@@ -130,7 +140,7 @@ class TftRecorder(QObject):
             self._game_pids = (time.time(), pids)
         return pids
 
-    def _on_looked(self, choice: Choice | None, cursor: tuple[int, int] | None) -> None:
+    def _on_looked(self, choice: Choice | None, cursor: tuple[int, int] | None, numbers: Hud | None) -> None:
         self._busy = False
         now = time.time()
         if choice is not None:
@@ -141,6 +151,15 @@ class TftRecorder(QObject):
         if offer is not None:
             self.journal.put_offer(offer)
             self.changed.emit()
+        if numbers is not None:  # 每过一个回合存一次，这时还没打完，页面上没有这一局，不用刷新
+            self._keep(self.rounds.see(numbers.stage, numbers.gold, numbers.level, numbers.hp, now))
+        elif self._keep(self.rounds.miss(now)):
+            self.changed.emit()
+
+    def _keep(self, track: Track | None) -> bool:
+        if track is not None:
+            self.journal.put_track(track)
+        return track is not None
 
     # ------------------------------------------------------------------ 自己的战绩
     def read_history(self) -> None:
@@ -173,6 +192,7 @@ class TftRecorder(QObject):
 
     def clear(self) -> None:
         self.journal.clear()
+        self.rounds = RoundLog()
         self.changed.emit()
 
 
