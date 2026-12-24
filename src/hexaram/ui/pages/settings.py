@@ -26,6 +26,7 @@ from hexaram.config import BANDS
 from hexaram.ui.context import UiContext
 from hexaram.ui.modes import ARAM, MODE_NAMES, TFT
 from hexaram.ui.pages.base import Page
+from hexaram.ui.pages.settings_chat import ChatSettings
 from hexaram.ui.theme import ACCENTS, MODES
 from hexaram.ui.widgets.basic import Segmented, SwatchButton, Toggle, label, rule
 from hexaram.version import app_version, is_trial, version_text
@@ -40,7 +41,7 @@ ABOUT = (
     "统计数据来自 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用）；"
     "云顶统计来自 stats.tftsimulator.app（tftstats），已征得作者同意；"
     "标题字体是霞鹜文楷的子集（SIL OFL 1.1）；英雄、海克斯和装备图标归 Riot Games 所有。<br>"
-    "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入；除了你自己打开的「自动接受」，不会替你操作。"
+    "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入；除了你自己打开的「自动接受」和「快捷发话」，不会替你操作。"
     "第三方工具存在账号风险，请自行判断。"
     "本项目与腾讯、Riot Games 无关。"
 )
@@ -81,6 +82,7 @@ class SettingsPage(Page):
     profileChanged = Signal()  # 昵称、签名、主页、头像
     hudChanged = Signal()  # 选人面板、出装面板
     overlayToggled = Signal(bool)  # 三张卡下面的提示
+    adminRequested = Signal()  # 用管理员身份重新打开
 
     def __init__(self, ctx: UiContext) -> None:
         super().__init__(ctx, "设置")
@@ -92,7 +94,7 @@ class SettingsPage(Page):
         self.body.addSpacing(8)
         self.groups: dict[str, QWidget] = {}
         builders = {COMMON: (self._build_look, self._build_profile, self._build_mode, self._build_accept,
-                             self._build_update, self._build_about),
+                             self._build_chat, self._build_update, self._build_about),
                     ARAM: (self._build_data, self._build_recognition, self._build_ingame),
                     TFT: (self._build_tft,)}
         for key, _name in GROUPS:
@@ -265,6 +267,9 @@ class SettingsPage(Page):
         self._row(form, "自动接受", self._toggle("找到对局后直接接受", "auto_accept"))
         self._text(form, ACCEPT_RISK)
 
+    def _build_chat(self) -> None:
+        self.quick_chat = ChatSettings(self)
+
     def _build_about(self) -> None:
         self._text(self._section("关于"), ABOUT)
 
@@ -348,6 +353,8 @@ class SettingsPage(Page):
                                         self._choice(HUD_SIDES, "hud_champ_side", self.hudChanged.emit)), spacing=16)
         self._row(form, "出装面板", _in_row(self._choice(HUD_BUILD_MODES, "hud_build", self.hudChanged.emit),
                                         label(f"按 {self.s.hud_build_hotkey.upper()} 可以随时显示或隐藏", "faint")), spacing=12)
+        self._row(form, "加载界面", self._toggle("两边显示队友和对手的战绩，要先在「队友对手」页打开", "hud_loading",
+                                             self.hudChanged.emit))
         spin = QDoubleSpinBox()
         spin.setRange(0.0, 10.0)
         spin.setDecimals(1)

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from hexaram import MAYHEM_GAME_MODE
 from hexaram.engine import SelectionAdvice
-from hexaram.game.lcu import ChampSelectState
+from hexaram.game.lcu import ChampSelectState, Seat
 from hexaram.game.live import LiveState
 from hexaram.game.mode import MODE_LABELS, TFT, detect_mode
 from hexaram.geometry import Rect
@@ -34,6 +34,7 @@ class ClientSnapshot:
     phase: str | None = None
     queue_id: int | None = None
     champ_select: ChampSelectState | None = None
+    seats: tuple[Seat, ...] = ()  # 这一局里的其他人；打开了「查战绩」才读
     live: LiveState | None = None
     owned_champions: set[int] | None = None
     tft_open: bool = False  # 开着云顶的独立客户端（和英雄联盟客户端是两个程序）

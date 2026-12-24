@@ -52,6 +52,36 @@ def edge_text(card: CardAdvice) -> str:
     return f"{card.score.augment.rarity_label}多算 {card.edge_pp:.1f}%" if card.edge_pp >= 0.05 else ""
 
 
+# ---------------------------------------------------------------------- 队友和对手
+PLAYER_STATES = {"reading": "正在查", "private": "战绩不公开", "failed": "没查到", "hidden": "隐藏了名字",
+                 "nobody": "电脑，或者隐藏了名字"}
+
+
+def player_text(row) -> str:
+    """名字；不知道名字时写现在是什么情况。"""
+    return row.name or PLAYER_STATES.get(row.state) or "没有名字"
+
+
+def record_text(row, short: bool = False) -> str:
+    """「海斗 14 局 9 胜」。没有战绩时写原因；名字那里已经写了的不重复。"""
+    if row.state != "done":
+        return PLAYER_STATES[row.state] if row.name else ""
+    f = row.form
+    if f is None:
+        return "最近没有对局"
+    mode = "海斗" if f.mayhem else "其他模式" if short else "没打海斗，其他模式"
+    return f"{mode} {f.games} 局 {f.wins} 胜"
+
+
+def kda_text(form) -> str:
+    return "场均 " + " / ".join(f"{v:.1f}" for v in form.kda)
+
+
+def champion_record_text(form, hero: str) -> str:
+    """「用寒冰 3 局 2 胜」；最近没用过这个英雄、还不知道用什么英雄时为空。"""
+    return f"用{hero} {form.on_games} 局 {form.on_wins} 胜" if hero and form.on_games else ""
+
+
 # ---------------------------------------------------------------------- 云顶
 def gain_text(gain: float) -> str:
     """比平均好多少名。差不到 0.01 名就不写正负号，免得出现「-0.00」。"""

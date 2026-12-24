@@ -35,12 +35,14 @@ def cramped(root, theme, where: str) -> list[str]:
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
     from hexaram.ui.widgets.aram.augments import RankList
+    from hexaram.ui.widgets.aram.players import PlayerList, PlayerTable
     from hexaram.ui.widgets.aram.record import RecordList
     from hexaram.ui.widgets.basic import ElidedLabel
     from hexaram.ui.widgets.gear import GearRow
     from hexaram.ui.widgets.tft.comps import CompRow
     from hexaram.ui.widgets.tft.items import ITEM_COLUMNS, StrengthRow
     from hexaram.ui.widgets.tft.table import GroupLabel, PAD
+    from hexaram.ui.wording import champion_record_text, kda_text, record_text
 
     out = []
     for area in root.findChildren(QScrollArea):
@@ -74,6 +76,16 @@ def cramped(root, theme, where: str) -> list[str]:
         if mine.isVisible():
             for line in mine.lines:
                 tight("战绩里的名字", line.name, "ui", 14, mine.name_width() - 6)
+    for people in root.findChildren(PlayerList):  # 名字太长可以省略，战绩不行
+        if people.isVisible():
+            for line in people.lines:
+                tight("战绩", record_text(line.row, short=True), "ui", 12, people.record_room())
+    for people in root.findChildren(PlayerTable):
+        if people.isVisible():
+            for line in [x for x in people.lines if x.row.form is not None]:
+                room = people.width() - people.LEFT
+                tight("场均", kda_text(line.row.form), "ui", 12, room - people.MARKS_W)
+                tight("英雄战绩", champion_record_text(line.row.form, line.hero), "ui", 12, room)
     for row in root.findChildren(CompRow):
         if row.isVisible():
             tight("阵容名", row.info.title, "kai", 18, row.NAME_W - 14)
@@ -107,6 +119,28 @@ def made_up_games(ds, n: int = 96) -> list:
     return [MyGame(str(i), float(i), dice.choices(heroes, range(18, 0, -1))[0],
                    tuple(dict.fromkeys(dice.choices(pool, range(41, 0, -1), k=4))), dice.random() < 0.55)
             for i in range(1, n + 1)]
+
+
+def made_up_players(ds) -> tuple[tuple, dict]:
+    """编一局的队友和对手：各种情况都有，名字有长有短。"""
+    import random
+
+    from hexaram.data.players import Played
+    from hexaram.game.lcu import Seat
+    from hexaram.services.players import DONE, FAILED, PRIVATE, READING, Found
+
+    dice = random.Random(11)
+    heroes = [max(ds.champions.values(), key=lambda c: len(c.name)).id, *dice.sample(sorted(ds.champions), 8)]
+    names = ["今晚一定早睡", "雪人别冲了我害怕冲不动了", "小明", "嚎哭深渊老住户", "WWWWWWWWWWWWWWWW", "上单教父", "路人甲", "", "丢雪球的"]
+    states = [DONE, DONE, PRIVATE, DONE, DONE, DONE, FAILED, READING, DONE]
+    seats, found = [], {}
+    for i, (hero, name, state) in enumerate(zip(heroes, names, states)):
+        games = tuple(Played(dice.choice((hero, *heroes)), dice.random() < 0.52, dice.randint(2, 28), dice.randint(3, 18),
+                             dice.randint(8, 48), i != 3 and dice.random() < 0.8) for _ in range(20)) if state == DONE else ()
+        found[f"p{i}"] = Found(state, name, games)
+        seats.append(Seat(f"p{i}", hero, i < 4))
+    seats[7] = Seat("", heroes[7], False, True)
+    return tuple(seats), found
 
 
 def overlay_shot(overlay, layout, window, path: Path) -> None:
@@ -160,6 +194,7 @@ def main() -> int:
     from hexaram.geometry import Box, Rect
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
+    from hexaram.services.quick_chat import NEED_ADMIN
     from hexaram.system.windows import WindowInfo
     from hexaram.ui import window as mw
     from hexaram.ui.icons import IconCache
@@ -255,10 +290,25 @@ def main() -> int:
         w.augments.refresh_owned()
         shot("4-augments", 1)
         shot("5-build", 2)
+        shot("5-players-off", mw.PLAYERS)
+        c.settings.lookup_players = True
+        w.players.toggle.setChecked(True)
+        shot("5-players-waiting", mw.PLAYERS)
+        seats, c.players._found = made_up_players(ds)
+        c.players.seats = seats[:4]
+        c.players.changed.emit()
+        shot("5-players-select", mw.PLAYERS)
+        c.players.seats = seats
+        c.players.changed.emit()
+        shot("5-players", mw.PLAYERS)
         shot("5-record-empty", mw.RECORD)
         c.record.store.games = made_up_games(ds)
         c.record.changed.emit()
         shot("5-record", mw.RECORD)
+        w.settings_page.quick_chat.toggle.setChecked(True)
+        w.settings_page.show_group("common")
+        shot("6-settings-chat", mw.SETTINGS)
+        w.settings_page.quick_chat.toggle.setChecked(False)
         for key in w.settings_page.groups:
             w.settings_page.show_group(key)
             shot(f"6-settings-{key}", mw.SETTINGS)
@@ -296,13 +346,21 @@ def main() -> int:
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
-            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build)):
+            hud.chat.set_content(c.chat.lines, "")
+            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build),
+                                ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
+                                ("hud-loading-narrow", hud.loading[1]), ("hud-chat", hud.chat), ("hud-chat-admin", hud.chat)):
+                if name == "hud-chat-admin":
+                    hud.chat.set_content([], NEED_ADMIN)
+                if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子
+                    panel.WIDTH = 200 if name.endswith("narrow") else 300
+                    panel.setFixedWidth(panel.WIDTH)
                 if name == "hud-build-start":
                     hud.build.set_first(["考尔菲德的战锤", "荧尘"])
-                panel.adjustSize()
+                panel.resize(panel.fitted())
                 panel.show()
-                problems.extend(cramped(panel, theme, name))
                 settle()
+                problems.extend(cramped(panel, theme, name))
                 size = panel.size()
                 img = QImage(size.width() + 40, size.height() + 40, QImage.Format_RGB32)
                 img.fill(QColor("#35506B"))

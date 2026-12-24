@@ -8,9 +8,10 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Collection, Iterable
+from typing import Collection, Iterable
 
-from hexaram import MAYHEM_GAME_MODE, MAYHEM_QUEUE_IDS
+from hexaram import MAYHEM_QUEUE_IDS
+from hexaram.data.match_history import finished, history_rows, is_mayhem, started, whole
 
 SCHEMA = 1
 MAX_GAMES = 2000
@@ -29,53 +30,14 @@ class MyGame:
 
 
 # ---------------------------------------------------------------------- 客户端给的原文
-def _int(value: Any) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError, OverflowError):
-        return 0
-
-
-def _dicts(value: Any) -> list[dict]:
-    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
-
-
-def history_rows(payload: Any) -> list[dict]:
-    """战绩接口的原文 → 一局一条，什么模式都有。"""
-    games = payload.get("games") if isinstance(payload, dict) else None
-    return [g for g in _dicts(games.get("games") if isinstance(games, dict) else games) if _int(g.get("gameId")) > 0]
-
-
-def started(row: dict) -> float:
-    """什么时候开始的，秒。"""
-    return _int(row.get("gameCreation")) / 1000
-
-
-def is_mayhem(row: dict, queues: Iterable[int] = MAYHEM_QUEUE_IDS) -> bool:
-    return row.get("gameMode") == MAYHEM_GAME_MODE or row.get("queueId") in set(queues)
-
-
-def _me(row: dict, puuid: str) -> dict | None:
-    """这一局里的自己。战绩列表里通常只有自己一个人，单独查一局时十个人都在。"""
-    people = _dicts(row.get("participants"))
-    if len(people) == 1:
-        return people[0]
-    number = next((i.get("participantId") for i in _dicts(row.get("participantIdentities"))
-                   if isinstance(i.get("player"), dict) and i["player"].get("puuid") == puuid), None)
-    return next((p for p in people if number is not None and p.get("participantId") == number), None)
-
-
 def parse_game(row: dict, puuid: str) -> MyGame | None:
     """一局的原文 → 自己的那一份。重开的、中断的、看不懂的返回 None。"""
-    me = _me(row, puuid)
-    stats = me.get("stats") if me else None
-    if not isinstance(stats, dict) or not isinstance(stats.get("win"), bool) or _int(me.get("championId")) <= 0:
+    me = finished(row, puuid)
+    if me is None:
         return None
-    if stats.get("gameEndedInEarlySurrender") or str(row.get("endOfGameResult") or "").startswith("Abort"):
-        return None
-    held = (_int(stats.get(f"playerAugment{i}")) for i in range(1, SLOTS + 1))
-    return MyGame(str(_int(row.get("gameId"))), started(row), _int(me["championId"]),
-                  tuple(dict.fromkeys(a for a in held if a > 0)), stats["win"])
+    held = (whole(me["stats"].get(f"playerAugment{i}")) for i in range(1, SLOTS + 1))
+    return MyGame(str(whole(row.get("gameId"))), started(row), whole(me["championId"]),
+                  tuple(dict.fromkeys(a for a in held if a > 0)), me["stats"]["win"])
 
 
 def read_history(lcu, queues: Iterable[int] = MAYHEM_QUEUE_IDS, since: float = 0.0,
@@ -94,10 +56,10 @@ def read_history(lcu, queues: Iterable[int] = MAYHEM_QUEUE_IDS, since: float = 0
         payload = lcu.my_matches(puuid, page * PAGE, (page + 1) * PAGE - 1)
         if payload is None and page == 0:
             return None
-        rows = [r for r in history_rows(payload) if _int(r["gameId"]) not in met]
+        rows = [r for r in history_rows(payload) if whole(r["gameId"]) not in met]
         fresh = [r for r in rows if started(r) > since]
         for row in fresh:
-            number = _int(row["gameId"])
+            number = whole(row["gameId"])
             if is_mayhem(row, queues) and str(number) not in known:
                 game = parse_game(row, puuid)
                 if game is not None and not game.augments:  # 每局都有海克斯，没有就是列表里没带，单独查这一局
@@ -105,7 +67,7 @@ def read_history(lcu, queues: Iterable[int] = MAYHEM_QUEUE_IDS, since: float = 0
                 if game is not None:
                     games.append(game)
         newest = max([newest, *map(started, fresh)])
-        met |= {_int(r["gameId"]) for r in rows}
+        met |= {whole(r["gameId"]) for r in rows}
         if not rows or len(fresh) < len(rows):
             break
     return games, newest

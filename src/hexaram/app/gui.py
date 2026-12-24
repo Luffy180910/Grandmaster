@@ -6,6 +6,17 @@ import os
 import sys
 
 
+def reopen_as_admin(single) -> bool:
+    """用管理员身份再打开一个，返回打开了没有。先让出位置，玩家没同意就再占回来。"""
+    from hexaram.system.elevation import open_as_admin
+
+    single.release()
+    if open_as_admin():
+        return True
+    single.listen()
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         from PySide6.QtCore import QTimer
@@ -16,6 +27,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from hexaram.config import Settings
     from hexaram.services.controller import Controller
+    from hexaram.system.elevation import is_admin
     from hexaram.system.hotkey import GlobalHotkey
     from hexaram.system.single_instance import SingleInstance
     from hexaram.ui.ingame.hud import HudManager
@@ -32,6 +44,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0  # 已经开着一个，让它显示出来
 
     settings = Settings.load()
+    if settings.run_as_admin and sys.platform == "win32" and not is_admin() and reopen_as_admin(single):
+        return 0
     theme = Theme.create(settings.accent, settings.appearance)
     theme.apply(app)
     controller = Controller(settings)
@@ -57,6 +71,17 @@ def main(argv: list[str] | None = None) -> int:
         window.activateWindow()
 
     single.on_activate(bring_to_front)
+    install = True  # 退出时装下载好的新版本
+
+    def switch_to_admin() -> None:
+        nonlocal install
+        if reopen_as_admin(single):
+            install = False  # 新开的那个已经在跑了，这时换文件会撞上；它打开时 Velopack 会自己装
+            app.quit()
+        else:
+            window.statusBar().showMessage("没有换成管理员身份", 5000)
+
+    window.settings_page.adminRequested.connect(switch_to_admin)
 
     # 先把窗口显示出来，再读数据、连客户端，打开程序时不会干等
     window.show()
@@ -65,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     for hk in hotkeys:
         hk.stop()
     hud.close()
-    controller.shutdown()  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
+    controller.shutdown(install)  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
     # 不等后台线程（例如卡在联网上的请求）结束，立刻退出。Velopack 要等本进程退出才开始安装，
     # 进程拖着不退的话，再次打开程序会和正在进行的安装撞在一起
     for stream in (sys.stdout, sys.stderr):

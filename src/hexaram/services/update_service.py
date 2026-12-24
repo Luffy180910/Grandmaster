@@ -56,10 +56,10 @@ class UpdateService(QObject):
             self._set_state({"state": "idle", "text": f"已是最新版本（{ago}确认过）", "update": None})
             self._wait((CHECK_HOURS - hours) * 60)
 
-    def stop(self) -> None:
+    def stop(self, install: bool = True) -> None:
         """程序退出：已经下载好但还没安装的更新，退出后静默安装，下次打开就是新版本。"""
         self._timer.stop()
-        if self.state.get("state") == "ready" and self.updater is not None:
+        if install and self.state.get("state") == "ready" and self.updater is not None:
             try:
                 self.updater.apply_on_exit(self.state["update"])
             except Exception:  # noqa: BLE001

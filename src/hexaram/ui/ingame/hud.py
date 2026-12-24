@@ -1,52 +1,41 @@
 """叠在客户端和游戏画面上的悬浮面板，不用切到助手窗口也能看到建议。
 
 - 选人面板：选人阶段放在客户端窗口外面，默认右边，不挡客户端；屏幕上放不下时才往里挪。
-  显示当前英雄、替补席和队友的胜率对比。
+  显示当前英雄、替补席和队友的胜率对比；打开了「查战绩」时，下面再列四个队友最近的战绩。
+- 加载界面：两边各一块，队友和对面最近的战绩（:mod:`hexaram.ui.ingame.loading`），进了游戏就消失。
 - 出装面板：局内贴在游戏画面左侧，默认在能买装备的时候（开局、阵亡）显示，也可以用热键常驻。
   正在选海克斯时让开，选完再出来。
+- 短语面板：按住快捷发话的键时才出来（:mod:`hexaram.ui.ingame.chat`）。
 - 选海克斯的提示由 :mod:`hexaram.ui.ingame.overlay` 画在每张卡底部。
 
-都只在目标窗口处于最前面时显示，切到别的程序会自动隐藏；打别的模式时也不显示，数据对不上。
+都只在目标窗口处于最前面时显示，切到别的程序会自动隐藏；打别的模式时也不显示，数据对不上（发话不用数据，都能用）。
 """
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QSize, QTimer, Signal
-from PySide6.QtGui import QPainter, QPainterPath
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from hexaram.engine import ChampSelectAdvice
 from hexaram.engine.items import BuildAdvice, first_buys
 from hexaram.geometry import Rect
 from hexaram.services.models import IN_GAME_PHASES
+from hexaram.system.chat_keys import GAME
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo, window_info
 from hexaram.ui.icons import IconCache
-from hexaram.ui.ingame.passthrough import PassthroughWindow, locate
-from hexaram.ui.theme import Theme, hex_path
+from hexaram.ui.ingame.chat import ChatHud
+from hexaram.ui.ingame.loading import LoadingHud
+from hexaram.ui.ingame.panel import GAP, HudPanel, beside_rect, inside_rect
+from hexaram.ui.ingame.passthrough import locate
+from hexaram.ui.theme import Theme
 from hexaram.ui.widgets.aram.builds import BuildStrip
 from hexaram.ui.widgets.aram.champions import ChampionBars
+from hexaram.ui.widgets.aram.players import PlayerLine, PlayerList
 from hexaram.ui.wording import reroll_text
 
-
-GAP = 8  # 选人面板和客户端隔开多少
-
-
-# ====================================================================== 纯逻辑（便于测试）
-def inside_rect(window: QRect, size: QSize, top_frac: float, margin: int) -> QRect:
-    """贴在窗口里面的左侧，不超出窗口底部。"""
-    y = min(window.top() + int(window.height() * top_frac), window.top() + window.height() - size.height() - margin)
-    return QRect(QPoint(window.left() + margin, max(window.top(), y)), size)
-
-
-def beside_rect(window: QRect, screen: QRect, size: QSize, side: str, top_frac: float, gap: int) -> QRect:
-    """放在窗口外面的一侧。旁边放不下时往窗口里挪，刚好不超出屏幕，挡住的最少。"""
-    x = window.left() + window.width() + gap if side == "right" else window.left() - gap - size.width()
-    x = max(screen.left(), min(x, screen.left() + screen.width() - size.width()))
-    y = window.top() + int(window.height() * top_frac)
-    y = max(screen.top(), min(y, screen.top() + screen.height() - size.height()))
-    return QRect(QPoint(x, y), size)
+LOADING_MAX_S = 240  # 加载再慢也不会超过这么久。读不到游戏里的状态时，靠它保证面板不会一直留在画面上
 
 
 @dataclass(frozen=True)
@@ -62,6 +51,7 @@ class HudState:
     choosing: bool = False  # 屏幕上正摆着几张海克斯
     closed: bool = False  # 用热键收起来了
     ours: bool = True  # 是海克斯大乱斗，或者说不准是什么模式
+    loading: bool = False  # 在加载界面，游戏还没开始
 
 
 def champ_hud_visible(enabled: bool, s: HudState) -> bool:
@@ -78,46 +68,8 @@ def build_hud_visible(mode: str, s: HudState) -> bool:
     return mode == "always" or s.pinned or ((s.is_dead or s.opening) and not s.choosing)
 
 
-# ====================================================================== 面板基类
-class HudPanel(PassthroughWindow):
-    WIDTH = 320
-
-    def __init__(self, theme: Theme) -> None:
-        super().__init__()
-        self.theme = theme  # 由 HudManager 传入，始终是深色
-        self.setFixedWidth(self.WIDTH)
-        self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(16, 12, 16, 12)
-        self.lay.setSpacing(6)
-
-        head = QHBoxLayout()
-        head.setSpacing(8)
-        self.title = self._label(16, "chalk", kai=True, wrap=False)
-        head.addSpacing(16)  # 留给左上角的小六边形
-        head.addWidget(self.title, 1)
-        self.lay.addLayout(head)
-
-    def _label(self, px: int = 12, color: str = "fog", kai: bool = False, wrap: bool = True) -> QLabel:
-        lb = QLabel()
-        lb.setFont(self.theme.font("kai" if kai else "ui", px))
-        lb.setWordWrap(wrap)
-        lb.setStyleSheet(f"color: {getattr(self.theme.palette, color)};")
-        return lb
-
-    def fitted(self) -> QSize:
-        self.adjustSize()
-        return QSize(self.WIDTH, self.sizeHint().height())
-
-    def paintEvent(self, event) -> None:  # noqa: N802
-        t = self.theme
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        path = QPainterPath()
-        path.addRoundedRect(r, 12, 12)
-        p.fillPath(path, t.soft("deck", 240))
-        p.fillPath(hex_path(QPointF(22, 12 + self.title.height() / 2), 5), t.color("accent"))
-        p.end()
+def loading_hud_visible(enabled: bool, s: HudState) -> bool:
+    return bool(enabled and s.ours and s.loading and s.game and s.game.foreground)
 
 
 # ====================================================================== 选人面板
@@ -130,9 +82,12 @@ class ChampSelectHud(HudPanel):
         self.verdict = self._label(15, "brass", kai=True)
         self.bars = ChampionBars(theme, icons, compact=True)
         self.note = self._label(11, "fog")
-        self.lay.addWidget(self.verdict)
-        self.lay.addWidget(self.bars)
-        self.lay.addWidget(self.note)
+        self.mates_title = self._label(13, "chalk", kai=True, wrap=False)
+        self.mates_title.setText("队友最近的战绩")
+        self.mates = PlayerList(theme, icons)
+        for w in (self.verdict, self.bars, self.note, self.mates_title, self.mates):
+            self.lay.addWidget(w)
+        self.set_mates([])
 
     def set_advice(self, advice: ChampSelectAdvice | None) -> bool:
         if advice is None or advice.current is None:
@@ -148,6 +103,11 @@ class ChampSelectHud(HudPanel):
             self.note.hide()
         self.adjustSize()
         return True
+
+    def set_mates(self, lines: list[PlayerLine]) -> None:
+        self.mates.set_lines(lines)
+        for w in (self.mates_title, self.mates):
+            w.setHidden(not lines)
 
     def place(self, client: Rect, side: str) -> None:
         window, screen = locate(client)
@@ -210,7 +170,7 @@ class BuildHud(HudPanel):
 
 # ====================================================================== 调度
 class HudManager(QObject):
-    """根据游戏阶段、窗口位置和设置，决定两个面板显示在哪、是否显示。"""
+    """根据游戏阶段、窗口位置和设置，决定几个面板显示在哪、是否显示。"""
 
     toggleRequested = Signal()  # 热键线程发出，显示或收起出装面板
 
@@ -222,12 +182,17 @@ class HudManager(QObject):
         self.window_finder = window_finder
         self.champ = ChampSelectHud(theme, icons)
         self.build = BuildHud(theme, icons, self.s.hud_build_hotkey)
+        self.loading = tuple(LoadingHud(theme, icons, right) for right in (False, True))
+        self.chat = ChatHud(theme)
+        self._game_since: float | None = None  # 什么时候进的游戏（加载界面）
         self._has_champ = False
         self._has_build = False
         self._advice: BuildAdvice | None = None
         self.pinned = self.closed = False
         controller.champSelectChanged.connect(self._on_champ)
         controller.buildChanged.connect(self._on_build)
+        controller.players.changed.connect(self._on_players)
+        controller.chat.changed.connect(self._on_chat)
         controller.clientChanged.connect(lambda _snap: self.refresh())  # 阶段、阵亡状态变化时立即刷新
         controller.selectionChanged.connect(lambda _view: self.refresh())  # 选海克斯时马上让开
         self.toggleRequested.connect(self.toggle_build)
@@ -246,6 +211,28 @@ class HudManager(QObject):
         self._advice = advice
         self.refresh()
 
+    def _on_players(self) -> None:
+        ds, sides = self.c.dataset, []
+        for ally in (True, False):
+            sides.append([PlayerLine(r, ds.champion_name(r.champion) if ds and r.champion else "")
+                          for r in self.c.players.rows(ally)])
+        self.champ.set_mates(sides[0])
+        for panel, lines in zip(self.loading, sides):
+            panel.set_lines(lines)
+        self.refresh()
+
+    def _on_chat(self) -> None:
+        """按下就要马上出来，不等定时刷新。"""
+        chat = self.c.chat
+        window = self.window_finder(GAME_WINDOW_CLASS if chat.where == GAME else CLIENT_WINDOW_CLASS) if chat.where else None
+        if window is None:
+            self.chat.hide()
+            return
+        self.chat.set_content([] if chat.blocked else chat.lines, chat.note)
+        self.chat.place(locate(window.rect)[0], self.build.geometry() if self.build.isVisible() else None)
+        self.chat.show()
+        self.chat.update()
+
     def toggle_build(self) -> None:
         """看得见就收起来，看不见就叫出来。"""
         self.closed = self.build.isVisible()
@@ -259,6 +246,16 @@ class HudManager(QObject):
             return []
         first = advice.destiny[0].item_id if advice.destiny else advice.full_build[0].item_id
         return [ds.item_name(i) for i in first_buys(ds, first, live.gold, live.item_ids)]
+
+    def _loading(self) -> bool:
+        """在加载界面：已经进了游戏，但游戏里的接口还没有回应。"""
+        snap = self.c.snapshot
+        if snap.phase not in ("GameStart", "InProgress"):
+            self._game_since = None
+            return False
+        if self._game_since is None:
+            self._game_since = time.monotonic()
+        return snap.live is None and time.monotonic() - self._game_since < LOADING_MAX_S
 
     def state(self) -> HudState:
         snap = self.c.snapshot
@@ -275,6 +272,7 @@ class HudManager(QObject):
             choosing=offered is not None and offered.window is not None,
             closed=self.closed,
             ours=snap.is_mayhem(self.s.queue_ids) or bool(select and select.bench_enabled),
+            loading=self._loading(),
         )
 
     def refresh(self) -> None:
@@ -294,13 +292,19 @@ class HudManager(QObject):
             self.build.update()
         else:
             self.build.hide()
+        loading = loading_hud_visible(self.s.hud_loading, st)
+        for panel in self.loading:
+            panel.setVisible(loading and panel.place(st.game.rect))
+
+    def panels(self) -> tuple[HudPanel, ...]:
+        return (self.champ, self.build, *self.loading, self.chat)
 
     def set_accent(self, accent: str) -> None:
         self.theme.set_look(accent, "dark")
-        for w in (self.champ, self.build):
+        for w in self.panels():
             w.update()
 
     def close(self) -> None:
         self.timer.stop()
-        for w in (self.champ, self.build):
+        for w in self.panels():
             w.close()

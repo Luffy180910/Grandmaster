@@ -21,6 +21,19 @@ _OLD_PROFILE_DEFAULTS = {
     4: {"appearance": "dark"},  # 0.10 默认深色，0.11 起默认浅色
 }
 
+# 快捷发话自带的短语。国服有屏蔽词，会拦下来甚至禁言，所以只写平常打配合的话
+CHAT_LINES = (
+    "等一下，人齐了再开",
+    "我有大招，可以开",
+    "我大招没好，先别开",
+    "先退，守塔",
+    "先推塔，别追",
+    "先打前排",
+    "先打后排",
+    "打得好",
+    "谢谢",
+)
+
 BANDS = {
     "all": "全体",
     "casual": "娱乐",
@@ -72,6 +85,11 @@ class Settings:
     tft_queue_ids: list[int] = field(default_factory=lambda: list(TFT_QUEUE_IDS))
     extra_lockfile_dirs: list[str] = field(default_factory=list)
     auto_accept: bool = False  # 找到对局后直接接受。会替玩家操作客户端，要自己打开
+    lookup_players: bool = False  # 查这一局的队友和对手最近的战绩。查的是别人，要自己打开
+    quick_chat: bool = False  # 按住一个键、再按数字，替玩家把短语打进聊天框。会模拟按键，要自己打开
+    chat_key: str = "~"  # 按住哪个键
+    chat_lines: list[str] = field(default_factory=lambda: list(CHAT_LINES))  # 最多九句
+    run_as_admin: bool = False  # 打开程序时换成管理员身份（Windows 每次都会问），快捷发话要用
 
     # 云顶
     mode: str = "aram"  # 打开时显示哪个模式：aram | tft
@@ -84,6 +102,7 @@ class Settings:
     overlay_offset_y: int = 36
     hud_champ_select: bool = True  # 选人时在客户端旁边显示胜率面板
     hud_champ_side: str = "right"  # right | left
+    hud_loading: bool = True  # 加载界面两边显示队友和对手的战绩，要先打开 lookup_players
     hud_build: str = "dead"  # 局内出装面板：dead（开局和阵亡时显示）| always | off
     hud_build_hotkey: str = "ctrl+alt+b"
 
