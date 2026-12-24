@@ -33,6 +33,7 @@ class Found:
     state: str = READING
     name: str = ""
     games: tuple[Played, ...] = ()
+    why: str = ""  # 没查到的原因
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,11 @@ class PlayerLookup(QObject):
                 out.append(PlayerRow(seat.champion, found.state, found.name, form(found.games, seat.champion)))
         return out
 
+    @property
+    def problem(self) -> str:
+        """有人没查到时，写给玩家看的原因；都查到了时为空。"""
+        return next((f.why for f in self._found.values() if f.state == FAILED and f.why), "")
+
     # ------------------------------------------------------------------ 什么时候查
     def _on_client(self, snap: ClientSnapshot, prev: ClientSnapshot) -> None:
         if not self.settings.lookup_players or snap.phase in KEEP_PHASES:
@@ -111,8 +117,8 @@ class PlayerLookup(QObject):
 
     def _ask(self, puuid: str, waits: tuple[float, ...]) -> None:
         creds = self.game.credentials
-        if creds is None:  # 客户端刚好断开了
-            self._on_done(self._round, puuid, Found(FAILED), waits)
+        if creds is None:
+            self._on_done(self._round, puuid, Found(FAILED, why="客户端刚好断开了"), waits)
         else:
             self.workers.net.submit(self._read, creds, self._round, puuid, waits)
 
@@ -122,8 +128,8 @@ class PlayerLookup(QObject):
         if number == self._round:  # 排队的时候可能已经换了一局
             try:
                 found = look_up(LcuClient(creds, timeout=10.0), puuid, self.settings.queue_ids)
-            except Exception:  # noqa: BLE001  客户端刚好关了、太久没回应
-                pass
+            except Exception as exc:  # noqa: BLE001  客户端刚好关了、太久没回应
+                found = Found(FAILED, why=f"客户端没有回应（{exc.__class__.__name__}）")
         self._done.emit(number, puuid, found, waits)
 
     def _on_done(self, number: int, puuid: str, found: Found, waits: tuple[float, ...]) -> None:
@@ -144,9 +150,11 @@ def look_up(lcu: LcuClient, puuid: str, queues: list[int]) -> Found:
     """查一个人：先看他公不公开，公开的才读战绩。"""
     who = lcu.summoner(puuid)
     if who is None:
-        return Found(FAILED)
+        return Found(FAILED, why=f"客户端没有给名字（{lcu.status}）")
     name = str(who.get("gameName") or who.get("displayName") or "")
     if who.get("privacy") == "PRIVATE":
         return Found(PRIVATE, name)
     payload = lcu.recent_matches(puuid)
-    return Found(FAILED, name) if payload is None else Found(DONE, name, recent_games(payload, puuid, queues))
+    if payload is None:
+        return Found(FAILED, name, why=f"客户端没有给战绩（{lcu.status}）")
+    return Found(DONE, name, recent_games(payload, puuid, queues))

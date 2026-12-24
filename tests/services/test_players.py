@@ -195,10 +195,21 @@ def test_tries_again_then_says_so(rig):
     rig.phase("ChampSelect")
     assert wait_for(lambda: states(rig, True) == ["failed", "failed", "done", "done"])
     assert asked(rig).count("a1") == 1 + len(mod.RETRY_S) and asked(rig, SUMMONER).count("a2") == 1 + len(mod.RETRY_S)
-    assert rig.rows(True)[0].form is None
+    assert rig.rows(True)[0].form is None and rig.problem == "客户端没有给战绩（404）"
     routes[f"{MATCHES}a1/matches"], routes[SUMMONER + "a2"] = good, summoner  # 换到加载界面不会把查过的再查一遍
     rig.phase("GameStart")
     assert wait_for(lambda: states(rig, False) == ["done"] * 5) and states(rig, True)[0] == "failed"
+
+
+def test_says_why_when_the_client_is_gone(rig, monkeypatch):
+    def gone(*_args):
+        raise ConnectionError("关了")
+
+    monkeypatch.setattr(mod, "look_up", gone)
+    rig.phase("ChampSelect")
+    assert wait_for(lambda: states(rig, True) == ["failed"] * 4) and rig.problem == "客户端没有回应（ConnectionError）"
+    rig.phase("Lobby")
+    assert rig.problem == ""
 
 
 def test_answer_on_the_second_try_counts(rig):

@@ -153,6 +153,8 @@ def test_only_listens_in_champ_select_and_in_game(rig):
         assert keys.places == places, phase
     rig.game.apply(ClientSnapshot(live=live))  # 客户端关掉了，游戏还在
     assert keys.places == {GAME}
+    rig.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=1100))  # 云顶局中不放面板
+    assert keys.places == set()
 
 
 def test_switching_it_and_changing_the_key(rig):

@@ -10,7 +10,7 @@ from hexaram.game.lcu import ChampSelectState, Seat  # noqa: E402
 from hexaram.game.live import LiveState  # noqa: E402
 from hexaram.geometry import Rect  # noqa: E402
 from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.services.players import DONE, PRIVATE, READING, Found  # noqa: E402
+from hexaram.services.players import DONE, FAILED, PRIVATE, READING, Found  # noqa: E402
 from hexaram.system.windows import WindowInfo  # noqa: E402
 
 LIVE = LiveState("KIWI", 5.0, "强英雄", "", 3, (), False)
@@ -104,7 +104,10 @@ def test_page_without_any_mayhem_games(app):
     app.sit(SEATS[:2], {"p0": found(READING, ""), "p1": Found(DONE, "某人", played(3, 3, mayhem=False))})
     assert page.verdict.text() == "正在查"
     app.sit(SEATS[:2], {"p0": found(PRIVATE), "p1": Found(DONE, "某人", played(3, 3, mayhem=False))})
-    assert page.verdict.text() == "查到的人最近都没打过海斗"
+    assert page.verdict.text() == "查到的人最近都没打过海斗" and page.why.isHidden()
+    app.sit(SEATS[:2], {"p0": found(PRIVATE), "p1": Found(FAILED, "某人", why="客户端没有给战绩（404）")})
+    assert page.verdict.text() == "这几个人的战绩都看不到"
+    assert page.why.text() == "有人没查到：客户端没有给战绩（404），试了三次。" and not page.why.isHidden()
     page.grab()
 
 
@@ -119,6 +122,14 @@ def test_champ_panel_lists_teammates(app):
     champ.grab()
     app.players.forget()
     assert champ.mates.isHidden() and champ.height() == small
+
+
+def test_nothing_to_show_when_everyone_is_hidden(app):
+    app.go("ChampSelect")
+    app.sit((Seat("", 1, True, True), Seat("", 2, True, True)))
+    assert app.hud.champ.mates.isHidden() and len(app.window.players.mates.lines) == 2  # 页面里还是写明
+    app.sit((Seat("", 1, True, True), Seat("p1", 2, True)))
+    assert len(app.hud.champ.mates.lines) == 2  # 有一个看得到，就都列出来
 
 
 # ---------------------------------------------------------------------- 加载界面

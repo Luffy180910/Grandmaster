@@ -22,6 +22,7 @@ from hexaram.engine import ChampSelectAdvice
 from hexaram.engine.items import BuildAdvice, first_buys
 from hexaram.geometry import Rect
 from hexaram.services.models import IN_GAME_PHASES
+from hexaram.services.players import HIDDEN, NOBODY
 from hexaram.system.chat_keys import GAME
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo, window_info
 from hexaram.ui.icons import IconCache
@@ -214,8 +215,10 @@ class HudManager(QObject):
     def _on_players(self) -> None:
         ds, sides = self.c.dataset, []
         for ally in (True, False):
-            sides.append([PlayerLine(r, ds.champion_name(r.champion) if ds and r.champion else "")
-                          for r in self.c.players.rows(ally)])
+            rows = self.c.players.rows(ally)
+            if all(r.state in (HIDDEN, NOBODY) for r in rows):
+                rows = []  # 全都藏了名字、全是电脑：没什么可看的，不占地方
+            sides.append([PlayerLine(r, ds.champion_name(r.champion) if ds and r.champion else "") for r in rows])
         self.champ.set_mates(sides[0])
         for panel, lines in zip(self.loading, sides):
             panel.set_lines(lines)

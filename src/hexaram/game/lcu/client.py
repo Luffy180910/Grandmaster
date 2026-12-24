@@ -24,6 +24,7 @@ class LcuClient:
     def __init__(self, creds: LcuCredentials, session=None, timeout: float = 2.5, ca_cert: str | None = None) -> None:
         self.creds = creds
         self.timeout = timeout
+        self.status = 0  # 上一次 GET 客户端回的状态码，没读到东西时用来说明原因
         if session is None:
             import requests
             import urllib3
@@ -42,6 +43,7 @@ class LcuClient:
     def get(self, path: str) -> Any | None:
         """GET 一个接口；404/未就绪返回 None，连接失败抛出异常。"""
         resp = self.session.get(self.creds.base_url + path, timeout=self.timeout)
+        self.status = resp.status_code
         if resp.status_code in (204, 404):
             return None
         if resp.status_code >= 400:

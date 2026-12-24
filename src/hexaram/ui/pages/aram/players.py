@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget
 
 from hexaram.engine.players import side
 from hexaram.services.models import ClientSnapshot
+from hexaram.services.players import DONE, READING
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.players import PlayerLine, PlayerTable
@@ -42,6 +43,8 @@ class PlayersPage(Page):
         for w in (self.mates, self.foes, self.later):
             row.addWidget(w, 1, Qt.AlignTop)
         self.body.addWidget(self.columns)
+        self.why = label("", "faint", wrap=True)
+        self.body.addWidget(self.why)
         self.note = self.add_note(NOTE)
         self.add_note(RISK)
         self.body.addStretch(1)
@@ -60,6 +63,9 @@ class PlayersPage(Page):
             w.setVisible(bool(mates or foes))
         self.foes.setVisible(bool(foes))
         self.later.setVisible(not foes)
+        problem = self.c.players.problem
+        self.why.setText(f"有人没查到：{problem}，试了三次。")
+        self.why.setVisible(bool(problem))
         self._connected = self.c.snapshot.lcu_connected
         if not self.ctx.settings.lookup_players:
             self.verdict.set_placeholder(OFF, WHAT)
@@ -78,8 +84,13 @@ class PlayersPage(Page):
         """两边的海斗胜率。人还没查完时先按查到的算。"""
         mine, theirs = (side(r.form for r in self.c.players.rows(ally)) for ally in (True, False))
         if mine is None and theirs is None:
-            busy = any(r.state == "reading" for ally in (True, False) for r in self.c.players.rows(ally))
-            self.verdict.set_placeholder("正在查" if busy else "查到的人最近都没打过海斗")
+            states = {r.state for ally in (True, False) for r in self.c.players.rows(ally)}
+            if READING in states:
+                self.verdict.set_placeholder("正在查")
+            elif DONE in states:
+                self.verdict.set_placeholder("查到的人最近都没打过海斗")
+            else:
+                self.verdict.set_placeholder("这几个人的战绩都看不到", "隐藏了名字、设成了不公开，或者没查到。")
             return
         parts = [(who, s) for who, s in (("队友", mine), ("对面", theirs)) if s is not None]
         fewest = min((s for _, s in parts), key=lambda s: s.games)

@@ -16,6 +16,7 @@ from PySide6.QtCore import QObject, Signal
 
 from hexaram.config import Settings
 from hexaram.game.lcu import LcuClient
+from hexaram.game.mode import TFT
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import ClientSnapshot
 from hexaram.services.workers import Workers
@@ -107,6 +108,9 @@ class QuickChat(QObject):
     # ------------------------------------------------------------------ 按键
     @staticmethod
     def _places(snap: ClientSnapshot) -> frozenset[str]:
+        """现在哪里可以用。云顶局中不放任何面板（AGENTS.md 第 3 节第 4 条），所以不能用。"""
+        if snap.mode == TFT:
+            return frozenset()
         if snap.phase == "ChampSelect":
             return frozenset({SELECT})
         return frozenset({GAME}) if snap.in_game else frozenset()
