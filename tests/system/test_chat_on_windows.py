@@ -122,67 +122,99 @@ def test_keys_go_back_when_it_is_not_needed(game, player, chat):
 
 
 PLAIN = r'''
-import ctypes, subprocess, sys, time
-from ctypes import wintypes
-
-if len(sys.argv) == 2:
-    # 先把自己降成普通程序的权限（测试机上什么都是管理员），再打开一个自己：窗口和键盘看的是程序启动时的权限
-    advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
-    class Label(ctypes.Structure):
-        _fields_ = [("sid", wintypes.LPVOID), ("attributes", wintypes.DWORD)]
-    kernel.GetCurrentProcess.restype = wintypes.HANDLE
-    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-    advapi.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.LPVOID)]
-    advapi.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
-    token, sid = wintypes.HANDLE(), wintypes.LPVOID()
-    advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0088, ctypes.byref(token))
-    advapi.ConvertStringSidToSidW("S-1-16-8192", ctypes.byref(sid))
-    label = Label(sid.value, 0x20)
-    done = advapi.SetTokenInformation(token, 25, ctypes.byref(label), ctypes.sizeof(label) + 12)
-    print("lowered", bool(done), ctypes.get_last_error(), flush=True)
-    raise SystemExit(subprocess.run([sys.executable, *sys.argv, "child"]).returncode)
+import sys, time
 
 sys.path.insert(0, sys.argv[1])
 from hexaram.system import typist
 from hexaram.system.chat_keys import HOLD, Win32Keys
+from hexaram.system.elevation import is_admin
+
 keys = Win32Keys()
 def say(*words):
     print(*words, flush=True)
+say("admin", is_admin())
 say("registered", keys.register(HOLD, 0xC0))
 end, got = time.time() + 5, []
 while time.time() < end and not got:
     got = keys.wait(0.05)
 say("pressed", got)
 say("front", keys.front_class())
-say("seen", keys.is_down(0xC0))
 say("sent", typist.Keyboard().send([(0x41, 0x1E, 0), (0x41, 0x1E, 2)]))
 say("done")
 '''
 
 
-def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
+@pytest.fixture()
+def as_plain_user(tmp_path):
+    """用普通身份运行一段代码，返回会不断变长的输出。"""
+    from hexaram.system.elevation import is_admin
+
+    if not is_admin():
+        pytest.skip("测试本身要用管理员身份运行，才分得出两种身份")
+    here, started = Path(__file__).parent, []
+
+    def run(code: str, *args: str) -> list[str]:
+        script, lines = tmp_path / "plain.py", []
+        script.write_text(code, encoding="utf-8")
+        program = subprocess.Popen(
+            [sys.executable, str(here / "as_plain_user.py"), str(script), str(here.parents[1] / "src"), *args],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        started.append(program)
+        threading.Thread(target=lambda: lines.extend(iter(program.stdout.readline, "")), daemon=True).start()
+        return lines
+
+    yield run
+    for program in started:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(program.pid)], capture_output=True)
+
+
+def test_a_plain_program_and_an_admin_window(game, player, as_plain_user):
     """普通身份的程序遇上管理员身份的窗口：登记热键不报错，但按了收不到，打的字也被悄悄丢掉。
 
     国服的游戏就是管理员身份的，所以设置里要写明：助手也要用管理员身份打开。
     """
-    script = tmp_path / "plain.py"
-    script.write_text(PLAIN, encoding="utf-8")
-    src = Path(__file__).resolve().parents[2] / "src"
-    program = subprocess.Popen([sys.executable, str(script), str(src)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-    lines: list[str] = []
-    threading.Thread(target=lambda: lines.extend(iter(program.stdout.readline, "")), daemon=True).start()
-    try:
-        assert game.pump(30.0, lambda: any(x.startswith("registered") for x in lines)), lines
-        assert game.come_to_front()
-        game.keys.clear()
-        player.press(TILDE, SCAN)
-        assert game.pump(20.0, lambda: "done\n" in lines), lines
-        game.pump(0.3)
-    finally:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(program.pid)], capture_output=True)
+    lines = as_plain_user(PLAIN)
+    assert game.pump(30.0, lambda: any(x.startswith("registered") for x in lines)), lines
+    assert game.come_to_front()
+    game.keys.clear()
+    player.press(TILDE, SCAN)
+    assert game.pump(20.0, lambda: "done\n" in lines), lines
+    game.pump(0.3)
     report = dict(x.strip().partition(" ")[::2] for x in lines)
-    print(report, game)
-    assert report["lowered"].startswith("True") and report["registered"] == "True", report
+    assert report["admin"] == "False" and report["registered"] == "True", report
     assert report["front"] == GAME_WINDOW_CLASS and report["pressed"] == "[]", report
     assert game.keys == [TILDE], report  # 玩家按的直接进了游戏；程序打的 A 没有进去
+
+
+SECOND = r'''
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from PySide6.QtCore import QCoreApplication
+from hexaram.system.elevation import is_admin
+from hexaram.system.single_instance import SingleInstance
+
+app = QCoreApplication([])
+print("admin", is_admin(), flush=True)
+print("running", SingleInstance(sys.argv[2]).already_running(3000), flush=True)
+print("done", flush=True)
+'''
+
+
+def test_a_plain_second_copy_finds_the_admin_one(qapp, as_plain_user):
+    """助手用管理员身份开着时，平常双击再开一次，要能叫到它，不能又开出一个。"""
+    import uuid
+
+    from tests.helpers import wait_for
+
+    from hexaram.system.single_instance import SingleInstance
+
+    name, called = f"hexaram-test-{uuid.uuid4().hex[:8]}", []
+    first = SingleInstance(name)
+    assert first.already_running() is False
+    first.on_activate(lambda: called.append(1))
+    lines = as_plain_user(SECOND, name)
+    assert wait_for(lambda: "done\n" in lines, timeout=40.0), lines
+    assert "admin False\n" in lines and "running True\n" in lines, lines
+    assert wait_for(lambda: bool(called))
+    first.release()
