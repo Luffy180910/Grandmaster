@@ -23,6 +23,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -258,15 +259,19 @@ def mirror(token: str, dry_run: bool = False) -> str:
     release_id = cnb.release(tag, title)
     have = cnb.sizes(release_id)
     with tempfile.TemporaryDirectory() as tmp:
-        for name, asset in files.items():
-            if have.get(name) == asset["size"]:
+        def copy(name: str) -> None:
+            size = files[name]["size"]
+            if have.get(name) == size:
                 log(f"{name} 上次已经传好")
-                continue
+                return
             path, started = Path(tmp, name), time.monotonic()
-            fetch(asset, path)
+            fetch(files[name], path)
             cnb.upload(release_id, name, path)
             path.unlink()
-            log(f"{name} 传好了（{asset['size'] / 1e6:.1f} MB，{time.monotonic() - started:.0f} 秒）")
+            log(f"{name} 传好了（{size / 1e6:.1f} MB，{time.monotonic() - started:.0f} 秒）")
+
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(copy, files))  # 有一个没传成就在这里报错，其他的照样传完，下次不用重传
         path = Path(tmp, FEED)
         path.write_bytes(feed)
         cnb.upload(release_id, FEED, path)

@@ -29,7 +29,7 @@ jobs:
       - name: 测正确率
         shell: bash
         run: |
-          git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+          bash tools/get_data.sh "$RUNNER_TEMP/aramhex-data"
           DIR=$(python -c 'import json,os; r=os.path.join(os.environ["RUNNER_TEMP"],"aramhex-data"); print(os.path.join(r, json.load(open(os.path.join(r,"latest.json"),encoding="utf-8-sig"))["path"]))')
           mkdir -p fonts # 两种开源粗体，笔画比雅黑更接近游戏里的卡名
           curl -fsSL -o fonts/NotoSansSC-Bold.otf https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/SC/NotoSansSC-Bold.otf

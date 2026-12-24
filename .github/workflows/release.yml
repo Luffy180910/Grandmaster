@@ -57,7 +57,7 @@ jobs:
       - name: 获取最新对局数据，确定版本号
         shell: bash
         run: |
-          git clone --depth 1 https://github.com/czgreat/aramhex-data.git "$RUNNER_TEMP/aramhex-data"
+          bash tools/get_data.sh "$RUNNER_TEMP/aramhex-data"
           # 云顶统计，作者同意放进安装包。拿不到就用上一个版本里的，不耽误大乱斗发新数据
           git clone --depth 1 https://github.com/carsonhu/tftstats-site.git "$RUNNER_TEMP/tftstats-site" || echo "::warning::没有拿到 tftstats 的数据"
           MM=$(python -c 'import tomllib; v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("."); print(".".join(v[:2]))')
@@ -67,14 +67,20 @@ jobs:
           echo "DATA_PATCH=${PATCH}" >> "$GITHUB_ENV"
           printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\nBUILT_AT = %s\n' "${MM}.${SEQ}" "${SEQ}" "$(date +%s)" > src/hexaram/_build.py
           echo "版本号 ${MM}.${SEQ}"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.dotnet/tools
+          key: vpk-${{ env.VPK_VERSION }}
       - name: 下载上一个版本
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # 两个用处：和它比着生成增量包；这次下载不到的图标和云顶资料从它里面拿
-          dotnet tool install -g vpk --version $env:VPK_VERSION
-          if ($LASTEXITCODE -ne 0) { throw "vpk 没装上" }
+          if (-not (Get-Command vpk -ErrorAction SilentlyContinue)) {
+            dotnet tool install -g vpk --version $env:VPK_VERSION
+            if ($LASTEXITCODE -ne 0) { throw "vpk 没装上" }
+          }
           foreach ($wait in 10, 30, 0) {
             vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases
             if ($LASTEXITCODE -eq 0) { break }
@@ -125,11 +131,6 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "vpk pack 失败" }
           }
           Get-ChildItem releases | ForEach-Object { "{0,-50} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) }
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main'
-        with:
-          name: HexAram-velopack
-          path: releases/*
       - name: 发布到 GitHub Releases
         if: github.ref == 'refs/heads/main'
         shell: pwsh
@@ -143,6 +144,12 @@ jobs:
             --tag "v$env:APP_VERSION" --targetCommitish $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw "vpk upload 失败" }
           gh release edit "v$env:APP_VERSION" --notes-file dist\release_notes.md
+      - uses: actions/upload-artifact@v4
+        if: failure() && github.ref == 'refs/heads/main' # 没发布成时留一份，方便查
+        with:
+          name: HexAram-velopack
+          path: releases/*
+          if-no-files-found: ignore
 
   china:
     # 每次都跑，不管这次有没有发新版本：上次没同步成的，第二天会自动补上。没同步成会报错，GitHub 会发邮件

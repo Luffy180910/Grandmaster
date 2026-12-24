@@ -91,8 +91,9 @@
 
 ```bash
 pip install -e ".[gui,dev]"
-QT_QPA_PLATFORM=offscreen pytest                     # 全部测试（界面测试用无窗口模式）
-HEXARAM_REAL_DATA=/path/to/aramhex-data pytest      # 加上真实数据的回归检查
+QT_QPA_PLATFORM=offscreen pytest -n logical          # 全部测试（界面测试用无窗口模式），几个一起跑
+bash tools/get_data.sh ../aramhex-data               # 下载最新一期真实数据，几秒就好，不用克隆整个仓库
+HEXARAM_REAL_DATA=../aramhex-data pytest             # 加上真实数据的回归检查
 
 hexaram champs --top 20
 hexaram augments 亚索 --rarity gold                  # 含分段对比
@@ -105,6 +106,7 @@ hexaram tft comps                                    # 云顶阵容排行；item
 
 - 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，两套外观、最小窗口（`--width 1080 --height 640`）都看一遍，「放不下的文字」要是 0 处。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。
 - `docs/` 里的截图对应 README，用不带 `--icons` 的渲染结果，界面有明显变化时一起更新。
+- 界面测试开的窗口，每个测试结束后由 `tests/ui/conftest.py` 真正删掉。只关不删会越积越多，每次换主题都要把它们全部重画：以前整套测试因此慢了两倍多，加了测试发现越跑越慢时先看这里。
 - 测试不要访问真实网络：控制器测试里关掉 `auto_update_data` 和 `auto_update_app`，或者注入假的 HTTP 会话。
 
 ### 界面约定
@@ -144,7 +146,7 @@ hexaram tft comps                                    # 云顶阵容排行；item
 - 发布以后，`release.yml` 的 `china` 任务把最新版本同步到 CNB。它每次都跑，上次没同步成的第二天会自动补上；没同步成会报错，GitHub 会给作者发邮件。
 - 每次发布要同时更新 `packaging/RELEASE_NOTES.md` 的「这一版的变化」。
 - **不要删除最新的几个 Release**，已安装的用户靠它们增量更新。当前会话不能删除 Release 和 tag，需要时请作者在 GitHub 网页上操作。
-- 打包时下不到的图标和云顶资料，用上一个版本安装包里的；加起来还缺一成以上才中止，多半是 CommunityDragon 或腾讯暂时连不上，重新运行即可。
+- 游戏版本没变时，图标直接用上一个版本安装包里的，不重新下载几百张。版本变了会重新下载，下不到的图标和云顶资料也用上一个版本的；加起来还缺一成以上才中止，多半是 CommunityDragon 或腾讯暂时连不上，重新运行即可。
 
 ### 增量包为什么会没有
 

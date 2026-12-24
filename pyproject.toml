@@ -40,6 +40,7 @@ rapidocr = [
 ]
 dev = [
     "pytest>=8",
+    "pytest-xdist>=3.6",
 ]
 
 [project.scripts]
