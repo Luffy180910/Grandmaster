@@ -46,7 +46,7 @@ SETTLE = (3, 10, 30, 60, 120)  # 设为最新版本以后，隔几秒看一次�
 # 核对时和软件（Velopack）发一样的请求，免得这里能下、软件却下不了
 SOFTWARE = {"User-Agent": "ureq/3"}
 QUERY = "?localVersion=0.1.0&id=HaidouAssistant&stagingId=mirror"
-README = f"""# 海斗助手：国内下载
+README = f"""# Grandmaster（原名海斗助手）：国内下载
 
 [下载安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Setup.exe)，
 或者 [免安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Portable.zip)（解压后运行 `HexAram.exe`）。装好以后会自动更新。
@@ -259,7 +259,7 @@ def ensure_main(token: str) -> None:
         Path(tmp, "README.md").write_text(README, encoding="utf-8")
         git("init", "-q", "-b", "main", cwd=tmp)
         git("add", "README.md", cwd=tmp)
-        git("-c", "user.name=hex-aram-assistant", "-c", "user.email=noreply@github.com",
+        git("-c", "user.name=Grandmaster", "-c", "user.email=noreply@github.com",
             "commit", "-q", "-m", "下载说明", cwd=tmp)
         git("push", "-q", CNB_GIT, "main", cwd=tmp)
     log("CNB 上的仓库是空的，已经放进下载说明")

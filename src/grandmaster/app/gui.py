@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
         from PySide6.QtCore import QTimer
         from PySide6.QtWidgets import QApplication, QMessageBox
     except ImportError:
-        print('缺少界面依赖，请运行：pip install "hex-aram-assistant[gui,winocr]"', file=sys.stderr)
+        print('缺少界面依赖，请运行：pip install "grandmaster[gui,winocr]"', file=sys.stderr)
         return 1
 
     from grandmaster.config import Settings
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     from grandmaster.ui.window import MainWindow
 
     app = QApplication(sys.argv if argv is None else argv)
-    app.setApplicationName("海斗助手")
+    app.setApplicationName("Grandmaster")
     app.setOrganizationName("HexAram")
 
     single = SingleInstance()

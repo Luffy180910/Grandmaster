@@ -26,7 +26,7 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w = MainWindow(c, overlay, theme)
     c.data.load(mini_dir)
     assert w.champion_bar.combo.count() == 3
-    assert w.windowTitle() == "Luffy 的海斗助手"
+    assert w.windowTitle() == "Luffy 的 Grandmaster"
     assert w.sidebar.nick_label.text() == "Luffy"
     assert w.sidebar.motto_label.text() == "lpl救世主-✌️神"
     assert w.sidebar.avatar.image_path == ""  # 默认字母徽记（不再自带头像图片）
@@ -76,7 +76,7 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     # 个人设置：昵称、主题色
     w.settings_page.ed_nick.setText("测试玩家")
     w.settings_page.set_profile("nickname", w.settings_page.ed_nick.text())
-    assert w.windowTitle() == "测试玩家 的海斗助手"
+    assert w.windowTitle() == "测试玩家 的 Grandmaster"
     from PySide6.QtGui import QImage
     pic = tmp_path / "me.jpg"
     img = QImage(32, 32, QImage.Format_RGB32)

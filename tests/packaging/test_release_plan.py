@@ -7,7 +7,7 @@ import pytest
 
 from tests.packaging.fakes import ROOT
 
-TEMPLATE = "## 海斗助手\n\n### 这一版的变化\n<!-- 这一版的变化 -->\n\n0.20 的变化：手写的。\n\n### 功能\n"
+TEMPLATE = "## Grandmaster\n\n### 这一版的变化\n<!-- 这一版的变化 -->\n\n0.20 的变化：手写的。\n\n### 功能\n"
 
 
 @pytest.fixture

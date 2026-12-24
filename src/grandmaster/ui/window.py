@@ -243,7 +243,7 @@ class MainWindow(QMainWindow):
     def apply_profile(self) -> None:
         nickname = self.s.nickname.strip() or "召唤师"
         avatar = resolve_avatar(self.s.avatar_path)
-        self.setWindowTitle(f"{nickname} 的海斗助手")
+        self.setWindowTitle(f"{nickname} 的 Grandmaster")
         self.sidebar.show_profile(nickname, avatar)
         if self.overlay is not None:
             self.overlay.set_profile(nickname, avatar)

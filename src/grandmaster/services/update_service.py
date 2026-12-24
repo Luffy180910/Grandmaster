@@ -151,7 +151,7 @@ class UpdateService(QObject):
         except Exception as exc:  # noqa: BLE001
             text = f"下载更新失败：{exc}"
             if "lock" in str(exc).lower():
-                text += "（可能同时开着两个海斗助手，或者上一次更新还在安装，关掉其他窗口后再试）"
+                text += "（可能同时开着两个 Grandmaster，或者上一次更新还在安装，关掉其他窗口后再试）"
             else:
                 text += "（点「重试下载」会接着已经下好的部分）"
             emit({"state": "error", "text": text, "update": update})

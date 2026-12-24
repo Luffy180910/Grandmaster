@@ -1,7 +1,7 @@
 """程序图标：六边形。它不跟着界面的样子变，颜色也写死在这里。
 
-图标会写进「海斗助手_ExecutionStub.exe」，这个文件一变，Velopack 就生成不出增量包，大家只能下载几十 MB 的完整包
-（AGENTS.md 第 7 节）。非改不可时，改完要运行 packaging/make_icon.py，并且先告诉作者这个代价。
+图标会写进「Grandmaster_ExecutionStub.exe」，这个文件一变，旧版中带中文名的启动器还可能影响增量包
+（docs/dev/release.md）。非改不可时，改完要运行 packaging/make_icon.py，并且先告诉作者这个代价。
 """
 
 from __future__ import annotations

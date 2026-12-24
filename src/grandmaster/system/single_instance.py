@@ -1,4 +1,4 @@
-"""只允许开一个海斗助手。
+"""只允许开一个 Grandmaster。
 
 开两个会抢同一个更新锁（Velopack 下载更新时要独占），热键也只能注册一次。
 第二次打开时把已经开着的窗口叫到前面，然后自己退出。
@@ -18,7 +18,7 @@ def server_name() -> str:
         user = getpass.getuser()
     except Exception:  # noqa: BLE001
         user = "user"
-    return f"HaidouAssistant-{user}"
+    return f"HaidouAssistant-{user}"  # 沿用最早的名字，更新或换管理员身份重开时旧版和新版才能认出彼此
 
 
 class SingleInstance(QObject):
