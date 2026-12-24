@@ -50,7 +50,7 @@ class UpdateService(QObject):
             return
         hours = self.checks.hours_since(CHECK_KEY)
         if hours >= CHECK_HOURS:
-            self.check(auto=True)
+            self.check(auto=True, patient=True)
         else:  # 今天查过了；程序一直开着的话，到时间再查
             ago = f"{int(hours)} 小时前" if hours >= 1 else "刚刚"
             self._set_state({"state": "idle", "text": f"已是最新版本（{ago}确认过）", "update": None})
@@ -66,15 +66,15 @@ class UpdateService(QObject):
                 pass
 
     # ------------------------------------------------------------------ 操作
-    def check(self, auto: bool = False) -> None:
-        """检查新版本；auto=True 时发现更新直接在后台下载。"""
+    def check(self, auto: bool = False, patient: bool = False) -> None:
+        """检查新版本；auto=True 时发现更新直接在后台下载。patient：不是玩家点的，没有人在等，可以查得仔细一点。"""
         if self.state.get("state") in ("checking", "downloading", "ready"):
             return  # 已经下载好的等重启安装，不重复下载
         self._timer.stop()
         self._set_state({"state": "checking", "text": "正在检查新版本…", "update": None})
         if self.updater is None:
             self.updater = self._new_updater()
-        self.workers.net.submit(self._check_job, self.updater, auto)
+        self.workers.net.submit(self._check_job, self.updater, auto, patient)
 
     def _new_updater(self) -> AppUpdater:
         if not self.settings.trial_builds:
@@ -112,16 +112,16 @@ class UpdateService(QObject):
         if self.game.snapshot.phase in BUSY_PHASES:
             self._wait(BUSY_RETRY_MIN)
             return
-        self.check(auto=True)
+        self.check(auto=True, patient=True)
 
     def diagnostics(self) -> str:
         return update_diagnostics(self.state, self.updater.trace if self.updater is not None else ())
 
     # ------------------------------------------------------------------ 后台线程
-    def _check_job(self, updater: AppUpdater, auto: bool) -> None:
+    def _check_job(self, updater: AppUpdater, auto: bool, patient: bool) -> None:
         emit = self._stateFromWorker.emit
         try:
-            update = updater.check()
+            update = updater.check(patient)
         except UpdaterUnavailable as exc:
             emit({"state": "unavailable", "text": str(exc), "update": None})
             return

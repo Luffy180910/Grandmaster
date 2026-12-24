@@ -2,11 +2,13 @@
 
 import time
 import zipfile
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
 from hexaram.system import updater
+from hexaram.system.update_ask import Answer, NoAnswer, pick
 from hexaram.system.update_sources import UpdateSource
 from hexaram.system.updater import AppUpdater, AvailableUpdate, UpdateCheckFailed, UpdaterUnavailable, summarize
 from hexaram.version import version_key
@@ -62,17 +64,17 @@ def installed_app(tmp_path, version):
 
 @pytest.fixture
 def serve():
-    """本机服务器：serve(内容或返回内容的函数) → 地址，每次请求的路径记在 serve.seen 里。"""
+    """本机服务器：serve(内容) → 地址。delay 是过几秒才回应。"""
     import json
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    servers, seen = [], []
+    servers = []
 
-    def start(content=FEED, status=200):
+    def start(content=FEED, status=200, delay=0.0):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
-                seen.append(self.path)
+                time.sleep(delay)
                 body = content.encode() if isinstance(content, str) else json.dumps(content).encode()
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(body)))
@@ -87,7 +89,6 @@ def serve():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return f"http://127.0.0.1:{server.server_port}"
 
-    start.seen = seen
     yield start
     for server in servers:
         server.shutdown()
@@ -138,18 +139,19 @@ def test_stalled_connection_falls_back_then_fails_loudly(tmp_path, serve, silent
 
 
 def test_mirror_first(tmp_path, serve, silent_url):
-    """先查国内：它有新版本就用它，不去连 GitHub；它是空的、出错了或者给了个网页，都换 GitHub。"""
+    """先听国内的：它有新版本就用它，不等 GitHub；它是空的、出错了或者给了个网页，都换 GitHub。"""
     locator = installed_app(tmp_path, "0.9.28")
-    github = serve({"Assets": []})
-    u = AppUpdater([source(serve(), "国内", True), source(github)], locator)
-    assert u.check().version == "0.10.28" and u._active == 0 and len(serve.seen) == 1
+    t0 = time.monotonic()
+    u = AppUpdater([source(serve(), "国内", True), source(silent_url), source(silent_url)], locator)
+    assert u.check().version == "0.10.28" and u._active == 0 and time.monotonic() - t0 < 2
+    assert "有新版本 0.10.28" in u.trace[0] and "没再等它" in u.trace[1]
     for broken in (serve("not found", 404), serve("<html>请先登录</html>"), serve({"Assets": []}), silent_url):
         u = AppUpdater([source(broken, "国内", True), source(serve())], locator, check_timeout=1.0)
         assert u.check().version == "0.10.28" and u._active == 1, u.trace
 
 
 def test_mirror_without_a_new_version_is_checked_against_github(tmp_path, serve, silent_url):
-    """国内那份可能没同步成：它说没有新版本时再问 GitHub。GitHub 连不上就信国内的，很快有结果，也不算失败。"""
+    """国内那份可能没同步成：它说没有新版本时要听 GitHub 的。GitHub 连不上就信国内的，很快有结果，也不算失败。"""
     locator = installed_app(tmp_path, "0.9.28")
     old = {"Assets": [{**FEED["Assets"][0], "Version": "0.9.28"}]}
     u = AppUpdater([source(serve(old), "国内", True), source(serve())], locator)
@@ -157,8 +159,73 @@ def test_mirror_without_a_new_version_is_checked_against_github(tmp_path, serve,
     assert AppUpdater([source(serve(old), "国内", True), source(serve(old))], locator).check() is None
     t0 = time.monotonic()
     u = AppUpdater([source(serve(old), "国内", True), source(silent_url), source(silent_url)], locator, confirm_timeout=0.5)
-    assert u.check() is None and time.monotonic() - t0 < 5
-    assert len(u.trace) == 3 and "没有新版本" in u.trace[0] and "没查成" in u.trace[2]
+    assert u.check() is None and time.monotonic() - t0 < 1.5  # 两个地址一起等，不是一个一个等
+    assert len(u.trace) == 3 and "没有新版本" in u.trace[0] and "0.5 秒还没有回应" in u.trace[2]
+
+
+def test_background_check_waits_longer_for_github(tmp_path, serve):
+    """玩家点的检查，GitHub 答得慢就不等了；后台自己查的没有人在等，等到它答为止，国内没同步成时才发现得了。"""
+    locator = installed_app(tmp_path, "0.9.28")
+    old = {"Assets": [{**FEED["Assets"][0], "Version": "0.9.28"}]}
+    slow = serve(FEED, delay=0.8)
+    u = AppUpdater([source(serve(old), "国内", True), source(slow)], locator, confirm_timeout=0.3)
+    assert u.check() is None
+    assert u.check(patient=True).version == "0.10.28" and u._active == 1
+
+
+def test_all_addresses_are_asked_at_once(tmp_path, serve):
+    """打开了试用版的开关要问五个地址，每个都慢半秒：一共还是半秒多。"""
+    locator = installed_app(tmp_path, "0.20.29")
+    slow = serve(feed("0.20.29"), delay=0.5)
+    sources = [replace(trial_source(slow, "试用版，国内"), mirror=True), trial_source(slow), source(slow, "国内", True), source(slow), source(slow)]
+    u = AppUpdater(sources, locator)
+    t0 = time.monotonic()
+    assert u.check() is None and 0.5 <= time.monotonic() - t0 < 1.5
+    assert len(u.trace) == 5 and all("没有新版本，0." in line or "没再等它" in line for line in u.trace)
+
+
+# ---------------------------------------------------------------------- 听谁的（update_ask.pick），时间都是假的
+SMALL, BIG = SimpleNamespace(version="2", is_delta=True), SimpleNamespace(version="2", is_delta=False)
+
+
+def answers(*states):
+    """国内、GitHub 接口、GitHub 三个地址现在的样子：None 是还没回应，"" 是没有新版本，"x" 是没连上，其他是新版本。"""
+    out = [Answer(source("", str(i), i == 0)) for i in range(3)]
+    for a, state in zip(out, states):
+        a.done = state is not None
+        a.found = state if state and state != "x" else None
+        a.error = "x" if state == "x" else ""
+    return out
+
+
+@pytest.mark.parametrize("states, waited, verdict", [
+    ((SMALL, None, None), 0.1, 0),  # 国内有：马上用
+    ((SMALL, SMALL, SMALL), 0.1, 0),
+    ((None, SMALL, SMALL), 1, "wait"),  # GitHub 先答了：给国内留几秒，它下载快
+    ((None, SMALL, SMALL), 3, 1),
+    (("x", SMALL, None), 0.1, 1),  # 国内没连上就不用留了
+    (("", None, None), 1, "wait"),  # 国内说没有：等 GitHub 确认
+    (("", None, None), 3, None),
+    (("", "x", "x"), 0.1, None),  # GitHub 都连不上：信国内的
+    (("", None, ""), 0.1, None),  # GitHub 有一条说没有就够了
+    ((None, "", None), 0.1, None),  # 国内是从 GitHub 同步过去的，不会比它新
+    (("", None, SMALL), 0.1, 2),  # 没同步成
+    (("", None, BIG), 3, "wait"),  # 隔了几版：只有完整包，等接口那条，它有增量包
+    (("", SMALL, BIG), 4, 1),
+    (("", "x", BIG), 4, 2),
+    (("", None, BIG), 20, 2),
+    (("x", None, None), 19, "wait"),
+])
+def test_whose_answer_counts(states, waited, verdict):
+    group = answers(*states)
+    got = pick(group, waited, prefer=3, confirm=3, give_up=20)
+    assert got == verdict if verdict in ("wait", None) else got is group[verdict]
+
+
+@pytest.mark.parametrize("states, waited", [(("x", "x", "x"), 0.1), ((None, None, None), 20), (("x", None, "x"), 20)])
+def test_nobody_answered(states, waited):
+    with pytest.raises(NoAnswer):
+        pick(answers(*states), waited, prefer=3, confirm=3, give_up=20)
 
 
 def test_download_stall_is_reported():
