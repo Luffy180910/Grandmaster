@@ -13,10 +13,13 @@ from tests.vision.test_tft import Ocr  # noqa: E402
 
 @pytest.mark.parametrize("text, number", [
     ("52 52 52", 52), ("525252", 52), ("7 7 7", 7), ("100100 100", 100), ("0 0 0", 0),
-    ("O O O", 0), ("lll", 1), ("l1 1l 11", 11), ("S0 50 5O", 50),  # 单独的数字常被认成长得像的字母
-    ("52 52 5", None), ("52 52 62", None), ("7 7", None), ("7", None), ("", None), ("了 了 了", None), ("1000 1000 1000", None),
+    # 以下是 Windows 上真的读出来过的：单独的数字常被认成长得像的字母和偏旁，三遍里也会有一遍读错
+    ("O O O", 0), ("lll", 1), ("l1 1l 11", 11), ("S0 50 5O", 50), ("10 厶 10 厶 10 厶", 104), ("40 厶 0 厶 0", 40),
+    ("52 弓 2 52", 52), ("乁 6 乁 6 乁 6", 16), ("72 12 72", 72), ("108 108 408", 108), ("0@0", 0),
+    ("44 44", None), ("112 們 2112", None), ("104 104 1", None), ("、 6 、 6 、 6", None),
+    ("52 52 5", None), ("52 62 82", None), ("7 7", None), ("7", None), ("", None), ("了 了 了", None), ("1000 1000 1000", None),
 ])
-def test_a_number_has_to_be_read_the_same_three_times(text, number):
+def test_two_of_the_three_copies_have_to_be_the_same(text, number):
     assert parse_number(text) == number
 
 
