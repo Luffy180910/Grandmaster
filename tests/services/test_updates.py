@@ -262,3 +262,17 @@ def test_recent_data_is_not_checked(qapp, tmp_path, monkeypatch):
     c._refresh_data()
     assert calls == [1]
     c.shutdown()
+
+
+def test_reopening_as_admin_leaves_the_update_for_later(qapp, tmp_path):
+    """换成管理员身份重新打开时，新开的那个马上就在用这些文件，退出时不能装。"""
+    from hexaram.config import Settings
+    from hexaram.services.controller import Controller
+
+    for install, calls in ((False, []), (True, ["exit"])):
+        settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
+        c = Controller(settings)
+        c.updates.updater = FakeUpdater(None)
+        c.updates._set_state({"state": "ready", "text": "", "update": object()})
+        c.shutdown(install)
+        assert c.updates.updater.calls == calls

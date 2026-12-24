@@ -7,12 +7,14 @@ from hexaram.game.lcu.credentials import (
     parse_cmdline,
     parse_lockfile,
 )
+from hexaram.game.lcu.seats import Seat
 
 __all__ = [
     "ChampSelectState",
     "LcuAccessDenied",
     "LcuClient",
     "LcuCredentials",
+    "Seat",
     "find_credentials",
     "parse_cmdline",
     "parse_lockfile",

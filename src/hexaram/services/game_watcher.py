@@ -7,7 +7,7 @@ import time
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from hexaram.config import Settings
-from hexaram.game.lcu import LcuAccessDenied, LcuClient, LcuCredentials, find_credentials
+from hexaram.game.lcu import LcuAccessDenied, LcuClient, LcuCredentials, Seat, find_credentials
 from hexaram.game.live import LiveClient
 from hexaram.game.tft_client import LAUNCHER_EXE
 from hexaram.services.models import IN_GAME_PHASES, PRE_GAME_PHASES, READY_CHECK, ClientSnapshot
@@ -93,7 +93,10 @@ class GameWatcher(QObject):
         snap.lcu_connected = True
         snap.lcu_message = "客户端已连接"
         if snap.phase == "ChampSelect":
-            snap.champ_select = lcu.champ_select()
+            if self.settings.lookup_players:
+                snap.champ_select, snap.seats = lcu.champ_select_and_mates()
+            else:
+                snap.champ_select = lcu.champ_select()
             if not self._queue_checked:
                 snap.queue_id = lcu.queue_id()
                 if snap.owned_champions is None:
@@ -109,6 +112,16 @@ class GameWatcher(QObject):
         elif snap.phase in IN_GAME_PHASES:
             # 中途打开本程序时选人阶段没拿到队列，这里补一次
             snap.queue_id = self.snapshot.queue_id or lcu.queue_id()
+            # 刚进加载界面时客户端可能还没给编号，每次都再读；游戏开始以后就不读了
+            snap.game_id = self.snapshot.game_id or (0 if self.snapshot.live else lcu.game_id())
+            if self.settings.lookup_players:
+                snap.seats = self._both_teams(lcu)
+
+    def _both_teams(self, lcu: LcuClient) -> tuple[Seat, ...]:
+        """两边都是谁。加载时每次都读：刚进去时客户端给的可能还不全。游戏开始以后就不会变了。"""
+        prev = self.snapshot
+        known = prev.seats if prev.phase in IN_GAME_PHASES else ()
+        return known if known and prev.live is not None else lcu.both_teams() or known
 
     def apply(self, snap: ClientSnapshot) -> None:
         """换成新的快照并通知（在主线程里；测试和预览也直接调用它）。"""

@@ -99,6 +99,16 @@ def search_box(placeholder: str) -> QLineEdit:
     return ed
 
 
+def paint_text(p: QPainter, theme: Theme, box: QRectF, text: str, style: str, color: str, px: int | None = None,
+               weight: int | None = None, right: bool = False) -> None:
+    """自绘控件里的一行字，放不下就省略。style 和 color 是设计系统里的名字。"""
+    font = theme.font(style, px, weight)
+    p.setFont(font)
+    p.setPen(theme.color(color))
+    p.drawText(box, (Qt.AlignRight if right else Qt.AlignLeft) | Qt.AlignVCenter,
+               QFontMetrics(font).elidedText(text, Qt.ElideRight, int(box.width())))
+
+
 def clear_layout(box: QLayout, keep: int = 0) -> None:
     """清掉布局里第 keep 个之后的控件。"""
     while box.count() > keep:

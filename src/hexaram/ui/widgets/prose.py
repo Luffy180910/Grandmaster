@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from math import ceil
 
 from PySide6.QtCore import QPointF, QSize, Qt
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QTextCharFormat, QTextLayout, QTextOption
@@ -10,6 +11,15 @@ from PySide6.QtWidgets import QLabel
 
 LOOSE, TIGHT = 1.55, 1.25  # 行高是字号的几倍：正文、大标题
 TIGHT_FROM = 20  # 这么大的字算标题
+
+
+def line_height(font: QFont) -> int:
+    """写中文时一行真的有多高。自带的两种字体里没有中文，QFontMetrics 只看得到它们自己的高度。"""
+    layout = QTextLayout("国", font)
+    layout.beginLayout()
+    line = layout.createLine()
+    layout.endLayout()
+    return ceil(line.height())
 
 
 def _split(text: str) -> tuple[str, list[tuple[int, int]]]:

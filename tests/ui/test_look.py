@@ -198,6 +198,57 @@ def test_neighbours_step_back_when_one_row_is_pointed_at(qapp):
     assert [r.level for r in rows[:2]] == [1.0, 1.0]
 
 
+def test_animations_end_in_the_right_place(qapp, monkeypatch):
+    """真的窗口上，旁边的行慢慢退后，换深浅时旧的样子盖在上面淡掉。都要停在最后的样子，淡完的那层要删掉。"""
+    from PySide6.QtCore import QObject, QPointF
+    from PySide6.QtGui import QEnterEvent
+    from PySide6.QtWidgets import QWidget
+
+    from hexaram.ui.shell.look_fade import LookFade
+    from hexaram.ui.theme import motion
+    from hexaram.ui.widgets.fade import Fader
+    from tests.helpers import wait_for
+
+    monkeypatch.setattr(motion, "allowed", lambda: True)
+    owner, rows = QObject(), [QWidget() for _ in range(2)]
+    fader = Fader(owner)
+    fader.set_rows(rows)
+    here = QPointF(1, 1)
+    qapp.sendEvent(rows[0], QEnterEvent(here, here, here))
+    assert rows[1].level > motion.DIM  # 刚开始，还没退到底
+    assert wait_for(lambda: rows[1].level == motion.DIM) and rows[0].level == 1.0
+
+    window = QWidget()
+    window.resize(60, 40)
+    window.show()
+    LookFade(window).start()
+    assert len(window.findChildren(LookFade)) == 1
+    assert wait_for(lambda: not window.findChildren(LookFade))
+
+
+def test_reduced_motion_is_respected(monkeypatch):
+    """系统里关了动画就不动；读不到这项设置的旧版 Qt 照常动。"""
+    from types import SimpleNamespace as Obj
+
+    from PySide6.QtCore import Qt
+
+    from hexaram.ui.theme import motion
+
+    def system(platform: str, hints: Obj) -> None:
+        app = Obj(platformName=lambda: platform, styleHints=lambda: hints)
+        monkeypatch.setattr(motion, "QGuiApplication", Obj(instance=lambda: app))
+
+    wants = lambda x: Obj(accessibility=lambda: Obj(motionPreference=lambda: x))  # noqa: E731
+    system("windows", wants(Qt.MotionPreference.NoPreference))
+    assert motion.allowed()
+    system("windows", wants(Qt.MotionPreference.ReducedMotion))
+    assert not motion.allowed()
+    system("windows", Obj())
+    assert motion.allowed()
+    system("offscreen", wants(Qt.MotionPreference.NoPreference))
+    assert not motion.allowed()
+
+
 def test_packaged_icon_matches_the_drawn_one(qapp):
     """packaging/app.ico 是提交进仓库的固定文件：改了 app_icon 的样子要运行 packaging/make_icon.py 重新生成。"""
     from pathlib import Path

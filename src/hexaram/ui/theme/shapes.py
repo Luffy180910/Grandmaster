@@ -11,6 +11,8 @@ from hexaram.ui.theme.theme import Theme
 
 CELL_W, CELL_H, CELL_GAP = 5, 10, 2  # 小格子：一格多宽、多高，隔多少
 PIP = 3  # 弈子头像下面表示费用的方点
+METER, METER_STEP = 16, 4  # 占几成：一共多少细格子，隔多远一格
+METER_W = METER * METER_STEP - 1
 HAIR = 2  # 不超过这么粗的算细线
 ARROWS = {"down": ((-4, -2), (0, 2), (4, -2)), "up": ((-4, 2), (0, -2), (4, 2)), "right": ((-5, 0), (5, 0)),
           "out": ((-3.5, 3.5), (3.5, -3.5))}
@@ -117,6 +119,13 @@ def paint_pips(p: QPainter, x: float, y: float, n: int, color: QColor) -> None:
     left, top = _near(x * scale + at.dx()), _near(y * scale + at.dy())
     for i in range(n):
         block(p, (left + i * step - at.dx()) / scale, (top - at.dy()) / scale, size / scale, size / scale, color)
+
+
+def paint_meter(p: QPainter, theme: Theme, x: float, middle: float, share: float, color: str) -> None:
+    """占几成：一排细格子，填到哪儿就是多少。没填的画得很淡，看得出满格在哪。"""
+    full = round(min(1.0, share) * METER)
+    for i in range(METER):
+        fill(p, x + i * METER_STEP, middle - 4, METER_STEP - 1, 8, theme.color(color if i < full else "line-soft"))
 
 
 def cells_width(n: int) -> int:

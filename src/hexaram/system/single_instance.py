@@ -39,10 +39,23 @@ class SingleInstance(QObject):
             sock.disconnectFromServer()
             return True
         QLocalServer.removeServer(self.name)  # 上次异常退出留下的
+        self.listen()
+        return False
+
+    def listen(self) -> None:
+        """占住位置，等第二次打开时来叫。"""
         self.server = QLocalServer(self)
+        # 不设的话，用管理员身份开着时，平常身份打开的第二个连不上它，会以为没开着
+        self.server.setSocketOptions(QLocalServer.UserAccessOption)
         self.server.newConnection.connect(self._activate)
         self.server.listen(self.name)
-        return False
+
+    def release(self) -> None:
+        """让出位置。换成管理员身份重新打开之前用，不然新开的那个会以为已经有一个，自己退出。"""
+        if self.server is not None:
+            self.server.close()
+            self.server.deleteLater()
+            self.server = None
 
     def on_activate(self, fn: Callable[[], None]) -> None:
         self._on_activate = fn

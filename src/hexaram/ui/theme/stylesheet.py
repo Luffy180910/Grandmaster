@@ -77,6 +77,11 @@ selection-background-color: {c("tile")}; selection-color: {c("tile-ink")};
 QLineEdit:hover, QDoubleSpinBox:hover, QComboBox:editable:hover {{ border-bottom-color: {c("ink")}; }}
 QLineEdit:focus, QDoubleSpinBox:focus, QComboBox:editable:focus {{ border-bottom: 2px solid {c("ink")}; padding-bottom: 6px; }}
 QLineEdit {{ lineedit-clear-button-icon: url("{icons["clear"]}"); }}
+QPlainTextEdit {{
+background: transparent; border: 1px solid {c("ink-3")}; border-radius: 0; padding: 8px 10px;
+selection-background-color: {c("tile")}; selection-color: {c("tile-ink")};
+}}
+QPlainTextEdit:hover, QPlainTextEdit:focus {{ border-color: {c("ink")}; }}
 QComboBox {{
 background: transparent; border: 1px solid {c("ink-3")}; border-radius: 0; padding: 7px 0 7px 12px; min-height: 20px; max-height: 20px;
 }}
