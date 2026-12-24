@@ -10,7 +10,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout
 
 from hexaram.data.tft import AUGMENT_TIERS, Augment
-from hexaram.engine.tft_augments import GROUPS, augment_group
+from hexaram.engine.tft.augments import GROUPS, augment_group
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.tft.common import CREDIT, TftPage
 from hexaram.ui.widgets.basic import Segmented, clear_layout, link_button, search_box

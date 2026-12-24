@@ -6,7 +6,7 @@ from PySide6.QtCore import QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
-from hexaram.engine import CardAdvice
+from hexaram.engine.aram import CardAdvice
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.theme.shapes import fill, paint_tier

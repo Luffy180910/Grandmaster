@@ -9,7 +9,7 @@ from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy
 
 from hexaram.data.tft import Catalog
-from hexaram.engine.tft import CompRating
+from hexaram.engine.tft.comps import CompRating
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.theme.pixels import paint_stars

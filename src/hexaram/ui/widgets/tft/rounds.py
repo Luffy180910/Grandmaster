@@ -14,7 +14,7 @@ from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from hexaram.data.tft.journal import Round, stage_order
-from hexaram.engine.tft_review import level_ups
+from hexaram.engine.tft.review import level_ups
 from hexaram.ui.theme import Theme
 from hexaram.ui.theme.shapes import fill
 

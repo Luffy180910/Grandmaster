@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from hexaram.engine.post_game import Review
+from hexaram.engine.aram.post_game import Review
 from hexaram.geometry import Rect
 from hexaram.ui.icons import IconCache
 from hexaram.ui.ingame.panel import GAP, HudPanel, clear_rect

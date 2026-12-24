@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy
 
-from hexaram.engine.items import BuildRoute
+from hexaram.engine.aram.items import BuildRoute
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.theme.shapes import paint_arrow

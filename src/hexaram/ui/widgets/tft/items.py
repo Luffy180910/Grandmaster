@@ -7,7 +7,7 @@ from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy
 
 from hexaram.data.tft import Catalog, Unit
-from hexaram.engine.tft import ItemStrength
+from hexaram.engine.tft.comps import ItemStrength
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.theme.shapes import paint_tier

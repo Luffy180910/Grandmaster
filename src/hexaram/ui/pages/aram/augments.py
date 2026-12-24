@@ -100,7 +100,7 @@ class AugmentsPage(Page):
 
     # ------------------------------------------------------------------ 选海克斯
     def show_selection(self, view: SelectionView, gaps: list) -> None:
-        """gaps：每张卡的分段对比（:class:`~hexaram.engine.BandGap` 或 None）。"""
+        """gaps：每张卡的分段对比（:class:`~hexaram.engine.aram.BandGap` 或 None）。"""
         self._shown = (view, gaps)
         advice = view.advice
         head, _, rest = advice.summary.partition("；")

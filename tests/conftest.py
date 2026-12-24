@@ -171,14 +171,14 @@ def mini_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture()
 def mini_ds(mini_dir: Path):
-    from hexaram.data import Dataset
+    from hexaram.data.aram import Dataset
 
     return Dataset.load(mini_dir)
 
 
 @pytest.fixture()
 def model(mini_ds):
-    from hexaram.engine import AugmentModel
+    from hexaram.engine.aram import AugmentModel
 
     return AugmentModel(mini_ds, strength=300, champion_strength=2000, pool_filter_min=3)
 

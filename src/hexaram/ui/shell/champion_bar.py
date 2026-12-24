@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QCompleter, QSizePolicy, QVBoxLayout, QWidget
 
-from hexaram.data import Dataset
+from hexaram.data.aram import Dataset
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import PAGE_LEFT, PAGE_MAX_WIDTH
 from hexaram.ui.widgets.aram.champions import ChampionHeader

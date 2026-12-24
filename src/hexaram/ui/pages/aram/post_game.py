@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
-from hexaram.services.post_game import FAILED, READING, SKIPPED
+from hexaram.services.aram.post_game import FAILED, READING, SKIPPED
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.post_game import GradeLine, GradeTable

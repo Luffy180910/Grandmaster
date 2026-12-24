@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QFontMetrics, QPainter
 
-from hexaram.engine.reroll import SelectionAdvice
+from hexaram.engine.aram.reroll import SelectionAdvice
 from hexaram.geometry import Box, Rect
 from hexaram.ui.ingame.passthrough import PassthroughWindow
 from hexaram.ui.theme import Theme, paint_avatar

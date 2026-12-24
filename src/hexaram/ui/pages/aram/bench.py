@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QVBoxLayout, QWidget
 
 from hexaram.data.icon_urls import champion_icon_url
-from hexaram.services.bench import CANCELLED, GONE, KEEP, LANDED, LEFT, NOT_CUSTOM, OFFLINE, Try
+from hexaram.services.aram.bench import CANCELLED, GONE, KEEP, LANDED, LEFT, NOT_CUSTOM, OFFLINE, Try
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.basic import Verdict, button, clear_layout, label, rule

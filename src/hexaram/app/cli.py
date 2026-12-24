@@ -21,8 +21,8 @@ from pathlib import Path
 
 from hexaram.app import cli_tft
 from hexaram.config import BANDS, Settings
-from hexaram.data import ATTRIBUTION, Dataset, DataSource, DataSourceError
-from hexaram.engine import AugmentModel, BandComparison, ChampionAdvisor, advise_selection, build_advice
+from hexaram.data.aram import ATTRIBUTION, Dataset, DataSource, DataSourceError
+from hexaram.engine.aram import AugmentModel, BandComparison, ChampionAdvisor, advise_selection, build_advice
 from hexaram.vision.matcher import AugmentMatcher
 
 
@@ -180,7 +180,7 @@ def cmd_ocr_test(args, settings: Settings) -> int:
 
     from hexaram.geometry import Rect
     from hexaram.vision.ocr import create_backend
-    from hexaram.vision.scanner import CardScanner
+    from hexaram.vision.aram.scanner import CardScanner
 
     ds = _load(args, settings)
     backend = create_backend(args.backend, settings.ocr_language)
@@ -207,7 +207,7 @@ def cmd_ocr_test(args, settings: Settings) -> int:
 
 
 def cmd_lcu(args, settings: Settings) -> int:
-    from hexaram.data.my_games import read_history
+    from hexaram.data.aram.my_games import read_history
     from hexaram.game.lcu import LcuAccessDenied, LcuClient, find_credentials
     from hexaram.game.live import LiveClient
     from hexaram.game.mode import MODE_LABELS, detect_mode

@@ -35,7 +35,7 @@ def test_controller_uses_bundled_data_first(qapp, tmp_path, monkeypatch):
 
 def test_controller_prefers_newer_manual_update(qapp, tmp_path, monkeypatch):
     from hexaram.config import Settings
-    from hexaram.data import DataSource
+    from hexaram.data.aram import DataSource
     from hexaram.services.controller import Controller
     from tests.helpers import make_repo
 
@@ -59,7 +59,7 @@ def test_controller_online_check_does_not_redownload_bundled_data(qapp, tmp_path
     import time
 
     from hexaram.config import Settings
-    from hexaram.data import DataSource
+    from hexaram.data.aram import DataSource
     from hexaram.services.controller import Controller
     from tests.helpers import M1, FakeHttp, make_repo, serve
 

@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft import Catalog
 from hexaram.data.tft.stats import CompUnit
-from hexaram.engine.tft import CompRating
+from hexaram.engine.tft.comps import CompRating
 from hexaram.ui.context import UiContext
 from hexaram.ui.widgets.basic import COLUMN_GAP, label, rule
 from hexaram.ui.widgets.fade import Fader

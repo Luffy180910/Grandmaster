@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft import Catalog, Unit
 from hexaram.data.tft.stats import UnitRecord
-from hexaram.engine.tft import ItemRating, rate_builds, rate_items
+from hexaram.engine.tft.comps import ItemRating, rate_builds, rate_items
 from hexaram.ui.context import UiContext
 from hexaram.ui.modes import TFT_COMPS, TFT_ITEMS
 from hexaram.ui.pages.tft.common import CREDIT, RANKED, TftPage

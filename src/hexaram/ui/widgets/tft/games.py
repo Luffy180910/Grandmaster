@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout
 
 from hexaram.data.tft import Catalog
 from hexaram.data.tft.journal import Offer
-from hexaram.engine.tft_review import AugmentRecord, Review
+from hexaram.engine.tft.review import AugmentRecord, Review
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.theme.pixels import CHECK, paint_pixels

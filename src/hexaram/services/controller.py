@@ -2,17 +2,17 @@
 
 各项后台工作由单独的服务负责，这里把它们接起来，算出建议，通过信号告诉界面：
 
-- ``data``     统计数据（:class:`~hexaram.services.data_service.DataService`）
+- ``data``     统计数据（:class:`~hexaram.services.aram.data_service.DataService`）
 - ``game``     读客户端和游戏（:class:`~hexaram.services.game_watcher.GameWatcher`）
-- ``scan``     截屏识别三选一（:class:`~hexaram.services.scan_service.ScanService`）
+- ``scan``     截屏识别三选一（:class:`~hexaram.services.aram.scan_service.ScanService`）
 - ``updates``  程序更新（:class:`~hexaram.services.update_service.UpdateService`）
-- ``tft``      云顶资料和统计（:class:`~hexaram.services.tft_service.TftService`），切到云顶时才启动
-- ``record``   自己的海斗战绩（:class:`~hexaram.services.my_record.MyRecord`）
-- ``players``  这一局的队友和对手最近的战绩（:class:`~hexaram.services.players.PlayerLookup`），打开了才查
-- ``post_game``  打完一局谁 C 谁坑（:class:`~hexaram.services.post_game.PostGame`）
+- ``tft``      云顶资料和统计（:class:`~hexaram.services.tft.service.TftService`），切到云顶时才启动
+- ``record``   自己的海斗战绩（:class:`~hexaram.services.aram.my_record.MyRecord`）
+- ``players``  这一局的队友和对手最近的战绩（:class:`~hexaram.services.aram.players.PlayerLookup`），打开了才查
+- ``post_game``  打完一局谁 C 谁坑（:class:`~hexaram.services.aram.post_game.PostGame`）
 - ``chat``     快捷发话（:class:`~hexaram.services.quick_chat.QuickChat`），打开了才占用按键
-- ``bench``    自定义房间里换替补席上的英雄（:class:`~hexaram.services.bench.Bench`），玩家点了才换
-- ``journal``  自己的云顶对局（:class:`~hexaram.services.tft_recorder.TftRecorder`），打开记录才工作
+- ``bench``    自定义房间里换替补席上的英雄（:class:`~hexaram.services.aram.bench.Bench`），玩家点了才换
+- ``journal``  自己的云顶对局（:class:`~hexaram.services.tft.recorder.TftRecorder`），打开记录才工作
 
 耗时的工作都在后台线程里做，结果经由信号回到主线程；推荐计算很快，直接在主线程做。
 """
@@ -22,23 +22,23 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, Signal
 
 from hexaram.config import Settings
-from hexaram.data import Dataset
+from hexaram.data.aram import Dataset
 from hexaram.data.freshness import CheckLog
-from hexaram.engine import ChampSelectAdvice, advise_selection
-from hexaram.engine.items import BuildAdvice, build_advice
+from hexaram.engine.aram import ChampSelectAdvice, advise_selection
+from hexaram.engine.aram.items import BuildAdvice, build_advice
 from hexaram.geometry import Box, Rect
-from hexaram.services.bench import Bench
-from hexaram.services.data_service import DataService
+from hexaram.services.aram.bench import Bench
+from hexaram.services.aram.data_service import DataService
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES, POST_GAME_PHASES, ClientSnapshot, SelectionView
-from hexaram.services.my_record import MyRecord
-from hexaram.services.players import PlayerLookup
-from hexaram.services.post_game import PostGame
+from hexaram.services.aram.my_record import MyRecord
+from hexaram.services.aram.players import PlayerLookup
+from hexaram.services.aram.post_game import PostGame
 from hexaram.services.quick_chat import QuickChat
-from hexaram.services.round_tracker import RoundTracker
-from hexaram.services.scan_service import ScanService
-from hexaram.services.tft_recorder import TftRecorder
-from hexaram.services.tft_service import TftService
+from hexaram.services.aram.round_tracker import RoundTracker
+from hexaram.services.aram.scan_service import ScanService
+from hexaram.services.tft.recorder import TftRecorder
+from hexaram.services.tft.service import TftService
 from hexaram.services.update_service import UpdateService
 from hexaram.services.workers import Workers
 from hexaram.version import built_at
@@ -71,7 +71,7 @@ class Controller(QObject):
         self.chat = QuickChat(settings, self.workers, self.game, self)
         self.bench = Bench(self.workers, self.game, self)
         self.tft = TftService(settings, self.workers, self.checks, self)
-        self.journal = TftRecorder(settings, self.workers, self.game, self.scan, self.tft, self)
+        self.journal = TftRecorder(settings, self.workers, self.game, self.scan.backend, self.tft, self)
 
         self.champion_id: int | None = None
         self.owned_augments: list[int] = []

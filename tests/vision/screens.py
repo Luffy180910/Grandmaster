@@ -90,7 +90,7 @@ class ScreenOcr:
 
 def make_scanner(screen: Screen, matcher, wrong: dict[str, str] | None = None):
     """真正的识别流程 + 假屏幕 + 假 OCR。读某张卡之前告诉假 OCR 这是哪张。"""
-    from hexaram.vision.scanner import CardScanner
+    from hexaram.vision.aram.scanner import CardScanner
 
     ocr = ScreenOcr(screen, wrong)
 

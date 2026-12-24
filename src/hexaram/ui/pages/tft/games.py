@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout
 
-from hexaram.engine.tft_review import AugmentRecord, Review, augment_records, record, reviews
+from hexaram.engine.tft.review import AugmentRecord, Review, augment_records, record, reviews
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.tft.common import TftPage
 from hexaram.ui.widgets.basic import Toggle, button, clear_layout, label, link_button

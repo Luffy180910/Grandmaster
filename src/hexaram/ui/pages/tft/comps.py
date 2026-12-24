@@ -8,7 +8,7 @@ from PySide6.QtCore import QPoint, Signal
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft import Catalog
-from hexaram.engine.tft import MIN_COMP_GAMES, CompRating
+from hexaram.engine.tft.comps import MIN_COMP_GAMES, CompRating
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.tft.common import CREDIT, RANKED, TftPage
 from hexaram.ui.pages.tft.detail import CompDetail

@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
 from hexaram.data.icon_urls import champion_icon_url
-from hexaram.engine.my_record import ENOUGH, by_augment, by_champion, total
+from hexaram.engine.aram.my_record import ENOUGH, by_augment, by_champion, total
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.record import RecordColumn, RecordLine

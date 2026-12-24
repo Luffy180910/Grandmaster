@@ -33,7 +33,7 @@ from hexaram.data.icon_urls import (  # noqa: E402
     champion_icon_url,
     icon_file_name,
 )
-from hexaram.data.source import BAND_NAMES, DataSource  # noqa: E402
+from hexaram.data.aram.source import BAND_NAMES, DataSource  # noqa: E402
 
 
 def main() -> int:

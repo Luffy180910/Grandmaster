@@ -65,7 +65,7 @@ def test_cli_lcu_counts_my_own_games(tmp_path, monkeypatch, capsys):
     from hexaram.app.cli import main
     from hexaram.game import lcu
     from hexaram.game.live import LiveClient
-    from tests.data.match_raw import ME, match, payload
+    from tests.data.aram.match_raw import ME, match, payload
     from tests.helpers import FakeClient
 
     client = FakeClient(tmp_path)

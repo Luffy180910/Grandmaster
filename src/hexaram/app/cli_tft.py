@@ -13,7 +13,7 @@ from hexaram.data.tft.local import load_local
 from hexaram.data.tft.source import ATTRIBUTION
 from hexaram.data.tft.stats import RANKS, StatsFormatError, TftStats
 from hexaram.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
-from hexaram.engine.tft import rank_items, rate_builds, rate_comps, rate_items
+from hexaram.engine.tft.comps import rank_items, rate_builds, rate_comps, rate_items
 
 
 def _root(args, settings: Settings) -> Path:

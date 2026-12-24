@@ -13,7 +13,7 @@ from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy, QToolTip
 
 from hexaram.data.icon_urls import champion_icon_url
-from hexaram.engine.post_game import BRAVE, CARRY, Grade
+from hexaram.engine.aram.post_game import BRAVE, CARRY, Grade
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.theme.shapes import METER_W, fill, frame, paint_meter

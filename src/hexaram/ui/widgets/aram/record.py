@@ -8,8 +8,8 @@ from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
-from hexaram.data import RARITY_LABELS
-from hexaram.engine.my_record import Tally
+from hexaram.data.aram import RARITY_LABELS
+from hexaram.engine.aram.my_record import Tally
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
 from hexaram.ui.theme.shapes import fill

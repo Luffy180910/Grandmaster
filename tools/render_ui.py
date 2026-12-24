@@ -115,7 +115,7 @@ def cramped(root, theme, where: str) -> list[str]:
 
 def made_up_battle(ds):
     """编一局打完的：有人 C、有人坑、有人挂机，名字最长的英雄也在里面。"""
-    from hexaram.data.post_game import Battle, Fighter
+    from hexaram.data.aram.post_game import Battle, Fighter
 
     dealer, front, helper = (3031, 3036, 3094), (3068, 3065, 3075), (6617, 3504, 6616)
     longest = max(ds.champions.values(), key=lambda c: len(c.name)).name
@@ -138,7 +138,7 @@ def made_up_battle(ds):
 def made_up_swaps(bench, ds) -> None:
     """编一个自定义房间：替补席上有好几个英雄，点过几次，各种结果都有。"""
     from hexaram.game.lcu import ChampSelectState, SwapReply
-    from hexaram.services import bench as bt
+    from hexaram.services.aram import bench as bt
 
     longest = max(ds.champions.values(), key=lambda c: len(c.name)).id  # 名字最长的也要放得下
     a, b, c, *others = (ds.champion_by_name(name).id for name in ("墨菲特", "亚索", "金克丝", "拉克丝", "锤石", "盖伦"))
@@ -161,7 +161,7 @@ def made_up_games(ds, n: int = 96) -> list:
     """编一份自己的战绩：常玩十几个英雄，每局四个海克斯，胜负随便给。"""
     import random
 
-    from hexaram.data.my_games import MyGame
+    from hexaram.data.aram.my_games import MyGame
 
     dice = random.Random(7)
     heroes = sorted(ds.champions, key=lambda c: -ds.champions[c].games)[:18]
@@ -176,9 +176,9 @@ def made_up_players(ds) -> tuple[tuple, dict]:
     """编一局的队友和对手：各种情况都有，名字有长有短。"""
     import random
 
-    from hexaram.data.players import Played
+    from hexaram.data.aram.players import Played
     from hexaram.game.lcu import Seat
-    from hexaram.services.players import DONE, FAILED, PRIVATE, READING, Found
+    from hexaram.services.aram.players import DONE, FAILED, PRIVATE, READING, Found
 
     dice = random.Random(11)
     heroes = [max(ds.champions.values(), key=lambda c: len(c.name)).id, *dice.sample(sorted(ds.champions), 8)]
@@ -278,8 +278,8 @@ def main() -> int:
 
     from hexaram.config import Settings
     from hexaram.data.tft.journal import Journal
-    from hexaram.engine import build_advice
-    from hexaram.engine.post_game import review
+    from hexaram.engine.aram import build_advice
+    from hexaram.engine.aram.post_game import review
     from hexaram.game.lcu import ChampSelectState
     from hexaram.game.live import LiveState
     from hexaram.geometry import Box, Rect
@@ -292,7 +292,7 @@ def main() -> int:
     from hexaram.ui.ingame.hud import HudManager
     from hexaram.ui.ingame.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
-    from hexaram.vision.cards import standard_layouts
+    from hexaram.vision.aram.cards import standard_layouts
     from hexaram.vision.matcher import DetectedCard
 
     IconCache._request = lambda self, url: None  # 不联网

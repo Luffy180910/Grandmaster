@@ -173,6 +173,7 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
     saved = []
     settings.save = lambda *a, **k: saved.append(settings.appearance)
     theme = Theme.create(settings.accent, settings.appearance)
+    theme.apply(qapp)  # 和真的打开程序一样，先套上外观
     c = Controller(settings)
     overlay = AugmentOverlay(theme=theme)
     w = MainWindow(c, overlay, theme)
@@ -231,7 +232,7 @@ def test_four_cards_waiting_and_unread_notes(qapp, mini_dir, tmp_path, monkeypat
     from hexaram.ui.ingame.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
     from hexaram.ui.window import MainWindow
-    from hexaram.vision.cards import standard_layouts
+    from hexaram.vision.aram.cards import standard_layouts
     from hexaram.vision.matcher import DetectedCard
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 
-from hexaram.engine import CardAdvice, SelectionAdvice
-from hexaram.engine.post_game import (
+from hexaram.engine.aram import CardAdvice, SelectionAdvice
+from hexaram.engine.aram.post_game import (
     AWAY, BRAVE, CARRY, CONTROL, DAMAGE, DEATHS, FIGHTS, HEAL, LUCKY, SOAK, WEAK,
 )
-from hexaram.engine.tft import ITEM_TIERS, TIERS
+from hexaram.engine.tft.comps import ITEM_TIERS, TIERS
 
 
 def games_text(n: int) -> str:

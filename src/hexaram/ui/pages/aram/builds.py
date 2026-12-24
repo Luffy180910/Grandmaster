@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from hexaram.engine.items import BuildAdvice
+from hexaram.engine.aram.items import BuildAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.builds import BuildStrip, ItemRow, RouteRow

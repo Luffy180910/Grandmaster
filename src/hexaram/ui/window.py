@@ -7,9 +7,9 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 from hexaram.config import app_data_dir
-from hexaram.data import Dataset
+from hexaram.data.aram import Dataset
 from hexaram.data.bundled import bundled_icons_dir
-from hexaram.engine import ChampSelectAdvice
+from hexaram.engine.aram import ChampSelectAdvice
 from hexaram.services.controller import Controller
 from hexaram.services.models import ClientSnapshot, SelectionView
 from hexaram.ui.context import UiContext

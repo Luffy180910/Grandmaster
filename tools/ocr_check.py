@@ -43,7 +43,7 @@ def main() -> int:
     from hexaram.geometry import Rect
     from hexaram.vision.matcher import AugmentMatcher, normalize
     from hexaram.vision.ocr import WindowsOcrBackend
-    from hexaram.vision.scanner import CardScanner
+    from hexaram.vision.aram.scanner import CardScanner
 
     names = {int(k): v["name"] for k, v in json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig")).items()}
     engine, matcher = WindowsOcrBackend("zh-Hans-CN"), AugmentMatcher(names)

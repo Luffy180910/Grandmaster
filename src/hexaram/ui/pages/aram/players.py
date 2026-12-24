@@ -5,9 +5,9 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
-from hexaram.engine.players import side
+from hexaram.engine.aram.players import side
 from hexaram.services.models import ClientSnapshot
-from hexaram.services.players import DONE, READING
+from hexaram.services.aram.players import DONE, READING
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.players import PlayerLine, PlayerTable

@@ -39,4 +39,4 @@ jobs:
         shell: bash
         run: |
           bash tools/get_data.sh "$RUNNER_TEMP/aramhex-data"
-          HEXARAM_REAL_DATA="$RUNNER_TEMP/aramhex-data" pytest -rs tests/engine/test_real_data.py
+          HEXARAM_REAL_DATA="$RUNNER_TEMP/aramhex-data" pytest -rs tests/engine/aram/test_real_data.py

@@ -53,6 +53,14 @@ def test_dependencies_point_downwards():
     assert not wrong, "\n".join(sorted(wrong))
 
 
+def test_the_two_modes_do_not_use_each_other():
+    """每一层里，大乱斗的放 aram/，云顶的放 tft/，两边都用的放外面。一边要用另一边的东西时，把它挪到外面。"""
+    other = {"aram": "tft", "tft": "aram"}
+    wrong = [f"{path.relative_to(SRC)} 引用了 {name}" for path in SRC.rglob("*.py")
+             for mode in other.keys() & set(path.relative_to(SRC).parts) for name in imports(path) if other[mode] in name.split(".")]
+    assert not wrong, "\n".join(sorted(wrong))
+
+
 def test_core_does_not_depend_on_qt():
     wrong = [str(p.relative_to(SRC)) for p in SRC.rglob("*.py")
              if layer_of(p) in NO_QT and any(n.split(".")[0] == "PySide6" for n in imports(p))]
@@ -81,9 +89,9 @@ def names_in(path: Path) -> set[str]:
 
 
 def test_bench_swaps_come_only_from_a_click():
-    """替补席：能发换人的只有 services/bench.py，会叫它发的只有页面上的按钮。别的功能不能拿来自动换。"""
+    """替补席：能发换人的只有 services/aram/bench.py，会叫它发的只有页面上的按钮。别的功能不能拿来自动换。"""
     senders = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "swap_in_custom_room" in names_in(p)}
-    assert senders == {"services/bench.py"}
+    assert senders == {"services/aram/bench.py"}
     clickers = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "swap" in names_in(p)}
     assert clickers == {"ui/pages/aram/bench.py"}
 
@@ -110,19 +118,19 @@ WRITING = {"write_text", "write_bytes", "open", "dump", "dumps", "logging", "pri
 
 def test_looking_up_players_stays_in_memory():
     """查到的队友和对手战绩不写文件，也不和发话连起来（AGENTS.md 第 3 节第 2 条）。"""
-    for name in ("services/players.py", "data/players.py", "engine/players.py", "game/lcu/seats.py"):
+    for name in ("services/aram/players.py", "data/aram/players.py", "engine/aram/players.py", "game/lcu/seats.py"):
         assert not names_in(SRC / name) & WRITING, name
     assert not {n for n in imports(SRC / "services/quick_chat.py") if "players" in n}
 
 
 def test_judging_players_stays_in_memory():
     """赛后小结给别人打分，只给自己看：不写文件，也不和发话、上局查的战绩连起来（AGENTS.md 第 3 节第 2 条）。"""
-    files = ("services/post_game.py", "data/post_game.py", "engine/post_game.py", "ui/pages/aram/post_game.py",
+    files = ("services/aram/post_game.py", "data/aram/post_game.py", "engine/aram/post_game.py", "ui/pages/aram/post_game.py",
              "ui/widgets/aram/post_game.py", "ui/ingame/post_game.py")
     for name in files:
         assert not names_in(SRC / name) & (WRITING | {"clipboard", "setClipboard"}), name
         assert not {n for n in imports(SRC / name) if n.endswith((".players", ".quick_chat", ".typist"))}, name
-    for name in ("services/quick_chat.py", "services/players.py", "engine/players.py", "data/players.py"):
+    for name in ("services/quick_chat.py", "services/aram/players.py", "engine/aram/players.py", "data/aram/players.py"):
         assert not {n for n in imports(SRC / name) if "post_game" in n}, name
 
 

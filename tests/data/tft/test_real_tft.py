@@ -86,7 +86,7 @@ def test_stats_average_is_sane(stats):
 
 
 def test_ratings_on_real_stats(catalog, stats):
-    from hexaram.engine.tft import rank_items, rate_comps, rate_items
+    from hexaram.engine.tft.comps import rank_items, rate_comps, rate_items
 
     assert {"S", "D"} <= {r.tier for r in rate_comps(stats, catalog)}
     assert sum(bool(rate_items(r, catalog)) for r in stats.units.values()) >= 0.8 * len(stats.units)

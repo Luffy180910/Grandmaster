@@ -7,7 +7,7 @@ from itertools import groupby
 from PySide6.QtCore import Signal
 
 from hexaram.data.tft import Catalog
-from hexaram.engine.tft import ItemStrength, rank_items
+from hexaram.engine.tft.comps import ItemStrength, rank_items
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.tft.common import CREDIT, RANKED, TftPage
 from hexaram.ui.widgets.basic import Segmented, clear_layout, search_box

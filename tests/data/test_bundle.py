@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from hexaram.data import Dataset
+from hexaram.data.aram import Dataset
 from hexaram.data.bundled import bundled_data_root, bundled_seq
 from tests.data.tft import raw, stats_raw
 from tests.helpers import FakeHttp, make_repo

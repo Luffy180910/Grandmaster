@@ -5,8 +5,8 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from hexaram.data import Dataset
-from hexaram.engine import ChampSelectAdvice
+from hexaram.data.aram import Dataset
+from hexaram.engine.aram import ChampSelectAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.champions import ChampionBars

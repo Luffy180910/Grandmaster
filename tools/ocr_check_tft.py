@@ -16,7 +16,7 @@ def draw(names: list[str], font_path: str, width: int, height: int, stage: str):
     from PIL import Image, ImageDraw, ImageFont
 
     from hexaram.geometry import Rect
-    from hexaram.vision import tft
+    from hexaram.vision.tft.cards import cards as tft
 
     window = Rect(0, 0, width, height)
     k = tft.scale_of(window)
@@ -44,10 +44,10 @@ def draw(names: list[str], font_path: str, width: int, height: int, stage: str):
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     from hexaram.data.tft.local import load_local
-    from hexaram.services.tft_recorder import augment_names
+    from hexaram.services.tft.recorder import augment_names
     from hexaram.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
     from hexaram.vision.ocr import create_backend
-    from hexaram.vision.tft import TftScanner
+    from hexaram.vision.tft.cards import TftScanner
 
     catalog = load_local((Path(sys.argv[1]),))[0]
     ids, names = augment_names(catalog)

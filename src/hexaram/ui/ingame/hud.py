@@ -19,12 +19,12 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from hexaram.engine import ChampSelectAdvice
-from hexaram.engine.items import BuildAdvice, first_buys
+from hexaram.engine.aram import ChampSelectAdvice
+from hexaram.engine.aram.items import BuildAdvice, first_buys
 from hexaram.geometry import Rect
 from hexaram.services.models import IN_GAME_PHASES
-from hexaram.services.players import HIDDEN, NOBODY
-from hexaram.services.post_game import SCREENS
+from hexaram.services.aram.players import HIDDEN, NOBODY
+from hexaram.services.aram.post_game import SCREENS
 from hexaram.system.chat_keys import GAME
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo, window_info
 from hexaram.ui.icons import IconCache

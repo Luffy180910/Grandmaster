@@ -44,10 +44,10 @@ def cmd_screen(args, settings: Settings, catalog: Catalog) -> int:
     from PIL import Image
 
     from hexaram.geometry import Rect
-    from hexaram.services.tft_recorder import make_scanner
+    from hexaram.services.tft.recorder import make_scanner
     from hexaram.vision.ocr import OcrUnavailable, create_backend
-    from hexaram.vision.tft import cards_seen, strip_area
-    from hexaram.vision.tft_hud import HudReader
+    from hexaram.vision.tft.cards import cards_seen, strip_area
+    from hexaram.vision.tft.hud import HudReader
 
     image = Image.open(args.image).convert("RGB")
     window = Rect(0, 0, *image.size)

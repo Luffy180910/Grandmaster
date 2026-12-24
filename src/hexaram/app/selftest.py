@@ -118,7 +118,7 @@ def _check_image_plugins(checks: dict[str, object]) -> None:
 
 def _check_hud(checks: dict[str, object], controller, theme, icons) -> None:
     """叠在客户端和游戏上的两个面板。"""
-    from hexaram.engine import build_advice
+    from hexaram.engine.aram import build_advice
     from hexaram.geometry import Rect
     from hexaram.system.windows import WindowInfo
     from hexaram.ui.ingame.hud import HudManager

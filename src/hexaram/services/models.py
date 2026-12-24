@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field
 
 from hexaram import MAYHEM_GAME_MODE
-from hexaram.engine import SelectionAdvice
+from hexaram.engine.aram import SelectionAdvice
 from hexaram.game.lcu import ChampSelectState, Seat
 from hexaram.game.live import LiveState
 from hexaram.game.mode import MODE_LABELS, TFT, detect_mode
