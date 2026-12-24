@@ -206,14 +206,19 @@ def test_panel_does_not_cover_a_usual_client(app):
     """1920×1080 的屏幕、1280×720 的客户端居中：放在旁边，不挡客户端，也不超出屏幕。"""
     from PySide6.QtCore import QRect
 
-    from hexaram.ui.ingame.panel import GAP, beside_rect
+    from hexaram.ui.ingame.panel import GAP, clear_rect
 
     app.finish(p1=STAR, p2=STAR, p3=POOR, p4=POOR, p5=STAR, p6=STAR, p8=POOR, p9=POOR)  # 每边都写满理由，最高的样子
-    screen_rect, client = QRect(0, 0, 1920, 1040), QRect(320, 180, 1280, 720)
-    size = app.hud.post_game.fitted()
-    for side in ("right", "left"):
-        panel = beside_rect(client, screen_rect, size, side, 0.08, GAP)
-        assert screen_rect.contains(panel) and not panel.intersects(client)
+    desk, size = QRect(0, 0, 1920, 1040), app.hud.post_game.fitted()
+    for client in (QRect(320, 180, 1280, 720), QRect(20, 100, 1280, 720), QRect(630, 100, 1280, 720)):  # 居中、靠左、靠右
+        for side in ("right", "left"):
+            panel = clear_rect(client, desk, size, side, 0.08, GAP)
+            assert desk.contains(panel) and not panel.intersects(client), (client, side)
+    assert clear_rect(QRect(320, 180, 1280, 720), desk, size, "left", 0.08, GAP).right() < 320  # 放得下时听设置的
+    full = clear_rect(desk, desk, size, "right", 0.08, GAP)  # 最大化：两侧都没有地方，贴着设置的那一侧
+    assert desk.contains(full) and full.right() == desk.right()
+    app.go("EndOfGame")
+    assert app.hud.post_game.isVisible()
 
 
 def test_switch_is_on_by_default_and_in_the_settings(app):
