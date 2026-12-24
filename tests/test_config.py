@@ -50,6 +50,13 @@ def test_auto_accept_stays_off_after_upgrade(tmp_path):
     assert Settings.load(path).auto_accept is True
 
 
+def test_trial_builds_stay_off_after_upgrade(tmp_path):
+    """试用版是给作者用的，别人升级上来不能变成打开的。"""
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"nickname": "Luffy", "profile_version": 1}), encoding="utf-8")
+    assert Settings.load(path).trial_builds is False
+
+
 def test_settings_roundtrip(tmp_path):
     path = tmp_path / "settings.json"
     Settings(nickname="Luffy", accent="#A48BE0").save(path)

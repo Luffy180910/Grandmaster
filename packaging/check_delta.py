@@ -10,20 +10,22 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import re
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from hexaram.version import version_key  # noqa: E402
+
 UPDATER = "lib/app/Squirrel.exe"  # 装好以后叫 Update.exe
 
 
-def version(package: Path) -> tuple[int, ...]:
-    """HaidouAssistant-0.16.29-full.nupkg → (0, 16, 29)"""
-    found = re.search(r"-(\d+(?:\.\d+)+)-(?:full|delta)$", package.stem)
-    return tuple(int(x) for x in found.group(1).split(".")) if found else ()
+def version(package: Path) -> str:
+    """HaidouAssistant-0.22.30-trial.131-full.nupkg → 0.22.30-trial.131"""
+    return package.stem.partition("-")[2].rpartition("-")[0]
 
 
 def contents(package: Path) -> dict[str, str]:
@@ -45,15 +47,8 @@ def rebuild(old: Path, delta: Path, out: Path) -> None:
         raise RuntimeError(f"更新程序返回 {done.returncode}\n{tail}")
 
 
-def check(releases: Path) -> str:
-    """返回一句说明，有问题时抛 ``RuntimeError``。"""
-    fulls = sorted(releases.glob("*-full.nupkg"), key=version)
-    if len(fulls) < 2:
-        return "没有上一个版本，不用试装"
-    old, new = fulls[-2:]
-    delta = next((p for p in releases.glob("*-delta.nupkg") if version(p) == version(new)), None)
-    if delta is None:
-        raise RuntimeError(f"没有从 {old.name} 到 {new.name} 的增量包")
+def compare(old: Path, delta: Path, new: Path) -> str:
+    """把增量包装到 old 上，和 new 比。返回一句说明，有问题时抛 ``RuntimeError``。"""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp).resolve() / "rebuilt.nupkg"
         rebuild(old.resolve(), delta.resolve(), out)
@@ -63,6 +58,18 @@ def check(releases: Path) -> str:
         raise RuntimeError(f"拼出来有 {len(wrong)} 个文件不对：" + "、".join(wrong[:10]))
     size = [p.stat().st_size / 1e6 for p in (delta, new)]
     return f"增量包可以用：{size[0]:.1f} MB（完整包 {size[1]:.1f} MB），从 {old.name} 拼回去的 {len(want)} 个文件全部一致"
+
+
+def check(releases: Path) -> str:
+    """试装目录里最新版本的增量包，返回一句说明，有问题时抛 ``RuntimeError``。"""
+    fulls = sorted(releases.glob("*-full.nupkg"), key=lambda p: version_key(version(p)))
+    if len(fulls) < 2:
+        return "没有上一个版本，不用试装"
+    old, new = fulls[-2:]
+    delta = next((p for p in releases.glob("*-delta.nupkg") if version(p) == version(new)), None)
+    if delta is None:
+        raise RuntimeError(f"没有从 {old.name} 到 {new.name} 的增量包")
+    return compare(old, delta, new)
 
 
 def main(argv: list[str] | None = None) -> int:

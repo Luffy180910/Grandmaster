@@ -51,6 +51,7 @@ class Settings:
     manifest_mirrors: list[str] = field(default_factory=list)  # 为空时使用内置镜像
     auto_update_app: bool = True  # 每天检查一次新版本并在后台下载（增量包，带着新数据），退出时安装
     auto_update_data: bool = True  # 数据一周没更新、又没有新版本时，单独联网查一次
+    trial_builds: bool = False  # 提前收到还没正式发布的试用版。给作者用的，开关平时不显示，要自己打开
 
     # 推荐引擎
     augment_prior_strength: float = 300.0

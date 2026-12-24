@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "feat/**", "fix/**", "refactor/**"] # 分支先测过再合并
+    branches: [main, trial, "feat/**", "fix/**", "refactor/**"] # 分支先测过再合并
   pull_request:
 
 jobs:

@@ -29,7 +29,7 @@ from hexaram.ui.modes import ARAM, MODE_NAMES, TFT
 from hexaram.ui.pages.base import Page
 from hexaram.ui.theme import ACCENTS, MODES
 from hexaram.ui.widgets.basic import Segmented, SwatchButton, Toggle, label, rule
-from hexaram.version import app_version
+from hexaram.version import app_version, is_trial, version_text
 
 COMMON = "common"
 GROUPS = [(COMMON, "通用"), (ARAM, MODE_NAMES[ARAM]), (TFT, MODE_NAMES[TFT])]
@@ -50,6 +50,8 @@ ACCEPT_RISK = (
     "人不在电脑前时不要开：进了游戏没人操作，会坑到队友。<br>"
     "英雄联盟客户端里的模式都有效；云顶是单独的客户端，不起作用。"
 )
+TRIAL_NOTE = "新功能先在这里试，好用再发给大家，可能有毛病。关掉以后会装回正式版。"
+TRIAL_TAPS = 5  # 连点几下「当前版本」显示试用版的开关
 TFT_SOURCES = (
     "弈子、羁绊、装备和海克斯来自国服官网 lol.qq.com/tft。阵容和装备的名次来自 tftstats（stats.tftsimulator.app），"
     "是韩服、欧服、美服大师以上的排位，已征得作者同意；看哪个段位在侧栏选。<br>"
@@ -362,7 +364,10 @@ class SettingsPage(Page):
     def _build_update(self) -> None:
         form = self._section("更新")
         updates = self.c.updates
-        self._row(form, "当前版本", label(f"v{app_version()}"))
+        name = version_text()
+        self.version_label = label(name if app_version() in name else f"{name}（{app_version()}）")
+        self.version_label.mousePressEvent = self._version_tapped
+        self._row(form, "当前版本", self.version_label)
         self.update_text = label("还没有检查", "muted", wrap=True)
         self._row(form, "状态", self.update_text)
         self.btn_check_update = _button("检查更新", updates.check)
@@ -374,6 +379,22 @@ class SettingsPage(Page):
         self.btn_apply_update.hide()
         self._row(form, "自动更新", self._toggle("每天检查一次新版本，在后台下载，新数据也在里面", "auto_update_app"))
         self._row(form, "", self._toggle("数据一周没更新、又没有新版本时，单独联网查一次", "auto_update_data"))
+        # 试用版是给作者用的，平时不显示，免得别人误开
+        self.trial_toggle = self._toggle("提前收到还没发布的新版本", "trial_builds", updates.trial_changed)
+        self.trial_note = label(TRIAL_NOTE, "faint", wrap=True)
+        self._row(form, "试用版", self.trial_toggle)
+        self._row(form, "", self.trial_note)
+        self._update_form, self._taps = form, 0
+        self._show_trial(self.s.trial_builds or is_trial())
+
+    def _show_trial(self, on: bool) -> None:
+        for w in (self.trial_toggle, self.trial_note):
+            self._update_form.setRowVisible(w, on)
+
+    def _version_tapped(self, _event) -> None:
+        self._taps += 1
+        if self._taps >= TRIAL_TAPS:
+            self._show_trial(True)
 
     def show_update(self, state: dict) -> None:
         st = state.get("state")
@@ -381,7 +402,8 @@ class SettingsPage(Page):
         self.btn_download_update.setVisible(st == "available" or (st == "error" and state.get("update") is not None))
         self.btn_download_update.setText("重试下载" if st == "error" else "下载更新")
         self.btn_apply_update.setVisible(st == "ready")
-        self.btn_check_update.setEnabled(st not in ("checking", "downloading"))
+        for w in (self.btn_check_update, self.trial_toggle):
+            w.setEnabled(st not in ("checking", "downloading"))
 
     def _copy_update_log(self) -> None:
         QApplication.clipboard().setText(self.c.updates.diagnostics())

@@ -1,6 +1,9 @@
-"""真的更新一次：假装装着上一个版本，用仓库里的更新代码从国内和 GitHub 各更新到最新版本。
+"""真的更新一次：假装装着某个版本，用仓库里的更新代码更新，再像关掉软件那样装上，看装好的文件对不对。
 
 用法（Windows）：python packaging/try_update.py
+
+- 装着上一个正式版：从国内和 GitHub 各更新到最新的正式版
+- 有试用版时：装着最新的正式版、打开开关，各更新到试用版；装着试用版、关掉开关，装回正式版；没打开开关的什么都收不到
 
 改了更新相关的代码，合并前由 release.yml 在 refactor/ 分支上运行。更新代码要是坏了，装出去的软件就再也收不到更新，
 没法远程修好，所以要在真实的网络和真实的更新程序上试过。
@@ -8,71 +11,141 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
 import zipfile
 from pathlib import Path
 
-from check_delta import UPDATER, contents
-from mirror_cnb import fetch, log, recent_releases  # 它会把 src 加进搜索路径，要放在 hexaram 前面
+from check_delta import UPDATER, contents, version
+from mirror_cnb import FEED, fetch, log, recent_releases, request, trial_release  # 它会把 src 加进搜索路径，要放在 hexaram 前面
 
-from hexaram.system.update_sources import SOURCES, UpdateSource
+from hexaram.system.update_sources import SOURCES, TRIAL_SOURCES
 from hexaram.system.updater import PACK_ID, AppUpdater
+from hexaram.version import is_trial, version_key
+
+ALL = {s.name: s for s in (*SOURCES, *TRIAL_SOURCES)}
+INSTALL_TIMEOUT = 120
 
 
-def full_package(release: dict, folder: Path) -> Path:
-    asset = next(a for a in release["assets"] if a["name"].endswith("-full.nupkg"))
+def full_package(release: dict, folder: Path, name: str | None = None) -> Path:
+    asset = next(a for a in release["assets"] if (a["name"] == name if name else a["name"].endswith("-full.nupkg")))
     fetch(asset, folder / asset["name"])
     return folder / asset["name"]
 
 
-def pretend_installed(package: Path, root: Path):
-    """摆出一个装好的样子，返回给 Velopack 用的位置信息。"""
+def locator(root: Path):
     import velopack
 
+    return velopack.VelopackLocatorConfig(root, root / "Update.exe", root / "packages", root / "current" / "sq.version",
+                                          root / "current", False)
+
+
+def pretend_installed(package: Path, root: Path) -> None:
+    """摆出一个装好的样子。"""
     for name in ("current", "packages"):
         (root / name).mkdir(parents=True)
     shutil.copy(package, root / "packages")
     with zipfile.ZipFile(package) as z:
         (root / "Update.exe").write_bytes(z.read(UPDATER))
         (root / "current" / "sq.version").write_bytes(z.read("lib/app/sq.version"))
-    return velopack.VelopackLocatorConfig(root, root / "Update.exe", root / "packages", root / "current" / "sq.version",
-                                          root / "current", False)
 
 
-def try_source(source: UpdateSource, old: Path, new: Path, want: dict[str, str]) -> str:
-    """从这个地址更新一次，返回一句说明；不对就抛 ``RuntimeError``。"""
+def update(root: Path, names: list[str], back: bool) -> dict:
+    """软件里那一段：检查、下载、关掉时安装。在单独的进程里跑，因为更新程序要等它退出才动手。"""
+    updater = AppUpdater([ALL[name] for name in names], locator(root), back_to_stable=back)
+    started = time.monotonic()
+    found = updater.check()
+    if found is None:
+        return {"trace": updater.trace, "version": None}
+    updater.download(found)
+    seconds = time.monotonic() - started
+    left = sorted(p.name for p in (root / "packages").glob("*.nupkg"))
+    updater.apply_on_exit(found)
+    return {"trace": updater.trace, "version": found.version, "seconds": seconds, "left": left,
+            "kind": f"{'增量' if found.is_delta else '完整'}更新 {found.download_text}"}
+
+
+def installed_version(root: Path) -> str:
+    try:
+        return re.search(r"<version>([^<]+)</version>", (root / "current" / "sq.version").read_text(encoding="utf-8")).group(1)
+    except (OSError, AttributeError):
+        return ""
+
+
+def installed_files(root: Path) -> dict[str, str]:
+    current = root / "current"
+    return {p.relative_to(current).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in current.rglob("*") if p.is_file()}
+
+
+def app_files(package: Path) -> dict[str, str]:
+    """装好以后 current 目录里该有的文件：包里 lib/app/ 下面的，除了更新程序和启动器。"""
+    prefix = "lib/app/"
+    return {name.removeprefix(prefix): digest for name, digest in contents(package).items()
+            if name.startswith(prefix) and name != UPDATER and not name.endswith("_ExecutionStub.exe")}
+
+
+def attempt(what: str, names: list[str], old: Path, new: Path | None, back: bool = False) -> bool:
+    """装着 old 更新一次，new 是应该更新到的版本，None 是不该有更新。返回对不对。"""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = Path(tmp).resolve() / PACK_ID
-        updater = AppUpdater([source], pretend_installed(old, root))
-        started = time.monotonic()
-        found = updater.check()
-        if found is None or not new.name.startswith(f"{PACK_ID}-{found.version}-"):
-            raise RuntimeError(f"没有查到新版本：{updater.trace}")
-        updater.download(found)
-        if contents(root / "packages" / new.name) != want:
-            raise RuntimeError("更新出来的文件和发布的不一样")
-        kind = "增量" if found.is_delta else "完整"
-        return f"更新到 v{found.version}，{kind}更新 {found.download_text}，用了 {time.monotonic() - started:.0f} 秒，文件全部一致"
+        pretend_installed(old, root)
+        done = subprocess.run([sys.executable, __file__, "--update", json.dumps([str(root), names, back])],
+                              capture_output=True, encoding="utf-8", timeout=600)
+        try:
+            if done.returncode:
+                raise RuntimeError((done.stderr or done.stdout).strip()[-1500:])
+            result = json.loads(done.stdout.splitlines()[-1])
+            want = version(new) if new else None
+            if result["version"] != want:
+                raise RuntimeError(f"应该是 {want or '没有更新'}，查到的是 {result['version'] or '没有更新'}：{result['trace']}")
+            if new is None:
+                log(f"{what}：没有收到更新，对的")
+                return True
+            deadline = time.monotonic() + INSTALL_TIMEOUT
+            while installed_version(root) != want:
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"等了 {INSTALL_TIMEOUT} 秒还没装上")
+                time.sleep(0.5)
+            got, right = installed_files(root), app_files(new)
+            if wrong := sorted(n for n in got.keys() | right.keys() if got.get(n) != right.get(n)):
+                raise RuntimeError(f"装好的文件有 {len(wrong)} 个不对：{wrong[:8]}")
+            if newer := [n for n in result["left"] if version_key(version(Path(n))) > version_key(want)]:
+                raise RuntimeError(f"还留着更新的包，下次打开又会装回去：{newer}")
+            log(f"{what}：更新到 {want}，{result['kind']}，{result['seconds']:.0f} 秒下好，装上以后 {len(right)} 个文件全部一致")
+            return True
+        except (RuntimeError, ValueError, KeyError, IndexError) as exc:
+            log(f"::error::{what}：没成功，{exc}")
+            return False
 
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # GitHub 的 Windows 机器默认 cp1252，打印中文会报错
+    if len(sys.argv) > 1 and sys.argv[1] == "--update":
+        root, names, back = json.loads(sys.argv[2])
+        print(json.dumps(update(Path(root), names, back)), flush=True)
+        return 0
     latest, previous = recent_releases()[:2]
-    failed = 0
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        old, new = full_package(previous, Path(tmp)), full_package(latest, Path(tmp))
-        want = contents(new)
-        for source in SOURCES:
-            try:
-                log(f"{source.name}：从 {previous['tag_name']} {try_source(source, old, new, want)}")
-            except Exception as exc:  # noqa: BLE001  每个地址都要试
-                failed += 1
-                log(f"::error::{source.name}：更新没成功，{exc}")
-    return 1 if failed else 0
+        old, stable = full_package(previous, Path(tmp)), full_package(latest, Path(tmp))
+        right = [attempt(f"{s.name}：装着 {previous['tag_name']}", [s.name], old, stable) for s in SOURCES]
+        release = trial_release()
+        if release is not None:
+            feed = next(a for a in release["assets"] if a["name"] == FEED)
+            with request("GET", feed["browser_download_url"]) as resp:
+                newest = next(e for e in json.loads(resp.read().decode("utf-8-sig"))["Assets"] if e["Type"] == "Full")
+            if is_trial(newest["Version"]) and version_key(newest["Version"]) > version_key(version(stable)):
+                trial = full_package(release, Path(tmp), newest["FileName"])
+                right += [attempt(f"{s.name}：装着 {latest['tag_name']}、打开了开关", [s.name], stable, trial) for s in TRIAL_SOURCES]
+                right += [attempt(f"{s.name}：装着试用版、关掉了开关", [s.name], trial, stable, back=True) for s in SOURCES]
+                right.append(attempt("没打开开关的人", [s.name for s in SOURCES], stable, None))
+    return 0 if all(right) else 1
 
 
 if __name__ == "__main__":
