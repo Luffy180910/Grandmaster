@@ -1,4 +1,4 @@
-# 海斗助手 · hex-aram-assistant
+# Grandmaster（原名海斗助手）
 
 英雄联盟**国服「海克斯大乱斗」（ARAM: Mayhem）** 的 Windows 桌面助手。用国服对局统计数据，在三个时刻给建议：
 
@@ -164,45 +164,34 @@ grandmaster tft items 阿狸                           # 某个弈子的装备�
 
 ## 项目结构
 
-上面的层可以用下面的，反过来不行（`tests/test_architecture.py` 会检查）：
+上面的层可以用下面的，反过来不行；每一层里，只有大乱斗用的放 `aram/`，只有云顶用的放 `tft/`，两边共用的放外层，`aram/` 和 `tft/` 互相不引用（`tests/test_architecture.py` 会检查）：
 
 ```
 src/grandmaster/
-  app/        程序入口：gui（桌面程序）、cli（命令行）、selftest（打包后的自检）
+  app/        程序入口：gui（桌面程序）、cli / cli_tft / cli_tft_client（命令行）、selftest（打包后的自检）
   ui/         界面，只管显示和接收操作
     window.py    主窗口：拼装侧栏和页面，把服务的变化分发出去
     modes.py     大乱斗和云顶各有哪些页面
-    shell/       侧栏、英雄页头
-    pages/       一个文件一页：aram/（英雄、海克斯、出装、队友对手、赛后小结、战绩、替补席）、tft/（云顶的阵容、弈子、装备、海克斯、对局）、设置
-    widgets/     自绘控件：共用的，和只有一边用的 aram/、tft/
+    shell/       侧栏、英雄页头、换外观时的过渡
+    pages/       一个文件一页：aram/（英雄、海克斯、出装、队友对手、赛后小结、战绩、替补席）、tft/（阵容、弈子、装备、海克斯、对局）、设置
+    widgets/     自绘控件：共用的，和按模式分的 aram/、tft/
     ingame/      叠在客户端和游戏上的提示
     theme/       外观，照 Paper Terminal 设计系统：颜色、字体、样式表、细线和像素图形、动效、程序图标
   services/   后台服务：线程、定时器和信号都在这里
-    controller.py      一局游戏的进展，把下面几个服务接起来
-    game_watcher.py    定时读客户端和游戏；打开了自动接受时，找到对局就接受
-    my_record.py       自己的海斗战绩：什么时候读
-    players.py         这一局的队友和对手最近的战绩（默认关闭）
-    quick_chat.py      快捷发话（默认关闭）
-    bench.py           自定义房间里换替补席上的英雄
-    scan_service.py    截屏识别选海克斯的界面
-    card_tracker.py    认出来之后显示什么（纯规则）
-    round_tracker.py   现在是第几次选海克斯（纯规则）
-    scan_policy.py     什么时候识别（纯规则）
-    data_service.py    加载和更新数据
-    tft_service.py     加载和更新云顶数据
-    tft_recorder.py    记录自己的云顶对局（默认关闭）
-    update_service.py  程序更新的流程
-  engine/     推荐计算：stats（收缩和区间）、augments（海克斯评分）、reroll（选卡与重随）、rounds（每轮会出哪些卡）、
-              champions（换人与掷骰子）、items（出装）、bands（分段对比）、my_record（自己的胜率）、
-              players（队友和对手最近打得怎么样）、
-              tft（云顶的阵容和装备排行）
-  vision/     截屏、找卡框、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配
-  game/       lcu（客户端）、live（游戏内 127.0.0.1:2999）、mode（分清大乱斗和云顶）、tft_client（云顶的独立客户端）；除了接受对局、选人时发一句话、自定义房间里换替补席上的英雄，只读
-  data/       数据下载（多镜像 + SHA-256 校验）与加载；my_games 是自己的海斗对局；tft/ 是云顶的资料和统计
-  system/     找窗口、对局里的热键、替玩家打字（只有快捷发话用）、管理员身份、只开一个程序、Velopack 自动更新
-tests/        按上面的层分目录
-tools/        render_ui.py：把每个页面渲染成图片
-packaging/    Windows 打包、内置数据和图标
+    controller.py / game_watcher.py / quick_chat.py / update_service.py / workers.py（两边共用）
+    aram/        数据加载与更新、选卡截屏识别与轮次跟踪、自己的海斗战绩、队友和对手战绩、赛后小结、自定义房间替补席换人
+    tft/         云顶资料与统计加载、记录自己的云顶对局（选过的海克斯，每个回合的金币、等级、血量）
+  engine/     纯 Python 推荐计算：stats（收缩和区间）
+    aram/        海克斯评分、每轮卡池、选卡与重随、换人与骰子、出装、分段对比、自己的胜率、队友对手近期战绩、赛后小结评分
+    tft/         阵容排行、弈子带装与装备强度、海克斯分组、自己的对局复盘
+  vision/     截屏、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配；aram/ 与 tft/ 各自的界面定位与读屏
+  game/       lcu（客户端）、live（游戏内 127.0.0.1:2999）、mode（分清大乱斗和云顶）、tft_client（云顶独立客户端）；除三个例外全部只读
+  data/       安装包内置数据、更新时间和图标地址；aram/（多镜像 + SHA-256 校验与战绩解析）、tft/（国服资料、tftstats 统计与本地对局记录）
+  system/     找窗口、对局按键状态、快捷发话打字、管理员身份、单实例锁、Velopack 多源并发自动更新
+docs/dev/     各模块详细开发约定（大乱斗、云顶、界面、发布与试过的方向）
+tests/        按上面的层和模式同样分目录
+tools/        render_ui.py（渲染界面检查排版）、work.sh（多对话独立目录协同）、trial.sh（发试用版）
+packaging/    Windows 打包、内置数据和图标、增量包校验、CNB 同步与真机模拟更新
 ```
 
 `engine`、`vision`、`game`、`data` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何系统上测试：
@@ -210,14 +199,14 @@ packaging/    Windows 打包、内置数据和图标
 ```bash
 pip install -e ".[dev,gui]"
 pytest
-GRANDMASTER_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   # 用真实数据检查
+GRANDMASTER_REAL_DATA=/path/to/aramhex-data pytest tests/engine/aram/test_real_data.py   # 用真实数据检查
 ```
 
 ## 数据来源与统计口径
 
 数据来自 [czgreat/aramhex-data](https://github.com/czgreat/aramhex-data)（国服各大区合计，每个版本数千万局），协议 **CC BY-NC 4.0**：需注明来源、**不能商用**。安装包里的 `data/` 目录附带数据原样副本、署名和协议全文；本项目和安装包都只能非商业使用（目前只给自己和朋友用）。
 
-各轮出现白银、黄金、棱彩的概率引用自 [ARAMKit](https://aramkit.cn/zh-CN/augment-rarity)（数据来源自该站）。每张海克斯在哪几轮出、稀有度之间差多少，是按国服统计自己推算的，写在 `src/grandmaster/engine/rounds.py`。
+各轮出现白银、黄金、棱彩的概率引用自 [ARAMKit](https://aramkit.cn/zh-CN/augment-rarity)（数据来源自该站）。每张海克斯在哪几轮出、稀有度之间差多少，是按国服统计自己推算的，写在 `src/grandmaster/engine/aram/rounds.py`。
 
 需要知道的局限：
 
@@ -239,7 +228,7 @@ GRANDMASTER_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.p
 - **装备强度**：同一个弈子带这件，比带别的同类装备平均名次好多少，再把所有弈子合起来。直接比平均名次，比出来的是谁在带它，不是装备强不强。
 - 名次是**对局结束时的盘面**的相关关系：高费弈子、三星、三件套本来就更容易出现在活得久的对局里。所以阵容不按有没有凑成来分，装备只和同一个弈子常做的同类装备比。
 
-海斗助手没有得到 Riot Games 的认可，也不代表 Riot Games 或任何参与制作、管理其产品的人的观点。Riot Games 及其所有相关产品是 Riot Games, Inc. 的商标或注册商标。
+Grandmaster 没有得到 Riot Games 的认可，也不代表 Riot Games 或任何参与制作、管理其产品的人的观点。Riot Games 及其所有相关产品是 Riot Games, Inc. 的商标或注册商标。
 
 ## 合规说明
 
