@@ -1,5 +1,8 @@
 """快捷发话：默认关着；对局里打字，选人时交给客户端；松开一次只发一句。"""
 
+import threading
+import time
+
 import pytest
 
 pytest.importorskip("PySide6")
@@ -37,10 +40,11 @@ class FakeKeys:
 @pytest.fixture()
 def rig(qapp, tmp_path, monkeypatch):
     """假的按键和打字，假的客户端开着真的端口。"""
-    FakeKeys.made, typed, clock = [], [], [100.0]
+    FakeKeys.made, typed, answers = [], [], []
+    on_sent = mod.QuickChat._on_sent
+    monkeypatch.setattr(mod.QuickChat, "_on_sent", lambda self, *a: (on_sent(self, *a), answers.append(a[1])))
     monkeypatch.setattr(mod, "ChatKeys", FakeKeys)
     monkeypatch.setattr(mod, "type_line", lambda text, front: typed.append(text) or "")
-    monkeypatch.setattr(mod.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(mod, "is_admin", lambda: True)
     client = FakeClient(tmp_path)
     client.routes["/lol-chat/v1/conversations"] = [
@@ -59,15 +63,16 @@ def rig(qapp, tmp_path, monkeypatch):
         chat.point(number - 1)
         FakeKeys.made[-1].release()
 
-    chat.client, chat.typed, chat.clock, chat.press = client, typed, clock, press
+    chat.client, chat.typed, chat.answers, chat.press = client, typed, answers, press
     yield chat
     chat.stop()
     workers.shutdown()
     client.server.shutdown()
 
 
-def rested(chat) -> bool:
-    return not chat._sending
+def answered(chat, times: int = 1) -> bool:
+    """发了几次，几次都有了结果。"""
+    return wait_for(lambda: len(chat.answers) == times)
 
 
 def test_off_by_default(qapp):
@@ -80,13 +85,13 @@ def test_off_by_default(qapp):
 
 def test_types_in_game(rig):
     rig.press(2)
-    assert wait_for(lambda: rig.typed == [CHAT_LINES[1]] and rested(rig))
+    assert answered(rig) and rig.typed == [CHAT_LINES[1]]
     assert rig.where == rig.note == "" and rig.client.calls == []  # 对局里不往客户端发
 
 
 def test_uses_the_client_chat_in_champ_select(rig):
     rig.press(1, SELECT)
-    assert wait_for(lambda: rig.client.posted and rested(rig))
+    assert answered(rig)
     assert rig.client.posted == [(f"/lol-chat/v1/conversations/{ROOM}/messages", {"type": "chat", "body": CHAT_LINES[0]})]
     assert rig.typed == [] and rig.client.sent("GET") == ["/lol-chat/v1/conversations"] and rig.where == ""
 
@@ -103,7 +108,7 @@ def test_the_list_is_there_only_while_the_key_is_held(rig):
     keys.release()  # 没指着哪一句就松开：也不发
     assert seen == [(GAME, True), ("", False)] * 2
     keys.release()  # 没按着时收到松开，什么也不做
-    assert rested(rig) and not wait_for(lambda: rig.typed, timeout=0.1)
+    assert not wait_for(lambda: rig.typed or rig.answers, timeout=0.1)
 
 
 def test_says_so_when_it_did_not_go_out(rig):
@@ -116,10 +121,10 @@ def test_says_so_when_it_did_not_go_out(rig):
     rig.client.routes["/lol-chat/v1/conversations"].append({"id": ROOM, "type": "championSelect"})
     rig.client.on_post = lambda path: 500
     rig.press(1, SELECT)
-    assert wait_for(lambda: len(rig.client.posted) == 1 and rested(rig)) and rig.note == mod.NO_ROOM
+    assert answered(rig, 2) and len(rig.client.posted) == 1 and rig.note == mod.NO_ROOM
     rig.game._lcu = None  # 客户端断开了
     rig.press(1, SELECT)
-    assert wait_for(lambda: rested(rig)) and len(rig.client.posted) == 1
+    assert answered(rig, 3) and len(rig.client.posted) == 1
 
 
 def test_a_note_goes_away_by_itself(rig, monkeypatch):
@@ -140,23 +145,43 @@ def test_a_late_answer_does_not_interrupt_the_next_choice(rig):
     assert rig.holding and not rig._timer.isActive()
 
 
-def test_one_line_at_a_time_and_a_rest(rig):
+def test_one_line_after_another(rig, monkeypatch):
+    """不用等：上一句还在打的时候又选了几句，按顺序接着打，一句也不丢，也不会混在一起。"""
+    typing, overlaps = [], []
+
+    def slow(text, front):
+        overlaps.extend(typing)
+        typing.append(text)
+        time.sleep(0.05)
+        typing.remove(text)
+        rig.typed.append(text)
+        return ""
+
+    monkeypatch.setattr(mod, "type_line", slow)
+    for number in (1, 2, 2, 5):
+        rig.press(number)
+        assert rig.where == rig.note == ""  # 不会说「等一下」
+    assert answered(rig, 4)
+    assert rig.typed == [CHAT_LINES[k] for k in (0, 1, 1, 4)] and not overlaps
+
+
+def test_choosing_while_the_last_one_is_being_typed(rig, monkeypatch):
+    """上一句打完的时候，正按着挑下一句：短语不会被收掉。"""
+    go = threading.Event()
+    monkeypatch.setattr(mod, "type_line", lambda text, front: go.wait(5) and rig.typed.append(text) or "")
     rig.press(1)
-    rig.press(2)  # 上一句还没打完
-    assert rig.note == mod.TOO_FAST
-    assert wait_for(lambda: rested(rig)) and rig.typed == [CHAT_LINES[0]]
-    rig.clock[0] += mod.REST_S - 0.1
-    rig.press(3)
-    assert rig.note == mod.TOO_FAST and rested(rig)
-    rig.clock[0] += 0.2
-    rig.press(4)
-    assert wait_for(lambda: rig.typed == [CHAT_LINES[0], CHAT_LINES[3]])
+    FakeKeys.made[-1].open(GAME)
+    rig.point(2)
+    go.set()
+    assert answered(rig) and rig.holding and rig.pointed == 2
+    FakeKeys.made[-1].release()
+    assert answered(rig, 2) and rig.typed == [CHAT_LINES[0], CHAT_LINES[2]]
 
 
 def test_a_failed_line_can_be_sent_again_at_once(rig, monkeypatch):
     monkeypatch.setattr(mod, "type_line", lambda text, front: "游戏不在最前面，没有发")
     rig.press(1)
-    assert wait_for(lambda: rig.note == "游戏不在最前面，没有发" and rested(rig))
+    assert answered(rig) and rig.note == "游戏不在最前面，没有发"
     monkeypatch.setattr(mod, "type_line", lambda text, front: rig.typed.append(text) or "")
     rig.press(1)
     assert wait_for(lambda: rig.typed == [CHAT_LINES[0]])
@@ -168,14 +193,17 @@ def test_errors_do_not_block_the_next_one(rig, monkeypatch):
 
     monkeypatch.setattr(mod, "type_line", broken)
     rig.press(1)
-    assert wait_for(lambda: rig.note == "没发出去：OSError" and rested(rig))
+    assert answered(rig) and rig.note == "没发出去：OSError"
+    monkeypatch.setattr(mod, "type_line", lambda text, front: rig.typed.append(text) or "")
+    rig.press(2)
+    assert answered(rig, 2) and rig.typed == [CHAT_LINES[1]] and rig.note == ""
 
 
 def test_rows_without_a_phrase_do_nothing(rig):
     rig.set_lines(["一", "二"])
     for number in (3, 9, 0):
         rig.press(number)
-    assert rested(rig) and rig.note == "" and not wait_for(lambda: rig.typed, timeout=0.1)
+    assert not wait_for(lambda: rig.typed or rig.answers, timeout=0.1) and rig.note == ""
 
 
 def test_the_last_try_is_written_down(rig, monkeypatch):
@@ -186,9 +214,6 @@ def test_the_last_try_is_written_down(rig, monkeypatch):
     assert rig.last == "20:05 对局里：收到了按键，没有挑哪一句"
     rig.press(1)
     assert wait_for(lambda: rig.last == "20:05 对局里：收到了按键，字也打进去了")
-    rig.press(1)
-    assert rig.last == f"20:05 对局里：{mod.TOO_FAST}"
-    rig.clock[0] += 9
     rig.press(1, SELECT)
     assert wait_for(lambda: rig.last == "20:05 选人时：交给客户端发出去了")
 

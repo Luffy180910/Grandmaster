@@ -93,13 +93,25 @@ def test_hold_choose_release(game, player, chat):
     assert game.said == []  # 没松开就不发
     player.release(F6, SCAN)
     assert chat.until(lambda: game.said == [CHAT_LINES[1]]), (game, chat.last)
-    assert chat.until(lambda: not chat._sending) and chat.where == "" and "打进去了" in chat.last
+    assert chat.until(lambda: "打进去了" in chat.last) and chat.where == ""
     assert set(game.keys) <= {F6, typist.VK_RETURN}, game.keys  # 除了按住的那个键和打字用的回车，没有别的键进游戏
     player.press(F6, SCAN)
     assert chat.until(lambda: chat.where == "game")
     player.release(F6, SCAN)  # 没挑哪一句
     chat.until(lambda: False, 0.5)
     assert game.said == [CHAT_LINES[1]] and chat.where == ""
+
+
+def test_one_line_right_after_another(game, player, chat):
+    """手很快，一句接一句：每句都进聊天框，没有字漏到游戏里（那样会放出技能）。"""
+    for row in (0, 3, 1):
+        player.press(F6, SCAN)
+        assert chat.until(lambda: chat.where == "game"), (game, chat.last)
+        chat.point(row)
+        player.release(F6, SCAN)
+        assert chat.until(lambda: chat.where == ""), (game, chat.last)  # 不等这一句打完，马上选下一句
+    assert chat.until(lambda: len(game.said) == 3, 5.0), (game, chat.last)
+    assert game.said == [CHAT_LINES[k] for k in (0, 3, 1)] and game.spilled == "" and game.box is None, game
 
 
 def test_nothing_happens_when_it_is_not_needed(game, player, chat):

@@ -17,6 +17,7 @@ MODIFIERS = (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift、Ctrl、Alt、两个 Win
 PRESS_S = 0.03  # 回车按下多久，至少要跨过游戏的一帧
 OPEN_S = 0.15  # 等聊天框打开
 TAKE_S = 0.08  # 等字都进去
+SHUT_S = 0.15  # 等聊天框收起来，下一句才能开始：还开着的时候按回车会把它关掉，后面的字就按进游戏里了，会放技能
 LET_GO_S = 0.6  # 等玩家松开 Shift 这些键，最多等这么久
 
 NOT_IN_FRONT = "游戏不在最前面，没有发"
@@ -97,7 +98,7 @@ def type_line(text: str, in_front: Callable[[], bool], keyboard: Keyboard | None
         keyboard.sleep(PRESS_S)
         waited += PRESS_S
     for events, pause in (([enter(False)], PRESS_S), ([enter(True)], OPEN_S), (spell(text), TAKE_S),
-                          ([enter(False)], PRESS_S), ([enter(True)], 0.0)):
+                          ([enter(False)], PRESS_S), ([enter(True)], SHUT_S)):
         if events != [enter(True)] and not in_front():  # 按下去的回车一定要松开
             return NOT_IN_FRONT
         if not keyboard.send(events):

@@ -3,8 +3,8 @@
 - 对局中：由 :mod:`hexaram.system.typist` 打进游戏的聊天框。
 - 选人时：直接交给客户端发，不用打字。
 
-默认关闭。松开一次只发一句，发完要隔一会儿才能再发；没有连发、定时发、自动发，短语里也不会带上别人的战绩
-（AGENTS.md 第 3 节第 1 条）。
+默认关闭。松开一次只发一句，上一句还在打的时候又松开一次，就排在后面接着打；没有连发、定时发、自动发，短语里也不会带上
+别人的战绩（AGENTS.md 第 3 节第 1 条）。
 """
 
 from __future__ import annotations
@@ -27,9 +27,7 @@ from hexaram.system.windows import GAME_WINDOW_CLASS, window_info
 
 MAX_LINES = 9
 MAX_CHARS = 40
-REST_S = 2.0  # 两句之间至少隔这么久，免得刷屏被禁言
 NOTE_MS, REMIND_MS = 3000, 10_000  # 没发出去的原因、没有管理员身份的提醒，在画面上留多久
-TOO_FAST = "刚发过一句，等一下再发"
 NO_ROOM = "没发出去：客户端里没有找到选人的聊天"
 NOT_ADMIN = "快捷发话现在用不了：助手没有用管理员身份打开，收不到游戏里按的键。打完这局在「设置 → 通用」里换"
 
@@ -61,9 +59,8 @@ class QuickChat(QObject):
         self.note = ""  # 要说的话：没发出去的原因
         self.last = ""  # 最近一次按了以后怎么样，写在设置里，没反应时看得出卡在哪一步
         self._keys: ChatKeys | None = None
-        self._sending = self._reminded = False
+        self._reminded = False
         self._heard = False  # 在对局里收到过按键：那就用得了，不用提醒管理员身份
-        self._last_sent = float("-inf")
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._close)
@@ -149,11 +146,7 @@ class QuickChat(QObject):
         self._close()
         if not 0 <= index < len(lines):
             return
-        if self._sending or time.monotonic() - self._last_sent < REST_S:
-            self._say(where, TOO_FAST)
-            return
-        self._sending = True
-        self.workers.chat.submit(self._send, where, lines[index], self.game.credentials)
+        self.workers.chat.submit(self._send, where, lines[index], self.game.credentials)  # 只有一个线程，自然是一句一句来
 
     def _close(self) -> None:
         self._timer.stop()
@@ -175,11 +168,9 @@ class QuickChat(QObject):
         self._sent.emit(where, problem)
 
     def _on_sent(self, where: str, problem: str) -> None:
-        self._sending = False
         if problem:
             self._say(where, problem)
             return
-        self._last_sent = time.monotonic()
         self._log(where, "收到了按键，字也打进去了" if where == GAME else "交给客户端发出去了")
         self.changed.emit()
 
