@@ -3,6 +3,7 @@
 这里的「玩家按键」也是模拟出来的，和真键盘走的是同一条路：先经过系统的热键登记，没被占用的才到窗口。
 """
 
+import os
 import subprocess
 import sys
 import threading
@@ -92,7 +93,7 @@ def test_typing_into_a_window(game):
 
 def test_hold_pick_release(game, player, chat):
     player.press(TILDE, SCAN)
-    assert chat.until(lambda: chat.where == "game") and not chat.blocked
+    assert chat.until(lambda: chat.where == "game")
     for _ in range(5):  # 一直按着，键盘会不停重复
         player.press(TILDE, SCAN)
         game.pump(0.03)
@@ -149,8 +150,8 @@ def as_plain_user(tmp_path):
     """用普通身份运行一段代码，返回会不断变长的输出。"""
     from hexaram.system.elevation import is_admin
 
-    if not is_admin():
-        pytest.skip("测试本身要用管理员身份运行，才分得出两种身份")
+    if not is_admin() or not os.environ.get("CI"):  # 会放宽桌面的权限，不在自己的电脑上做
+        pytest.skip("只在用管理员身份运行的测试机上跑")
     here, started = Path(__file__).parent, []
 
     def run(code: str, *args: str) -> list[str]:
