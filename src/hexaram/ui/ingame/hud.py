@@ -1,47 +1,52 @@
 """叠在客户端和游戏画面上的悬浮面板，不用切到助手窗口也能看到建议。
 
-- 选人面板：选人阶段贴在客户端窗口一侧（大乱斗没有敌方队伍那一栏，右侧默认是空的），
+- 选人面板：选人阶段放在客户端窗口外面，默认右边，不挡客户端；屏幕上放不下时才往里挪。
   显示当前英雄、替补席和队友的胜率对比。
-- 出装面板：局内贴在游戏画面左侧，默认阵亡时（可以买装备的时候）显示，也可以用热键常驻。
+- 出装面板：局内贴在游戏画面左侧，默认在能买装备的时候（开局、阵亡）显示，也可以用热键常驻。
+  正在选海克斯时让开，选完再出来。
 - 选海克斯的提示由 :mod:`hexaram.ui.ingame.overlay` 画在每张卡底部。
-- 自动接受的倒数小窗在 :mod:`hexaram.ui.ingame.accept`，打开了自动接受才会出现。
 
-前三种只在目标窗口处于最前面时显示，切到别的程序会自动隐藏；倒数小窗一直显示，随时能取消。
+都只在目标窗口处于最前面时显示，切到别的程序会自动隐藏；打别的模式时也不显示，数据对不上。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QPointF, QRect, QRectF, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QSize, QTimer, Signal
 from PySide6.QtGui import QPainter, QPainterPath
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 
 from hexaram.engine import ChampSelectAdvice
-from hexaram.engine.items import BuildAdvice
+from hexaram.engine.items import BuildAdvice, first_buys
 from hexaram.geometry import Rect
-from hexaram.services.auto_accept import AcceptState
 from hexaram.services.models import IN_GAME_PHASES
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo, window_info
 from hexaram.ui.icons import IconCache
-from hexaram.ui.ingame.accept import AcceptPrompt
-from hexaram.ui.ingame.passthrough import PassthroughWindow
+from hexaram.ui.ingame.passthrough import PassthroughWindow, locate
 from hexaram.ui.theme import Theme, hex_path
 from hexaram.ui.widgets.aram.builds import BuildStrip
 from hexaram.ui.widgets.aram.champions import ChampionBars
 from hexaram.ui.wording import reroll_text
 
 
+GAP = 8  # 选人面板和客户端隔开多少
+
+
 # ====================================================================== 纯逻辑（便于测试）
-def anchor_rect(target: Rect, size: tuple[int, int], side: str, top_frac: float, margin: int, dpr: float) -> QRect:
-    """面板在屏幕上的位置（逻辑像素）。target 为物理像素；size 为面板逻辑尺寸。"""
-    w, h = size
-    tl, tt = target.left / dpr, target.top / dpr
-    tw, th = target.width / dpr, target.height / dpr
-    x = tl + tw - w - margin if side == "right" else tl + margin
-    y = tt + th * top_frac
-    y = min(y, tt + th - h - margin)  # 不超出窗口底部
-    return QRect(int(x), int(max(tt, y)), int(w), int(h))
+def inside_rect(window: QRect, size: QSize, top_frac: float, margin: int) -> QRect:
+    """贴在窗口里面的左侧，不超出窗口底部。"""
+    y = min(window.top() + int(window.height() * top_frac), window.top() + window.height() - size.height() - margin)
+    return QRect(QPoint(window.left() + margin, max(window.top(), y)), size)
+
+
+def beside_rect(window: QRect, screen: QRect, size: QSize, side: str, top_frac: float, gap: int) -> QRect:
+    """放在窗口外面的一侧。旁边放不下时往窗口里挪，刚好不超出屏幕，挡住的最少。"""
+    x = window.left() + window.width() + gap if side == "right" else window.left() - gap - size.width()
+    x = max(screen.left(), min(x, screen.left() + screen.width() - size.width()))
+    y = window.top() + int(window.height() * top_frac)
+    y = max(screen.top(), min(y, screen.top() + screen.height() - size.height()))
+    return QRect(QPoint(x, y), size)
 
 
 @dataclass(frozen=True)
@@ -52,20 +57,25 @@ class HudState:
     client: WindowInfo | None
     game: WindowInfo | None
     is_dead: bool
-    pinned: bool
+    pinned: bool  # 用热键叫出来的，一直显示
+    opening: bool = False  # 刚开局，在买第一批装备
+    choosing: bool = False  # 屏幕上正摆着几张海克斯
+    closed: bool = False  # 用热键收起来了
+    ours: bool = True  # 是海克斯大乱斗，或者说不准是什么模式
 
 
 def champ_hud_visible(enabled: bool, s: HudState) -> bool:
-    return bool(enabled and s.phase == "ChampSelect" and s.has_champ_advice and s.client and s.client.foreground)
+    return bool(enabled and s.ours and s.phase == "ChampSelect" and s.has_champ_advice
+                and s.client and s.client.foreground)
 
 
 def build_hud_visible(mode: str, s: HudState) -> bool:
-    if mode == "off" or not s.has_build_advice or not s.game or not s.game.foreground:
+    if mode == "off" or s.closed or not s.ours or not s.has_build_advice or not s.game or not s.game.foreground:
         return False
     in_game = s.phase in IN_GAME_PHASES or s.phase is None
     if not in_game:
         return False
-    return mode == "always" or s.pinned or s.is_dead
+    return mode == "always" or s.pinned or ((s.is_dead or s.opening) and not s.choosing)
 
 
 # ====================================================================== 面板基类
@@ -82,8 +92,7 @@ class HudPanel(PassthroughWindow):
 
         head = QHBoxLayout()
         head.setSpacing(8)
-        self.title = QLabel()
-        self.title.setFont(theme.font("kai", 16))
+        self.title = self._label(16, "chalk", kai=True, wrap=False)
         head.addSpacing(16)  # 留给左上角的小六边形
         head.addWidget(self.title, 1)
         self.lay.addLayout(head)
@@ -95,9 +104,9 @@ class HudPanel(PassthroughWindow):
         lb.setStyleSheet(f"color: {getattr(self.theme.palette, color)};")
         return lb
 
-    def place(self, target: Rect, side: str, top_frac: float) -> None:
+    def fitted(self) -> QSize:
         self.adjustSize()
-        self.setGeometry(anchor_rect(target, (self.WIDTH, self.sizeHint().height()), side, top_frac, 16, self.dpr()))
+        return QSize(self.WIDTH, self.sizeHint().height())
 
     def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
@@ -113,7 +122,7 @@ class HudPanel(PassthroughWindow):
 
 # ====================================================================== 选人面板
 class ChampSelectHud(HudPanel):
-    WIDTH = 350
+    WIDTH = 312  # 1920 宽的屏幕上，1280 宽的客户端居中时，旁边正好放得下
 
     def __init__(self, theme: Theme, icons: IconCache | None = None) -> None:
         super().__init__(theme)
@@ -140,16 +149,23 @@ class ChampSelectHud(HudPanel):
         self.adjustSize()
         return True
 
+    def place(self, client: Rect, side: str) -> None:
+        window, screen = locate(client)
+        self.setGeometry(beside_rect(window, screen, self.fitted(), side, 0.16, GAP))
+
 
 # ====================================================================== 出装面板
 class BuildHud(HudPanel):
-    """游戏里的出装面板：一排推荐六件，下面一行后续可换的装备和对面阵容。"""
+    """游戏里的出装面板：开局先买什么，一排推荐六件，下面一行后续可换的装备和对面阵容。"""
 
     WIDTH = 330
 
     def __init__(self, theme: Theme, icons: IconCache | None, hotkey: str) -> None:
         super().__init__(theme)
         self.icons = icons
+        self.first = self._label(15, "brass", kai=True)
+        self.first.hide()
+        self.lay.addWidget(self.first)
         self.strip = BuildStrip(theme, icons, size=36, names=False)
         self.lay.addWidget(self.strip)
         self.names = self._label(11, "fog")
@@ -183,12 +199,20 @@ class BuildHud(HudPanel):
         self.adjustSize()
         return True
 
+    def set_first(self, names: list[str]) -> None:
+        """开局先买的几个配件；不是开局时给空的。"""
+        self.first.setText("开局先买 " + "、".join(names) if names else "")
+        self.first.setHidden(not names)
+
+    def place(self, game: Rect) -> None:
+        self.setGeometry(inside_rect(locate(game)[0], self.fitted(), 0.26, 16))
+
 
 # ====================================================================== 调度
 class HudManager(QObject):
-    """根据游戏阶段、窗口位置和设置，决定两个面板和倒数小窗显示在哪、是否显示。"""
+    """根据游戏阶段、窗口位置和设置，决定两个面板显示在哪、是否显示。"""
 
-    toggleRequested = Signal()  # 热键线程发出，切换出装面板常驻
+    toggleRequested = Signal()  # 热键线程发出，显示或收起出装面板
 
     def __init__(self, controller, theme: Theme, icons: IconCache | None, window_finder=window_info) -> None:
         super().__init__()
@@ -198,15 +222,14 @@ class HudManager(QObject):
         self.window_finder = window_finder
         self.champ = ChampSelectHud(theme, icons)
         self.build = BuildHud(theme, icons, self.s.hud_build_hotkey)
-        self.accept = AcceptPrompt(theme)
         self._has_champ = False
         self._has_build = False
-        self.pinned = False
+        self._advice: BuildAdvice | None = None
+        self.pinned = self.closed = False
         controller.champSelectChanged.connect(self._on_champ)
         controller.buildChanged.connect(self._on_build)
         controller.clientChanged.connect(lambda _snap: self.refresh())  # 阶段、阵亡状态变化时立即刷新
-        controller.auto_accept.changed.connect(self._on_accept)
-        self.accept.cancelled.connect(controller.auto_accept.cancel)
+        controller.selectionChanged.connect(lambda _view: self.refresh())  # 选海克斯时马上让开
         self.toggleRequested.connect(self.toggle_build)
         self.timer = QTimer(self)
         self.timer.setInterval(400)
@@ -220,22 +243,26 @@ class HudManager(QObject):
     def _on_build(self, advice) -> None:
         name = self.c.dataset.champion_name(advice.champion_id) if (advice and self.c.dataset) else ""
         self._has_build = self.build.set_advice(advice, name)
+        self._advice = advice
         self.refresh()
-
-    def _on_accept(self, state: AcceptState | None) -> None:
-        if state is None:
-            self.accept.hide()
-            return
-        client = self.window_finder(CLIENT_WINDOW_CLASS)
-        self.accept.show_state(state, client.rect if client else None)
 
     def toggle_build(self) -> None:
-        self.pinned = not self.pinned
+        """看得见就收起来，看不见就叫出来。"""
+        self.closed = self.build.isVisible()
+        self.pinned = not self.closed
         self.refresh()
+
+    def _first_names(self) -> list[str]:
+        """开局先买的配件：做第一件装备用得上、身上的钱又买得起的。"""
+        live, ds, advice = self.c.snapshot.live, self.c.dataset, self._advice
+        if live is None or not live.opening or live.gold is None or ds is None or advice is None or not advice.full_build:
+            return []
+        first = advice.destiny[0].item_id if advice.destiny else advice.full_build[0].item_id
+        return [ds.item_name(i) for i in first_buys(ds, first, live.gold, live.item_ids)]
 
     def state(self) -> HudState:
         snap = self.c.snapshot
-        live = snap.live
+        live, select, offered = snap.live, snap.champ_select, self.c.selection
         return HudState(
             phase=snap.phase,
             has_champ_advice=self._has_champ,
@@ -244,18 +271,25 @@ class HudManager(QObject):
             game=self.window_finder(GAME_WINDOW_CLASS),
             is_dead=bool(live and live.is_dead),
             pinned=self.pinned,
+            opening=bool(live and live.opening),
+            choosing=offered is not None and offered.window is not None,
+            closed=self.closed,
+            ours=snap.is_mayhem(self.s.queue_ids) or bool(select and select.bench_enabled),
         )
 
     def refresh(self) -> None:
         st = self.state()
         if champ_hud_visible(self.s.hud_champ_select, st):
-            self.champ.place(st.client.rect, self.s.hud_champ_side, 0.16)
+            self.champ.place(st.client.rect, self.s.hud_champ_side)
             self.champ.show()
             self.champ.update()
         else:
             self.champ.hide()
+        if self.s.hud_build == "dead" and not (st.is_dead or st.opening):
+            self.closed = False  # 收起来只管这一次，下次阵亡照常出现
         if build_hud_visible(self.s.hud_build, st):
-            self.build.place(st.game.rect, "left", 0.26)
+            self.build.set_first(self._first_names())
+            self.build.place(st.game.rect)
             self.build.show()
             self.build.update()
         else:
@@ -265,9 +299,8 @@ class HudManager(QObject):
         self.theme.set_look(accent, "dark")
         for w in (self.champ, self.build):
             w.update()
-        self.accept.restyle()
 
     def close(self) -> None:
         self.timer.stop()
-        for w in (self.champ, self.build, self.accept):
+        for w in (self.champ, self.build):
             w.close()

@@ -71,6 +71,10 @@ ITEMS = {
     "3006": {"name": "狂战士胫甲", "category": "other", "types": ["Boots", "AttackSpeed"], "total": 1100, "icon": ""},
     "3111": {"name": "水银之靴", "category": "other", "types": ["Boots", "SpellBlock", "Tenacity"], "total": 1250, "icon": ""},
     "3047": {"name": "铁板靴", "category": "other", "types": ["Boots", "Armor"], "total": 1200, "icon": ""},
+    # 中娅沙漏的配件
+    "1058": {"name": "无用大棒", "category": "other", "types": ["SpellDamage"], "total": 1200, "into": ["3157", "3089"]},
+    "1026": {"name": "爆裂魔杖", "category": "other", "types": ["SpellDamage"], "total": 850, "into": ["3157"]},
+    "1052": {"name": "增幅典籍", "category": "other", "types": ["SpellDamage"], "total": 400, "into": ["1026"]},
 }
 
 # 成装持有：强英雄（1）出法强装，弱英雄（2）出物理装，冷门（3）出法强装

@@ -7,7 +7,7 @@ import time
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from hexaram.config import Settings
-from hexaram.game.lcu import LcuAccessDenied, LcuClient, find_credentials
+from hexaram.game.lcu import LcuAccessDenied, LcuClient, LcuCredentials, find_credentials
 from hexaram.game.live import LiveClient
 from hexaram.game.tft_client import LAUNCHER_EXE
 from hexaram.services.models import IN_GAME_PHASES, PRE_GAME_PHASES, READY_CHECK, ClientSnapshot
@@ -23,7 +23,6 @@ TFT_REFRESH_S = 3.0  # 云顶的独立客户端开没开，隔这么久看一次
 
 class GameWatcher(QObject):
     changed = Signal(object, object)  # 新的 ClientSnapshot、上一个 ClientSnapshot
-    accepted = Signal(bool)  # 替玩家接受对局的结果
 
     _polled = Signal(object)
 
@@ -42,6 +41,12 @@ class GameWatcher(QObject):
         self._timer.setInterval(POLL_IDLE_MS)
         self._timer.timeout.connect(self.poll)
         self._polled.connect(self.apply)
+
+    @property
+    def credentials(self) -> LcuCredentials | None:
+        """正连着的客户端怎么连；没连上时为空。"""
+        lcu = self._lcu
+        return lcu.creds if lcu is not None else None
 
     def start(self) -> None:
         self._timer.start()
@@ -100,22 +105,10 @@ class GameWatcher(QObject):
                 self._last_queue_read = time.time()
             snap.queue_id = prev.queue_id if fresh else lcu.queue_id()
             if snap.phase == READY_CHECK and self.settings.auto_accept:
-                snap.ready_check = lcu.ready_check()
+                lcu.accept_ready_check()  # 默认关闭，要自己打开；没接受成功的话下一次读的时候再点
         elif snap.phase in IN_GAME_PHASES:
             # 中途打开本程序时选人阶段没拿到队列，这里补一次
             snap.queue_id = self.snapshot.queue_id or lcu.queue_id()
-
-    def accept_ready_check(self) -> None:
-        """替玩家接受对局，结果从 ``accepted`` 出来。什么时候该接受由 :mod:`~hexaram.services.auto_accept` 决定。"""
-        self.workers.poll.submit(self._accept)
-
-    def _accept(self) -> None:
-        ok = False
-        try:
-            ok = self._lcu is not None and self._lcu.accept_ready_check()
-        except Exception:  # noqa: BLE001  客户端刚好断开，下一次读的时候会重新找
-            pass
-        self.accepted.emit(ok)
 
     def apply(self, snap: ClientSnapshot) -> None:
         """换成新的快照并通知（在主线程里；测试和预览也直接调用它）。"""
@@ -127,6 +120,6 @@ class GameWatcher(QObject):
         self._queue_checked = selecting and (self._queue_checked or snap.queue_id is not None)
         snap.mode = snap.detect(self.settings.queue_ids, self.settings.tft_queue_ids)
         self.snapshot = snap
-        quick = selecting or snap.ready_check is not None  # 正在倒数时，自己点了接受或拒绝要马上看到
-        self._timer.setInterval(POLL_CHAMP_SELECT_MS if quick else POLL_IN_GAME_MS if snap.in_game else POLL_IDLE_MS)
+        self._timer.setInterval(
+            POLL_CHAMP_SELECT_MS if selecting else POLL_IN_GAME_MS if snap.in_game else POLL_IDLE_MS)
         self.changed.emit(snap, prev)

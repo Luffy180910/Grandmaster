@@ -183,6 +183,25 @@ def _promote(options: list[ItemOption], wanted_type: str, dataset: Dataset, reas
     return [promoted] + [o for o in options if o.item_id != best.item_id]
 
 
+def first_buys(dataset: Dataset, item_id: int, gold: float, owned: Iterable[int] = ()) -> list[int]:
+    """要做这件装备，身上的钱先买什么：买得起就是它自己，买不起就买它的配件，从贵的开始挑。
+
+    只按合成关系和价格算。资料里没写同样的配件要几个，所以每种只买一个。
+    """
+    item = dataset.items.get(int(item_id))
+    if item is None or item.id in owned:
+        return []
+    if item.total_cost <= gold:
+        return [item.id]
+    out: list[int] = []
+    for part in sorted(item.parts, key=lambda i: -dataset.items[i].total_cost):
+        for i in first_buys(dataset, part, gold, owned):
+            if i not in out:
+                out.append(i)
+                gold -= dataset.items[i].total_cost
+    return out
+
+
 def build_advice(
     dataset: Dataset,
     champion_id: int,

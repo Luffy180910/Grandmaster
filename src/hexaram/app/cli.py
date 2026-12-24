@@ -207,6 +207,7 @@ def cmd_ocr_test(args, settings: Settings) -> int:
 
 
 def cmd_lcu(args, settings: Settings) -> int:
+    from hexaram.data.my_games import read_history
     from hexaram.game.lcu import LcuAccessDenied, LcuClient, find_credentials
     from hexaram.game.live import LiveClient
     from hexaram.game.mode import MODE_LABELS, detect_mode
@@ -220,13 +221,19 @@ def cmd_lcu(args, settings: Settings) -> int:
     if creds is None:
         _print("没有找到正在运行的英雄联盟客户端")
     else:
-        lcu = LcuClient(creds)
+        lcu = LcuClient(creds, timeout=10.0)  # 客户端取战绩有时要等几秒
         _print(f"客户端端口 {creds.port}（{creds.source}）")
         queue = lcu.queue_id()
         _print(f"  阶段：{lcu.gameflow_phase()}  队列：{queue}")
         cs = lcu.champ_select()
         if cs:
             _print(f"  选人：{cs}")
+        found = read_history(lcu, settings.queue_ids)
+        if found is None:
+            _print("  战绩：客户端没有给")
+        else:
+            games = found[0]
+            _print(f"  战绩：读到自己的 {len(games)} 局海斗，其中 {sum(bool(g.augments) for g in games)} 局有海克斯")
     live = LiveClient().state()
     _print(f"游戏内：{live}" if live else "当前不在游戏中")
     mode = detect_mode(live.game_mode if live else None, queue, settings.queue_ids, settings.tft_queue_ids)

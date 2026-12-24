@@ -35,6 +35,7 @@ def cramped(root, theme, where: str) -> list[str]:
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
     from hexaram.ui.widgets.aram.augments import RankList
+    from hexaram.ui.widgets.aram.record import RecordList
     from hexaram.ui.widgets.basic import ElidedLabel
     from hexaram.ui.widgets.gear import GearRow
     from hexaram.ui.widgets.tft.comps import CompRow
@@ -69,6 +70,10 @@ def cramped(root, theme, where: str) -> list[str]:
         if QFontMetrics(theme.font(role, px)).horizontalAdvance(text) > room:
             out.append(f"{where}：{what}要省略：{text}")
 
+    for mine in root.findChildren(RecordList):
+        if mine.isVisible():
+            for line in mine.lines:
+                tight("战绩里的名字", line.name, "ui", 14, mine.name_width() - 6)
     for row in root.findChildren(CompRow):
         if row.isVisible():
             tight("阵容名", row.info.title, "kai", 18, row.NAME_W - 14)
@@ -87,6 +92,21 @@ def cramped(root, theme, where: str) -> list[str]:
             for line in tag.lines:
                 tight("组名", line, "ui", 12, tag.W - 4)
     return out
+
+
+def made_up_games(ds, n: int = 96) -> list:
+    """编一份自己的战绩：常玩十几个英雄，每局四个海克斯，胜负随便给。"""
+    import random
+
+    from hexaram.data.my_games import MyGame
+
+    dice = random.Random(7)
+    heroes = sorted(ds.champions, key=lambda c: -ds.champions[c].games)[:18]
+    longest = max(ds.augments.values(), key=lambda a: len(a.name)).id  # 名字最长的也要放得下
+    pool = [longest, *dice.sample(sorted(ds.augments), 40)]
+    return [MyGame(str(i), float(i), dice.choices(heroes, range(18, 0, -1))[0],
+                   tuple(dict.fromkeys(dice.choices(pool, range(41, 0, -1), k=4))), dice.random() < 0.55)
+            for i in range(1, n + 1)]
 
 
 def overlay_shot(overlay, layout, window, path: Path) -> None:
@@ -138,7 +158,6 @@ def main() -> int:
     from hexaram.game.lcu import ChampSelectState
     from hexaram.game.live import LiveState
     from hexaram.geometry import Box, Rect
-    from hexaram.services.auto_accept import AcceptState
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
     from hexaram.system.windows import WindowInfo
@@ -236,6 +255,10 @@ def main() -> int:
         w.augments.refresh_owned()
         shot("4-augments", 1)
         shot("5-build", 2)
+        shot("5-record-empty", mw.RECORD)
+        c.record.store.games = made_up_games(ds)
+        c.record.changed.emit()
+        shot("5-record", mw.RECORD)
         for key in w.settings_page.groups:
             w.settings_page.show_group(key)
             shot(f"6-settings-{key}", mw.SETTINGS)
@@ -269,14 +292,13 @@ def main() -> int:
             shot("9-tft-augments-search", mw.TFT_AUGMENTS)
             w.set_game_mode("aram")
 
-        if mode == "dark":  # 游戏内的提示始终是深色，只出一份
+        if mode == "light":  # 游戏内的提示始终是深色，只出一份；在浅色外观下出，字的颜色跟错了看得出来
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
-            hud.accept.show_state(AcceptState(left=4), None)
-            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-accept", hud.accept),
-                                ("hud-accept-failed", hud.accept)):
-                if name == "hud-accept-failed":
-                    hud.accept.show_state(AcceptState(failed=True), None)
+            hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
+            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build)):
+                if name == "hud-build-start":
+                    hud.build.set_first(["考尔菲德的战锤", "荧尘"])
                 panel.adjustSize()
                 panel.show()
                 problems.extend(cramped(panel, theme, name))
