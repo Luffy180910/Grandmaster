@@ -127,8 +127,8 @@ def test_refused_and_disconnected(rig):
     assert len(rig.tries) == 1
     rig._timer.stop()
     wait_for(lambda: not rig._busy)
-    rig.client.server.server_close()
     rig.client.server.shutdown()
+    rig.client.server.server_close()
     rig._lcu = None
     rig.swap(22)
     assert wait_for(lambda: rig.tries[0].over) and rig.tries[0].reply.sent is False and rig.tries[0].reply.message
