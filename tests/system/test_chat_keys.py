@@ -1,222 +1,117 @@
-"""按住一个键、再按数字：什么时候占用哪些键，什么时候放开。"""
+"""按住一个键挑短语：什么时候算按住，什么时候算松开，什么时候什么都不算。"""
 
-import sys
 import threading
 
 import pytest
 
-from hexaram.system import chat_keys as mod
-from hexaram.system.chat_keys import DIGITS, GAME, HOLD, SELECT, ChatKeys
+from hexaram.system.chat_keys import GAME, MOUSE, SELECT, ChatKeys, key_code
+from hexaram.system.hotkey import IDLE_S, WATCH_S
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS
+from tests.system.fake_keys import FakeKeys
 
-TILDE_VK = 0xC0
-
-
-class FakeApi:
-    """假的键盘：``press`` 按下一个键，登记过的才会通知，没登记的就是传给游戏了。"""
-
-    def __init__(self) -> None:
-        self.front, self.down, self.registered, self.queue = "", set(), {}, []
-        self.leaked: list[int] = []  # 传给游戏的键
-        self.refused: set[int] = set()  # 被别的程序占了的键
-
-    def code(self, key: str) -> int:
-        return TILDE_VK if key == "~" else mod.parse_hotkey(key)[1]
-
-    def front_class(self) -> str:
-        return self.front
-
-    def register(self, number: int, vk: int) -> bool:
-        assert number not in self.registered, "登记了两次"
-        if vk in self.refused:
-            return False
-        self.registered[number] = vk
-        return True
-
-    def unregister(self, number: int) -> None:
-        del self.registered[number]
-
-    def is_down(self, vk: int) -> bool:
-        return vk in self.down
-
-    def wait(self, _seconds: float) -> list[int]:
-        got, self.queue = self.queue, []
-        return got
-
-    def press(self, vk: int) -> None:
-        self.down.add(vk)
-        number = next((n for n, code in self.registered.items() if code == vk), None)
-        self.queue.append(number) if number is not None else self.leaked.append(vk)
-
-    def release(self, vk: int) -> None:
-        self.down.discard(vk)
+F6 = 0x75
 
 
 @pytest.fixture()
 def rig():
-    api, seen = FakeApi(), []
-    keys = ChatKeys("~", lambda where: seen.append(("open", where)), lambda n: seen.append(n),
-                    lambda: seen.append("close"), lambda taken: seen.append(("taken", taken)), lambda: api)
-    keys._begin()
-    keys.api_, keys.seen = api, seen
-    keys.step = lambda: keys._step(0)
+    seen = []
+    keys = ChatKeys("f6", seen.append, lambda: seen.append("release"), lambda: seen.append("cancel"))
+    keys.keys, keys.seen = FakeKeys(), seen
     return keys
 
 
-def ready(rig, place: str = GAME) -> FakeApi:
+def ready(rig, place: str = GAME) -> None:
     """窗口在最前面，也到了能用的阶段。"""
-    rig.api_.front = {GAME: GAME_WINDOW_CLASS, SELECT: CLIENT_WINDOW_CLASS}[place]
+    rig.keys.front = {GAME: GAME_WINDOW_CLASS, SELECT: CLIENT_WINDOW_CLASS}[place]
     rig.places = frozenset({place})
-    rig.step()
-    return rig.api_
+    assert rig.look() == WATCH_S
 
 
-def test_takes_the_key_only_where_it_is_useful(rig):
-    api = rig.api_
+@pytest.mark.parametrize("place", [GAME, SELECT])
+def test_hold_and_release(rig, place):
+    ready(rig, place)
+    for _ in range(2):
+        rig.keys.press(F6)
+        for _ in range(4):  # 一直按着，只算一次
+            rig.look()
+        assert rig.seen == [place]
+        rig.keys.release(F6)
+        rig.look()
+        rig.look()
+        assert rig.seen == [place, "release"]
+        rig.seen.clear()
+
+
+def test_asks_only_where_it_is_useful(rig):
+    """别的窗口在最前面、不在选人也不在对局的时候，这个键一次都不问。"""
+    rig.keys.press(F6)
     for front, places in (("", {GAME}), ("Chrome", {GAME, SELECT}), (GAME_WINDOW_CLASS, set()),
                           (GAME_WINDOW_CLASS, {SELECT}), (CLIENT_WINDOW_CLASS, {GAME})):
-        api.front, rig.places = front, frozenset(places)
-        rig.step()
-        assert api.registered == {}, (front, places)
+        rig.keys.front, rig.places = front, frozenset(places)
+        assert rig.look() == IDLE_S and rig.keys.asked == set(), (front, places)
+    rig.keys.release(F6)
     ready(rig)
-    assert api.registered == {HOLD: TILDE_VK}  # 数字键还没占用
-    api.press(DIGITS[1])
-    assert api.leaked == [DIGITS[1]]  # 平时按 1 照常用装备
-    api.front = "Chrome"  # 切出去就还回去
-    rig.step()
-    assert api.registered == {} and rig.seen == []
+    rig.look()
+    assert rig.keys.asked == {F6} and rig.seen == []
 
 
-def test_hold_pick_release(rig):
-    api = ready(rig)
-    api.press(TILDE_VK)
-    rig.step()
-    assert rig.seen == [("open", GAME)] and set(api.registered) == {HOLD, *DIGITS}
-    api.press(DIGITS[3])
-    rig.step()
-    api.release(DIGITS[3])
-    api.press(DIGITS[9])
-    rig.step()
-    assert rig.seen[1:] == [3, 9] and api.leaked == []
-    api.release(DIGITS[9])
-    api.release(TILDE_VK)
-    rig.step()
-    assert rig.seen[3:] == ["close"] and api.registered == {HOLD: TILDE_VK}
+def test_a_key_held_since_before_does_not_count(rig):
+    rig.keys.press(F6)  # 按着切进游戏
+    ready(rig)
+    rig.look()
+    assert rig.seen == []
+    rig.keys.release(F6)
+    rig.look()
+    rig.keys.press(F6)
+    rig.look()
+    assert rig.seen == [GAME]
 
 
-def test_repeats_are_ignored_when_windows_lets_them_through(rig):
-    """有的键盘按住不放时会不停发「按下」，系统认不出是重复：面板不能收起，也不能一直发。"""
-    api = ready(rig)
-    for _ in range(3):
-        api.press(TILDE_VK)
-        rig.step()
-    for _ in range(3):
-        api.press(DIGITS[1])
-        rig.step()
-    assert rig.seen == [("open", GAME), 1]
-    api.release(DIGITS[1])
-    rig.step()
-    api.press(DIGITS[1])  # 抬起来再按才算第二次
-    rig.step()
-    assert rig.seen[2:] == [1] and api.leaked == []
+def test_leaving_the_window_cancels(rig):
+    ready(rig)
+    rig.keys.press(F6)
+    rig.look()
+    rig.keys.front = "Chrome"
+    rig.look()
+    assert rig.seen == [GAME, "cancel"]
+    rig.keys.front = GAME_WINDOW_CLASS  # 按着切回来：要松开重按
+    rig.look()
+    rig.keys.release(F6)
+    rig.look()
+    assert rig.seen == [GAME, "cancel"]
 
 
-def test_a_digit_still_held_does_not_reach_the_game(rig):
-    """先松开 ~、数字还按着：那个数字要占到它抬起来，不然会接着传给游戏，用掉装备。"""
-    api = ready(rig)
-    api.press(TILDE_VK)
-    rig.step()
-    api.press(DIGITS[1])
-    rig.step()
-    api.release(TILDE_VK)
-    rig.step()
-    assert rig.seen[-1] == "close" and set(api.registered) == {HOLD, 1}
-    rig.step()
-    assert 1 in api.registered
-    api.press(TILDE_VK)  # 还没抬起来又按住：不会登记两次
-    rig.step()
-    assert set(api.registered) == {HOLD, *DIGITS}
-    api.release(TILDE_VK)
-    api.release(DIGITS[1])
-    rig.step()
-    assert api.registered == {HOLD: TILDE_VK}
-
-
-def test_closes_when_the_window_changes(rig):
-    api = ready(rig)
-    api.press(TILDE_VK)
-    rig.step()
-    api.front = "Chrome"
-    rig.step()
-    assert rig.seen == [("open", GAME), "close"] and api.registered == {}
-
-
-def test_closes_when_the_game_ends(rig):
-    api = ready(rig)
-    api.press(TILDE_VK)
-    rig.step()
+def test_the_end_of_the_game_cancels(rig):
+    ready(rig)
+    rig.keys.press(F6)
+    rig.look()
     rig.places = frozenset()
-    rig.step()
-    assert rig.seen[-1] == "close" and api.registered == {}
+    rig.look()
+    assert rig.seen == [GAME, "cancel"]
 
 
-def test_works_in_champ_select_too(rig):
-    api = ready(rig, SELECT)
-    api.press(TILDE_VK)
-    api.press(DIGITS[2])  # 按得很快：数字比我们占用得还早，就归客户端了
-    rig.step()
-    assert rig.seen == [("open", SELECT)] and api.leaked == [DIGITS[2]]
-    api.release(DIGITS[2])
-    api.press(DIGITS[2])
-    rig.step()
-    assert rig.seen[1:] == [2]
-
-
-def test_key_taken_by_another_program(rig):
-    api = rig.api_
-    api.refused = {TILDE_VK}
-    ready(rig)
-    rig.step()
-    assert rig.seen == [("taken", True)]  # 只说一次
-    api.refused = set()
-    rig.step()
-    assert rig.seen[1:] == [("taken", False)] and api.registered == {HOLD: TILDE_VK}
-
-
-def test_a_taken_digit_is_skipped(rig):
-    api = ready(rig)
-    api.refused = {DIGITS[5]}
-    api.press(TILDE_VK)
-    rig.step()
-    assert set(api.registered) == {HOLD, *DIGITS} - {5}
-
-
-def test_stopping_gives_everything_back(rig):
-    api = ready(rig)
-    api.press(TILDE_VK)
-    rig.step()
-    rig._end()
-    assert api.registered == {} and rig.seen[-1] == "close"
+def test_key_names():
+    keys = FakeKeys()
+    assert key_code(keys, "f8") == 0x77 and key_code(keys, "~") == 0xC0
+    assert [key_code(keys, name) for name in MOUSE] == [0x05, 0x06]
+    keys.at = lambda scan: 0xDE if scan == 0x29 else 0  # 有的键盘上，那个位置是别的编号
+    assert key_code(keys, "~") == 0xDE
+    keys.at = lambda scan: 0
+    assert key_code(keys, "~") == 0xC0
 
 
 def test_runs_in_its_own_thread():
-    api, opened = FakeApi(), threading.Event()
-    api.front = GAME_WINDOW_CLASS
-    keys = ChatKeys("f6", lambda *_: opened.set(), print, lambda: None, print, lambda: api)
+    fake, opened, released = FakeKeys(GAME_WINDOW_CLASS), threading.Event(), threading.Event()
+    keys = ChatKeys("f6", lambda _where: opened.set(), released.set, print, lambda: fake)
     keys.places = frozenset({GAME})
     assert keys.start()
     for _ in range(200):
-        if api.registered:
+        if F6 in fake.asked:
             break
         threading.Event().wait(0.01)
-    api.press(0x75)
+    fake.press(F6)
     assert opened.wait(2.0)
+    fake.release(F6)
+    assert released.wait(2.0)
     keys.stop()
-    assert api.registered == {} and not keys._thread.is_alive()
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows 上能用")
-def test_does_nothing_elsewhere():
-    keys = ChatKeys("~", print, print, print, print)
-    assert keys.start() is False
-    keys.stop()
+    assert not keys._thread.is_alive()

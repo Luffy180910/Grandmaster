@@ -140,6 +140,25 @@ def made_up_battle(ds):
         for name, ally, kda, *numbers, items in rows))
 
 
+def made_up_swaps(bench, ds) -> None:
+    """编一次替补席测试：替补席上有几个英雄，点过几次，各种结果都有。"""
+    from hexaram.game.lcu import ChampSelectState, SwapReply
+    from hexaram.services.bench_test import Try
+
+    longest = max(ds.champions.values(), key=lambda c: len(c.name)).id  # 名字最长的也要放得下
+    a, b, c = (ds.champion_by_name(name).id for name in ("墨菲特", "亚索", "金克丝"))
+    now = time.monotonic()
+    bench.custom, bench.session = True, ChampSelectState(0, c, (), (a, longest, b), True, 0, "FINALIZATION")
+    bench._since = {a: now - 1.2, longest: now - 0.3, b: now - 60}
+    bench.tries = [
+        Try(b, "20:05:31", 0.0, now),
+        Try(c, "20:05:26", 0.0, now, SwapReply(True, 204), 38, 61, True),
+        Try(c, "20:05:22", 1.8, now, SwapReply(True, 204), 41, None, True),
+        Try(longest, "20:05:20", 2.6, now, SwapReply(True, 500, "Champion is on cooldown and cannot be swapped from the bench right now"), 35, None, True),
+        Try(a, "20:05:18", 2.9, now, SwapReply(False), 12, None, True),
+        Try(a, "20:05:16", 3.0, now, SwapReply(False, message="ConnectionError"), 1502, None, True)]
+
+
 def made_up_games(ds, n: int = 96) -> list:
     """编一份自己的战绩：常玩十几个英雄，每局四个海克斯，胜负随便给。"""
     import random
@@ -255,6 +274,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     show_latest_version()  # 要在引入界面之前
 
+    from PySide6.QtCore import QRect
     from PySide6.QtGui import QColor, QImage, QPainter
     from PySide6.QtWidgets import QApplication
 
@@ -267,7 +287,7 @@ def main() -> int:
     from hexaram.geometry import Box, Rect
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
-    from hexaram.services.quick_chat import TOO_FAST
+    from hexaram.services.quick_chat import NOT_ADMIN
     from hexaram.system.windows import WindowInfo
     from hexaram.ui import window as mw
     from hexaram.ui.icons import IconCache
@@ -382,6 +402,13 @@ def main() -> int:
         c.record.store.games = made_up_games(ds)
         c.record.changed.emit()
         shot("5-record", mw.RECORD)
+        shot("5-bench-waiting", mw.BENCH_TEST)
+        made_up_swaps(c.bench, ds)
+        c.bench.changed.emit()
+        shot("5-bench", mw.BENCH_TEST)
+        c.bench.custom, c.bench.tries = False, []
+        c.bench.changed.emit()
+        shot("5-bench-matched", mw.BENCH_TEST)
         w.settings_page.quick_chat.toggle.setChecked(True)
         w.settings_page.show_group("common")
         shot("6-settings-chat", mw.SETTINGS)
@@ -429,13 +456,14 @@ def main() -> int:
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
-            hud.chat.set_content(c.chat.lines, "")
+            hud.chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
+            hud.chat.phrases.mark(2)
             for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build),
                                 ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
                                 ("hud-loading-narrow", hud.loading[1]), ("hud-post-game", hud.post_game),
                                 ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
                 if name == "hud-chat-note":
-                    hud.chat.set_content(["长" * 40, *c.chat.lines[:3]], TOO_FAST)
+                    hud.chat.show_note(NOT_ADMIN, QRect(0, 0, 1600, 900), None)
                 if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子
                     panel.WIDTH = 200 if name.endswith("narrow") else 300
                     panel.setFixedWidth(panel.WIDTH)

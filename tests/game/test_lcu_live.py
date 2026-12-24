@@ -2,7 +2,7 @@
 import pytest
 
 from hexaram.game.lcu import (
-    LcuAccessDenied, LcuClient, LcuCredentials, parse_cmdline, parse_lockfile, parse_session,
+    LcuAccessDenied, LcuClient, LcuCredentials, SwapReply, is_custom_room, parse_cmdline, parse_lockfile, parse_session,
 )
 from hexaram.game.lcu import credentials as cred_mod
 from hexaram.game.live import parse_live
@@ -125,11 +125,11 @@ class FakeResp:
 class FakeSession:
     def __init__(self, routes):
         self.routes, self.calls = routes, []
-        self.posts = []
+        self.posts, self.answer = [], FakeResp(204, None)
 
     def post(self, url, timeout=None):
         self.posts.append(url)
-        return FakeResp(204, None)
+        return self.answer
 
     def get(self, url, timeout=None):
         self.calls.append(url)
@@ -176,6 +176,49 @@ def test_accept_only_when_the_player_has_not_answered():
         other = lcu(answer)
         other.accept_ready_check()
         assert other.session.posts == []
+
+
+# ---------------------------------------------------------------------- 替补席测试
+FLOW = "/lol-gameflow/v1/session"
+CUSTOM = {"phase": "ChampSelect", "gameData": {"isCustomGame": True, "queue": {"id": 3270, "category": "Custom"}}}
+NOT_CUSTOM = {
+    "匹配到的": {"phase": "ChampSelect", "gameData": {"isCustomGame": False, "queue": {"id": 2400, "category": "PvP"}}},
+    "两处说的不一样": {"phase": "ChampSelect", "gameData": {"isCustomGame": True, "queue": {"id": 2400, "category": "PvP"}}},
+    "没说是不是": {"phase": "ChampSelect", "gameData": {"queue": {"id": 3270, "category": "Custom"}}},
+    "说得不清楚": {"phase": "ChampSelect", "gameData": {"isCustomGame": "true"}},
+    "不在选人": dict(CUSTOM, phase="Lobby"),
+    "没有对局": {"phase": "ChampSelect", "gameData": None},
+    "空的": {},
+    "对不上": [],
+    "读不到": None,
+}
+
+
+def test_which_rooms_are_custom():
+    assert is_custom_room(CUSTOM)
+    assert is_custom_room({"phase": "ChampSelect", "gameData": {"isCustomGame": True, "queue": None}})  # 有的客户端不写队列
+    assert [name for name, flow in NOT_CUSTOM.items() if is_custom_room(flow)] == []
+
+
+def test_bench_swaps_are_only_sent_in_a_custom_room():
+    """匹配到的对局里，冷却是留给队友的：客户端没有明说是自定义房间，就一个请求都不发。"""
+    lcu = LcuClient(LcuCredentials(1234, "tok"), session=FakeSession({FLOW: FakeResp(200, CUSTOM)}))
+    assert lcu.swap_in_custom_room(99) == SwapReply(True, 204)
+    assert lcu.session.posts == ["https://127.0.0.1:1234/lol-champ-select/v1/session/bench/swap/99"]
+    for name, flow in NOT_CUSTOM.items():  # 每次都重新问，不记着上一次的答案
+        lcu.session.routes[FLOW] = FakeResp(200, flow)
+        assert lcu.swap_in_custom_room(99) == SwapReply(False), name
+    lcu.session.routes[FLOW] = FakeResp(500, CUSTOM)
+    assert lcu.swap_in_custom_room(99) == SwapReply(False)
+    assert len(lcu.session.posts) == 1
+
+
+def test_why_a_bench_swap_was_refused():
+    lcu = LcuClient(LcuCredentials(1234, "tok"), session=FakeSession({FLOW: FakeResp(200, CUSTOM)}))
+    for payload, message in (({"errorCode": "RPC_ERROR", "message": "champion on cooldown"}, "champion on cooldown"),
+                             ({"message": "长" * 200}, "长" * 80), ({"message": None}, ""), ([], ""), (ValueError(), "")):
+        lcu.session.answer = FakeResp(500, payload)
+        assert lcu.swap_in_custom_room(99) == SwapReply(True, 500, message)
 
 
 LIVE = {

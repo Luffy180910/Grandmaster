@@ -19,12 +19,12 @@ def draw(names: list[str], font_path: str, width: int, height: int, stage: str):
     from hexaram.vision import tft
 
     window = Rect(0, 0, width, height)
-    k = tft._scale(window)
+    k = tft.scale_of(window)
     img = Image.new("RGB", (width, height), (45, 50, 70))
     d = ImageDraw.Draw(img)
 
     def box(x, y, w, h, color):
-        r = tft._place(window, x, y, w, h)
+        r = tft.place(window, x, y, w, h)
         d.rectangle((r.left, r.top, r.right - 1, r.bottom - 1), fill=color)
 
     name_font, text_font, stage_font = (ImageFont.truetype(font_path, round(px * k)) for px in (22, 17, 22))
@@ -32,10 +32,10 @@ def draw(names: list[str], font_path: str, width: int, height: int, stage: str):
         c = tft._center(i)
         box(c - 150, tft.CARD_TOP, 300, 520, (150, 120, 220))
         box(c - 136, tft.CARD_TOP + 20, 272, 480, (8, 6, 16))
-        at = tft._place(window, c, tft.NAME_Y, 1, 1)
+        at = tft.place(window, c, tft.NAME_Y, 1, 1)
         d.text((at.left, at.top), name, font=name_font, fill=(240, 236, 222), anchor="mm")
         d.text((at.left, at.top + 44 * k), "战斗开始12秒后，你的队伍", font=text_font, fill=(215, 212, 205), anchor="mm")
-    r = tft._place(window, 733, 2, 86, 36, top=True)
+    r = tft.place(window, 733, 2, 86, 36, down=0)
     d.rectangle((r.left, r.top, r.right, r.bottom), fill=(14, 22, 30))
     d.text((r.left + 50 * k, r.top + 17 * k), stage, font=stage_font, fill=(200, 198, 190), anchor="mm")
     return img, window

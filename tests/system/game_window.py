@@ -1,4 +1,4 @@
-"""Windows 上的假游戏窗口：窗口类名和真的一样，里面有一个只认回车和打字的聊天框。"""
+"""Windows 上的假游戏窗口：窗口类名和真的一样，也不让别的程序的热键生效，里面有一个只认回车和打字的聊天框。"""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ import time
 from contextlib import contextmanager
 from ctypes import wintypes
 
-WM_DESTROY, WM_KEYDOWN, WM_CHAR = 0x0002, 0x0100, 0x0102
+WM_DESTROY, WM_KEYDOWN, WM_CHAR, WM_HOTKEY = 0x0002, 0x0100, 0x0102, 0x0312
+RIDEV_REMOVE, RIDEV_NOHOTKEYS, KEYUP = 0x0001, 0x0200, 0x0002
 LRESULT = ctypes.c_ssize_t
 WndProc = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
@@ -16,6 +17,32 @@ class WindowClass(ctypes.Structure):
     _fields_ = [("style", wintypes.UINT), ("proc", WndProc), ("cls_extra", ctypes.c_int), ("wnd_extra", ctypes.c_int),
                 ("instance", wintypes.HINSTANCE), ("icon", wintypes.HANDLE), ("cursor", wintypes.HANDLE),
                 ("brush", wintypes.HANDLE), ("menu", wintypes.LPCWSTR), ("name", wintypes.LPCWSTR)]
+
+
+class RawDevice(ctypes.Structure):  # RAWINPUTDEVICE
+    _fields_ = [("page", wintypes.USHORT), ("usage", wintypes.USHORT), ("flags", wintypes.DWORD), ("target", wintypes.HWND)]
+
+
+class Hand:
+    """玩家的手：按下、松开。和真键盘走的是同一条路。"""
+
+    def __init__(self) -> None:
+        self.held: set[tuple[int, int]] = set()
+        self._event = ctypes.WinDLL("user32").keybd_event
+        self._event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
+        self._event.restype = None
+
+    def press(self, vk: int, scan: int = 0) -> None:
+        self.held.add((vk, scan))
+        self._event(vk, scan, 0, 0)
+
+    def release(self, vk: int, scan: int = 0) -> None:
+        self.held.discard((vk, scan))
+        self._event(vk, scan, KEYUP, 0)
+
+    def let_go(self) -> None:
+        for vk, scan in list(self.held):
+            self.release(vk, scan)
 
 
 @contextmanager
@@ -37,9 +64,11 @@ def only_one_at_a_time():
 
 
 class FakeGame:
-    def __init__(self, class_name: str) -> None:
-        self.class_name = class_name
+    def __init__(self, class_name: str, blocks_hotkeys: bool = True) -> None:
+        """blocks_hotkeys：在最前面时，别的程序登记的热键都不生效。在国服的游戏里就是这样，按了一次通知都没有。"""
+        self.class_name, self.blocks_hotkeys = class_name, blocks_hotkeys
         self.keys: list[int] = []  # 聊天框关着时，游戏收到的按键
+        self.hotkeys = 0  # 这个线程登记的热键响了几次
         self.said: list[str] = []  # 发出去的话
         self.box: str | None = None  # 聊天框里的字；关着时是 None
         self.user32 = u = ctypes.WinDLL("user32", use_last_error=True)
@@ -56,6 +85,7 @@ class FakeGame:
             getattr(u, name).argtypes = [wintypes.HWND]
         u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, wintypes.LPVOID]
+        u.RegisterRawInputDevices.argtypes = [ctypes.POINTER(RawDevice), wintypes.UINT, wintypes.UINT]
 
     def __enter__(self) -> "FakeGame":
         self._proc = WndProc(self._on_message)  # 要留着，不然会被回收
@@ -67,10 +97,19 @@ class FakeGame:
                                                 None, None, self._instance, None)
         if not self.hwnd:
             raise ctypes.WinError(ctypes.get_last_error())
+        if self.blocks_hotkeys:
+            self._raw_keyboard(RIDEV_NOHOTKEYS)
         self.come_to_front()
         return self
 
+    def _raw_keyboard(self, flags: int) -> None:
+        device = RawDevice(0x01, 0x06, flags, None)  # 键盘
+        if not self.user32.RegisterRawInputDevices(ctypes.byref(device), 1, ctypes.sizeof(device)):
+            raise ctypes.WinError(ctypes.get_last_error())
+
     def __exit__(self, *_exc) -> None:
+        if self.blocks_hotkeys:
+            self._raw_keyboard(RIDEV_REMOVE)
         self.user32.DestroyWindow(self.hwnd)
         self.pump(0.05)
         self.user32.UnregisterClassW(self.class_name, ctypes.c_void_p(self._instance))
@@ -118,6 +157,7 @@ class FakeGame:
         message, end = wintypes.MSG(), time.monotonic() + seconds
         while True:
             while self.user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+                self.hotkeys += message.message == WM_HOTKEY
                 self.user32.TranslateMessage(ctypes.byref(message))
                 self.user32.DispatchMessageW(ctypes.byref(message))
             if until():

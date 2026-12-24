@@ -59,8 +59,8 @@ def test_core_does_not_depend_on_qt():
     assert not wrong
 
 
-def test_only_two_things_are_ever_sent_to_the_client():
-    """读客户端和游戏的这一层，除了接受对局、选人时发一句话，全部只读（AGENTS.md 第 3 节第 1 条）。
+def test_only_three_things_are_ever_sent_to_the_client():
+    """读客户端和游戏的这一层，除了接受对局、选人时发一句话、试用版的替补席测试，全部只读（AGENTS.md 第 3 节第 1 条）。
 
     要加别的写操作，先问作者。
     """
@@ -68,15 +68,24 @@ def test_only_two_things_are_ever_sent_to_the_client():
                     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
                     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                     and node.func.attr in {"post", "put", "patch", "delete", "request"})
-    assert len(writes) == 2, writes
+    assert len(writes) == 3, writes
     assert "{CONVERSATIONS}/" in writes[0] and writes[0].strip("'\"").endswith("/messages"), writes
-    assert "{READY_CHECK}/accept" in writes[1], writes
+    assert "{CHAMP_SELECT}/bench/swap/" in writes[1], writes
+    assert "{READY_CHECK}/accept" in writes[2], writes
 
 
 def names_in(path: Path) -> set[str]:
     """代码里用到的名字，不算注释和说明文字。"""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     return {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)} | {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+
+
+def test_bench_swaps_come_only_from_a_click():
+    """替补席测试：能发换人的只有 services/bench_test.py，会叫它发的只有页面上的按钮。别的功能不能拿来自动换。"""
+    senders = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "swap_in_custom_room" in names_in(p)}
+    assert senders == {"services/bench_test.py"}
+    clickers = {p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py") if "swap" in names_in(p)}
+    assert clickers == {"ui/pages/aram/bench_test.py"}
 
 
 def test_keys_are_only_typed_in_one_place():
