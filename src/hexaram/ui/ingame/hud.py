@@ -30,6 +30,9 @@ from hexaram.ui.widgets.aram.champions import ChampionBars
 from hexaram.ui.wording import reroll_text
 
 
+GAP = 8  # 选人面板和客户端隔开多少
+
+
 # ====================================================================== 纯逻辑（便于测试）
 def inside_rect(window: QRect, size: QSize, top_frac: float, margin: int) -> QRect:
     """贴在窗口里面的左侧，不超出窗口底部。"""
@@ -89,8 +92,7 @@ class HudPanel(PassthroughWindow):
 
         head = QHBoxLayout()
         head.setSpacing(8)
-        self.title = QLabel()
-        self.title.setFont(theme.font("kai", 16))
+        self.title = self._label(16, "chalk", kai=True, wrap=False)
         head.addSpacing(16)  # 留给左上角的小六边形
         head.addWidget(self.title, 1)
         self.lay.addLayout(head)
@@ -120,7 +122,7 @@ class HudPanel(PassthroughWindow):
 
 # ====================================================================== 选人面板
 class ChampSelectHud(HudPanel):
-    WIDTH = 350
+    WIDTH = 312  # 1920 宽的屏幕上，1280 宽的客户端居中时，旁边正好放得下
 
     def __init__(self, theme: Theme, icons: IconCache | None = None) -> None:
         super().__init__(theme)
@@ -149,7 +151,7 @@ class ChampSelectHud(HudPanel):
 
     def place(self, client: Rect, side: str) -> None:
         window, screen = locate(client)
-        self.setGeometry(beside_rect(window, screen, self.fitted(), side, 0.16, 8))
+        self.setGeometry(beside_rect(window, screen, self.fitted(), side, 0.16, GAP))
 
 
 # ====================================================================== 出装面板

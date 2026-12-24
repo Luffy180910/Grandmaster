@@ -40,6 +40,44 @@ def test_champ_panel_sits_beside_the_client(qapp):
     assert second.contains(beside_rect(QRect(1930, 100, 1280, 720), second, size, "left", 0.16, 8))
 
 
+def test_champ_panel_does_not_touch_a_usual_client(qapp):
+    """1920 宽的屏幕，1280 宽的客户端居中：右边那一条正好放得下。"""
+    from PySide6.QtCore import QRect, QSize
+
+    from hexaram.ui.ingame.hud import GAP, ChampSelectHud, beside_rect
+
+    client, screen = QRect(320, 180, 1280, 720), QRect(0, 0, 1920, 1040)
+    for side in ("left", "right"):
+        panel = beside_rect(client, screen, QSize(ChampSelectHud.WIDTH, 400), side, 0.16, GAP)
+        assert screen.contains(panel) and not panel.intersects(client)
+
+
+def test_panel_titles_are_readable_in_light_mode(qapp):
+    """面板始终是深色的，标题不能跟着浅色外观变成深色字。"""
+    from PySide6.QtGui import QImage
+
+    from hexaram.ui.ingame.hud import BuildHud, ChampSelectHud
+    from hexaram.ui.theme import Theme
+
+    style, palette, font = qapp.styleSheet(), qapp.palette(), qapp.font()
+    theme = Theme.create(mode="light")
+    theme.apply(qapp)
+    try:
+        for panel in (ChampSelectHud(theme.hud()), BuildHud(theme.hud(), None, "ctrl+alt+b")):
+            panel.title.setText("标题")
+            panel.adjustSize()
+            image: QImage = panel.grab().toImage()
+            area = panel.title.geometry()
+            brightest = max(image.pixelColor(x, y).lightness() for x in range(area.left(), area.left() + 60)
+                            for y in range(area.top(), area.bottom()))
+            assert brightest > 180, type(panel).__name__
+            panel.close()
+    finally:
+        qapp.setStyleSheet(style)
+        qapp.setPalette(palette)
+        qapp.setFont(font)
+
+
 def test_windows_are_located_on_their_own_screen(qapp, monkeypatch):
     """每个屏幕缩放可以不一样，都以自己的左上角为原点。"""
     from PySide6.QtCore import QRect

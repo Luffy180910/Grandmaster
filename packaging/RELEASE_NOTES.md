@@ -10,6 +10,7 @@
 - 出装面板开局也会出现，按身上的钱告诉你先买哪个配件，买完自动收起；正在选海克斯时让开。阵亡时和以前一样
 - 打排位、匹配这些模式时，选人和出装面板不再弹出来
 - `Ctrl+Alt+B` 现在能把自动弹出来的出装面板收起来
+- 修好浅色外观下，两个面板的标题看不清的问题
 - 「战绩」页还没有在国服真机上试过。读不到的话，请把那一页写了什么告诉作者
 
 0.20 的变化：检查更新、下载更新先走国内的 CNB（腾讯的代码托管），连不上再走 GitHub；断了可以换一个地址接着下。第一次安装也能从国内下载：[安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。

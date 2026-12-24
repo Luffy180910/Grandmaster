@@ -281,7 +281,7 @@ def main() -> int:
             shot("9-tft-augments-search", mw.TFT_AUGMENTS)
             w.set_game_mode("aram")
 
-        if mode == "dark":  # 游戏内的提示始终是深色，只出一份
+        if mode == "light":  # 游戏内的提示始终是深色，只出一份；在浅色外观下出，字的颜色跟错了看得出来
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
