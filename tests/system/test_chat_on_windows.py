@@ -122,22 +122,25 @@ def test_keys_go_back_when_it_is_not_needed(game, player, chat):
 
 
 PLAIN = r'''
-import ctypes, sys, time
+import ctypes, subprocess, sys, time
 from ctypes import wintypes
 
-# 先把自己降成普通程序的权限（测试机上什么都是管理员），要在用到窗口和键盘之前做
-advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
-class Label(ctypes.Structure):
-    _fields_ = [("sid", wintypes.LPVOID), ("attributes", wintypes.DWORD)]
-kernel.GetCurrentProcess.restype = wintypes.HANDLE
-advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-advapi.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.LPVOID)]
-advapi.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
-token, sid = wintypes.HANDLE(), wintypes.LPVOID()
-advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0088, ctypes.byref(token))
-advapi.ConvertStringSidToSidW("S-1-16-8192", ctypes.byref(sid))
-label = Label(sid.value, 0x20)
-lowered = advapi.SetTokenInformation(token, 25, ctypes.byref(label), ctypes.sizeof(label) + 12)
+if len(sys.argv) == 2:
+    # 先把自己降成普通程序的权限（测试机上什么都是管理员），再打开一个自己：窗口和键盘看的是程序启动时的权限
+    advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    class Label(ctypes.Structure):
+        _fields_ = [("sid", wintypes.LPVOID), ("attributes", wintypes.DWORD)]
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.LPVOID)]
+    advapi.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+    token, sid = wintypes.HANDLE(), wintypes.LPVOID()
+    advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0088, ctypes.byref(token))
+    advapi.ConvertStringSidToSidW("S-1-16-8192", ctypes.byref(sid))
+    label = Label(sid.value, 0x20)
+    done = advapi.SetTokenInformation(token, 25, ctypes.byref(label), ctypes.sizeof(label) + 12)
+    print("lowered", bool(done), ctypes.get_last_error(), flush=True)
+    raise SystemExit(subprocess.run([sys.executable, *sys.argv, "child"]).returncode)
 
 sys.path.insert(0, sys.argv[1])
 from hexaram.system import typist
@@ -145,7 +148,6 @@ from hexaram.system.chat_keys import HOLD, Win32Keys
 keys = Win32Keys()
 def say(*words):
     print(*words, flush=True)
-say("lowered", bool(lowered), ctypes.get_last_error())
 say("registered", keys.register(HOLD, 0xC0))
 end, got = time.time() + 15, []
 while time.time() < end and not got:
@@ -177,7 +179,7 @@ def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
         assert game.pump(20.0, lambda: "done\n" in lines), lines
         game.pump(0.3)
     finally:
-        program.kill()
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(program.pid)], capture_output=True)
     report = dict(x.strip().partition(" ")[::2] for x in lines)
     print(report, game)
     assert report["lowered"].startswith("True") and report["registered"] == "True", report
