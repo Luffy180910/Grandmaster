@@ -347,6 +347,8 @@ def test_stops_when_the_room_turns_out_to_be_matched(rig):
     rig.room.custom = False
     rig.clock[0] += mod.ROOM_S  # 隔一秒会重新问一次
     assert until(lambda: rig.custom is False) and rig.tries[0].end == mod.NOT_CUSTOM
+    rig.swap(22)  # 之后也点不了
+    assert len(rig.tries) == 1
 
 
 def test_the_client_goes_away(rig):
