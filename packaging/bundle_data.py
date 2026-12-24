@@ -3,7 +3,7 @@
 用法：python packaging/bundle_data.py <aramhex-data 仓库根目录> <输出目录> [--notes 输出.md] [--icons] [--previous 目录]
 
 ``--icons`` 会下载装备图标、英雄头像和海克斯图标。这些图片归 Riot Games 所有，只放进安装包，不提交到仓库。
-``--previous`` 是上一个版本的数据目录：图标站点暂时连不上时，用上一版里的。
+``--previous`` 是上一个版本的数据目录：游戏版本没变时图标直接用它里面的，不用再下载几百张；站点暂时连不上时也用它。
 云顶的资料和图标由 ``bundle_tft.py`` 放进同一个目录。
 
 放进安装包的文件名只能用英文：Velopack 1.2 生成增量包时打不开中文名的文件。
@@ -72,9 +72,11 @@ def main() -> int:
         out_dir = dest / "icons"
         out_dir.mkdir(parents=True, exist_ok=True)
         old = args.previous / "icons" if args.previous else None
-        for name, (ok, total) in (("装备图标", bundle_items(src / "item_metadata.json", out_dir, old)),
-                                  ("英雄头像", bundle_champions(src / "heroes.json", out_dir, old)),
-                                  ("海克斯图标", bundle_augments(src / "augments.json", out_dir, old))):
+        # 游戏版本没变，图标就不会变：上一版里有的不再下载，新出的照样下
+        same = args.previous is not None and _read(args.previous / "latest.json").get("patch") == manifest.get("patch")
+        for name, (ok, total) in (("装备图标", bundle_items(src / "item_metadata.json", out_dir, old, same)),
+                                  ("英雄头像", bundle_champions(src / "heroes.json", out_dir, old, same)),
+                                  ("海克斯图标", bundle_augments(src / "augments.json", out_dir, old, same))):
             print(f"{name}：{ok}/{total}")
             if ok < total * 0.9:
                 print(f"::warning::{name}只下载到 {ok}/{total}，缺的部分界面会用文字代替")
@@ -125,7 +127,8 @@ def fetch(url: str, tries: int = 3) -> bytes | None:
             if exc.code in (403, 404):
                 return None
         except (OSError, ValueError):
-            pass
+            if url.startswith("file:"):  # 本机文件没有就是没有，不用再试
+                return None
         if k < tries - 1:
             time.sleep(1 + k)
     return None
@@ -197,20 +200,21 @@ def _read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
 
 
-def bundle_items(metadata: Path, out_dir: Path, previous: Path | None = None) -> tuple[int, int]:
+def bundle_items(metadata: Path, out_dir: Path, previous: Path | None = None, reuse: bool = False) -> tuple[int, int]:
     urls = sorted({v.get("icon") for v in _read(metadata).values() if v.get("icon")})
-    return len(save_all({u: [u] for u in urls}, out_dir, None, previous)), len(urls)
+    return len(save_all({u: [u] for u in urls}, out_dir, None, previous, reuse)), len(urls)
 
 
-def bundle_champions(heroes: Path, out_dir: Path, previous: Path | None = None) -> tuple[int, int]:
+def bundle_champions(heroes: Path, out_dir: Path, previous: Path | None = None, reuse: bool = False) -> tuple[int, int]:
     ids = sorted(_read(heroes), key=int)
-    return len(save_all({i: [champion_icon_url(int(i))] for i in ids}, out_dir, previous=previous)), len(ids)
+    return len(save_all({i: [champion_icon_url(int(i))] for i in ids}, out_dir, previous=previous, reuse=reuse)), len(ids)
 
 
-def bundle_augments(augments: Path, out_dir: Path, previous: Path | None = None) -> tuple[int, int]:
+def bundle_augments(augments: Path, out_dir: Path, previous: Path | None = None, reuse: bool = False) -> tuple[int, int]:
     """海克斯图标：先从客户端资源清单里查编号对应的图标路径，优先用大图，并写一份对照表给程序用。"""
     ids = set(_read(augments))
-    raw = fetch(AUGMENT_LIST)
+    known = _read(previous / AUGMENT_MAP) if previous else {}  # 上一版的对照表
+    raw = None if reuse and ids <= known.keys() else fetch(AUGMENT_LIST)
     try:
         listing = json.loads(raw.decode("utf-8-sig")) if raw else []
     except ValueError:
@@ -222,9 +226,9 @@ def bundle_augments(augments: Path, out_dir: Path, previous: Path | None = None)
         if key in ids and small:
             large = small.replace("_small.", "_large.")
             jobs[key] = [large, small] if large != small else [small]
-    if not jobs and previous:  # 清单下不到，用上一版的对照表
-        jobs = {key: [url] for key, url in _read(previous / AUGMENT_MAP).items() if key in ids}
-    done = save_all(jobs, out_dir, previous=previous)
+    if not jobs:  # 不用下清单，或者没下到：用上一版的对照表
+        jobs = {key: [url] for key, url in known.items() if key in ids}
+    done = save_all(jobs, out_dir, previous=previous, reuse=reuse)
     (out_dir / AUGMENT_MAP).write_text(json.dumps(dict(sorted(done.items())), indent=0), encoding="utf-8")
     return len(done), len(ids)
 

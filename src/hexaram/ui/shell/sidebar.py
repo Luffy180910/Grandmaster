@@ -12,7 +12,7 @@ from hexaram.ui.modes import ARAM, MODE_NAMES, MODE_PAGES, SETTINGS, TFT
 from hexaram.ui.widgets.basic import Segmented, label, link_button
 from hexaram.ui.widgets.icons import HexAvatar
 from hexaram.ui.widgets.rail import ModeButton, NavButton, StatusRow
-from hexaram.version import app_version
+from hexaram.version import version_text
 
 
 class Sidebar(QWidget):
@@ -102,7 +102,7 @@ class Sidebar(QWidget):
         home.addStretch(1)
         lay.addLayout(home)
 
-        self.version_btn = QPushButton(f"v{app_version()}")  # 旁边写更新状态，点一下就检查
+        self.version_btn = QPushButton(version_text())  # 旁边写更新状态，点一下就检查
         self.version_btn.setProperty("kind", "version")
         self.version_btn.setCursor(Qt.PointingHandCursor)
         self.version_btn.setToolTip("点一下检查新版本")
@@ -185,10 +185,11 @@ class Sidebar(QWidget):
 
     def show_update(self, state: dict) -> None:
         st, pct, update = state.get("state"), state.get("percent"), state.get("update")
-        brief = {"checking": "，正在检查", "none": "，已是最新", "available": "，有新版本", "error": "，更新没成功",
+        found = "，可以装回正式版" if getattr(update, "is_downgrade", False) else "，有新版本"
+        brief = {"checking": "，正在检查", "none": "，已是最新", "available": found, "error": "，更新没成功",
                  "downloading": "，下载更新" + (f" {pct}%" if pct is not None else "")}.get(st, "")
         btn = self.version_btn
-        btn.setText(f"v{app_version()}{brief}")
+        btn.setText(version_text() + brief)
         btn.setToolTip((state.get("text") or "") + ("" if st in ("checking", "downloading", "ready") else "\n点一下检查新版本"))
         btn.setProperty("alert", "true" if st == "error" else "false")
         btn.style().unpolish(btn)

@@ -8,6 +8,9 @@ Velopack 看到文件已经在了就直接用（文件按清单里的 SHA-256 �
 中间有哪一版没有增量包时，Velopack 不会发现，会先下载增量包、装不上，再自己去下完整包，那一步不能续传。
 所以它失败以后也改由这里下完整包。
 
+打开了试用版开关的人先查试用版。装着试用版时只跟着试用版走，正式版里可能还没有正在试的改动；关掉开关就装回正式版，
+这时只能下完整包：增量包是和上一个正式版比着做的，装在试用版上会拼错。
+
 Velopack 的网络请求默认没有超时：国内连 GitHub 经常「连上了但收不到数据」，检查会永远停在那里。所以检查
 和下载都放在单独的线程里限时等待，这个地址不行就换下一个。
 
@@ -22,11 +25,12 @@ import os
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Sequence
 
-from hexaram.system.update_sources import CNB_RELEASES, GITHUB_RELEASES, SOURCES, UpdateSource
+from hexaram.system.update_sources import SOURCES, UpdateSource
+from hexaram.version import app_version, is_trial, version_key
 
 PACK_ID = "HaidouAssistant"
 DOWNLOAD_TIMEOUT = (8.0, 30.0)  # (连接, 两次收到数据之间)
@@ -82,8 +86,6 @@ def velopack_log() -> Path | None:
 
 def update_diagnostics(state: dict | None = None, trace: Sequence[str] = (), lines: int = 120) -> str:
     """「复制更新日志」用：版本、上次检查时每个地址的结果、安装方式、packages 目录里有什么、Velopack 日志最后几行。"""
-    from hexaram.version import app_version
-
     root = install_root()
     out = [f"程序版本：{app_version()}"]
     if state:
@@ -156,6 +158,7 @@ class AvailableUpdate:
     is_delta: bool
     notes: str
     info: object  # velopack.UpdateInfo
+    is_downgrade: bool = False  # 从试用版装回比它旧的正式版
 
     @property
     def download_text(self) -> str:
@@ -184,13 +187,15 @@ def summarize(info) -> AvailableUpdate:
     else:
         size = int(_attr(target, "Size", "size", default=0) or 0)
     notes = str(_attr(target, "NotesMarkdown", "notes_markdown", default="") or "")
-    return AvailableUpdate(version, size, bool(deltas), notes, info)
+    return AvailableUpdate(version, size, bool(deltas), notes, info, bool(_attr(info, "IsDowngrade", default=False)))
 
 
 class AppUpdater:
     def __init__(self, sources: Sequence[UpdateSource] = SOURCES, locator=None, check_timeout: float = CHECK_TIMEOUT,
-                 confirm_timeout: float = CONFIRM_TIMEOUT, stall_timeout: float = STALL_TIMEOUT) -> None:
+                 confirm_timeout: float = CONFIRM_TIMEOUT, stall_timeout: float = STALL_TIMEOUT,
+                 back_to_stable: bool = False) -> None:
         self.check_timeout, self.confirm_timeout, self.stall_timeout = check_timeout, confirm_timeout, stall_timeout
+        self.back_to_stable = back_to_stable  # 现在装着试用版，要换回正式版，哪怕正式版比较旧
         self.trace: list[str] = []  # 上次检查时每个地址的结果
         self._sources = tuple(sources)
         self._locator = locator  # 测试用
@@ -206,7 +211,8 @@ class AppUpdater:
                 raise UpdaterUnavailable("没有安装 velopack") from exc
             try:
                 source = self._sources[index].make(velopack)
-                self._managers[index] = velopack.UpdateManager(source, None, self._locator)
+                options = velopack.UpdateOptions(True, 10) if self.back_to_stable else None  # True：可以装比现在旧的
+                self._managers[index] = velopack.UpdateManager(source, options, self._locator)
             except Exception as exc:  # 未通过 Velopack 安装（源码运行、旧版手动解压包）
                 raise UpdaterUnavailable("当前不是用安装包或免安装包运行的，无法自动更新") from exc
         return self._managers[index]
@@ -220,22 +226,47 @@ class AppUpdater:
     def check(self) -> AvailableUpdate | None:
         """有新版本时返回它，确实是最新时返回 None；所有地址都没连上时抛 :class:`UpdateCheckFailed`。
 
+        有试用版的地址时先查它们，没有新的再查正式版。
+        """
+        self.trace = []
+        failed = False
+        for trial in (True, False):
+            group = [i for i, source in enumerate(self._sources) if source.trial is trial]
+            try:
+                if group and (found := self._ask(group)):
+                    return found
+            except UpdateCheckFailed:  # 另一组有新版本的话照样更新；都没有的话要说出来，不能显示「已是最新」
+                failed = True
+        if failed:
+            raise UpdateCheckFailed("；".join(self.trace))
+        return None
+
+    def _ask(self, group: Sequence[int]) -> AvailableUpdate | None:
+        """依次问这几个地址。
+
         国内那份是从 GitHub 同步过去的，万一哪次没同步成，它会一直说没有新版本。所以这时再问一下 GitHub；
         GitHub 连不上就以国内的为准，不算失败。
         """
-        self.trace = []
         mirror_answered = False
-        for index, source in enumerate(self._sources):
-            manager = self.manager(index)
+        for index in group:
+            source, manager = self._sources[index], self.manager(index)
             try:
                 info = run_limited(manager.check_for_updates, self.confirm_timeout if mirror_answered else self.check_timeout)
             except Exception as exc:  # noqa: BLE001  换下一个地址
-                self.trace.append(f"{source.name}：没查成（{exc}）")
                 self._managers.pop(index, None)  # 卡住的那个不再用
-                continue
+                if not (source.trial and "status: 404" in str(exc)):  # 404 是还没有发过试用版，不算没连上
+                    self.trace.append(f"{source.name}：没查成（{exc}）")
+                    continue
+                info = None
             self._active = index
             found = summarize(info) if info else None
-            self.trace.append(f"{source.name}：" + (f"有新版本 {found.version}" if found else "没有新版本"))
+            if found and is_trial(found.version) and not source.trial:  # 放错了地方的试用版，不能发给所有人
+                self.trace.append(f"{source.name}：是试用版 {found.version}，不装")
+                found = None
+            else:
+                self.trace.append(f"{source.name}：" + (f"有新版本 {found.version}" if found else "没有新版本"))
+            if found and self.back_to_stable:
+                found = self._without_deltas(found)
             if found or not source.mirror:
                 return found
             mirror_answered = True
@@ -243,25 +274,50 @@ class AppUpdater:
             return None
         raise UpdateCheckFailed("；".join(self.trace))
 
+    @staticmethod
+    def _without_deltas(found: AvailableUpdate) -> AvailableUpdate:
+        """只用完整包：增量包是和上一个正式版比着做的，装在试用版上会拼错。"""
+        import velopack
+
+        target = _asset(found.info)
+        info = velopack.UpdateInfo(target, [], True)
+        return replace(found, download_bytes=int(_attr(target, "Size", "size", default=0) or 0), is_delta=False, info=info)
+
+    def _packages(self) -> Path | None:
+        return Path(self._locator.PackagesDir) if self._locator is not None else packages_dir()
+
     def download(self, update: AvailableUpdate, progress: Callable[[int], None] | None = None) -> None:
-        # 完整包先从查到新版本的那个地址下，不行再换别的
-        releases = list(dict.fromkeys(s.releases for s in (self._sources[self._active], *self._sources)))
+        # 完整包先从查到新版本的那个地址下，不行再换别的（试用版和正式版的地址不混用）
+        active = self._sources[self._active]
+        folders = list(dict.fromkeys(s.folder(update.version) for s in (active, *self._sources) if s.trial is active.trial))
         if update.is_delta:
             try:
                 self._velopack_download(update, progress)
                 return
             except Exception as exc:  # noqa: BLE001  增量包用不了，它自己下完整包也没下完
-                if prefetch_full_package(update, progress, releases) is None:
+                if prefetch_full_package(update, progress, folders, self._packages()) is None:
                     raise
                 if isinstance(exc, TimeoutError):  # 卡住的线程还占着更新包目录，这次打开期间装不了
                     raise OSError("完整包已经下好，关掉程序再打开就会装上") from exc
         else:
             # 没有增量包可用：先自己断点续传地下载完整包；失败了再交给 Velopack 自己下
             try:
-                prefetch_full_package(update, progress, releases)
+                prefetch_full_package(update, progress, folders, self._packages())
             except Exception:
                 pass
         self._velopack_download(update, progress)
+        if self.back_to_stable:
+            self.drop_newer_than(update.version)
+
+    def drop_newer_than(self, version: str) -> None:
+        """删掉本机更新包目录里比它新的完整包。留着的话，下次打开软件时 Velopack 会自己把它装上，又回到试用版。"""
+        folder = self._packages()
+        for path in folder.glob("*-full.nupkg") if folder is not None and folder.exists() else ():
+            try:
+                if version_key(path.stem.partition("-")[2].rpartition("-")[0]) > version_key(version):
+                    path.unlink()
+            except (OSError, ValueError):
+                pass
 
     def _velopack_download(self, update: AvailableUpdate, progress: Callable[[int], None] | None) -> None:
         beat = [time.monotonic()]
@@ -301,31 +357,28 @@ def _reject_wrong_page(resp, have: int, size: int) -> None:
 
 def prefetch_full_package(
     update: AvailableUpdate,
-    progress: Callable[[int], None] | None = None,
-    releases: Sequence[str] = (CNB_RELEASES, GITHUB_RELEASES),
+    progress: Callable[[int], None] | None,
+    folders: Sequence[str],
+    directory: Path | None,
     session=None,
-    directory: Path | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Path | None:
     """断点续传地把完整包下载到 packages 目录，按清单里的 SHA-256 校验；成功返回文件路径。
 
-    网络断了会接着已经下好的部分继续（这次没下完，下次打开程序还能接着下）。releases 是几个发布页地址，文件都一样：
+    网络断了会接着已经下好的部分继续（这次没下完，下次打开程序还能接着下）。folders 是放这个版本的几个地址，文件都一样：
     一个地址一点都下不到就换下一个，下到一半换了地址也能接着下。
     """
     asset = _asset(update.info)
     file_name = str(_attr(asset, "FileName", "file_name", default="") or "")
     sha256 = str(_attr(asset, "SHA256", "sha256", default="") or "").lower()
     size = int(_attr(asset, "Size", "size", default=0) or 0)
-    if not file_name or not sha256:
+    if not file_name or not sha256 or directory is None:
         return None
-    folder = directory or packages_dir()
-    if folder is None:
-        return None
-    folder.mkdir(parents=True, exist_ok=True)
-    final = folder / file_name
+    directory.mkdir(parents=True, exist_ok=True)
+    final = directory / file_name
     if final.exists() and _file_sha256(final) == sha256:
         return final
-    part = folder / (file_name + ".hexdl")  # Velopack 会清理 *.partial，这里用自己的后缀
+    part = directory / (file_name + ".hexdl")  # Velopack 会清理 *.partial，这里用自己的后缀
     if session is None:
         import requests
 
@@ -340,7 +393,7 @@ def prefetch_full_package(
             break
         got = 0
         try:
-            url = f"{releases[turn % len(releases)]}/download/v{update.version}/{file_name}"
+            url = f"{folders[turn % len(folders)]}/{file_name}"
             headers = {"Range": f"bytes={have}-"} if have else {}
             with session.get(url, headers=headers, stream=True, timeout=DOWNLOAD_TIMEOUT) as resp:
                 status = getattr(resp, "status_code", 200)
@@ -366,7 +419,7 @@ def prefetch_full_package(
             last_error = exc
             if not got:  # 一点都没下到就换个地址；下到一半断的接着用原来的
                 turn += 1
-            if got or turn % len(releases) == 0:  # 还有没试过的地址就马上试，不用等
+            if got or turn % len(folders) == 0:  # 还有没试过的地址就马上试，不用等
                 sleep(min(30.0, 2.0 * (attempt + 1)))
     if not part.exists() or (size and part.stat().st_size < size):
         raise OSError(f"完整包没有下完：{last_error}")

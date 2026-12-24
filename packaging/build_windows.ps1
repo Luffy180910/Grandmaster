@@ -2,9 +2,10 @@
 #   powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1
 $ErrorActionPreference = "Stop"
 
-python -m pip install --upgrade pip
-python -m pip install -c packaging\constraints.txt -e ".[gui,winocr]" pyinstaller
-if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
+# uv 装同样的包，比 pip 快几倍
+python -m pip install --quiet uv
+uv pip install --system -c packaging\constraints.txt -e ".[gui,winocr]" pyinstaller
+if ($LASTEXITCODE -ne 0) { throw "uv pip install failed" }
 
 pyinstaller --noconfirm --clean --windowed `
     --name HexAram `
@@ -62,5 +63,4 @@ if ($env:HEXARAM_DATA_REPO) {
 $bad = Get-ChildItem dist\HexAram -Recurse | Where-Object { $_.Name -match "[^\x00-\x7F]" }
 if ($bad) { throw "File names in the package must be ASCII: $($bad.FullName)" }
 
-Compress-Archive -Path dist\HexAram\* -DestinationPath dist\HexAram-windows.zip -Force
-Write-Host "Done: dist\HexAram-windows.zip"
+Write-Host "Done: dist\HexAram"

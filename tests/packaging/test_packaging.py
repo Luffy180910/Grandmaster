@@ -2,11 +2,11 @@
 
 import re
 import zipfile
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+from tests.packaging.fakes import ROOT
+
 NEW = {"HaidouAssistant.nuspec": "0.2", "lib/app/HexAram.exe": "new", "lib/app/data/a.json": "same"}
 
 

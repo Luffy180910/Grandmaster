@@ -1,19 +1,11 @@
 ## 海斗助手（海克斯大乱斗国服桌面助手）
 
-**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意。
+**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。在国内可以从 CNB 下载：[安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意。
 
 ### 这一版的变化
-**新增「战绩」页，面板不再挡画面**
-- 大乱斗新增「战绩」页：自己每个英雄、每个海克斯打了几局、胜率多少，旁边是大家的胜率。连上客户端会自动读最近的对局，以后每打完一局记一次；只读你自己的，存在本机，不上传
-- 自动接受去掉了倒数小窗，找到对局直接接受。仍然默认关闭，**这是程序替你操作，腾讯和 Riot 都没有说过允许，开了会多一份账号风险**；人不在电脑前时不要开
-- 选人面板移到客户端外面，默认在右边，不再盖住客户端；屏幕上放不下时才往里挪
-- 出装面板开局也会出现，按身上的钱告诉你先买哪个配件，买完自动收起；正在选海克斯时让开。阵亡时和以前一样
-- 打排位、匹配这些模式时，选人和出装面板不再弹出来
-- `Ctrl+Alt+B` 现在能把自动弹出来的出装面板收起来
-- 修好浅色外观下，两个面板的标题看不清的问题
-- 「战绩」页还没有在国服真机上试过。读不到的话，请把那一页写了什么告诉作者
+<!-- 这一版的变化 -->
 
-0.20 的变化：检查更新、下载更新先走国内的 CNB（腾讯的代码托管），连不上再走 GitHub；断了可以换一个地址接着下。第一次安装也能从国内下载：[安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。
+0.20 的变化：更新和下载多了一个国内的地址，先走 CNB（腾讯的代码托管），连不上再走 GitHub；隔了几个版本没更新，也只下载变化的部分；完整包下到一半断了，可以换另一个地址接着下。
 
 0.19 的变化：新增「自动接受」对局，默认关闭，在「设置 → 通用」里打开。
 

@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -127,6 +128,15 @@ def overlay_shot(overlay, layout, window, path: Path) -> None:
     img.copy(230, 0, 1460, 760).save(str(path))
 
 
+def show_latest_version() -> None:
+    """从源码运行没有版本号，截图上写最近发布的那个。"""
+    from hexaram import version
+
+    done = subprocess.run(["git", "tag", "--list", "v*", "--sort=-v:refname"], cwd=Path(__file__).parent, capture_output=True, text=True)
+    if tags := done.stdout.split():
+        version.app_version = lambda: tags[0][1:]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("data", type=Path)
@@ -138,6 +148,7 @@ def main() -> int:
     ap.add_argument("--full", action="store_true", help="每页另存一张不截断的长图")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    show_latest_version()  # 要在引入界面之前
 
     from PySide6.QtGui import QColor, QImage, QPainter
     from PySide6.QtWidgets import QApplication
