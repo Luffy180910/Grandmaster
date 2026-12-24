@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath
 from PySide6.QtWidgets import QSizePolicy
 
 from hexaram.data.tft import Catalog
@@ -15,7 +15,7 @@ from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme, paint_tier_badge
 from hexaram.ui.widgets.gear import wrap_names
 from hexaram.ui.widgets.icons import IconWidget, paint_hex_icon, paint_item_icon
-from hexaram.ui.widgets.tft.table import CHEVRON, PAD, Column, Columns
+from hexaram.ui.widgets.tft.table import CHEVRON, PAD, Column, Columns, paint_chevron
 from hexaram.ui.widgets.tft.units import UnitCell, paint_unit, short_name, unit_tip
 
 COMP_COLUMNS = (Column("平均名次", 60, "lead"), Column("前四率", 52), Column("第一率", 52, optional=True), Column("选用率", 52))
@@ -153,17 +153,8 @@ class CompRow(IconWidget):
             p.setPen(t.color("chalk" if lead else "fog"))
             p.drawText(QRectF(rect.x(), 0, rect.width(), self.H), Qt.AlignRight | Qt.AlignVCenter, info.values[i])
         if not self.show_badge:
-            self._paint_arrow(p, QPointF(w - 11, self.H / 2), t.color("accent" if hot else "dim"))
+            paint_chevron(p, QPointF(w - 11, self.H / 2), self.opened, t.color("accent" if hot else "dim"))
         p.end()
-
-    def _paint_arrow(self, p: QPainter, c: QPointF, color) -> None:
-        dy = -2.5 if self.opened else 2.5
-        path = QPainterPath(QPointF(c.x() - 5, c.y() - dy))
-        path.lineTo(c.x(), c.y() + dy)
-        path.lineTo(c.x() + 5, c.y() - dy)
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(color, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        p.drawPath(path)
 
 
 # ---------------------------------------------------------------------- 点开以后

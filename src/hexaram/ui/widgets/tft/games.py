@@ -1,4 +1,4 @@
-"""自己的云顶对局：一局一行（名次、阵容），下面是这一局每次选海克斯时给了什么、选了哪张。"""
+"""自己的云顶对局：一局一行（名次、阵容），下面是每个回合的金币、等级、血量，和每次选海克斯时给了什么、选了哪张。"""
 
 from __future__ import annotations
 
@@ -17,7 +17,8 @@ from hexaram.ui.theme import Theme
 from hexaram.ui.widgets.basic import label
 from hexaram.ui.widgets.icons import HexIcon, IconWidget
 from hexaram.ui.widgets.tft.augments import RARITY
-from hexaram.ui.widgets.tft.table import PAD
+from hexaram.ui.widgets.tft.rounds import RoundChart
+from hexaram.ui.widgets.tft.table import CHEVRON, PAD, paint_chevron
 from hexaram.ui.widgets.tft.units import UnitCell, paint_unit, unit_tip
 from hexaram.ui.wording import gain_text
 
@@ -36,8 +37,9 @@ def unit_cells(review: Review, catalog: Catalog) -> list[UnitCell]:
 
 
 class GameLine(IconWidget):
-    """第几名、什么时候、打的哪套阵容，右边是最后的盘面。"""
+    """第几名、什么时候、打的哪套阵容，右边是最后的盘面。记到了每个回合的，点一下展开。"""
 
+    clicked = Signal()
     H, NAME_W, R, STEP = 66, 176, 18.0, 43.0
 
     def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, review: Review) -> None:
@@ -49,6 +51,10 @@ class GameLine(IconWidget):
         self.title = f"第 {game.place} 名"
         self.when = f"{when}  {QUEUES.get(game.queue, '其他')}"
         self.comp = f"{review.comp.name}（{review.comp.tier} 档）" if review.comp else ""
+        self.opened = False
+        if review.rounds:
+            self.setCursor(Qt.PointingHandCursor)
+            self.setFocusPolicy(Qt.StrongFocus)
         self.setFixedHeight(self.H)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setMouseTracking(True)
@@ -56,8 +62,28 @@ class GameLine(IconWidget):
 
     def _spots(self) -> list[tuple[UnitCell, QPointF]]:
         x = PAD + self.NAME_W
-        step = min(self.STEP, (self.width() - PAD - x) / max(1, len(self.cells)))
+        step = min(self.STEP, (self.width() - (CHEVRON if self.review.rounds else PAD) - x) / max(1, len(self.cells)))
         return [(c, QPointF(x + step * (i + 0.5), 27)) for i, c in enumerate(self.cells)]
+
+    def set_opened(self, on: bool) -> None:
+        self.opened = on
+        self.update()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.LeftButton and self.review.rounds:
+            self.clicked.emit()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space) and self.review.rounds:
+            self.clicked.emit()
+        else:
+            super().keyPressEvent(event)
+
+    def enterEvent(self, event) -> None:  # noqa: N802
+        self.update()
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self.update()
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         pos = event.position()
@@ -80,6 +106,9 @@ class GameLine(IconWidget):
                    QFontMetrics(p.font()).elidedText(sub, Qt.ElideRight, self.NAME_W - 10))
         for cell, at in self._spots():
             paint_unit(p, t, self.icons, self.catalog, at, self.R, cell, 12.0)
+        if self.review.rounds:
+            hot = self.underMouse() or self.hasFocus()
+            paint_chevron(p, QPointF(self.width() - 11, 27), self.opened, t.color("accent" if hot else "dim"))
         p.end()
 
 
@@ -124,17 +153,33 @@ class OfferLine(QWidget):
 
 class GameCard(QWidget):
     picked = Signal(float, str)
+    toggled = Signal(str, bool)  # 哪一局、展开还是收起来
 
-    def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, review: Review) -> None:
+    def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, review: Review, opened: bool = False) -> None:
         super().__init__()
+        self.review = review
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 6, 0, 8)
         lay.setSpacing(2)
-        lay.addWidget(GameLine(theme, icons, catalog, review))
+        self.line = GameLine(theme, icons, catalog, review)
+        lay.addWidget(self.line)
+        self.chart = RoundChart(theme, review.rounds) if review.rounds else None
+        if self.chart is not None:
+            lay.addWidget(self.chart)
+            self.line.clicked.connect(self._toggle)
+            self._show_chart(opened)
         self.offers = [OfferLine(theme, catalog, o) for o in review.offers]
         for line in self.offers:
             line.picked.connect(self.picked)
             lay.addWidget(line)
+
+    def _show_chart(self, on: bool) -> None:
+        self.chart.setVisible(on)
+        self.line.set_opened(on)
+
+    def _toggle(self) -> None:
+        self._show_chart(not self.line.opened)
+        self.toggled.emit(self.review.game.id, self.line.opened)
 
 
 class AugmentScore(QWidget):

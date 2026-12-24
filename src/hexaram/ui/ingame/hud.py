@@ -6,7 +6,7 @@
 - 出装面板：局内贴在游戏画面左侧，默认在能买装备的时候（开局、阵亡）显示，也可以用热键常驻。
   正在选海克斯时让开，选完再出来。
 - 赛后小结：结算时放在客户端外面，和选人面板同一边（:mod:`hexaram.ui.ingame.post_game`），离开结算画面就收起来。
-- 短语面板：按住快捷发话的键时才出来（:mod:`hexaram.ui.ingame.chat`）。
+- 短语面板：按住快捷发话的键时才出来，在鼠标旁边（:mod:`hexaram.ui.ingame.chat`）。
 - 选海克斯的提示由 :mod:`hexaram.ui.ingame.overlay` 画在每张卡底部。
 
 都只在目标窗口处于最前面时显示，切到别的程序会自动隐藏；打别的模式时也不显示，数据对不上（发话不用数据，都能用）。
@@ -193,7 +193,7 @@ class HudManager(QObject):
         self.build = BuildHud(theme, icons, self.s.hud_build_hotkey)
         self.loading = tuple(LoadingHud(theme, icons, right) for right in (False, True))
         self.post_game = PostGameHud(theme, icons)
-        self.chat = ChatHud(theme)
+        self.chat = ChatHud(theme, controller.chat.point)
         self._game_since: float | None = None  # 什么时候进的游戏（加载界面）
         self._has_champ = False
         self._has_build = False
@@ -247,8 +247,11 @@ class HudManager(QObject):
         if window is None:
             self.chat.hide()
             return
-        self.chat.set_content(chat.lines, chat.note)
-        self.chat.place(locate(window.rect)[0], self.build.geometry() if self.build.isVisible() else None)
+        rect, screen = locate(window.rect)
+        if not chat.holding:
+            self.chat.show_note(chat.note, rect, self.build.geometry() if self.build.isVisible() else None)
+        elif not self.chat.choosing:  # 已经在挑了就不动它
+            self.chat.open_menu(chat.lines, screen)
         self.chat.show()
         self.chat.update()
 

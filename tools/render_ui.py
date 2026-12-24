@@ -177,6 +177,43 @@ def made_up_players(ds) -> tuple[tuple, dict]:
     return tuple(seats), found
 
 
+def made_up_tft(catalog, folder: Path, n: int = 6):
+    """编几局自己的云顶对局：名次、阵容、选过的海克斯，和每个回合的金币、等级、血量。"""
+    import random
+
+    from hexaram.data.tft.journal import Game, Journal, Offer, Piece, Round, Track
+
+    dice = random.Random(3)
+    units = sorted((u for u in catalog.units.values() if 1 <= u.cost <= 5), key=lambda u: u.id)
+    items = sorted(i for i, item in catalog.items.items() if item.icon)
+    longest = sorted(catalog.augments, key=lambda a: -len(catalog.augments[a].name))  # 名字最长的也要放得下
+    journal = Journal(folder / "tft-journal.json")
+    now = 1_766_000_000.0
+    for k in range(n):
+        start, place = now - (k + 1) * 3000, 1 + k * 3 % 8
+        pieces = tuple(Piece(u.id, dice.choice((1, 2, 2, 3)), tuple(dice.sample(items, dice.choice((0, 0, 1, 3)))))
+                       for u in dice.sample(units, 9))
+        journal.games.append(Game(f"编的{k}", start, start + 2200, 1100, catalog.set_no or 0, place, 9, pieces))
+        for i, stage in enumerate(("2-1", "3-2", "4-2")):
+            names = [*longest[i * 2:i * 2 + 2], dice.choice(longest)] if k == 0 else dice.sample(longest, 3)
+            journal.offers.append(Offer(start + 300 * (i + 1), start + 300 * i + 330, catalog.set_no or 0, stage, tuple(names), (), names[i], i == 0))
+        if k == n - 1:
+            continue  # 有一局是没记每个回合的
+        rounds, gold, hp = [], 0, 100
+        stages = [(1, b) for b in range(2, 5)] + [(a, b) for a in range(2, 8) for b in range(1, 8)]
+        for i, (a, b) in enumerate(stages[:44 - place * 2]):
+            gold += 5 + min(5, gold // 10) + dice.choice((0, 1, 3))
+            level = min(9, 3 + (i + 4) // 5)
+            spent = gold - dice.randint(0, 12) if (a, b) in ((3, 2), (4, 1), (4, 5)) or a > 4 else dice.choice((0, 0, 4, 8))
+            hp -= dice.choice((0, 0, 3, 8)) + (a - 1) if a > 1 and dice.random() < 0.55 else 0
+            hp = 0 if place > 1 and i == 43 - place * 2 else max(4, hp)  # 只有第一名最后还有血
+            left = max(0, gold - spent)
+            rounds.append(Round(f"{a}-{b}", left, gold, level, hp) if dice.random() > 0.05 else Round(f"{a}-{b}"))
+            gold = left
+        journal.tracks.append(Track(start + 60, start + 2100, tuple(rounds)))
+    return journal
+
+
 def overlay_shot(overlay, layout, window, path: Path) -> None:
     """游戏内的提示叠在几张空白卡片上，看位置合不合适。"""
     from PySide6.QtGui import QColor, QImage, QPainter
@@ -218,10 +255,12 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     show_latest_version()  # 要在引入界面之前
 
+    from PySide6.QtCore import QRect
     from PySide6.QtGui import QColor, QImage, QPainter
     from PySide6.QtWidgets import QApplication
 
     from hexaram.config import Settings
+    from hexaram.data.tft.journal import Journal
     from hexaram.engine import build_advice
     from hexaram.engine.post_game import review
     from hexaram.game.lcu import ChampSelectState
@@ -229,7 +268,7 @@ def main() -> int:
     from hexaram.geometry import Box, Rect
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
-    from hexaram.services.quick_chat import TOO_FAST
+    from hexaram.services.quick_chat import NOT_ADMIN
     from hexaram.system.windows import WindowInfo
     from hexaram.ui import window as mw
     from hexaram.ui.icons import IconCache
@@ -379,19 +418,26 @@ def main() -> int:
             shot("9-tft-augments", mw.TFT_AUGMENTS)
             w.tft_augments.search.setText("金币")
             shot("9-tft-augments-search", mw.TFT_AUGMENTS)
+            c.journal.journal = Journal(tmp / "没有的.json")
+            c.journal.changed.emit()
+            shot("9-tft-games-empty", mw.TFT_GAMES)
+            c.journal.journal = made_up_tft(c.tft.catalog, tmp)
+            c.journal.changed.emit()
+            shot("9-tft-games", mw.TFT_GAMES)
             w.set_game_mode("aram")
 
         if mode == "light":  # 游戏内的提示始终是深色，只出一份；在浅色外观下出，字的颜色跟错了看得出来
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
-            hud.chat.set_content(c.chat.lines, "")
+            hud.chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
+            hud.chat.phrases.mark(2)
             for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build),
                                 ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
                                 ("hud-loading-narrow", hud.loading[1]), ("hud-post-game", hud.post_game),
                                 ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
                 if name == "hud-chat-note":
-                    hud.chat.set_content(["长" * 40, *c.chat.lines[:3]], TOO_FAST)
+                    hud.chat.show_note(NOT_ADMIN, QRect(0, 0, 1600, 900), None)
                 if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子
                     panel.WIDTH = 200 if name.endswith("narrow") else 300
                     panel.setFixedWidth(panel.WIDTH)

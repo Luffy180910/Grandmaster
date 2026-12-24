@@ -40,15 +40,19 @@ class Choice:
     stage: str
 
 
-def _scale(window: Rect) -> float:
+def scale_of(window: Rect) -> float:
+    """界面是 1920×1080 时的几倍。"""
     return min(window.width / 1920, window.height / 1080)
 
 
-def _place(window: Rect, x: float, y: float, w: float, h: float, top: bool = False) -> Rect:
-    """1920×1080 里的一块 → 屏幕上的位置。top：贴着窗口顶端，不随高度居中。"""
-    k = _scale(window)
-    left = window.left + (window.width - 1920 * k) / 2 + x * k
-    up = window.top + (0 if top else (window.height - 1080 * k) / 2) + y * k
+def place(window: Rect, x: float, y: float, w: float, h: float, across: float = 0.5, down: float = 0.5) -> Rect:
+    """1920×1080 里的一块 → 屏幕上的位置。
+
+    窗口不是 16:9 时，across、down 是界面在多出来的地方靠哪边：0 贴左（顶），0.5 居中，1 贴右（底）。
+    """
+    k = scale_of(window)
+    left = window.left + (window.width - 1920 * k) * across + x * k
+    up = window.top + (window.height - 1080 * k) * down + y * k
     return Rect(round(left), round(up), max(1, round(w * k)), max(1, round(h * k)))
 
 
@@ -58,11 +62,11 @@ def _center(i: int) -> float:
 
 def strip_area(window: Rect) -> Rect:
     half = PITCH + EDGE[1] + 6
-    return _place(window, 960 - half, NAME_Y - NAME_H / 2, 2 * half, NAME_H)
+    return place(window, 960 - half, NAME_Y - NAME_H / 2, 2 * half, NAME_H)
 
 
 def card_area(window: Rect, i: int) -> Rect:
-    return _place(window, _center(i) - CARD_W / 2, CARD_TOP, CARD_W, CARD_BOTTOM - CARD_TOP)
+    return place(window, _center(i) - CARD_W / 2, CARD_TOP, CARD_W, CARD_BOTTOM - CARD_TOP)
 
 
 def card_at(window: Rect, point: tuple[int, int] | None) -> int | None:
@@ -77,7 +81,7 @@ def cards_seen(strip, window: Rect) -> list[bool]:
     """三张卡在不在：两边是亮的卡框，卡面靠边的地方几乎全黑。"""
     from PIL import Image
 
-    k = _scale(window)
+    k = scale_of(window)
     row = strip.convert("L").resize((strip.width, 1), Image.BOX).tobytes()
     origin = 960 - (PITCH + EDGE[1] + 6)
 
@@ -149,7 +153,7 @@ class TftScanner:
         self._misses = 0
 
     def _read(self, i: int, strip, area: Rect, window: Rect) -> int | None:
-        box = _place(window, _center(i) - NAME_W / 2, NAME_Y - NAME_H / 2, NAME_W, NAME_H)
+        box = place(window, _center(i) - NAME_W / 2, NAME_Y - NAME_H / 2, NAME_W, NAME_H)
         crop = strip.crop((box.left - area.left, 0, box.right - area.left, strip.height))
         signature = ink.signature(crop)
         slot = self._slots[i]
@@ -157,13 +161,13 @@ class TftScanner:
             slot = self._slots[i] = _Slot(signature, None, slot.tries if slot.name is None else 0)
         if slot.name is None and slot.tries < MAX_TRIES:
             slot.tries += 1
-            slot.name = self.reader.read(crop, _scale(window)).augment_id
+            slot.name = self.reader.read(crop, scale_of(window)).augment_id
         return slot.name
 
     def _read_stage(self, window: Rect) -> str:
-        image = self.grabber(_place(window, *STAGE, top=True))
-        k = 3 / _scale(window)
-        dark = ink.ink(image, k, _scale(window))
+        image = self.grabber(place(window, *STAGE, down=0))
+        k = 3 / scale_of(window)
+        dark = ink.ink(image, k, scale_of(window))
         # 三个字符太短，Windows OCR 常常当成杂点跳过：先并排放两遍，和读两个字的卡名一个办法
         for made in (ink.framed(ink.twice(dark), 30), ink.enlarged(image, k), ink.framed(dark, 40)):
             text = " ".join(line.text for line in self.backend.recognize(made.convert("RGB")))
