@@ -1,17 +1,17 @@
-"""英雄页：全部英雄的蜂窝墙；选人阶段上方多出当前英雄和替补席的对比。"""
+"""英雄页：全部英雄的头像墙；选人阶段上方多出当前英雄和替补席的对比。"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from hexaram.data import Dataset
 from hexaram.engine import ChampSelectAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
-from hexaram.ui.widgets.basic import Verdict, label, rule, search_box
 from hexaram.ui.widgets.aram.champions import ChampionBars
-from hexaram.ui.widgets.wall import HexWall, WallChampion
+from hexaram.ui.widgets.basic import Verdict, label, search_box
+from hexaram.ui.widgets.wall import Wall, WallChampion
 from hexaram.ui.wording import games_text, reroll_text
 
 
@@ -19,7 +19,7 @@ class HeroesPage(Page):
     picked = Signal(int)  # 点了一个英雄
 
     def __init__(self, ctx: UiContext) -> None:
-        super().__init__(ctx, "英雄", max_width=1480)  # 蜂窝墙在大窗口里可以铺得更宽
+        super().__init__(ctx, "英雄", max_width=1480)  # 头像墙在大窗口里可以铺得更宽
         lay = self.body
         self.verdict = Verdict(self.theme, "正在读取数据")
         self.search = search_box("搜索英雄，按回车打开")
@@ -28,18 +28,16 @@ class HeroesPage(Page):
 
         self.select_box = QWidget()  # 选人阶段才出现：当前英雄、替补席、队友
         box = QVBoxLayout(self.select_box)
-        box.setContentsMargins(0, 0, 0, 10)
-        box.setSpacing(12)
+        box.setContentsMargins(0, 0, 0, 22)
+        box.setSpacing(14)
         self.bars = ChampionBars(self.theme, self.icons)
         self.reroll = label("", "muted", wrap=True)
-        self.reroll.setTextFormat(Qt.RichText)
         box.addWidget(self.bars)
         box.addWidget(self.reroll)
-        box.addWidget(rule())
         self.select_box.hide()
         lay.addWidget(self.select_box)
 
-        self.wall = HexWall(self.theme, self.icons)
+        self.wall = Wall(self.theme, self.icons)
         self.wall.clicked.connect(self.picked)
         self.search.textChanged.connect(self.wall.set_query)
         self.search.returnPressed.connect(self.open_first_match)

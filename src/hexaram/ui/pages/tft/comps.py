@@ -5,7 +5,7 @@ from __future__ import annotations
 from itertools import groupby
 
 from PySide6.QtCore import QPoint, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft import Catalog
 from hexaram.engine.tft import MIN_COMP_GAMES, CompRating
@@ -13,8 +13,9 @@ from hexaram.ui.context import UiContext
 from hexaram.ui.pages.tft.common import CREDIT, RANKED, TftPage
 from hexaram.ui.pages.tft.detail import CompDetail
 from hexaram.ui.widgets.basic import Segmented, clear_layout, link_button, search_box
+from hexaram.ui.widgets.fade import Fader
 from hexaram.ui.widgets.tft.comps import COMP_COLUMNS, CompInfo, CompRow, comp_info
-from hexaram.ui.widgets.tft.table import CHEVRON, PAD, ColumnNames, Columns, GroupLabel
+from hexaram.ui.widgets.tft.table import CHEVRON, ColumnNames, Columns, GroupLabel
 from hexaram.ui.wording import search_key, tier_range
 
 STYLES = [("all", "全部"), ("reroll", "赌三星"), ("level", "运营")]
@@ -29,16 +30,15 @@ def matches(info: CompInfo, query: str) -> bool:
     return any(key in search_key(text) for text in (info.title, info.sub, info.tag, *(c.unit.name for c in info.cells if not c.faded)))
 
 
-class CompEntry(QFrame):
-    """列表里的一套：一行，点开下面是详情，整块垫成一张卡片。"""
+class CompEntry(QWidget):
+    """列表里的一套：一行，点开下面是详情。"""
 
     unitClicked = Signal(str)
 
-    def __init__(self, ctx: UiContext, catalog: Catalog, rating: CompRating, info: CompInfo) -> None:
+    def __init__(self, ctx: UiContext, catalog: Catalog, rating: CompRating, info: CompInfo, best: bool = False) -> None:
         super().__init__()
-        self.setObjectName("comp")
         self.ctx, self.catalog, self.rating, self.info = ctx, catalog, rating, info
-        self.row = CompRow(ctx.theme, ctx.icons, catalog, info)
+        self.row = CompRow(ctx.theme, ctx.icons, catalog, info, best=best)
         self.row.clicked.connect(self.toggle)
         self.detail: CompDetail | None = None  # 点开时才造，几十套一起造会卡
         lay = QVBoxLayout(self)
@@ -57,9 +57,6 @@ class CompEntry(QFrame):
         if self.detail is not None:
             self.detail.setVisible(on)
         self.row.set_opened(on)
-        self.setProperty("open", "true" if on else "false")
-        self.style().unpolish(self)
-        self.style().polish(self)
 
 
 class TftCompsPage(TftPage):
@@ -69,6 +66,7 @@ class TftCompsPage(TftPage):
         super().__init__(ctx, "阵容")
         self.low_shown = False
         self.entries: list[CompEntry] = []
+        self.fader = Fader(self)
         lay = self.body
         self.search = search_box("搜索弈子或羁绊")
         self.search.textChanged.connect(lambda _text: self._fill())
@@ -77,15 +75,14 @@ class TftCompsPage(TftPage):
         self.styles.changed.connect(lambda _key: self._fill())
         self.names = ColumnNames(self.theme, Columns(COMP_COLUMNS, tail=CHEVRON), self.styles, indent=GroupLabel.W)
         self.names.hide()
-        lay.addSpacing(6)
+        lay.addSpacing(10)
         lay.addWidget(self.names)
         lay.addLayout(self.groups)
 
-        self.more = link_button()
-        self.more.clicked.connect(self._toggle_low)
+        self.more = link_button("", self._toggle_low)
         self.more.hide()
         more = QHBoxLayout()  # 和阵容名左边对齐
-        more.setContentsMargins(GroupLabel.W + PAD, 0, 0, 0)
+        more.setContentsMargins(GroupLabel.W, 0, 0, 0)
         more.addWidget(self.more)
         more.addStretch(1)
         lay.addLayout(more)
@@ -111,6 +108,7 @@ class TftCompsPage(TftPage):
     def _fill(self) -> None:
         """按现在的筛选重新排一遍。"""
         opened = {e.info.key for e in self.entries if e.row.opened}
+        self.fader.set_rows([])
         clear_layout(self.groups)
         self.entries = []
         self.more.hide()
@@ -125,7 +123,7 @@ class TftCompsPage(TftPage):
         for r, info in found:
             if foldable and not self.low_shown and r.tier in LOW_TIERS:
                 continue
-            entry = CompEntry(self.ctx, catalog, r, info)
+            entry = CompEntry(self.ctx, catalog, r, info, best=r is found[0][0])
             entry.unitClicked.connect(self.unitPicked)
             if info.key in opened:  # 后台更新数据时，正在看的那套不收起来
                 entry.set_opened(True)
@@ -133,6 +131,7 @@ class TftCompsPage(TftPage):
         for tier, group in groupby(self.entries, key=lambda e: e.rating.tier):
             rows = list(group)
             self.add_group(GroupLabel(self.theme, [tier_range(tier, self.c.tft.average), f"{len(rows)} 套"], tier=tier), self.ruled(rows))
+        self.fader.set_rows([e.row for e in self.entries])
         self.more.setVisible(foldable)
         self.more.setText("收起 C、D 档的阵容" if self.low_shown else f"再显示 {len(low)} 套 C、D 档的阵容")
         self.names.show_names(bool(found))

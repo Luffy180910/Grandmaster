@@ -52,8 +52,8 @@ def test_champ_panel_does_not_touch_a_usual_client(qapp):
         assert screen.contains(panel) and not panel.intersects(client)
 
 
-def test_panel_titles_are_readable_in_light_mode(qapp):
-    """面板始终是深色的，标题不能跟着浅色外观变成深色字。"""
+def test_panels_stay_dark_in_light_mode(qapp):
+    """面板始终是深色的，字不能跟着浅色外观变成深色。"""
     from PySide6.QtGui import QImage
 
     from hexaram.ui.ingame.hud import BuildHud, ChampSelectHud
@@ -63,11 +63,13 @@ def test_panel_titles_are_readable_in_light_mode(qapp):
     theme = Theme.create(mode="light")
     theme.apply(qapp)
     try:
-        for panel in (ChampSelectHud(theme.hud()), BuildHud(theme.hud(), None, "ctrl+alt+b")):
-            panel.title.setText("标题")
+        champ, build = ChampSelectHud(theme.hud()), BuildHud(theme.hud(), None, "ctrl+alt+b")
+        for panel, text in ((champ, champ.verdict), (build, build.extra)):
+            text.setText("标题")
             panel.adjustSize()
             image: QImage = panel.grab().toImage()
-            area = panel.title.geometry()
+            assert image.pixelColor(8, 8).lightness() < 40, type(panel).__name__
+            area = text.geometry()
             brightest = max(image.pixelColor(x, y).lightness() for x in range(area.left(), area.left() + 60)
                             for y in range(area.top(), area.bottom()))
             assert brightest > 180, type(panel).__name__

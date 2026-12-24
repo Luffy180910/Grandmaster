@@ -18,10 +18,10 @@ def main() -> None:
     from PIL import Image
     from PySide6.QtGui import QGuiApplication
 
-    from hexaram.ui.theme import Theme, app_icon
+    from hexaram.ui.theme import app_icon
 
     app = QGuiApplication([])  # noqa: F841
-    icon = app_icon(Theme.create())
+    icon = app_icon()
     png = ROOT / "packaging" / "app_icon.png"
     icon.pixmap(256, 256).save(str(png), "PNG")
     Image.open(png).save(ROOT / "packaging" / "app.ico", sizes=[(s, s) for s in SIZES])

@@ -1,16 +1,14 @@
-"""用户头像和程序图标。"""
+"""用户头像：方形，一条细边。"""
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QPainter, QPixmap
 
 from hexaram.ui.theme.assets import ASSETS
-from hexaram.ui.theme.palette import ICON_PALETTE
-from hexaram.ui.theme.shapes import fill_with_pixmap, hex_path, paint_facets
+from hexaram.ui.theme.shapes import frame, paint_picture
 from hexaram.ui.theme.theme import Theme
 
 # 程序不再自带头像图片（仓库公开后不分发第三方版权图片）；放一张 avatar.jpg 到 assets 也会被当作默认头像
@@ -29,53 +27,14 @@ def resolve_avatar(setting: str) -> str:
     return str(DEFAULT_AVATAR) if DEFAULT_AVATAR.exists() else ""
 
 
-def avatar_pixmap(theme: Theme, size: int, nickname: str, image_path: str = "", dpr: float = 1.0) -> QPixmap:
-    """六边形头像：有图片就裁成六边形，否则画一个带晶面的字母徽记。"""
-    px = int(size * dpr)
-    pm = QPixmap(px, px)
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setRenderHint(QPainter.SmoothPixmapTransform)
-    c = QPointF(px / 2, px / 2)
-    r = px / 2 - max(2.0, px / 40)
-    path = hex_path(c, r)
-    accent = theme.color("accent")
-
-    image = QImage(image_path) if image_path else QImage()
+def paint_avatar(p: QPainter, theme: Theme, box: QRectF, nickname: str, image_path: str = "") -> None:
+    """有图片就从中间裁一个方块，没有就写昵称的第一个字。"""
+    image = QPixmap(image_path) if image_path else QPixmap()
     if not image.isNull():
-        side = min(image.width(), image.height())
-        image = image.copy((image.width() - side) // 2, (image.height() - side) // 2, side, side)
-        fill_with_pixmap(p, path, QPixmap.fromImage(image))
+        paint_picture(p, box, image)
     else:
-        p.fillPath(path, theme.color("panel"))
-        paint_facets(p, c, r, accent, 70)
-        letter = (nickname.strip() or "?")[0].upper()
-        p.setFont(theme.font("kai", int(r * 0.95)))
-        p.setPen(theme.color("chalk"))
-        p.drawText(QRectF(c.x() - r, c.y() - r * 1.02, 2 * r, 2 * r), Qt.AlignCenter, letter)
-    p.setPen(QPen(accent, max(2.0, px / 36)))
-    p.drawPath(path)
-    p.end()
-    pm.setDevicePixelRatio(dpr)
-    return pm
-
-
-def app_icon(theme: Theme) -> QIcon:
-    theme = theme.hud()  # 程序图标不随深浅模式变，也不随界面配色变
-    theme.palette = replace(ICON_PALETTE, accent=theme.palette.accent)
-    icon = QIcon()
-    for size in (16, 24, 32, 48, 64, 128, 256):
-        pm = QPixmap(size, size)
-        pm.fill(Qt.transparent)
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.Antialiasing)
-        c = QPointF(size / 2, size / 2)
-        r = size / 2 - max(1.0, size / 32)
-        p.fillPath(hex_path(c, r), theme.color("ink"))
-        paint_facets(p, c, r, theme.color("accent"), 200)
-        p.setPen(QPen(theme.color("brass"), max(1.5, size / 22)))
-        p.drawPath(hex_path(c, r))
-        p.end()
-        icon.addPixmap(pm)
-    return icon
+        p.fillRect(box, theme.color("panel"))
+        p.setFont(theme.font("wordmark", round(box.height() * 0.46)))
+        p.setPen(theme.color("ink"))
+        p.drawText(box, Qt.AlignCenter, (nickname.strip() or "?")[0].upper())
+    frame(p, box, theme.color("line"))

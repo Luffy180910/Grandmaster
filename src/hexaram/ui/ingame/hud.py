@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QSize, QTimer, Signal
-from PySide6.QtGui import QPainter, QPainterPath
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, QTimer, Signal
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QLabel, QVBoxLayout
 
 from hexaram.engine import ChampSelectAdvice
 from hexaram.engine.items import BuildAdvice, first_buys
@@ -24,9 +24,11 @@ from hexaram.services.models import IN_GAME_PHASES
 from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo, window_info
 from hexaram.ui.icons import IconCache
 from hexaram.ui.ingame.passthrough import PassthroughWindow, locate
-from hexaram.ui.theme import Theme, hex_path
+from hexaram.ui.theme import Theme
+from hexaram.ui.theme.shapes import frame
 from hexaram.ui.widgets.aram.builds import BuildStrip
 from hexaram.ui.widgets.aram.champions import ChampionBars
+from hexaram.ui.widgets.basic import label
 from hexaram.ui.wording import reroll_text
 
 
@@ -80,43 +82,41 @@ def build_hud_visible(mode: str, s: HudState) -> bool:
 
 # ====================================================================== 面板基类
 class HudPanel(PassthroughWindow):
+    """深色的方形面板，外面一条细边。上面一行小标题，写的是这块面板是什么。"""
+
     WIDTH = 320
 
     def __init__(self, theme: Theme) -> None:
         super().__init__()
         self.theme = theme  # 由 HudManager 传入，始终是深色
+        self._inks: list[tuple[QLabel, str, str]] = []  # 标签、字体样式、颜色名
         self.setFixedWidth(self.WIDTH)
         self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(16, 12, 16, 12)
+        self.lay.setContentsMargins(16, 12, 16, 14)
         self.lay.setSpacing(6)
+        self.title = self._label("chrome", "fig-cap-ink", wrap=False)
+        self.lay.addWidget(self.title)
 
-        head = QHBoxLayout()
-        head.setSpacing(8)
-        self.title = self._label(16, "chalk", kai=True, wrap=False)
-        head.addSpacing(16)  # 留给左上角的小六边形
-        head.addWidget(self.title, 1)
-        self.lay.addLayout(head)
-
-    def _label(self, px: int = 12, color: str = "fog", kai: bool = False, wrap: bool = True) -> QLabel:
-        lb = QLabel()
-        lb.setFont(self.theme.font("kai" if kai else "ui", px))
-        lb.setWordWrap(wrap)
-        lb.setStyleSheet(f"color: {getattr(self.theme.palette, color)};")
+    def _label(self, style: str, color: str, wrap: bool = True) -> QLabel:
+        """颜色和字体都写在控件自己的样式里：整个程序的样式表跟着浅色外观走，管不了这里。"""
+        lb = label(wrap=wrap)
+        self._inks.append((lb, style, color))
+        self.recolor()
         return lb
+
+    def recolor(self) -> None:
+        for lb, style, color in self._inks:
+            lb.setStyleSheet(f"{self.theme.font_css(style)} color: {self.theme.css(color)};")
 
     def fitted(self) -> QSize:
         self.adjustSize()
         return QSize(self.WIDTH, self.sizeHint().height())
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        t = self.theme
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        path = QPainterPath()
-        path.addRoundedRect(r, 12, 12)
-        p.fillPath(path, t.soft("deck", 240))
-        p.fillPath(hex_path(QPointF(22, 12 + self.title.height() / 2), 5), t.color("accent"))
+        box = QRectF(self.rect())
+        p.fillRect(box, self.theme.color("bg", 242))
+        frame(p, box, self.theme.color("line"))
         p.end()
 
 
@@ -127,10 +127,11 @@ class ChampSelectHud(HudPanel):
     def __init__(self, theme: Theme, icons: IconCache | None = None) -> None:
         super().__init__(theme)
         self.title.setText("选人建议")
-        self.verdict = self._label(15, "brass", kai=True)
+        self.verdict = self._label("row-title", "ink")
         self.bars = ChampionBars(theme, icons, compact=True)
-        self.note = self._label(11, "fog")
+        self.note = self._label("small", "ink-2")
         self.lay.addWidget(self.verdict)
+        self.lay.addSpacing(2)
         self.lay.addWidget(self.bars)
         self.lay.addWidget(self.note)
 
@@ -138,7 +139,6 @@ class ChampSelectHud(HudPanel):
         if advice is None or advice.current is None:
             return False
         self.verdict.setText(advice.summary)
-        self.verdict.setStyleSheet(f"color: {self.theme.palette.brass if advice.best_swap else self.theme.palette.chalk};")
         rows = [advice.current] + list(advice.bench) + list(advice.teammates)
         self.bars.set_options(rows)
         if advice.reroll_gain_pp is not None:
@@ -163,17 +163,17 @@ class BuildHud(HudPanel):
     def __init__(self, theme: Theme, icons: IconCache | None, hotkey: str) -> None:
         super().__init__(theme)
         self.icons = icons
-        self.first = self._label(15, "brass", kai=True)
+        self.first = self._label("row-title", "accent")
         self.first.hide()
         self.lay.addWidget(self.first)
         self.strip = BuildStrip(theme, icons, size=36, names=False)
         self.lay.addWidget(self.strip)
-        self.names = self._label(11, "fog")
+        self.names = self._label("small", "ink-2")
         self.lay.addWidget(self.names)
-        self.extra = self._label(12, "chalk")
+        self.extra = self._label("note", "ink")
         self.lay.addWidget(self.extra)
-        self.footer = self._label(10, "dim", wrap=False)
-        self.footer.setText(f"按 {hotkey.upper()} 显示或隐藏")
+        self.footer = self._label("micro", "fig-cap-ink", wrap=False)
+        self.footer.setText(f"[{hotkey.upper()}] 显示或隐藏")
         self.lay.addWidget(self.footer)
 
     def set_advice(self, advice: BuildAdvice | None, champion_name: str) -> bool:
@@ -298,6 +298,7 @@ class HudManager(QObject):
     def set_accent(self, accent: str) -> None:
         self.theme.set_look(accent, "dark")
         for w in (self.champ, self.build):
+            w.recolor()
             w.update()
 
     def close(self) -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QFont
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QLineEdit,
-    QPushButton,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -27,7 +26,7 @@ from hexaram.ui.context import UiContext
 from hexaram.ui.modes import ARAM, MODE_NAMES, TFT
 from hexaram.ui.pages.base import Page
 from hexaram.ui.theme import ACCENTS, MODES
-from hexaram.ui.widgets.basic import Segmented, SwatchButton, Toggle, label, rule
+from hexaram.ui.widgets.basic import LEAD_WIDTH, Segmented, SwatchButton, Toggle, button, combo_box, label, rule
 from hexaram.version import app_version, is_trial, version_text
 
 COMMON = "common"
@@ -39,7 +38,7 @@ ABOUT = (
     "作者 Luffy180910，代码以 MIT 协议开源。<br>"
     "统计数据来自 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用）；"
     "云顶统计来自 stats.tftsimulator.app（tftstats），已征得作者同意；"
-    "标题字体是霞鹜文楷的子集（SIL OFL 1.1）；英雄、海克斯和装备图标归 Riot Games 所有。<br>"
+    "字体是 Hanken Grotesk 和 JetBrains Mono（SIL OFL 1.1）；英雄、海克斯和装备图标归 Riot Games 所有。<br>"
     "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入；除了你自己打开的「自动接受」，不会替你操作。"
     "第三方工具存在账号风险，请自行判断。"
     "本项目与腾讯、Riot Games 无关。"
@@ -60,17 +59,10 @@ TFT_SOURCES = (
 )
 
 
-def _button(text: str, fn, primary: bool = False) -> QPushButton:
-    b = QPushButton(text)
-    if primary:
-        b.setProperty("kind", "primary")
-    b.clicked.connect(lambda: fn())
-    return b
-
-
 def _in_row(*widgets: QWidget) -> QHBoxLayout:
     """几个控件排成一行，靠左。"""
     row = QHBoxLayout()
+    row.setSpacing(12)
     for w in widgets:
         row.addWidget(w)
     row.addStretch(1)
@@ -90,7 +82,7 @@ class SettingsPage(Page):
         self.tabs = Segmented(GROUPS, COMMON)
         self.tabs.changed.connect(self.show_group)
         self.body.addLayout(_in_row(self.tabs))
-        self.body.addSpacing(8)
+        self.body.addSpacing(12)
         self.groups: dict[str, QWidget] = {}
         builders = {COMMON: (self._build_look, self._build_profile, self._build_mode, self._build_accept,
                              self._build_update, self._build_about),
@@ -122,21 +114,20 @@ class SettingsPage(Page):
     # ================================================================== 版式
     def _section(self, title: str) -> QFormLayout:
         """一组设置：左边是组名，右边是一列等宽的输入项。"""
-        if self._target.count():
-            self._target.addWidget(rule())
+        self._target.addWidget(rule())
         row = QHBoxLayout()
-        row.setContentsMargins(0, 14, 0, 18)
+        row.setContentsMargins(0, 18, 0, 26)
         row.setSpacing(24)
         name = label(title, "section")
-        name.setFixedWidth(104)
+        name.setFixedWidth(112)
         name.setContentsMargins(0, 6, 0, 0)
         row.addWidget(name, 0, Qt.AlignTop)
         holder = QWidget()
-        holder.setMaximumWidth(600)
+        holder.setMaximumWidth(LEAD_WIDTH - 80)
         form = QFormLayout(holder)
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(12)
+        form.setVerticalSpacing(14)
         form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
         row.addWidget(holder, 1)
@@ -155,7 +146,7 @@ class SettingsPage(Page):
             field.setSizePolicy(policy)
         lb = label(text, "muted")
         lb.setFixedWidth(92)
-        lb.setMinimumHeight(30)
+        lb.setMinimumHeight(34)
         form.addRow(lb, field)
 
     def _toggle(self, text: str, key: str, after=None) -> Toggle:
@@ -173,7 +164,7 @@ class SettingsPage(Page):
 
     def _choice(self, options: dict[str, str], key: str, after=None) -> QComboBox:
         """下拉框：直接对应一项设置。"""
-        combo = QComboBox()
+        combo = combo_box()
         for value, text in options.items():
             combo.addItem(text, value)
         combo.setCurrentIndex(max(0, combo.findData(getattr(self.s, key))))
@@ -226,14 +217,13 @@ class SettingsPage(Page):
         self.ed_motto = edit("签名", "motto", 40)
         self.ed_home = edit("主页", "homepage")
         self._row(form, "头像", _in_row(
-            _button("选择图片", self._pick_avatar),
-            _button("恢复默认", lambda: self.set_profile("avatar_path", "")),
-            _button("用字母徽记", lambda: self.set_profile("avatar_path", "monogram")),
+            button("选择图片", self._pick_avatar),
+            button("恢复默认", lambda: self.set_profile("avatar_path", "")),
+            button("用字母徽记", lambda: self.set_profile("avatar_path", "monogram")),
         ))
-        self.fan_group_label = label(self.s.fan_group)
-        self.fan_group_label.setFont(self.theme.font("num", 15, QFont.DemiBold))
+        self.fan_group_label = label(self.s.fan_group, "data")
         self.fan_group_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.btn_copy_group = _button("复制群号", self._copy_fan_group)
+        self.btn_copy_group = button("复制群号", self._copy_fan_group)
         group = QHBoxLayout()
         group.addWidget(self.fan_group_label)
         group.addSpacing(10)
@@ -281,7 +271,7 @@ class SettingsPage(Page):
         form = self._section("数据")
         self.tft_text = label("切到云顶时才会读取", "muted", wrap=True)
         self._row(form, "当前数据", self.tft_text)
-        self._row(form, "", _in_row(_button("更新云顶数据", self.c.tft.update)))
+        self._row(form, "", _in_row(button("更新云顶数据", self.c.tft.update)))
         form = self._section("记录")
         self._row(form, "我的对局", label("在云顶的「对局」页里打开或关闭", "muted"))
         self._text(self._section("来源"), TFT_SOURCES)
@@ -292,16 +282,16 @@ class SettingsPage(Page):
         data = self.c.data
         self.data_text = label("正在读取", "muted", wrap=True)
         self._row(form, "当前数据", self.data_text)
-        self.band_combo = QComboBox()
+        self.band_combo = combo_box()
         for key, text in BANDS.items():
             self.band_combo.addItem(text, key)
         self.band_combo.setCurrentIndex(max(0, self.band_combo.findData(self.s.band)))
         self.band_combo.currentIndexChanged.connect(lambda _: data.set_band(self.band_combo.currentData()))
         self._row(form, "统计分段", self.band_combo)
         self._row(form, "", _in_row(
-            _button("现在更新数据", data.update),
-            _button("从本地目录导入", self._import_local),
-            _button("打开数据目录", lambda: _open_folder(self.s.resolved_data_dir())),
+            button("现在更新数据", data.update),
+            button("从本地目录导入", self._import_local),
+            button("打开数据目录", lambda: _open_folder(self.s.resolved_data_dir())),
         ))
 
     def _import_local(self) -> None:
@@ -320,14 +310,11 @@ class SettingsPage(Page):
         self._ocr_form = form
         self._row(form, "", self.ocr_detail)
         form.setRowVisible(self.ocr_detail, False)
-        self.btn_ocr_diag = _button("复制诊断信息", self._copy_ocr_diagnostics)
-        self._row(form, "", _in_row(_button("重新启动识别", scan.init_ocr), self.btn_ocr_diag))
+        self.btn_ocr_diag = button("复制诊断信息", self._copy_ocr_diagnostics)
+        self._row(form, "", _in_row(button("重新启动识别", scan.init_ocr), self.btn_ocr_diag))
         self._row(form, "自动识别", self._toggle("游戏中自动识别海克斯", "auto_scan"))
-        debug = QHBoxLayout()
-        debug.addWidget(self._toggle("有卡没认出来时存一张截图，用来排查", "scan_debug"))
-        debug.addStretch(1)
-        debug.addWidget(_button("打开截图文件夹", lambda: _open_folder(scan.debug_dir())))
-        self._row(form, "排查截图", debug)
+        self._row(form, "排查截图", _in_row(self._toggle("有卡没认出来时存一张截图，用来排查", "scan_debug"),
+                                         button("打开截图文件夹", lambda: _open_folder(scan.debug_dir()))))
 
     def show_ocr_error(self, error: str) -> None:
         self.ocr_detail.setText(("OCR 没能启动：\n" + error) if error else "")
@@ -371,10 +358,10 @@ class SettingsPage(Page):
         self._row(form, "当前版本", self.version_label)
         self.update_text = label("还没有检查", "muted", wrap=True)
         self._row(form, "状态", self.update_text)
-        self.btn_check_update = _button("检查更新", updates.check)
-        self.btn_download_update = _button("下载更新", updates.download)
-        self.btn_apply_update = _button("立即重启更新", updates.apply, primary=True)
-        self.btn_update_log = _button("复制更新日志", self._copy_update_log)
+        self.btn_check_update = button("检查更新", updates.check)
+        self.btn_download_update = button("下载更新", updates.download)
+        self.btn_apply_update = button("立即重启更新", updates.apply, "primary")
+        self.btn_update_log = button("复制更新日志", self._copy_update_log)
         self._row(form, "", _in_row(self.btn_check_update, self.btn_download_update, self.btn_apply_update, self.btn_update_log))
         self.btn_download_update.hide()
         self.btn_apply_update.hide()

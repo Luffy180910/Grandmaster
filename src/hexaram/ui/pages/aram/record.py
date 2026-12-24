@@ -11,10 +11,11 @@ from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.record import RecordColumn, RecordLine
 from hexaram.ui.widgets.basic import Verdict, label, link_button
+from hexaram.ui.widgets.blank import Blank
 
 EMPTY = "还没有海斗对局记录"
-WHAT = ("打开英雄联盟客户端并登录，会自动读你自己最近的海斗对局，以后每打完一局记一次，打得越多越看得出来。"
-        "记录只存在这台电脑上，不上传，也不看别人的。")
+WHAT = "打开英雄联盟客户端并登录，会自动读你最近的海斗对局，以后每打完一局记一次，打得越多越看得出来。"
+PRIVATE = "记录只存在这台电脑上，不上传，也不看别人的。"
 NOTE = (f"灰色的胜率是不到 {ENOUGH} 局的，高低多半是运气。「大家」是用同样的英雄（海克斯那一列是用同样的英雄拿它）"
         "所有人的胜率，和「英雄」「海克斯」两页是同一份统计。海克斯按打完时拿着的算。"
         "这台电脑上登录过的号记在一起，只存在本机，不上传；别人的名字和战绩不会存。")
@@ -26,11 +27,9 @@ class RecordPage(Page):
         self.verdict = Verdict(self.theme, EMPTY)
         self.add_head(self.verdict)
         self.state = label("", "faint")
-        self.btn_reload = link_button("重新读战绩")
+        self.btn_reload = link_button("重新读战绩", lambda: self.c.record.read(everything=True))
         self.btn_reload.setToolTip("把客户端里能看到的对局再读一遍，补上没记到的")
-        self.btn_reload.clicked.connect(lambda: self.c.record.read(everything=True))
-        self.btn_clear = link_button("清空记录")
-        self.btn_clear.clicked.connect(self._clear)
+        self.btn_clear = link_button("清空记录", self._clear)
         bar = QHBoxLayout()
         bar.setSpacing(18)
         bar.addWidget(self.state)
@@ -46,6 +45,8 @@ class RecordPage(Page):
         for column in (self.heroes, self.augments):
             row.addWidget(column, 1, Qt.AlignTop)
         self.body.addWidget(self.columns)
+        self.blank = Blank(self.theme, PRIVATE)
+        self.body.addWidget(self.blank)
         self.note = self.add_note(NOTE)
         self.body.addStretch(1)
         self.refresh()
@@ -57,6 +58,7 @@ class RecordPage(Page):
         self._confirm_clear(False)
         for w in (self.btn_clear, self.columns, self.note):
             w.setVisible(bool(games))
+        self.blank.setVisible(not games)
         mine = total(games, model)
         if mine is None:
             self.verdict.set_placeholder(EMPTY, WHAT)

@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import math
 import time
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QPainter
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from hexaram.data.tft import Catalog
@@ -14,11 +13,12 @@ from hexaram.data.tft.journal import Offer
 from hexaram.engine.tft_review import AugmentRecord, Review
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
+from hexaram.ui.theme.pixels import CHECK, paint_pixels
+from hexaram.ui.theme.shapes import paint_arrow, paint_focus, paint_row_focus
 from hexaram.ui.widgets.basic import label
-from hexaram.ui.widgets.icons import HexIcon, IconWidget
-from hexaram.ui.widgets.tft.augments import RARITY
+from hexaram.ui.widgets.icons import IconWidget, Portrait
 from hexaram.ui.widgets.tft.rounds import RoundChart
-from hexaram.ui.widgets.tft.table import CHEVRON, PAD, paint_chevron
+from hexaram.ui.widgets.tft.table import CHEVRON
 from hexaram.ui.widgets.tft.units import UnitCell, paint_unit, unit_tip
 from hexaram.ui.wording import gain_text
 
@@ -37,33 +37,32 @@ def unit_cells(review: Review, catalog: Catalog) -> list[UnitCell]:
 
 
 class GameLine(IconWidget):
-    """第几名、什么时候、打的哪套阵容，右边是最后的盘面。记到了每个回合的，点一下展开。"""
+    """第几名、打的哪套阵容、什么时候，右边是最后的盘面。记到了每个回合的，点一下展开。"""
 
     clicked = Signal()
-    H, NAME_W, R, STEP = 66, 176, 18.0, 43.0
+    H, NAME_W, TOP, FACE, STEP = 82, 180, 12, 34, 46
 
     def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, review: Review) -> None:
         super().__init__(theme, icons)
         self.catalog, self.review = catalog, review
         self.cells = unit_cells(review, catalog)
         game = review.game
-        when = time.strftime("%m-%d %H:%M", time.localtime(game.end))
+        self.when = time.strftime("%Y-%m-%d %H:%M", time.localtime(game.end))
         self.title = f"第 {game.place} 名"
-        self.when = f"{when}  {QUEUES.get(game.queue, '其他')}"
-        self.comp = f"{review.comp.name}（{review.comp.tier} 档）" if review.comp else ""
+        self.sub = f"{review.comp.name}（{review.comp.tier} 档）" if review.comp else QUEUES.get(game.queue, "其他")
         self.opened = False
         if review.rounds:
             self.setCursor(Qt.PointingHandCursor)
-            self.setFocusPolicy(Qt.StrongFocus)
+            self.setFocusPolicy(Qt.TabFocus)
         self.setFixedHeight(self.H)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setMouseTracking(True)
-        self.setAccessibleName(f"{self.when}，{self.title}，{self.comp}")
+        self.setAccessibleName(f"{self.when}，{self.title}，{self.sub}")
 
-    def _spots(self) -> list[tuple[UnitCell, QPointF]]:
-        x = PAD + self.NAME_W
-        step = min(self.STEP, (self.width() - (CHEVRON if self.review.rounds else PAD) - x) / max(1, len(self.cells)))
-        return [(c, QPointF(x + step * (i + 0.5), 27)) for i, c in enumerate(self.cells)]
+    def _spots(self) -> list[tuple[UnitCell, QRectF]]:
+        room = self.width() - self.NAME_W - (CHEVRON if self.review.rounds else 0)
+        step = min(self.STEP, room / max(1, len(self.cells)))
+        return [(c, QRectF(round(self.NAME_W + step * i), self.TOP, self.FACE, self.FACE)) for i, c in enumerate(self.cells)]
 
     def set_opened(self, on: bool) -> None:
         self.opened = on
@@ -86,34 +85,64 @@ class GameLine(IconWidget):
         self.update()
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        pos = event.position()
-        hit = next((c for c, at in self._spots() if math.hypot(at.x() - pos.x(), at.y() - pos.y()) < self.R), None)
+        hit = next((cell for cell, box in self._spots() if box.contains(event.position())), None)
         self.setToolTip(unit_tip(self.catalog, hit) if hit else "")
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        t = self.theme
+        t, room = self.theme, self.NAME_W - 14
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setFont(t.font("kai", 19))
-        p.setPen(t.color("up" if self.review.game.place <= 4 else "fog"))
-        p.drawText(QRectF(PAD, 5, 70, 26), Qt.AlignLeft | Qt.AlignVCenter, self.title)
-        p.setFont(t.font("ui", 12))
-        p.setPen(t.color("dim"))
-        p.drawText(QRectF(PAD + 66, 7, self.NAME_W - 70, 24), Qt.AlignLeft | Qt.AlignVCenter, self.when[:11])
-        p.setPen(t.color("fog"))
-        sub = self.comp or self.when[13:]
-        p.drawText(QRectF(PAD, 33, self.NAME_W - 10, 20), Qt.AlignLeft | Qt.AlignVCenter,
-                   QFontMetrics(p.font()).elidedText(sub, Qt.ElideRight, self.NAME_W - 10))
-        for cell, at in self._spots():
-            paint_unit(p, t, self.icons, self.catalog, at, self.R, cell, 12.0)
+        p.setFont(t.font("row-title", 16))
+        p.setPen(t.color("ink" if self.review.game.place <= 4 else "fig-cap-ink"))  # 前四名写得深，后四名退一步
+        p.drawText(QRectF(0, self.TOP - 3, room, 24), Qt.AlignLeft | Qt.AlignVCenter, self.title)
+        p.setFont(t.font("small"))
+        p.setPen(t.color("ink-2"))
+        p.drawText(QRectF(0, self.TOP + 21, room, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(self.sub, Qt.ElideRight, room))
+        p.setFont(t.font("micro"))
+        p.setPen(t.color("fig-cap-ink"))
+        p.drawText(QRectF(0, self.TOP + 41, room, 16), Qt.AlignLeft | Qt.AlignVCenter, self.when)
+        for cell, box in self._spots():
+            paint_unit(p, t, self.icons, self.catalog, box, cell, 12)
         if self.review.rounds:
-            hot = self.underMouse() or self.hasFocus()
-            paint_chevron(p, QPointF(self.width() - 11, 27), self.opened, t.color("accent" if hot else "dim"))
+            paint_arrow(p, QPointF(self.width() - 9, self.TOP + self.FACE / 2), "up" if self.opened else "down",
+                        t.color("ink" if self.underMouse() or self.opened else "ink-3"))
+        if self.hasFocus():
+            paint_row_focus(p, t, self.width(), self.H)
+        p.end()
+
+
+class Choice(QPushButton):
+    """几个里选的一个：选中的前面打勾，墨色更深。"""
+
+    MARK_W = 14
+
+    def __init__(self, theme: Theme, text: str) -> None:
+        super().__init__(text)
+        self.theme = theme
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(self.MARK_W + QFontMetrics(self.theme.font("note")).horizontalAdvance(self.text()) + 4, 24)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        t, h = self.theme, self.height()
+        name = "ink-4" if not self.isEnabled() else "ink" if self.isChecked() else "ink-2" if self.underMouse() else "fig-cap-ink"
+        p = QPainter(self)
+        if self.isChecked():
+            paint_pixels(p, 1, h // 2 - 2, 1, CHECK, {"#": t.color("ink")})
+        p.setFont(t.font("note"))
+        p.setPen(t.color(name))
+        text = QRectF(self.MARK_W, 0, self.width() - self.MARK_W, h)
+        p.drawText(text, Qt.AlignLeft | Qt.AlignVCenter, self.text())
+        if self.hasFocus():
+            paint_focus(p, t, text.adjusted(0, 4, -4, -4))
         p.end()
 
 
 class OfferLine(QWidget):
-    """一次选海克斯：三个名字，选中的那个高亮，点一下可以改。"""
+    """一次选海克斯：三个名字，选中的那个打勾，点一下可以改。"""
 
     picked = Signal(float, str)
 
@@ -121,26 +150,22 @@ class OfferLine(QWidget):
         super().__init__()
         self.offer = offer
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(PAD, 0, PAD, 0)
-        lay.setSpacing(4)
-        stage = label(offer.stage or "海克斯", "faint")
-        stage.setFixedWidth(46)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(18)
+        stage = label(f"{offer.stage} 选海克斯" if offer.stage else "选海克斯", "faint")
+        stage.setFixedWidth(GameLine.NAME_W - Choice.MARK_W - lay.spacing())  # 名字和上面的头像左边对齐
         lay.addWidget(stage)
-        self.buttons: list[QPushButton] = []
+        self.buttons: list[Choice] = []
         for augment in offer.choices:
-            b = QPushButton(self._name(catalog, augment) if augment else "没认出来")
-            b.setProperty("kind", "seg")
-            b.setCheckable(True)
+            b = Choice(theme, self._name(catalog, augment) if augment else "没认出来")
             b.setChecked(bool(augment) and augment == offer.picked)
             b.setEnabled(bool(augment))
-            b.setCursor(Qt.PointingHandCursor)
             b.setToolTip(catalog.augments[augment].text if augment in catalog.augments else "")
             b.clicked.connect(lambda _=False, a=augment: self.picked.emit(offer.at, a))
             self.buttons.append(b)
             lay.addWidget(b)
         hint = "" if offer.confirmed else "猜的" if offer.picked else "没记到选了哪张，点一下补上"
         self.hint = label(hint, "faint")
-        lay.addSpacing(6)
         lay.addWidget(self.hint)
         lay.addStretch(1)
         if offer.rerolled:
@@ -159,7 +184,7 @@ class GameCard(QWidget):
         super().__init__()
         self.review = review
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 6, 0, 8)
+        lay.setContentsMargins(0, 0, 0, 14)
         lay.setSpacing(2)
         self.line = GameLine(theme, icons, catalog, review)
         lay.addWidget(self.line)
@@ -191,15 +216,13 @@ class AugmentScore(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
-        icon = HexIcon(theme, icons, 40, zoom=1.0)
-        icon.set_icon(a.icon, a.name, f"rarity:{RARITY.get(a.tier, 'silver')}")
+        icon = Portrait(theme, icons, 40, augment=True, zoom=0.96)
+        icon.set_icon(a.icon, a.name)
         icon.setToolTip(a.text)
         lay.addWidget(icon)
         text = QVBoxLayout()
         text.setSpacing(1)
-        name = label(a.name)
-        name.setFont(theme.font("ui", 14, QFont.DemiBold))
-        text.addWidget(name)
+        text.addWidget(label(a.name, "strong"))
         verdict = f"比自己平均 {gain_text(r.gain)}" if r.enough else "局数还少，看不出好坏"
-        text.addWidget(label(f"{r.games} 局，平均第 {r.avg:.1f} 名；{verdict}", "muted"))
+        text.addWidget(label(f"{r.games} 局，平均第 {r.avg:.1f} 名；{verdict}", "faint"))
         lay.addLayout(text, 1)

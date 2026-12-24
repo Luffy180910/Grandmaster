@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.services.models import SelectionView
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
-from hexaram.ui.widgets.aram.augments import AugmentCardView, Chip, EmptyHint, RankList
-from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label, link_button, search_box
+from hexaram.ui.widgets.aram.augments import AugmentCardView, CardGrid, OwnedRow, RankList
+from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label, link_button, rule, search_box
+from hexaram.ui.widgets.blank import Blank
 from hexaram.ui.wording import mixed_text, round_text
 
 RARITIES = [("prismatic", "棱彩"), ("gold", "黄金"), ("silver", "白银")]
@@ -20,7 +21,7 @@ NO_CHAMPION = "选好英雄后，这里列出适合他的海克斯。"
 
 class AugmentsPage(Page):
     def __init__(self, ctx: UiContext) -> None:
-        super().__init__(ctx, "海克斯", top=10)
+        super().__init__(ctx, "海克斯", top=24)
         lay = self.body
         self._shown: tuple[SelectionView, list] | None = None  # 最后一次比较
         self.verdict = Verdict(self.theme, "")
@@ -30,21 +31,22 @@ class AugmentsPage(Page):
         self.add_head(self.verdict, self.sim_input)
         self.verdict.set_placeholder("等待选海克斯", "可以选的时候，比较会显示在这里和游戏画面上（游戏要用无边框或窗口模式）。")
 
-        self._card_grid = QGridLayout()  # 三张排一行，四张排成两行
-        self._card_grid.setSpacing(14)
+        self.card_box = CardGrid(self.theme)  # 三张排一行，四张排成两行
+        self._card_grid = self.card_box.grid
+        self.card_box.hide()
         self.cards = [AugmentCardView(self.theme, self.icons) for _ in range(MAX_CARDS)]
         for i, v in enumerate(self.cards):
             v.ownedClicked.connect(self._mark_owned)
             v.hide()
             self._card_grid.addWidget(v, 0, i)
-        lay.addLayout(self._card_grid)
+        lay.addWidget(self.card_box)
         self.scan_status = label("", "faint")
         self.scan_status.hide()
         lay.addWidget(self.scan_status)
-        lay.addSpacing(8)
+        lay.addSpacing(12)
 
         lower = QHBoxLayout()
-        lower.setSpacing(32)
+        lower.setSpacing(36)
         lower.addLayout(self._build_ranking(), 1)
         lower.addWidget(self._build_game_box(), 0, Qt.AlignTop)
         lay.addLayout(lower)
@@ -60,11 +62,10 @@ class AugmentsPage(Page):
         head.addStretch(1)
         head.addWidget(self.rarity_seg)
         col.addLayout(head)
-        self.rank_empty = EmptyHint(self.theme, NO_CHAMPION)
+        self.rank_empty = Blank(self.theme, NO_CHAMPION)
         self.rank_list = RankList(self.theme, self.icons)
         self.rank_list.hide()
-        self.btn_rank_all = link_button()
-        self.btn_rank_all.clicked.connect(self._toggle_rank_all)
+        self.btn_rank_all = link_button("", self._toggle_rank_all)
         self.btn_rank_all.hide()
         self._rank_expanded = False
         col.addWidget(self.rank_empty)
@@ -78,16 +79,18 @@ class AugmentsPage(Page):
         self.game_box = QWidget()
         self.game_box.setFixedWidth(210)
         col = QVBoxLayout(self.game_box)
-        col.setContentsMargins(0, 4, 0, 0)
+        col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(8)
         col.addWidget(label("本局已拿", "section"))
+        col.addWidget(rule())
         self.owned_box = QVBoxLayout()
-        self.owned_box.setSpacing(6)
+        self.owned_box.setSpacing(0)
         self.owned_empty = label("在卡片上点「我选了这张」，出装建议会跟着调整。", "faint", wrap=True)
         self.owned_box.addWidget(self.owned_empty)
         col.addLayout(self.owned_box)
-        col.addSpacing(12)
-        col.addWidget(label("本局出现过的海克斯", "section"))
+        col.addSpacing(14)
+        col.addWidget(label("本局出现过的", "section"))
+        col.addWidget(rule())
         self.history_box = QVBoxLayout()
         self.history_box.setSpacing(10)
         col.addLayout(self.history_box)
@@ -113,12 +116,21 @@ class AugmentsPage(Page):
             if i < len(advice.cards):
                 v.set_card(advice.cards[i], gaps[i])
             v.setVisible(i < len(advice.cards))
+        self._cards_changed()
+
+    def _cards_changed(self) -> None:
+        """有卡摆着的时候强调色归推荐的那张，排行里就不用了：一屏只有一处。"""
+        shown = bool(self.visible_cards())
+        self.card_box.setVisible(shown)
+        self.card_box.update()
+        self.rank_list.set_spotlight(not shown)
 
     def show_waiting(self, valid: tuple[int, ...]) -> None:
         """有卡正在换（或被挡住）：先收起变了的卡和推荐。"""
         self.verdict.set_placeholder("有卡正在换，读到新的以后重新比较")
         for v in self.visible_cards():
             v.setVisible(v.augment_id in valid)
+        self._cards_changed()
 
     def end_waiting(self) -> None:
         """已经选完（或界面关掉了）：留着最后一次的比较，方便回头看。"""
@@ -173,9 +185,9 @@ class AugmentsPage(Page):
         self.owned_empty.setVisible(not owned)
         for aid in owned:
             aug = ds.augments.get(aid) if ds else None
-            chip = Chip(self.theme, self.icons, aid, aug.name if aug else str(aid), aug.rarity if aug else "silver")
-            chip.removed.connect(self._unmark_owned)
-            self.owned_box.addWidget(chip)
+            row = OwnedRow(self.theme, self.icons, aid, aug.name if aug else str(aid), aug.rarity_label if aug else "")
+            row.removed.connect(self._unmark_owned)
+            self.owned_box.addWidget(row)
         self.game_box.setVisible(bool(owned) or self.history_box.count() > 0)
 
     def show_history(self, history: list[SelectionView]) -> None:
@@ -185,5 +197,5 @@ class AugmentsPage(Page):
             best = cards[best_i].score
             text = f"第 {i} 次推荐 {best.augment.name}（{best.tier}）"
             others = "、".join(c.score.augment.name for k, c in enumerate(cards) if k != best_i)
-            self.history_box.addWidget(label(text + (f"\n另外出现：{others}" if others else ""), "muted", wrap=True))
+            self.history_box.addWidget(label(text + (f"\n另外出现：{others}" if others else ""), "faint", wrap=True))
         self.refresh_owned()

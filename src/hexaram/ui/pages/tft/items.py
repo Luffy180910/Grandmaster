@@ -36,7 +36,7 @@ class TftItemsPage(TftPage):
         self.tabs.changed.connect(self.show_kind)
         self.names = ColumnNames(self.theme, ITEM_COLUMNS, self.tabs, indent=GroupLabel.W)
         self.names.hide()
-        lay.addSpacing(6)
+        lay.addSpacing(10)
         lay.addWidget(self.names)
         lay.addLayout(self.groups)
         lay.addSpacing(6)
@@ -102,7 +102,8 @@ class TftItemsPage(TftPage):
 
     def _add(self, catalog: Catalog, tag: GroupLabel, ranks: list[ItemStrength], kind: str, show_badge: bool = False) -> None:
         gains = [r.gain for r in self.ranks[kind]]
-        rows = [StrengthRow(self.theme, self.icons, catalog, r, gains, show_badge) for r in ranks]
+        rows = [StrengthRow(self.theme, self.icons, catalog, r, gains, show_badge, best=not show_badge and r is self.ranks[kind][0])
+                for r in ranks]
         for row in rows:
             row.unitClicked.connect(self.unitPicked)
         self.rows += rows

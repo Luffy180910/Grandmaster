@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtCore import QRect, QRectF, Qt
+from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
+from hexaram.data import RARITY_LABELS
 from hexaram.engine.my_record import Tally
 from hexaram.ui.icons import IconCache
 from hexaram.ui.theme import Theme
+from hexaram.ui.theme.shapes import fill
 from hexaram.ui.widgets.basic import link_button
-from hexaram.ui.widgets.icons import IconWidget, paint_hex_icon
+from hexaram.ui.widgets.icons import IconWidget, paint_augment, paint_icon
 
 TOP = 12  # 默认只列打得最多的几个，其余点「显示全部」
 
@@ -34,13 +36,14 @@ class RecordLine:
 
 
 class RecordList(IconWidget):
-    ROW_H, HEAD_H, NAME_X = 40, 34, 36
-    COLS = (("局数", 52), ("我的胜率", 74), ("大家", 66))
+    ROW_H, HEAD_H, ICON, NAME_X = 40, 36, 26, 38
+    COLS = (("局数", 52), ("我的胜率", 76), ("大家", 66))
 
     def __init__(self, theme: Theme, icons: IconCache | None, title: str) -> None:
         super().__init__(theme, icons)
         self.title = title
         self.lines: list[RecordLine] = []
+        self._hover = -1
         self.setMinimumWidth(self.NAME_X + 130 + sum(w for _, w in self.COLS))
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -53,52 +56,65 @@ class RecordList(IconWidget):
     def name_width(self) -> int:
         return self.width() - self.NAME_X - sum(w for _, w in self.COLS)
 
+    def _point(self, i: int) -> None:
+        if i != self._hover:
+            self._hover = i
+            self.update()
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self._point(-1)
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         i = int((event.position().y() - self.HEAD_H) // self.ROW_H)
         if 0 <= i < len(self.lines):
+            self._point(i)
             QToolTip.showText(event.globalPosition().toPoint(), self.lines[i].tip, self)
         else:
+            self._point(-1)
             QToolTip.hideText()
 
     def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         right = self.width() - sum(w for _, w in self.COLS)
-        p.setFont(t.font("ui", 15, QFont.DemiBold))
-        p.setPen(t.color("chalk"))
-        p.drawText(QRectF(0, 0, right, self.HEAD_H - 6), Qt.AlignLeft | Qt.AlignVCenter, self.title)
-        p.setFont(t.font("ui", 12))
-        p.setPen(t.color("dim"))
+        p.setFont(t.font("section-label"))
+        p.setPen(t.color("ink"))
+        p.drawText(QRectF(0, 0, right, self.HEAD_H - 8), Qt.AlignLeft | Qt.AlignVCenter, self.title)
+        p.setFont(t.font("fig-meta"))
+        p.setPen(t.color("fig-cap-ink"))
         x = right
         for caption, w in self.COLS:
-            p.drawText(QRectF(x, 0, w, self.HEAD_H - 6), Qt.AlignRight | Qt.AlignVCenter, caption)
+            p.drawText(QRectF(x, 0, w, self.HEAD_H - 8), Qt.AlignRight | Qt.AlignVCenter, caption)
             x += w
         for i, line in enumerate(self.lines):
             y = self.HEAD_H + i * self.ROW_H
             if event.rect().intersects(QRect(0, y - 1, self.width(), self.ROW_H + 1)):
-                p.setPen(QPen(t.color("hair"), 1))
-                p.drawLine(QPointF(0, y - 0.5), QPointF(self.width(), y - 0.5))
+                fill(p, 0, y - 1, self.width(), 1, t.color("line-soft"))
+                if i == self._hover:
+                    fill(p, 0, y, self.width(), self.ROW_H - 1, t.color("hover-row"))
                 self._paint_line(p, line, y, right)
         p.end()
 
     def _paint_line(self, p: QPainter, line: RecordLine, y: int, right: float) -> None:
         t, tally = self.theme, line.tally
-        ring, look = None, {}
-        if line.rarity:  # 海克斯图标是浅色线条，要放在深色底上
-            ring, look = t.rarity_color(line.rarity), {"zoom": 0.86, "fill": t.hud().color("deck")}
-        paint_hex_icon(p, t, self.icons, line.icon, QPointF(14, y + self.ROW_H / 2), 13, line.name, ring, 1.3, **look)
-        p.setFont(t.font("ui", 14))
-        p.setPen(t.color("chalk"))
-        room = self.name_width() - 6
+        paint = paint_augment if line.rarity else paint_icon
+        paint(p, t, self.icons, line.icon, QRectF(0, y + (self.ROW_H - self.ICON) // 2, self.ICON, self.ICON), line.name)
+        p.setFont(t.font("cell"))
+        p.setPen(t.color("ink"))
+        fm, room = QFontMetrics(p.font()), self.name_width() - 6
         p.drawText(QRectF(self.NAME_X, y, room, self.ROW_H), Qt.AlignLeft | Qt.AlignVCenter,
-                   QFontMetrics(p.font()).elidedText(line.name, Qt.ElideRight, room))
-        rate_color = "chalk" if tally.enough else "fog"  # 局数少的不突出，免得把运气当成规律
-        cells = ((f"{tally.games}", 13, QFont.Normal, "fog"), (f"{tally.rate:.0%}", 15, QFont.DemiBold, rate_color),
-                 ("" if tally.usual is None else f"{tally.usual:.1%}", 13, QFont.Normal, "dim"))
+                   fm.elidedText(line.name, Qt.ElideRight, room))
+        p.setPen(t.color("fig-cap-ink"))
+        rarity, used = RARITY_LABELS.get(line.rarity, ""), fm.horizontalAdvance(line.name) + 10
+        p.setFont(t.font("small"))
+        if rarity and used + QFontMetrics(p.font()).horizontalAdvance(rarity) <= room:  # 名字太长时不写，免得挤
+            p.drawText(QRectF(self.NAME_X + used, y, room, self.ROW_H), Qt.AlignLeft | Qt.AlignVCenter, rarity)
+        rate_color = "ink" if tally.enough else "fig-cap-ink"  # 局数少的不突出，免得把运气当成规律
+        cells = ((f"{tally.games}", 13, "ink-2"), (f"{tally.rate:.0%}", 15, rate_color),
+                 ("" if tally.usual is None else f"{tally.usual:.1%}", 13, "fig-cap-ink"))
         x = right
-        for (text, px, weight, color), (_, w) in zip(cells, self.COLS):
-            p.setFont(t.font("num", px, weight))
+        for (text, px, color), (_, w) in zip(cells, self.COLS):
+            p.setFont(t.font("data", px))
             p.setPen(t.color(color))
             p.drawText(QRectF(x, y, w, self.ROW_H), Qt.AlignRight | Qt.AlignVCenter, text)
             x += w
@@ -112,8 +128,7 @@ class RecordColumn(QWidget):
         self.lines: list[RecordLine] = []
         self.expanded = False
         self.list = RecordList(theme, icons, title)
-        self.btn_all = link_button()
-        self.btn_all.clicked.connect(self._toggle)
+        self.btn_all = link_button("", self._toggle)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)

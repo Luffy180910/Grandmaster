@@ -1,72 +1,130 @@
-"""六边形：路径、棱线、图片填充、档位徽记。"""
+"""画控件用的几样东西：细线、方框、图片、档位、折角、箭头、小格子。全部直角。"""
 
 from __future__ import annotations
 
-import math
+from math import ceil
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPixmap, QTransform
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 
 from hexaram.ui.theme.theme import Theme
 
-
-def hex_points(center: QPointF, radius: float, pointy: bool = True) -> list[QPointF]:
-    start = -90 if pointy else 0
-    return [
-        QPointF(center.x() + radius * math.cos(math.radians(start + 60 * i)),
-                center.y() + radius * math.sin(math.radians(start + 60 * i)))
-        for i in range(6)
-    ]
+CELL_W, CELL_H, CELL_GAP = 5, 10, 2  # 小格子：一格多宽、多高，隔多少
+PIP = 3  # 弈子头像下面表示费用的方点
+HAIR = 2  # 不超过这么粗的算细线
+ARROWS = {"down": ((-4, -2), (0, 2), (4, -2)), "up": ((-4, 2), (0, -2), (4, 2)), "right": ((-5, 0), (5, 0)),
+          "out": ((-3.5, 3.5), (3.5, -3.5))}
+HEADS = {"right": ((1, -4), (5, 0), (1, 4)), "out": ((-2, -3.5), (3.5, -3.5), (3.5, 2))}
 
 
-def hex_path(center: QPointF, radius: float, pointy: bool = True) -> QPainterPath:
-    pts = hex_points(center, radius, pointy)
-    path = QPainterPath(pts[0])
-    for pt in pts[1:]:
-        path.lineTo(pt)
-    path.closeSubpath()
-    return path
+def block(p: QPainter, x: float, y: float, w: float, h: float, color: QColor) -> None:
+    """填一个长方形，不做抗锯齿，边缘才不会糊。紧挨着的两块中间不会漏缝。"""
+    smooth = p.testRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.Antialiasing, False)
+    p.fillRect(QRectF(x, y, w, h), color)
+    p.setRenderHint(QPainter.Antialiasing, smooth)
 
 
-def paint_facets(p: QPainter, center: QPointF, radius: float, color: QColor, alpha: int = 60) -> None:
-    """六边形内部的晶面线：中心到三个相间顶点，再连一个内六边形。"""
-    c = QColor(color)
-    c.setAlpha(alpha)
-    p.setPen(QPen(c, max(1.0, radius / 28)))
-    pts = hex_points(center, radius)
-    inner = hex_points(center, radius * 0.48)
-    for i in (0, 2, 4):
-        p.drawLine(inner[i], pts[i])
-    for i in (1, 3, 5):
-        p.drawLine(center, inner[i])
-    p.drawPath(hex_path(center, radius * 0.48))
+def _near(v: float) -> int:
+    return int(v + 0.5)
 
 
-def fill_with_pixmap(p: QPainter, path: QPainterPath, pm: QPixmap, zoom: float = 1.0) -> None:
-    """用图片填满一个形状。用画刷而不是裁剪，边缘才有抗锯齿。zoom 大于 1 时裁掉图片四周的黑边。"""
-    box = path.boundingRect()
-    side = max(box.width(), box.height()) * zoom
-    k = side / max(1.0, min(pm.width(), pm.height()))
-    tr = QTransform()
-    tr.translate(box.center().x() - pm.width() * k / 2, box.center().y() - pm.height() * k / 2)
-    tr.scale(k, k)
-    brush = QBrush(pm)
-    brush.setTransform(tr)
+def _hair(size: float, scale: float) -> int:
+    """细线在屏幕上画几个像素。统一往细里取。"""
+    return max(1, int(size * scale + 0.01))
+
+
+def fill(p: QPainter, x: float, y: float, w: float, h: float, color: QColor) -> None:
+    """填一个长方形。屏幕缩放是 125%、150% 时，细线不管落在哪儿都一样粗，不会有的一像素、有的两像素。"""
+    at = p.deviceTransform()
+    scale = at.m11()
+    if scale != int(scale) and w <= HAIR:
+        x, w = (ceil(x * scale + at.dx() - 0.01) - at.dx()) / scale, _hair(w, scale) / scale
+    if scale != int(scale) and h <= HAIR:
+        y, h = (ceil(y * scale + at.dy() - 0.01) - at.dy()) / scale, _hair(h, scale) / scale
+    block(p, x, y, w, h, color)
+
+
+def frame(p: QPainter, box: QRectF, color: QColor, width: int = 1) -> None:
+    """方框，画在 box 里面。四条边不重叠，半透明的颜色在角上才不会变深。"""
+    at = p.deviceTransform()
+    scale, dx, dy = at.m11(), at.dx(), at.dy()  # 按屏幕的像素算，四条边才一样粗、正好接上
+    left, right = _near(box.left() * scale + dx), _near(box.right() * scale + dx)
+    top, bottom = _near(box.top() * scale + dy), _near(box.bottom() * scale + dy)
+    k = _hair(width, scale)
+    for x, y, w, h in ((left, top, right - left, k), (left, bottom - k, right - left, k),
+                       (left, top + k, k, bottom - top - 2 * k), (right - k, top + k, k, bottom - top - 2 * k)):
+        block(p, (x - dx) / scale, (y - dy) / scale, w / scale, h / scale, color)
+
+
+def paint_focus(p: QPainter, theme: Theme, box: QRectF) -> None:
+    """键盘焦点或鼠标指着：一像素的墨框，和内容隔开一点。"""
+    frame(p, box.adjusted(-3, -3, 3, 3), theme.color("ink"))
+
+
+def paint_row_focus(p: QPainter, theme: Theme, w: float, h: float) -> None:
+    """列表里占满一整行的：键盘焦点画成上下两条墨线。文字紧贴左边，框住会压到字。"""
+    for y in (0, h - 1):
+        fill(p, 0, y, w, 1, theme.color("ink"))
+
+
+def paint_picture(p: QPainter, box: QRectF, pm: QPixmap, zoom: float = 1.0) -> None:
+    """用图片填满一个方块，只留中间。zoom 大于 1 时裁掉图片四周的黑边。"""
+    side = min(pm.width(), pm.height()) / zoom
     p.setRenderHint(QPainter.SmoothPixmapTransform)
-    p.fillPath(path, brush)
+    p.drawPixmap(box, pm, QRectF((pm.width() - side) / 2, (pm.height() - side) / 2, side, side))
 
 
-def paint_tier_badge(p: QPainter, theme: Theme, center: QPointF, radius: float, tier: str) -> None:
-    color = theme.tier_color(tier[:1])  # SS 和 S 同色
-    fill = QColor(color)
-    fill.setAlpha(38)
+def paint_tier(p: QPainter, theme: Theme, box: QRectF, tier: str) -> None:
+    """档位。不用颜色分，越好墨越重：S 是实心的，A 是墨框，往下越来越淡。"""
+    solid, edge, ink = {"S": (True, "invert", "bg"), "A": (False, "ink", "ink"), "B": (False, "ink-3", "ink-2"),
+                        "C": (False, "line", "fig-cap-ink")}.get(tier[:1], (False, "line-soft", "fig-cap-ink"))
+    if solid:
+        fill(p, box.x(), box.y(), box.width(), box.height(), theme.color(edge))
+    else:
+        frame(p, box, theme.color(edge))
+    p.setFont(theme.font("data", round(box.height() * (0.58 if len(tier) == 1 else 0.44))))
+    p.setPen(theme.color(ink))
+    p.drawText(box, Qt.AlignCenter, tier)
+
+
+def paint_elbow(p: QPainter, color: QColor, x: float, middle: float) -> None:
+    """目录里每一行前面的折角。"""
+    fill(p, x, middle - 6, 1, 7, color)
+    fill(p, x + 1, middle, 5, 1, color)
+
+
+def paint_arrow(p: QPainter, center: QPointF, to: str, color: QColor) -> None:
+    """控件里的细线箭头：down、up（展开和收起）、right（提交）、out（到外面的网站）。"""
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
-    path = hex_path(center, radius)
-    p.fillPath(path, fill)
-    p.setPen(QPen(color, max(1.5, radius / 12)))
-    p.drawPath(path)
-    p.setFont(theme.font("num", int(radius * (1.05 if len(tier) == 1 else 0.8)), QFont.DemiBold))
-    p.setPen(color)
-    p.drawText(QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2), Qt.AlignCenter, tier)
+    p.setPen(QPen(color, 1.4, Qt.SolidLine, Qt.SquareCap, Qt.MiterJoin))
+    p.setBrush(Qt.NoBrush)
+    for points in (ARROWS[to], HEADS.get(to)):
+        if points:
+            path = QPainterPath(center + QPointF(*points[0]))
+            for at in points[1:]:
+                path.lineTo(center + QPointF(*at))
+            p.drawPath(path)
     p.restore()
+
+
+def paint_pips(p: QPainter, x: float, y: float, n: int, color: QColor) -> None:
+    """很小的方点，几个就是几费。每个一样大、隔得一样远。"""
+    at = p.deviceTransform()
+    scale = at.m11()
+    size, step = max(1, int(PIP * scale)), max(2, round((PIP + 1) * scale))
+    left, top = _near(x * scale + at.dx()), _near(y * scale + at.dy())
+    for i in range(n):
+        block(p, (left + i * step - at.dx()) / scale, (top - at.dy()) / scale, size / scale, size / scale, color)
+
+
+def cells_width(n: int) -> int:
+    """n 个小格子一共多宽。"""
+    return max(0, n * (CELL_W + CELL_GAP) - CELL_GAP)
+
+
+def paint_cells(p: QPainter, x: float, middle: float, n: int, color: QColor) -> None:
+    """一排小格子，从 x 往右画 n 个。"""
+    for i in range(n):
+        fill(p, x + i * (CELL_W + CELL_GAP), middle - CELL_H / 2, CELL_W, CELL_H, color)
