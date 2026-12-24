@@ -143,20 +143,23 @@ def made_up_battle(ds):
 def made_up_swaps(bench, ds) -> None:
     """编一次替补席测试：替补席上有几个英雄，点过几次，各种结果都有。"""
     from hexaram.game.lcu import ChampSelectState, SwapReply
-    from hexaram.services.bench_test import Try
+    from hexaram.services import bench_test as bt
 
     longest = max(ds.champions.values(), key=lambda c: len(c.name)).id  # 名字最长的也要放得下
     a, b, c = (ds.champion_by_name(name).id for name in ("墨菲特", "亚索", "金克丝"))
     now = time.monotonic()
-    bench.custom, bench.session = True, ChampSelectState(0, c, (), (a, longest, b), True, 0, "FINALIZATION")
-    bench._since = {a: now - 1.2, longest: now - 0.3, b: now - 60}
+    bench.custom, bench.session = True, ChampSelectState(0, c, (), (a, longest, b), True, 0, bt.FINAL)
+    bench._seen = {a: now - 1.2, longest: now - 0.3, b: now - 60}
+    ok, refused = SwapReply(True, 204), SwapReply(True, 500, "Champion is on cooldown and cannot be swapped from the bench right now")
     bench.tries = [
-        Try(b, "20:05:31", 0.0, now),
-        Try(c, "20:05:26", 0.0, now, SwapReply(True, 204), 38, 61, True),
-        Try(c, "20:05:22", 1.8, now, SwapReply(True, 204), 41, None, True),
-        Try(longest, "20:05:20", 2.6, now, SwapReply(True, 500, "Champion is on cooldown and cannot be swapped from the bench right now"), 35, None, True),
-        Try(a, "20:05:18", 2.9, now, SwapReply(False), 12, None, True),
-        Try(a, "20:05:16", 3.0, now, SwapReply(False, message="ConnectionError"), 1502, None, True)]
+        bt.Try(longest, "20:05:31", False, 2.8, now, 1, now, ok),
+        bt.Try(c, "20:05:26", False, 2.6, now, 6, now, ok, bt.LANDED, 3.04, True),
+        bt.Try(b, "20:05:22", False, 0.0, now, 1, now, ok, bt.LANDED, 0.06),
+        bt.Try(a, "20:05:20", False, 1.1, now, 2, now, ok, bt.CANCELLED),
+        bt.Try(longest, "20:05:12", False, 3.0, now, 20, now, refused, bt.TOO_LATE),
+        bt.Try(b, "20:05:03", False, 3.0, now, 21, now, ok, bt.TOO_LATE),
+        bt.Try(a, "20:04:51", True, 3.0, now, 9, now, ok, bt.GONE),
+        bt.Try(a, "20:04:40", False, 3.0, now, 1, now, SwapReply(False, message="ConnectionError"), bt.OFFLINE)]
 
 
 def made_up_games(ds, n: int = 96) -> list:

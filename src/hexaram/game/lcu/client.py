@@ -121,9 +121,9 @@ class LcuClient:
         return is_custom_room(self.get(GAMEFLOW))
 
     def swap_in_custom_room(self, champion_id: int) -> SwapReply:
-        """换成替补席上的一个英雄，不等客户端界面上的冷却。
+        """换成替补席上的一个英雄。冷却期间发过去也会回应成功，英雄不动。
 
-        每次发之前都重新问一遍客户端是不是自定义房间，说是才发。匹配到的对局里，那几秒是留给队友的，不能跳过，
+        每次发之前都重新问一遍客户端是不是自定义房间，说是才发。匹配到的对局里，冷却是留给队友的时间，不能抢，
         所以这一步写在这里，不做成开关，也不给参数。
         """
         if not self.in_custom_room():
