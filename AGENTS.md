@@ -17,16 +17,16 @@
 |---|---|---|
 | `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
 | `ui/` | `window` 拼装；`modes` 两个模式各有哪些页面；`pages/` 一页一个文件，`widgets/` 自绘控件，两处都按模式分成 `aram/`（大乱斗）和 `tft/`（云顶），共用的放在外层；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
-| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`my_record` 什么时候读自己的海斗战绩；`players` 查这一局的队友和对手；`quick_chat` 快捷发话；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
-| `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`players` 队友和对手最近打得怎么样、`tft` 云顶阵容排行、弈子带装、装备强度、`tft_augments` 云顶海克斯按给什么分组 | 纯 Python |
+| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`my_record` 什么时候读自己的海斗战绩；`players` 查这一局的队友和对手；`post_game` 赛后小结；`quick_chat` 快捷发话；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
+| `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`players` 队友和对手最近打得怎么样、`post_game` 打完谁 C 谁坑、`usual` 平时大家打成什么样（量出来的数）、`tft` 云顶阵容排行、弈子带装、装备强度、`tft_augments` 云顶海克斯按给什么分组 | 纯 Python |
 | `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图 | `matcher` 保持纯 Python |
 | `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只读 GET**，只有两个例外：`LcuClient.accept_ready_check` 和 `LcuClient.say_in_champ_select`（第 3 节第 1 条） |
-| `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`Dataset`、`match_history` 战绩原文怎么读、`my_games` 自己的海斗对局、`players` 别人最近的对局（只在内存里）、图标地址规则 | 纯 Python + requests |
+| `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`Dataset`、`match_history` 战绩原文怎么读、`my_games` 自己的海斗对局、`players` 别人最近的对局、`post_game` 刚打完的一局（都只在内存里）、图标地址规则 | 纯 Python + requests |
 | `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的 | 同上 |
 | `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey`、`chat_keys` 快捷发话的按键、`typist` 替玩家打字（只有这里会模拟按键）、`elevation` 管理员身份、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
 | `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
 
-其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`release_plan.py` 算版本号和更新说明，`check_delta.py` 试装增量包，`trial_line.py` 发试用版，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`changes/` 每个改动一个更新说明；`tools/trial.sh` 把一个分支做成试用版；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
+其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`release_plan.py` 算版本号和更新说明，`check_delta.py` 试装增量包，`trial_line.py` 发试用版，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`changes/` 每个改动一个更新说明；`tools/trial.sh` 把一个分支做成试用版；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tools/measure_usual.py` 量平时大家打成什么样，给赛后小结用；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
 
 ## 3. 不能碰的线
 
@@ -39,7 +39,8 @@
    - 发给客户端的只有两个请求：`/lol-matchmaking/v1/ready-check/accept` 和选人聊天的 `/lol-chat/v1/conversations/<选人的那个>/messages`。这几条 `tests/test_architecture.py` 都会检查。要加别的写操作，先问作者。
 2. **只查这一局里的人，查完就忘**：队友和对手的战绩（`services/players.py`，设置 `lookup_players`）是作者 2026-12-24 同意加的，默认关闭。只在海克斯大乱斗里查正在打的这一局的人，一个人查一次；离开这一局就从内存里清掉，不写文件、不进日志、不上传、不发到聊天里。
    - 名字被游戏藏起来的（`nameVisibilityType` 是 `HIDDEN`）、设成不公开战绩的（`privacy` 是 `PRIVATE`）不查。选人接口里另有一个打乱过的编号 `obfuscatedPuuid`，别的工具会拿它还原出是谁，我们不做：Riot 明确禁止识别被游戏藏起来的玩家。
-   - 不给队友和对手打分、排高低，也不写「坑」「躺」这类话：只数局数、胜场和杀人数。
+   - 查来的这些战绩不拿来打分、排高低，也不写「坑」「躺」这类话：只数局数、胜场和杀人数。
+   - 赛后小结（`services/post_game.py`，设置 `hud_post_game`）是作者 2026-12-24 要的，是唯一给人打分的地方。只评刚打完的这一局，只看这一局结算时的数据；只写英雄，玩家的名字和编号读到就丢；只给玩家自己看，不发到聊天里，也不做一键发送、一键复制；只放在内存里，下一局开始就清掉。不要和上面查来的战绩合在一起，也不要攒起来算谁的水平高：Riot 不许第三方另做一套水平分。这几条 `tests/test_architecture.py` 会检查。
    - 不做输入名字查任何人、不存「遇到过谁」，不批量抓取腾讯的非公开接口。要做先问作者。
 3. **数据协议**：aramhex-data 不可商用，分发时保留署名和协议文件（`packaging/bundle_data.py` 已处理）。
 4. **云顶不做局内提示**：Riot 允许开局前就定好的固定推荐，不允许随局内情况变化的建议，也不能追踪对手；它的说法是「先自己打，打完再分析」。所以局中只能读屏记下自己选过的海克斯（`tft_record`，默认关闭），打完在「对局」页看。局中不要加悬浮面板、强度提示或「现在该拿什么」，不要读对手的盘面。快捷发话在云顶里也不能用，因为它要弹短语面板。
@@ -73,6 +74,12 @@
   - 每个人两个请求：`/lol-summoner/v2/summoners/puuid/<编号>`（名字、公不公开）、`/lol-match-history/v1/products/lol/<编号>/matches?begIndex=0&endIndex=19`。没查到隔 3 秒、8 秒再试，之后写「没查到」。
   - 有海斗就只数海斗，一局都没有才数别的模式，并且写明。十几局的胜率光靠运气能差二三十个百分点，页面上写清楚这一点，不用红绿色。
   - 加载界面的面板只放在十张卡的两边（`ui/ingame/loading.py`）。卡片总宽按窗口高度的 1.2 倍估的，**还没有在真机上核对**。
+- **赛后小结**（`data/post_game.py`、`engine/post_game.py`、`engine/usual.py`、`services/post_game.py`）：
+  - 用到的接口：打的时候从 `/lol-gameflow/v1/session` 记下这一局的编号；打完先看 `/lol-end-of-game/v1/eog-stats-block`（结算画面的数据，几秒就有，离开结算画面就没了），编号对不上的不要；没有的话查 `/lol-match-history/v1/games/<这一局>`。没拿到就隔一会儿再看，两分多钟后停。
+  - 两种原文读出来是一样的，分也一样，所以只有结算画面才有的「给队友的治疗、护盾」没有用。别的工具说结算画面的字段换过名字：读不到的会全是 0，那样就当没读到，改查战绩。**还没有在国服真机上试过。**
+  - 怎么评、为什么这样评写在 `engine/post_game.py` 开头。平时的样子是用 1069 局公开的海斗对局量的（韩服 700 局来自 github.com/proto123-hub/mayhem-tracker，拉美服 369 局来自 github.com/Kytope/YugoTracker），只提交平均数，对局和名字不提交。用一个服量、评另一个服，结果差不多。
+  - 和 WeGame 对过：github.com/sunerpy/winer（MIT）公开了 155 局 WeGame 评过分的国服海斗，里面没有出装和减免，按英雄平时的补上，能评 152 局。赢的一方分最高的，74% 就是 WeGame 的 MVP；只看谁伤害高是 55%，只看 KDA 是 48%。
+  - 改了权重以后跑 `tools/measure_usual.py`（不加 `--write`）：三种出装、各个英雄被评成 C 和坑的比例不要差太多；`STEP`、`ZERO` 按它写出来的波动和平均改，让平均还是 6 分。
 - **快捷发话**（`system/chat_keys.py`、`system/typist.py`）：
   - 游戏的聊天框不能粘贴，只能用 `SendInput` 送字：回车打开、整句话一次送进去、再回车。中文、标点、表情都试过。
   - 数字键在按住 `~` 的时候要占用，不然按 1 会用掉一号格的装备；松开以后等数字键抬起来才还，不然还按着的数字会接着传给游戏。
@@ -140,8 +147,8 @@ hexaram tft comps                                    # 云顶阵容排行；item
 - 海克斯图标（两个模式都是）是浅色线条，要放在深色底上（`HexIcon` 的 `rarity:`）。
 - 正在下载、没下载下来、搜不到时，用 `Verdict.set_placeholder` 写清楚现在是什么情况、可以怎么做，不要停在「正在读取」。
 - 颜色只从 `theme.color()` 取，深浅两套配色都在 `theme.py`，正文对比度不低于 4.5（有测试）。麦秆黄只表示「推荐」，绿 / 红只表示胜率变高 / 变低，强调色只用在当前位置和按钮。
-- 叠在客户端和游戏画面上的面板用 `theme.hud()`，始终深色。**不要挡东西**：选人面板放在客户端外面，屏幕上放不下时才往里挪；出装面板只在能买装备的时候（开局、阵亡）出现，选海克斯时让开；加载界面的战绩放在十张卡两边，放不下就不显示，进了游戏马上消失；短语面板按住才出来。打别的模式时都不出现（短语面板除外，它不用数据，英雄联盟里别的模式也能用）。
-- 输赢画成小方块，实心是赢、空心是输（`widgets/aram/players.py`），不用红绿色。
+- 叠在客户端和游戏画面上的面板用 `theme.hud()`，始终深色。**不要挡东西**：选人面板放在客户端外面，屏幕上放不下时才往里挪；出装面板只在能买装备的时候（开局、阵亡）出现，选海克斯时让开；加载界面的战绩放在十张卡两边，放不下就不显示，进了游戏马上消失；短语面板按住才出来；赛后小结放在客户端外面，只在结算画面上出现。打别的模式时都不出现（短语面板除外，它不用数据，英雄联盟里别的模式也能用）。
+- 输赢画成小方块，实心是赢、空心是输（`widgets/aram/players.py`），不用红绿色。赛后小结里的「C」「坑」同样道理：好的实心，差的空心。
 - 控件里不要用 `setFont` 配合切换 `role` 再重新应用样式表，字体会被还原；会变字号的文字把字体写进控件自己的样式表（见 `Verdict.recolor`）。
 - 界面文字写给玩家看：不出现公式、E[X]、「阈值」「初始化」这类词。
 
