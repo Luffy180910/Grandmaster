@@ -106,9 +106,9 @@ def older_deltas(entries: list[dict]) -> list[dict]:
 
 
 def packed(releases: Path, version: str) -> list[dict]:
-    """vpk 刚打好的这个版本在清单里的几项。"""
+    """vpk 刚打好的这个版本在清单里的几项，完整包在前。"""
     entries = json.loads((releases / FEED).read_text(encoding="utf-8-sig"))["Assets"]
-    return [e for e in entries if e["Version"] == version]
+    return sorted((e for e in entries if e["Version"] == version), key=lambda e: e["Type"] != "Full")
 
 
 def full_versions(releases: Path) -> list[str]:
