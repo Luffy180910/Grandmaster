@@ -138,8 +138,8 @@ def test_thin_lines_are_even_at_fractional_scaling(qapp):
     assert len(box) == 2 * (right - left + 1) + 2 * (bottom - top + 1) - 4  # 正好一圈，一个像素粗
 
 
-def test_wrapped_text_breaks_between_sentences(qapp):
-    """一行放不下时在句号后面换行；有一句自己就放不下，才在中间断开。"""
+def test_wrapped_text_breaks_after_marks(qapp):
+    """一行放不下时在句号后面换行，一串名字在顿号、箭头后面换；有一段自己就放不下，才在中间断开。"""
     from PySide6.QtGui import QFontMetrics
 
     from hexaram.ui.theme import Theme
@@ -148,10 +148,10 @@ def test_wrapped_text_breaks_between_sentences(qapp):
     font = Theme.create().font("cell")
     wide = QFontMetrics(font).horizontalAdvance  # 测试机上的中文字体不一样宽，所以现量
 
-    def lines(text: str, width: int, by_sentence: bool = True) -> list[str]:
+    def lines(text: str, width: int, marks: str = "。") -> list[str]:
         lb = label(text, wrap=True)
         lb.setFont(font)
-        lb.by_sentence = by_sentence
+        lb.break_after = marks
         lb.heightForWidth(width)
         return [part.text()[line.textStart():line.textStart() + line.textLength()]
                 for part in lb._layouts for line in (part.lineAt(i) for i in range(part.lineCount()))]
@@ -161,9 +161,11 @@ def test_wrapped_text_breaks_between_sentences(qapp):
     assert lines(two, wide(two) + 10) == [two]
     room = wide(first + second[:2]) + 2  # 第一行还放得下后一句的两个字
     assert lines(two, room) == [first, second]
-    assert lines(two, room, False)[0].startswith(first + second[0])
+    assert lines(two, room, "")[0].startswith(first + second[0])
     narrow = lines(two, wide(first) // 2)
     assert "".join(narrow) == two and len(narrow) > 2
+    names = "挺进破坏者 → 幻影之舞 → 无尽之刃"
+    assert lines(names, wide("挺进破坏者 → 幻影之舞 → 无") + 2, "、→") == ["挺进破坏者 → 幻影之舞 → ", "无尽之刃"]
 
 
 def test_wrapped_text_asks_for_the_height_it_really_needs(qapp):

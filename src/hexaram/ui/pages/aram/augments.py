@@ -197,5 +197,7 @@ class AugmentsPage(Page):
             best = cards[best_i].score
             text = f"第 {i} 次推荐 {best.augment.name}（{best.tier}）"
             others = "、".join(c.score.augment.name for k, c in enumerate(cards) if k != best_i)
-            self.history_box.addWidget(label(text + (f"\n另外出现：{others}" if others else ""), "faint", wrap=True))
+            line = label(text + (f"\n另外出现：{others}" if others else ""), "faint", wrap=True)
+            line.break_after = "、"
+            self.history_box.addWidget(line)
         self.refresh_owned()

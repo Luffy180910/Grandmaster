@@ -145,6 +145,8 @@ class BuildHud(HudPanel):
         self.footer = self._label("micro", "fig-cap-ink", wrap=False)
         self.footer.setText(f"[{hotkey.upper()}] 显示或隐藏")
         self.lay.addWidget(self.footer)
+        for w in (self.first, self.names, self.extra):
+            w.break_after = "、→"  # 装备名不拆成两行
 
     def set_advice(self, advice: BuildAdvice | None, champion_name: str) -> bool:
         if advice is None or not advice.routes:

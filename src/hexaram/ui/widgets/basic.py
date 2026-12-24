@@ -148,7 +148,7 @@ class Verdict(QWidget):
         lay.setSpacing(6)
         self.main = label(placeholder, "quiet-title", wrap=True)
         self.sub = label("", "lead", wrap=True)
-        self.sub.by_sentence = True
+        self.sub.break_after = "。"
         for w in (self.main, self.sub):
             w.setMaximumWidth(LEAD_WIDTH)
             lay.addWidget(w)

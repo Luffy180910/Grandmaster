@@ -32,22 +32,22 @@ def _split(text: str) -> tuple[str, list[tuple[int, int]]]:
     return plain, bold
 
 
-def _by_sentence(text: str, fm: QFontMetrics, width: int) -> list[str]:
-    """一行放不下时在句号后面断开，免得第二行只剩半截。有一句自己就比一行长的话，照常换行。"""
+def _break_after(marks: str, text: str, fm: QFontMetrics, width: int) -> list[str]:
+    """一行放不下时只在这些符号后面断开，免得第二行只剩半句、名字断成两半。有一段自己就比一行长的话，照常换行。"""
     lines = [""]
-    for sentence in re.findall(r"[^。]*。|[^。]+$", text):
-        if fm.horizontalAdvance(sentence) > width:
+    for part in re.findall(f"[^{marks}]*[{marks}] ?|[^{marks}]+$", text):
+        if fm.horizontalAdvance(part.rstrip()) > width:
             return [text]
-        if lines[-1] and fm.horizontalAdvance(lines[-1] + sentence) > width:
+        if lines[-1] and fm.horizontalAdvance((lines[-1] + part).rstrip()) > width:
             lines.append("")
-        lines[-1] += sentence
+        lines[-1] += part
     return lines
 
 
 class Prose(QLabel):
     """用法和 QLabel 一样，只是行距更宽。能选中复制的还是交给 QLabel 自己画。"""
 
-    by_sentence = False  # 只有两三句的短文字：放不下时在句号后面换行
+    break_after = ""  # 短文字用：放不下时只在这些符号后面换行，比如两三句话的「。」、一串名字的「、」
 
     def __init__(self, text: str = "") -> None:
         super().__init__(text)
@@ -75,7 +75,7 @@ class Prose(QLabel):
         fm = QFontMetrics(font)
         pieces = []  # (这一段, 后面有没有一个换行符)
         for paragraph in plain.split("\n"):
-            parts = _by_sentence(paragraph, fm, width) if self.by_sentence else [paragraph]
+            parts = _break_after(self.break_after, paragraph, fm, width) if self.break_after else [paragraph]
             pieces += [(part, part is parts[-1]) for part in parts]
         for line_text, ends in pieces:
             layout = QTextLayout(line_text, font)
