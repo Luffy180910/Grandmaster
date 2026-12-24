@@ -9,7 +9,7 @@ from hexaram.services.models import SelectionView
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.augments import AugmentCardView, CardGrid, OwnedRow, RankList
-from hexaram.ui.widgets.basic import Segmented, Verdict, clear_layout, label, link_button, rule, search_box
+from hexaram.ui.widgets.basic import COLUMN_GAP, Segmented, Verdict, clear_layout, label, link_button, rule, search_box
 from hexaram.ui.widgets.blank import Blank
 from hexaram.ui.wording import mixed_text, round_text
 
@@ -46,7 +46,7 @@ class AugmentsPage(Page):
         lay.addSpacing(12)
 
         lower = QHBoxLayout()
-        lower.setSpacing(36)
+        lower.setSpacing(COLUMN_GAP)
         lower.addLayout(self._build_ranking(), 1)
         lower.addWidget(self._build_game_box(), 0, Qt.AlignTop)
         lay.addLayout(lower)

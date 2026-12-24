@@ -8,7 +8,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from hexaram.ui.context import UiContext
-from hexaram.ui.widgets.basic import LEAD_WIDTH, label
+from hexaram.ui.widgets.basic import TEXT_WIDTH, label
 
 PAGE_MAX_WIDTH = 1080
 PAGE_LEFT = 36
@@ -46,7 +46,7 @@ class Page(QWidget):
     def add_note(self, text: str = "") -> QLabel:
         """页尾的小字。"""
         note = label(text, "faint", wrap=True)
-        note.setMaximumWidth(LEAD_WIDTH)
+        note.setMaximumWidth(TEXT_WIDTH)
         self.body.addWidget(note)
         return note
 

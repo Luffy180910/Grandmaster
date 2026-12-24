@@ -10,7 +10,7 @@ from hexaram.engine.my_record import ENOUGH, by_augment, by_champion, total
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.record import RecordColumn, RecordLine
-from hexaram.ui.widgets.basic import Verdict, label, link_button
+from hexaram.ui.widgets.basic import COLUMN_GAP, Verdict, label, link_button
 from hexaram.ui.widgets.blank import Blank
 
 EMPTY = "还没有海斗对局记录"
@@ -40,7 +40,7 @@ class RecordPage(Page):
         self.columns = QWidget()
         row = QHBoxLayout(self.columns)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(48)
+        row.setSpacing(COLUMN_GAP)
         self.heroes, self.augments = (RecordColumn(self.theme, self.icons, title) for title in ("英雄", "海克斯"))
         for column in (self.heroes, self.augments):
             row.addWidget(column, 1, Qt.AlignTop)

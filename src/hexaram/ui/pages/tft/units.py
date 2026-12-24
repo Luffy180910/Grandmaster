@@ -11,7 +11,9 @@ from hexaram.engine.tft import ItemRating, rate_builds, rate_items
 from hexaram.ui.context import UiContext
 from hexaram.ui.modes import TFT_COMPS, TFT_ITEMS
 from hexaram.ui.pages.tft.common import CREDIT, RANKED, TftPage
-from hexaram.ui.widgets.basic import LEAD_WIDTH, Figures, Verdict, clear_layout, label, link_button, rule, search_box
+from hexaram.ui.widgets.basic import (
+    COLUMN_GAP, TEXT_WIDTH, Figures, Verdict, clear_layout, label, link_button, rule, search_box,
+)
 from hexaram.ui.widgets.fade import Fader
 from hexaram.ui.widgets.gear import Gear, GearRow, GearSetRow
 from hexaram.ui.widgets.icons import Portrait
@@ -154,7 +156,7 @@ class TftUnitsPage(TftPage):
             top.addWidget(Figures(self.theme, main + stars))
         lay.addLayout(top)
         skill = label(f"{u.skill}：{u.skill_text}", "muted", wrap=True)
-        skill.setMaximumWidth(LEAD_WIDTH)
+        skill.setMaximumWidth(TEXT_WIDTH)
         lay.addWidget(skill)
         return box
 
@@ -166,7 +168,7 @@ class TftUnitsPage(TftPage):
         box = QWidget()
         cols = QHBoxLayout(box)
         cols.setContentsMargins(0, 10, 0, 0)
-        cols.setSpacing(48)
+        cols.setSpacing(COLUMN_GAP)
         for title, rows in sides:
             col = QVBoxLayout()
             col.setSpacing(0)

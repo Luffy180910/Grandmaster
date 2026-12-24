@@ -29,6 +29,8 @@ from hexaram.ui.theme.shapes import fill, frame, paint_focus
 from hexaram.ui.widgets.prose import Prose
 
 LEAD_WIDTH = 720  # 结论和下面的补充最宽多少，再宽就不好读了
+TEXT_WIDTH = 660  # 说明、页尾这些长一点的文字最宽多少
+COLUMN_GAP = 44  # 左右两栏之间留多少
 
 
 def label(text: str = "", role: str | None = None, wrap: bool = False) -> QLabel:

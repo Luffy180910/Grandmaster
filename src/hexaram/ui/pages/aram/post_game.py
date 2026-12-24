@@ -9,7 +9,7 @@ from hexaram.services.post_game import FAILED, READING, SKIPPED
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.post_game import GradeLine, GradeTable
-from hexaram.ui.widgets.basic import Verdict
+from hexaram.ui.widgets.basic import COLUMN_GAP, Verdict
 from hexaram.ui.widgets.blank import Blank
 from hexaram.ui.wording import average_text, review_text, standing_text
 
@@ -36,7 +36,7 @@ class PostGamePage(Page):
         self.columns = QWidget()
         row = QHBoxLayout(self.columns)
         row.setContentsMargins(0, 8, 0, 0)
-        row.setSpacing(48)
+        row.setSpacing(COLUMN_GAP)
         self.ours, self.theirs = (GradeTable(self.theme, self.icons) for _ in range(2))
         for table in (self.ours, self.theirs):
             row.addWidget(table, 1, Qt.AlignTop)

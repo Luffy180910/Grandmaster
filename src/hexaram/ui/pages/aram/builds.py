@@ -8,7 +8,7 @@ from hexaram.engine.items import BuildAdvice
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.builds import BuildStrip, ItemRow, RouteRow
-from hexaram.ui.widgets.basic import clear_layout, label, rule
+from hexaram.ui.widgets.basic import COLUMN_GAP, clear_layout, label, rule
 from hexaram.ui.widgets.blank import Blank
 from hexaram.ui.wording import games_text
 
@@ -44,7 +44,7 @@ class BuildsPage(Page):
         lay.addSpacing(16)
 
         cols = QHBoxLayout()
-        cols.setSpacing(48)
+        cols.setSpacing(COLUMN_GAP)
         left, right = QVBoxLayout(), QVBoxLayout()
         for col in (left, right):
             col.setSpacing(0)

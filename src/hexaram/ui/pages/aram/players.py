@@ -11,7 +11,7 @@ from hexaram.services.players import DONE, READING
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.players import PlayerLine, PlayerTable
-from hexaram.ui.widgets.basic import Toggle, Verdict, label
+from hexaram.ui.widgets.basic import COLUMN_GAP, Toggle, Verdict, label
 from hexaram.ui.widgets.blank import Blank
 
 OFF = "可以看队友和对手最近的战绩"
@@ -39,7 +39,7 @@ class PlayersPage(Page):
         self.columns = QWidget()
         row = QHBoxLayout(self.columns)
         row.setContentsMargins(0, 8, 0, 0)
-        row.setSpacing(48)
+        row.setSpacing(COLUMN_GAP)
         self.mates, self.foes = (PlayerTable(self.theme, self.icons, title) for title in ("队友", "对面"))
         self.later = label("进了加载界面才知道对面是谁", "faint")
         for w in (self.mates, self.foes, self.later):

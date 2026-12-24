@@ -27,7 +27,7 @@ from hexaram.ui.modes import ARAM, MODE_NAMES, TFT
 from hexaram.ui.pages.base import Page
 from hexaram.ui.pages.settings_chat import ChatSettings
 from hexaram.ui.theme import ACCENTS, MODES
-from hexaram.ui.widgets.basic import LEAD_WIDTH, Segmented, SwatchButton, Toggle, button, combo_box, label, rule
+from hexaram.ui.widgets.basic import TEXT_WIDTH, Segmented, SwatchButton, Toggle, button, combo_box, label, rule
 from hexaram.version import app_version, is_trial, version_text
 
 COMMON = "common"
@@ -125,7 +125,7 @@ class SettingsPage(Page):
         name.setContentsMargins(0, 6, 0, 0)
         row.addWidget(name, 0, Qt.AlignTop)
         holder = QWidget()
-        holder.setMaximumWidth(LEAD_WIDTH - 80)
+        holder.setMaximumWidth(TEXT_WIDTH)
         form = QFormLayout(holder)
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(12)

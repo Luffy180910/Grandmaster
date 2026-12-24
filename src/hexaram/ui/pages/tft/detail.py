@@ -9,7 +9,7 @@ from hexaram.data.tft import Catalog
 from hexaram.data.tft.stats import CompUnit
 from hexaram.engine.tft import CompRating
 from hexaram.ui.context import UiContext
-from hexaram.ui.widgets.basic import label, rule
+from hexaram.ui.widgets.basic import COLUMN_GAP, label, rule
 from hexaram.ui.widgets.fade import Fader
 from hexaram.ui.widgets.tft.comps import FlexRow, HolderRow, MemberStrip, UnitRow
 from hexaram.ui.widgets.tft.units import UnitCell
@@ -41,7 +41,7 @@ class CompDetail(QWidget):
                    if items and u in catalog.units]
         flex = sorted((u for u in known if u in comp.flex), key=lambda u: -u.share)
         cols = QHBoxLayout()
-        cols.setSpacing(44)
+        cols.setSpacing(COLUMN_GAP)
         cols.addLayout(self._column("谁带什么", holders, "没有固定的带法。"), 3)
         swaps = self._column("可以换的弈子", [self._flex(kit, catalog, u) for u in flex], "成员很固定，没有常换的。", "平均名次")
         if any(catalog.units[u.unit].cost >= 5 for u in flex):
