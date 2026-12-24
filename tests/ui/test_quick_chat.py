@@ -153,6 +153,33 @@ def test_notes_stay_out_of_the_way(app, mouse):
     assert not panel.isVisible()  # 窗口没了
 
 
+def test_notes_hide_with_the_game(app, mouse):
+    """切到别的窗口时不留在上面，切回来没到时间还在；出装面板这时打开了就让到旁边。"""
+    panel, build, shape = app.hud.chat, app.hud.build, Rect(0, 0, 1600, 900)
+    app.chat._say(GAME, "快捷发话现在用不了")
+    assert panel.isVisible() and panel.x() == 16
+    app.windows["RiotWindowClass"] = WindowInfo(shape, False)
+    app.hud.refresh()
+    assert not panel.isVisible()
+    app.windows["RiotWindowClass"] = WindowInfo(shape, True)
+    app.hud.refresh()
+    assert panel.isVisible()
+    app.hud.refresh = lambda: None  # 下面自己摆出装面板
+    build.setGeometry(16, 200, 330, 420)
+    build.show()
+    app.hud._on_chat()
+    assert not panel.geometry().intersects(build.geometry())
+    app.chat._timer.timeout.emit()
+    assert not panel.isVisible()
+
+
+def test_a_held_key_shows_the_list_at_once(app, mouse):
+    """按住时不再看游戏在不在最前面：那是听按键的地方管的，这里再看一次可能慢半拍。"""
+    app.windows["RiotWindowClass"] = WindowInfo(Rect(0, 0, 1600, 900), False)
+    app.chat._opened.emit(GAME)
+    assert app.hud.chat.isVisible() and app.hud.chat.choosing
+
+
 def test_an_open_list_stays_where_it_is(app, mouse):
     panel = app.hud.chat
     app.chat._opened.emit(GAME)

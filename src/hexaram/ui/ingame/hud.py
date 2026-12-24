@@ -228,7 +228,7 @@ class HudManager(QObject):
         """按下就要马上出来，不等定时刷新。"""
         chat = self.c.chat
         window = self.window_finder(GAME_WINDOW_CLASS if chat.where == GAME else CLIENT_WINDOW_CLASS) if chat.where else None
-        if window is None:
+        if window is None or not (chat.holding or window.foreground):
             self.chat.hide()
             return
         rect, screen = locate(window.rect)
@@ -301,6 +301,8 @@ class HudManager(QObject):
         loading = loading_hud_visible(self.s.hud_loading, st)
         for panel in self.loading:
             panel.setVisible(loading and panel.place(st.game.rect))
+        if self.c.chat.where:  # 正写着没发出去的原因：切走了收起来，切回来还在；出装面板开关了要让位置
+            self._on_chat()
 
     def panels(self) -> tuple[HudPanel, ...]:
         return (self.champ, self.build, *self.loading, self.chat)
