@@ -4,12 +4,14 @@ ME, OTHER = "me-puuid", "someone-else"
 
 
 def match(gid: int, day: float, champion: int = 1, augments=(101,), win: bool = True, queue: int = 2400,
-          mode: str = "KIWI", early: bool = False, result: str = "GameComplete", others: int = 0) -> dict:
+          mode: str = "KIWI", early: bool = False, result: str = "GameComplete", others: int = 0,
+          kda: tuple[int, int, int] = (5, 3, 9)) -> dict:
     """day：第几天打的。others：除了自己还有几个人（列表里是 0，单独查一局时是 9），他们排在自己前面。"""
 
     def stats(held, won) -> dict:
         slots = {f"playerAugment{i + 1}": (held[i] if i < len(held) else 0) for i in range(6)}
-        return {**slots, "win": won, "gameEndedInEarlySurrender": early, "kills": 5, "deaths": 3, "item0": 3157}
+        return {**slots, "win": won, "gameEndedInEarlySurrender": early, "item0": 3157,
+                "kills": kda[0], "deaths": kda[1], "assists": kda[2]}
 
     people = [{"participantId": i + 1, "championId": 900 + i, "teamId": 100, "stats": stats((999,), not win)}
               for i in range(others)]

@@ -35,12 +35,15 @@ def cramped(root, theme, where: str) -> list[str]:
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
     from hexaram.ui.widgets.aram.augments import RankList
+    from hexaram.ui.widgets.aram.players import PlayerList, PlayerTable
+    from hexaram.ui.widgets.aram.post_game import GradeList, GradeTable
     from hexaram.ui.widgets.aram.record import RecordList
     from hexaram.ui.widgets.basic import ElidedLabel
     from hexaram.ui.widgets.gear import GearRow
     from hexaram.ui.widgets.tft.comps import CompRow
     from hexaram.ui.widgets.tft.items import ITEM_COLUMNS, StrengthRow
     from hexaram.ui.widgets.tft.table import GroupLabel, PAD
+    from hexaram.ui.wording import champion_record_text, kda_text, reasons_text, record_text
 
     out = []
     for area in root.findChildren(QScrollArea):
@@ -74,6 +77,27 @@ def cramped(root, theme, where: str) -> list[str]:
         if mine.isVisible():
             for line in mine.lines:
                 tight("战绩里的名字", line.name, "ui", 14, mine.name_width() - 6)
+    for people in root.findChildren(PlayerList):  # 名字太长可以省略，战绩不行
+        if people.isVisible():
+            for line in people.lines:
+                tight("战绩", record_text(line.row, short=True), "ui", 12, people.record_room())
+    for people in root.findChildren(PlayerTable):
+        if people.isVisible():
+            for line in [x for x in people.lines if x.row.form is not None]:
+                room = people.width() - people.LEFT
+                tight("场均", kda_text(line.row.form), "ui", 12, room - people.MARKS_W)
+                tight("英雄战绩", champion_record_text(line.row.form, line.hero), "ui", 12, room)
+    for table in root.findChildren(GradeTable):
+        if table.isVisible():
+            for line in table.lines:
+                tight("战绩", table.fight_text(line), "ui", 12, table.fight_room())
+                tight("理由", reasons_text(line.grade, line.hero), "ui", 12, table.why_room())
+    for table in root.findChildren(GradeList):
+        if table.isVisible():
+            for line in table.lines:
+                tight("战绩", line.fight, "num", 12, table.FIGHT_W)
+                if line.grade.mark:
+                    tight("理由", reasons_text(line.grade, line.hero), "ui", 11, table.why_room())
     for row in root.findChildren(CompRow):
         if row.isVisible():
             tight("阵容名", row.info.title, "kai", 18, row.NAME_W - 14)
@@ -94,6 +118,28 @@ def cramped(root, theme, where: str) -> list[str]:
     return out
 
 
+def made_up_battle(ds):
+    """编一局打完的：有人 C、有人坑、有人挂机，名字最长的英雄也在里面。"""
+    from hexaram.data.post_game import Battle, Fighter
+
+    dealer, front, helper = (3031, 3036, 3094), (3068, 3065, 3075), (6617, 3504, 6616)
+    longest = max(ds.champions.values(), key=lambda c: len(c.name)).name
+    rows = (  # 英雄、我方、杀死助、伤害、承伤、减免、治疗、控制、出装
+        ("金克丝", True, (24, 7, 15), 61200, 24100, 11800, 5200, 21, dealer),
+        ("赛恩", True, (9, 9, 28), 33800, 78100, 96400, 21900, 61, front),
+        ("亚索", True, (11, 10, 15), 30900, 38200, 27100, 9800, 34, dealer),
+        ("娜美", True, (2, 6, 38), 14100, 21900, 8800, 46200, 52, helper),
+        (longest, True, (3, 12, 21), 19800, 29800, 12100, 3100, 44, dealer),
+        ("艾克", False, (19, 8, 17), 58700, 47900, 41200, 30100, 30, dealer),
+        ("蒙多医生", False, (8, 10, 22), 34200, 82300, 88700, 61900, 12, front),
+        ("维迦", False, (11, 9, 20), 36900, 22700, 9100, 2400, 41, dealer),
+        ("薇恩", False, (5, 14, 16), 25900, 27100, 11900, 7700, 6, dealer),
+        ("凯南", False, (1, 8, 6), 6100, 14800, 7300, 900, 9, dealer))
+    return Battle(1, True, tuple(
+        Fighter(ds.champion_by_name(name).id, ally, name == "亚索", *kda, *numbers, items, penta=name == "艾克", away=name == "凯南")
+        for name, ally, kda, *numbers, items in rows))
+
+
 def made_up_games(ds, n: int = 96) -> list:
     """编一份自己的战绩：常玩十几个英雄，每局四个海克斯，胜负随便给。"""
     import random
@@ -107,6 +153,28 @@ def made_up_games(ds, n: int = 96) -> list:
     return [MyGame(str(i), float(i), dice.choices(heroes, range(18, 0, -1))[0],
                    tuple(dict.fromkeys(dice.choices(pool, range(41, 0, -1), k=4))), dice.random() < 0.55)
             for i in range(1, n + 1)]
+
+
+def made_up_players(ds) -> tuple[tuple, dict]:
+    """编一局的队友和对手：各种情况都有，名字有长有短。"""
+    import random
+
+    from hexaram.data.players import Played
+    from hexaram.game.lcu import Seat
+    from hexaram.services.players import DONE, FAILED, PRIVATE, READING, Found
+
+    dice = random.Random(11)
+    heroes = [max(ds.champions.values(), key=lambda c: len(c.name)).id, *dice.sample(sorted(ds.champions), 8)]
+    names = ["今晚一定早睡", "雪人别冲了我害怕冲不动了", "小明", "嚎哭深渊老住户", "冰雪节摸鱼冠军", "上单教父", "路人甲", "", "丢雪球的"]
+    states = [DONE, DONE, PRIVATE, DONE, DONE, DONE, FAILED, READING, DONE]
+    seats, found = [], {}
+    for i, (hero, name, state) in enumerate(zip(heroes, names, states)):
+        games = tuple(Played(dice.choice((hero, *heroes)), dice.random() < 0.52, dice.randint(2, 28), dice.randint(3, 18),
+                             dice.randint(8, 48), i != 3 and dice.random() < 0.8) for _ in range(20)) if state == DONE else ()
+        found[f"p{i}"] = Found(state, name, games)
+        seats.append(Seat(f"p{i}", hero, i < 4))
+    seats[7] = Seat("", heroes[7], False, True)
+    return tuple(seats), found
 
 
 def made_up_tft(catalog, folder: Path, n: int = 6):
@@ -187,17 +255,20 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     show_latest_version()  # 要在引入界面之前
 
+    from PySide6.QtCore import QRect
     from PySide6.QtGui import QColor, QImage, QPainter
     from PySide6.QtWidgets import QApplication
 
     from hexaram.config import Settings
     from hexaram.data.tft.journal import Journal
     from hexaram.engine import build_advice
+    from hexaram.engine.post_game import review
     from hexaram.game.lcu import ChampSelectState
     from hexaram.game.live import LiveState
     from hexaram.geometry import Box, Rect
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
+    from hexaram.services.quick_chat import NOT_ADMIN
     from hexaram.system.windows import WindowInfo
     from hexaram.ui import window as mw
     from hexaram.ui.icons import IconCache
@@ -293,10 +364,29 @@ def main() -> int:
         w.augments.refresh_owned()
         shot("4-augments", 1)
         shot("5-build", 2)
+        shot("5-players-off", mw.PLAYERS)
+        c.settings.lookup_players = True
+        w.players.toggle.setChecked(True)
+        shot("5-players-waiting", mw.PLAYERS)
+        seats, c.players._found = made_up_players(ds)
+        c.players.seats = seats[:4]
+        c.players.changed.emit()
+        shot("5-players-select", mw.PLAYERS)
+        c.players.seats = seats
+        c.players.changed.emit()
+        shot("5-players", mw.PLAYERS)
+        shot("5-post-game-empty", mw.POST_GAME)
+        c.post_game.state, c.post_game.review = "done", review(made_up_battle(ds), ds.items)
+        c.post_game.changed.emit()
+        shot("5-post-game", mw.POST_GAME)
         shot("5-record-empty", mw.RECORD)
         c.record.store.games = made_up_games(ds)
         c.record.changed.emit()
         shot("5-record", mw.RECORD)
+        w.settings_page.quick_chat.toggle.setChecked(True)
+        w.settings_page.show_group("common")
+        shot("6-settings-chat", mw.SETTINGS)
+        w.settings_page.quick_chat.toggle.setChecked(False)
         for key in w.settings_page.groups:
             w.settings_page.show_group(key)
             shot(f"6-settings-{key}", mw.SETTINGS)
@@ -340,13 +430,23 @@ def main() -> int:
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
-            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build)):
+            hud.chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
+            hud.chat.phrases.mark(2)
+            for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build),
+                                ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
+                                ("hud-loading-narrow", hud.loading[1]), ("hud-post-game", hud.post_game),
+                                ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
+                if name == "hud-chat-note":
+                    hud.chat.show_note(NOT_ADMIN, QRect(0, 0, 1600, 900), None)
+                if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子
+                    panel.WIDTH = 200 if name.endswith("narrow") else 300
+                    panel.setFixedWidth(panel.WIDTH)
                 if name == "hud-build-start":
                     hud.build.set_first(["考尔菲德的战锤", "荧尘"])
-                panel.adjustSize()
+                panel.resize(panel.fitted())
                 panel.show()
-                problems.extend(cramped(panel, theme, name))
                 settle()
+                problems.extend(cramped(panel, theme, name))
                 size = panel.size()
                 img = QImage(size.width() + 40, size.height() + 40, QImage.Format_RGB32)
                 img.fill(QColor("#35506B"))

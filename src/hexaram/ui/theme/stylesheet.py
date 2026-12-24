@@ -63,12 +63,12 @@ QPushButton[kind="track"]:hover {{ color: {p.chalk}; }}
 QPushButton[kind="track"]:focus {{ color: {p.accent}; }}
 QPushButton[kind="track"]:checked {{ background: {p.panel}; color: {p.accent}; font-weight: 600; }}
 
-QLineEdit, QComboBox, QDoubleSpinBox {{
+QLineEdit, QPlainTextEdit, QComboBox, QDoubleSpinBox {{
 background: {p.panel}; border: 1px solid {p.hair}; border-radius: 8px;
 padding: 7px 12px; selection-background-color: {p.accent}; selection-color: {theme.on_accent()};
 }}
-QLineEdit:hover, QComboBox:hover, QDoubleSpinBox:hover {{ border-color: {p.line}; }}
-QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {{ border-color: {p.accent}; }}
+QLineEdit:hover, QPlainTextEdit:hover, QComboBox:hover, QDoubleSpinBox:hover {{ border-color: {p.line}; }}
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {{ border-color: {p.accent}; }}
 QComboBox QLineEdit {{ border: none; padding: 0; background: transparent; }}
 QComboBox::drop-down {{ border: none; width: 28px; }}
 QComboBox::down-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; }}
