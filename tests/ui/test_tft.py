@@ -54,14 +54,14 @@ def texts(page):
 def test_modes_show_their_own_pages(window):
     w = window
     names = lambda: [b.text() for b in w.sidebar.nav_buttons if not b.isHidden()]  # noqa: E731
-    assert names() == ["英雄", "海克斯", "出装", "设置"]
+    assert names() == ["英雄", "海克斯", "出装", "战绩", "设置"]
     assert w.c.tft.catalog is None  # 没切过去就不读云顶数据
     open_tft(w)
     assert names() == ["阵容", "弈子", "装备", "海克斯", "对局", "设置"] and w.stack.currentIndex() == 3
     assert w.saved == ["tft"] and not w.champion_bar.isVisible()
     assert w.sidebar.st_data.isHidden() and "19.2" in w.sidebar.st_tft.text.text()
     w.sidebar.game_mode.buttons["aram"].click()
-    assert names() == ["英雄", "海克斯", "出装", "设置"] and w.stack.currentIndex() == 0
+    assert names() == ["英雄", "海克斯", "出装", "战绩", "设置"] and w.stack.currentIndex() == 0
 
 
 def test_follow_client_only_on_change(window):

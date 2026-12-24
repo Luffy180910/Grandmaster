@@ -70,3 +70,17 @@ def test_live_parses_enemy_champions():
     }
     st = parse_live(data)
     assert st.enemy_champions == ("安妮", "金克丝")
+
+
+def test_first_buys_follow_the_recipe_and_the_gold(mini_ds):
+    from hexaram.engine.items import first_buys
+
+    assert mini_ds.items[3157].parts == (1058, 1026) and mini_ds.items[3031].parts == ()
+    assert first_buys(mini_ds, 3157, 3250) == [3157]  # 钱够就直接买整件
+    assert first_buys(mini_ds, 3157, 2050) == [1058, 1026]
+    assert first_buys(mini_ds, 3157, 1600) == [1058, 1052]  # 爆裂魔杖差一点，先买它的配件
+    assert first_buys(mini_ds, 3157, 1200) == [1058]  # 刚好够
+    assert first_buys(mini_ds, 3157, 900) == [1026]
+    assert first_buys(mini_ds, 3157, 900, owned=(1026,)) == [] == first_buys(mini_ds, 3157, 9000, owned=(3157,))
+    assert first_buys(mini_ds, 3157, 100) == [] == first_buys(mini_ds, 3031, 100)  # 买不起，或者不知道配件
+    assert first_buys(mini_ds, 7, 5000) == []  # 资料里没有这件

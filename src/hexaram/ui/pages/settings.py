@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
 )
 
 from hexaram.config import BANDS
-from hexaram.services.auto_accept import COUNTDOWN_S
 from hexaram.ui.context import UiContext
 from hexaram.ui.modes import ARAM, MODE_NAMES, TFT
 from hexaram.ui.pages.base import Page
@@ -35,7 +34,7 @@ COMMON = "common"
 GROUPS = [(COMMON, "通用"), (ARAM, MODE_NAMES[ARAM]), (TFT, MODE_NAMES[TFT])]
 OCR_BACKENDS = {"auto": "自动选择", "windows": "Windows OCR", "rapidocr": "RapidOCR", "none": "关闭"}
 HUD_SIDES = {"right": "客户端右侧", "left": "客户端左侧"}
-HUD_BUILD_MODES = {"dead": "阵亡时显示", "always": "一直显示", "off": "关闭"}
+HUD_BUILD_MODES = {"dead": "开局和阵亡时显示", "always": "一直显示", "off": "关闭"}
 ABOUT = (
     "作者 Luffy180910，代码以 MIT 协议开源。<br>"
     "统计数据来自 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用）；"
@@ -48,6 +47,7 @@ ABOUT = (
 ACCEPT_RISK = (
     "这是程序替你点接受，腾讯和 Riot 都没有说过允许，开了会多一份账号风险。"
     "人不在电脑前时不要开：进了游戏没人操作，会坑到队友。<br>"
+    "找到对局就马上接受，不会再问你；不想接了，在客户端里退出排队，或者先关掉这个开关。"
     "英雄联盟客户端里的模式都有效；云顶是单独的客户端，不起作用。"
 )
 TFT_SOURCES = (
@@ -260,7 +260,7 @@ class SettingsPage(Page):
 
     def _build_accept(self) -> None:
         form = self._section("接受对局")
-        self._row(form, "自动接受", self._toggle(f"找到对局后倒数 {COUNTDOWN_S} 秒，没点取消就自动接受", "auto_accept"))
+        self._row(form, "自动接受", self._toggle("找到对局后直接接受", "auto_accept"))
         self._text(form, ACCEPT_RISK)
 
     def _build_about(self) -> None:

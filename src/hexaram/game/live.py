@@ -1,6 +1,6 @@
 """游戏内 Live Client Data API（https://127.0.0.1:2999，只读）。
 
-能拿到：游戏模式（海克斯大乱斗为 ``KIWI``）、时间、自己的英雄、等级、装备、是否阵亡。
+能拿到：游戏模式（海克斯大乱斗为 ``KIWI``）、时间、自己的英雄、等级、装备、钱、是否阵亡。
 拿不到：当前可选的海克斯（所以三选一要靠截屏识别）。
 """
 
@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from typing import Any
 
 LIVE_BASE = "https://127.0.0.1:2999/liveclientdata"
+OPENING_S = 90  # 开局这么久以后，人都离开泉水了
+SPARE_GOLD = 300  # 剩的钱不到这么多（一双鞋），就算买完了
 
 
 @dataclass(frozen=True)
@@ -22,6 +24,12 @@ class LiveState:
     item_ids: tuple[int, ...]
     is_dead: bool
     enemy_champions: tuple[str, ...] = ()  # 对面五个英雄的名字（游戏内接口给的，可能是称号）
+    gold: float | None = None  # 身上的钱，没读到时为空
+
+    @property
+    def opening(self) -> bool:
+        """刚开局，还在泉水里买第一批装备。"""
+        return self.game_time < OPENING_S and (self.gold is None or self.gold >= SPARE_GOLD)
 
 
 def _same_player(a: dict, b: dict) -> bool:
@@ -43,6 +51,7 @@ def parse_live(data: dict | None) -> LiveState | None:
             me = p
             break
     items = tuple(int(i.get("itemID", 0)) for i in me.get("items") or [] if int(i.get("itemID", 0)) > 0)
+    gold = active.get("currentGold")
     my_team = me.get("team")
     enemies = tuple(
         str(p.get("championName", ""))
@@ -58,6 +67,7 @@ def parse_live(data: dict | None) -> LiveState | None:
         item_ids=items,
         is_dead=bool(me.get("isDead", False)),
         enemy_champions=enemies,
+        gold=float(gold) if isinstance(gold, (int, float)) else None,
     )
 
 

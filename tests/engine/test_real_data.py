@@ -101,3 +101,15 @@ def test_full_builds_on_real_data(real):
     assert len(short) <= 5, short
     assert magic_ratio(ds, ds.champion_by_name("拉克丝").id) > 0.9
     assert magic_ratio(ds, ds.champion_by_name("金克丝").id) < 0.1
+
+
+def test_first_buys_on_real_data(real):
+    """开局 1400 金币，每个英雄的第一件装备都要说得出先买什么，而且买得起。"""
+    from hexaram.engine.items import first_buys
+
+    ds, _ = real
+    for cid, routes in ds.core_builds.items():
+        buys = first_buys(ds, routes[0].items[0], 1400)
+        assert buys and sum(ds.items[i].total_cost for i in buys) <= 1400, ds.champion_name(cid)
+    for item in ds.items:  # 合成关系没有绕圈的
+        assert sum(ds.items[i].total_cost for i in first_buys(ds, item, 700)) <= 700

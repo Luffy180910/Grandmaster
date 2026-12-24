@@ -68,6 +68,7 @@ class Item:
     category: str = ""
     types: tuple[str, ...] = ()
     total_cost: int = 0
+    parts: tuple[int, ...] = ()  # 直接用来合成它的配件；同样的配件要两个时也只写一次
 
 
 @dataclass(frozen=True)
@@ -295,7 +296,13 @@ class Dataset:
             )
 
         items: dict[int, Item] = {}
-        for iid, v in (_read_optional(directory / "item_metadata.json") or {}).items():
+        raw_items = _read_optional(directory / "item_metadata.json") or {}
+        parts: dict[str, list[int]] = {}  # 资料里写的是「能合成什么」，倒过来
+        for iid, v in raw_items.items():
+            if iid.isdecimal():
+                for whole in v.get("into") or ():
+                    parts.setdefault(str(whole), []).append(int(iid))
+        for iid, v in raw_items.items():
             try:
                 key = int(iid)
             except ValueError:
@@ -307,6 +314,7 @@ class Dataset:
                 category=str(v.get("category", "")),
                 types=tuple(v.get("types") or ()),
                 total_cost=int(v.get("total") or 0),
+                parts=tuple(parts.get(iid, ())),
             )
 
         def read_records(path: Path, keep: set[int] | None = None) -> dict[int, dict[int, Record]]:

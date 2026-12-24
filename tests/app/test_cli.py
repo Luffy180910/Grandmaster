@@ -59,3 +59,25 @@ def test_cli_tft_client_never_prints_secrets(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "读到 1 局" in out and "第 3 名" in out
     assert not any(x in out for x in ("secret", "51234", "my-puuid", "名字"))
+
+
+def test_cli_lcu_counts_my_own_games(tmp_path, monkeypatch, capsys):
+    from hexaram.app.cli import main
+    from hexaram.game import lcu
+    from hexaram.game.live import LiveClient
+    from tests.data.match_raw import ME, match, payload
+    from tests.helpers import FakeClient
+
+    client = FakeClient(tmp_path)
+    monkeypatch.setattr(lcu, "find_credentials", lambda dirs: lcu.LcuCredentials(client.server.server_port, "secret", "http"))
+    monkeypatch.setattr(LiveClient, "state", lambda self: None)
+    try:
+        assert main(["lcu"]) == 0 and "战绩：客户端没有给" in capsys.readouterr().out
+        client.routes["/lol-summoner/v1/current-summoner"] = {"puuid": ME}
+        client.routes[f"/lol-match-history/v1/products/lol/{ME}/matches"] = payload(
+            match(1, 1), match(2, 2, augments=()), match(3, 3, mode="CLASSIC", queue=420))
+        assert main(["lcu"]) == 0
+    finally:
+        client.server.shutdown()
+    out = capsys.readouterr().out
+    assert "2 局海斗，其中 1 局有海克斯" in out and ME not in out and "secret" not in out

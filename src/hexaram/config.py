@@ -70,7 +70,7 @@ class Settings:
     queue_ids: list[int] = field(default_factory=lambda: list(MAYHEM_QUEUE_IDS))
     tft_queue_ids: list[int] = field(default_factory=lambda: list(TFT_QUEUE_IDS))
     extra_lockfile_dirs: list[str] = field(default_factory=list)
-    auto_accept: bool = False  # 找到对局后倒数几秒自动接受，倒数时可以取消。会替玩家操作客户端，要自己打开
+    auto_accept: bool = False  # 找到对局后直接接受。会替玩家操作客户端，要自己打开
 
     # 云顶
     mode: str = "aram"  # 打开时显示哪个模式：aram | tft
@@ -81,9 +81,9 @@ class Settings:
     # 界面
     overlay_enabled: bool = True  # 局内海克斯三选一提示
     overlay_offset_y: int = 36
-    hud_champ_select: bool = True  # 选人时在客户端上显示胜率面板
+    hud_champ_select: bool = True  # 选人时在客户端旁边显示胜率面板
     hud_champ_side: str = "right"  # right | left
-    hud_build: str = "dead"  # 局内出装面板：dead（阵亡时显示）| always | off
+    hud_build: str = "dead"  # 局内出装面板：dead（开局和阵亡时显示）| always | off
     hud_build_hotkey: str = "ctrl+alt+b"
 
     # 个人

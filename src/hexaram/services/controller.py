@@ -4,10 +4,10 @@
 
 - ``data``     统计数据（:class:`~hexaram.services.data_service.DataService`）
 - ``game``     读客户端和游戏（:class:`~hexaram.services.game_watcher.GameWatcher`）
-- ``auto_accept``  找到对局后自动接受（:class:`~hexaram.services.auto_accept.AutoAccept`），默认关闭
 - ``scan``     截屏识别三选一（:class:`~hexaram.services.scan_service.ScanService`）
 - ``updates``  程序更新（:class:`~hexaram.services.update_service.UpdateService`）
 - ``tft``      云顶资料和统计（:class:`~hexaram.services.tft_service.TftService`），切到云顶时才启动
+- ``record``   自己的海斗战绩（:class:`~hexaram.services.my_record.MyRecord`）
 - ``journal``  自己的云顶对局（:class:`~hexaram.services.tft_recorder.TftRecorder`），打开记录才工作
 
 耗时的工作都在后台线程里做，结果经由信号回到主线程；推荐计算很快，直接在主线程做。
@@ -23,10 +23,10 @@ from hexaram.data.freshness import CheckLog
 from hexaram.engine import ChampSelectAdvice, advise_selection
 from hexaram.engine.items import BuildAdvice, build_advice
 from hexaram.geometry import Box, Rect
-from hexaram.services.auto_accept import AutoAccept
 from hexaram.services.data_service import DataService
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES, POST_GAME_PHASES, ClientSnapshot, SelectionView
+from hexaram.services.my_record import MyRecord
 from hexaram.services.round_tracker import RoundTracker
 from hexaram.services.scan_service import ScanService
 from hexaram.services.tft_recorder import TftRecorder
@@ -55,9 +55,9 @@ class Controller(QObject):
         self.checks = CheckLog(settings.resolved_data_dir() / "checks.json", built_at())
         self.data = DataService(settings, self.workers, self.checks, self)
         self.game = GameWatcher(settings, self.workers, self)
-        self.auto_accept = AutoAccept(settings, self.game, self)
         self.scan = ScanService(settings, self.workers, self.game, self)
         self.updates = UpdateService(settings, self.workers, self.game, self.checks, self)
+        self.record = MyRecord(settings, self.workers, self.game, self)
         self.tft = TftService(settings, self.workers, self.checks, self)
         self.journal = TftRecorder(settings, self.workers, self.game, self.scan, self.tft, self)
 
@@ -105,8 +105,8 @@ class Controller(QObject):
 
     def shutdown(self) -> None:
         self.game.stop()
-        self.auto_accept.stop()
         self.scan.stop()
+        self.record.stop()
         self.journal.stop()
         self.updates.stop()
         self.workers.shutdown()

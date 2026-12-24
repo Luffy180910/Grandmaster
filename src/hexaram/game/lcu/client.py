@@ -1,8 +1,8 @@
 """LCU REST 客户端。除了接受对局，全部只读。
 
-用 GET 请求读取游戏阶段、队列和选人会话，不自动换人、不自动选海克斯，符合「给建议、由玩家自己决定」的原则。
+用 GET 请求读取游戏阶段、队列、选人会话和自己的战绩，不自动换人、不自动选海克斯，符合「给建议、由玩家自己决定」的原则。
 唯一会改变客户端状态的是 :meth:`LcuClient.accept_ready_check`，只有自己打开了「自动接受」才会用到
-（见 ``services/auto_accept.py`` 和 AGENTS.md 第 3 节）。
+（规矩写在 AGENTS.md 第 3 节）。
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from typing import Any
 
 from hexaram.game.lcu.champ_select import ChampSelectState, parse_session
 from hexaram.game.lcu.credentials import LcuCredentials
-from hexaram.game.lcu.ready_check import ReadyCheck, parse_ready_check
 
 READY_CHECK = "/lol-matchmaking/v1/ready-check"
 
@@ -71,19 +70,14 @@ class LcuClient:
     def champ_select(self) -> ChampSelectState | None:
         return parse_session(self.get("/lol-champ-select/v1/session"))
 
-    def ready_check(self) -> ReadyCheck | None:
-        return parse_ready_check(self.get(READY_CHECK))
+    def accept_ready_check(self) -> None:
+        """找到对局后替玩家点接受。
 
-    def accept_ready_check(self) -> bool:
-        """接受这次对局。返回 False 是没接受成功，要玩家自己去点。
-
-        发之前再看一眼确认框：自己已经点过接受或拒绝的，以自己点的为准，什么都不发。
+        只在确认框还开着、自己也还没点的时候发：点过接受或拒绝的以自己点的为准，字段对不上时也不发。
         """
-        check = self.ready_check()
-        if check is None or not check.waiting:
-            return check is not None
-        resp = self.session.post(f"{self.creds.base_url}{READY_CHECK}/accept", timeout=self.timeout)
-        return resp.status_code < 400
+        check = self.get(READY_CHECK)
+        if isinstance(check, dict) and check.get("state") == "InProgress" and check.get("playerResponse") == "None":
+            self.session.post(f"{self.creds.base_url}{READY_CHECK}/accept", timeout=self.timeout)
 
     def owned_champion_ids(self) -> set[int] | None:
         data = self.get("/lol-champions/v1/owned-champions-minimal")
@@ -101,10 +95,24 @@ class LcuClient:
         data = self.get("/lol-summoner/v1/current-summoner")
         return data if isinstance(data, dict) else None
 
-    def my_tft_matches(self) -> tuple[str, dict] | None:
-        """自己的云顶战绩：(自己的编号, 原文)。只查登录的这个账号，不查别人。"""
+    # ------------------------------------------------------------------ 自己的战绩：只查登录的这个账号，不查别人
+    def my_puuid(self) -> str | None:
+        """登录的账号的编号；还没登录时为空。"""
         puuid = (self.current_summoner() or {}).get("puuid")
-        if not isinstance(puuid, str) or not re.fullmatch(r"[\w-]{1,128}", puuid, re.ASCII):
-            return None
-        data = self.get(f"/lol-match-history/v1/products/tft/{puuid}/matches")
+        return puuid if isinstance(puuid, str) and re.fullmatch(r"[\w-]{1,128}", puuid, re.ASCII) else None
+
+    def my_tft_matches(self) -> tuple[str, dict] | None:
+        """自己的云顶战绩：(自己的编号, 原文)。"""
+        puuid = self.my_puuid()
+        data = self.get(f"/lol-match-history/v1/products/tft/{puuid}/matches") if puuid else None
         return (puuid, data) if isinstance(data, dict) else None
+
+    def my_matches(self, puuid: str, first: int, last: int) -> dict | None:
+        """自己的英雄联盟战绩里第 first 到 last 局（从 0 数，新的在前），各种模式都有。"""
+        data = self.get(f"/lol-match-history/v1/products/lol/{puuid}/matches?begIndex={first}&endIndex={last}")
+        return data if isinstance(data, dict) else None
+
+    def my_match(self, game_id: int) -> dict | None:
+        """自己打过的一局的详情。十个人的都在里面，只取自己的，别人的不要留。"""
+        data = self.get(f"/lol-match-history/v1/games/{int(game_id)}")
+        return data if isinstance(data, dict) else None

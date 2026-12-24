@@ -2,7 +2,7 @@
 import pytest
 
 from hexaram.game.lcu import (
-    LcuAccessDenied, LcuClient, LcuCredentials, ReadyCheck, parse_cmdline, parse_lockfile, parse_ready_check, parse_session,
+    LcuAccessDenied, LcuClient, LcuCredentials, parse_cmdline, parse_lockfile, parse_session,
 )
 from hexaram.game.lcu import credentials as cred_mod
 from hexaram.game.live import parse_live
@@ -166,21 +166,20 @@ def test_accept_only_when_the_player_has_not_answered():
         return LcuClient(LcuCredentials(1234, "tok"), session=FakeSession({path: answer}))
 
     waiting = lcu(FakeResp(200, {"state": "InProgress", "playerResponse": "None", "timer": 2.0}))
-    assert waiting.ready_check() == ReadyCheck("InProgress", "None", 2.0) and waiting.ready_check().waiting
-    assert waiting.accept_ready_check() is True
+    waiting.accept_ready_check()
     assert waiting.session.posts == ["https://127.0.0.1:1234" + path + "/accept"]
 
-    for state, response in (("InProgress", "Accepted"), ("InProgress", "Declined"), ("StrangerNotReady", "None")):
-        other = lcu(FakeResp(200, {"state": state, "playerResponse": response}))
-        assert other.accept_ready_check() is True and other.session.posts == []
-    for answer in (FakeResp(404, None), FakeResp(200, []), FakeResp(200, ValueError())):
-        gone = lcu(answer)
-        assert gone.accept_ready_check() is False and gone.session.posts == []
-    assert not parse_ready_check({}).waiting  # 字段对不上时当作不用等，不去点
+    answers = [FakeResp(200, {"state": state, "playerResponse": response}) for state, response in (
+        ("InProgress", "Accepted"), ("InProgress", "Declined"), ("StrangerNotReady", "None"))]
+    answers += [FakeResp(404, None), FakeResp(200, []), FakeResp(200, ValueError()), FakeResp(200, {})]  # 没了、对不上
+    for answer in answers:
+        other = lcu(answer)
+        other.accept_ready_check()
+        assert other.session.posts == []
 
 
 LIVE = {
-    "activePlayer": {"riotId": "我#1234", "level": 7},
+    "activePlayer": {"riotId": "我#1234", "level": 7, "currentGold": 1234.5},
     "allPlayers": [
         {"riotId": "别人#1", "championName": "盖伦", "items": [{"itemID": 1001}]},
         {"riotId": "我#1234", "championName": "亚索", "rawChampionName": "game_character_displayname_Yasuo",
@@ -195,8 +194,18 @@ def test_parse_live():
     assert s.game_mode == "KIWI" and s.champion_name == "亚索"
     assert s.level == 7 and s.is_dead
     assert s.item_ids == (6672, 3006)
-    assert s.game_time == pytest.approx(321.5)
+    assert s.game_time == pytest.approx(321.5) and s.gold == pytest.approx(1234.5)
     assert parse_live(None) is None
+
+
+def test_opening_lasts_until_the_first_shopping_is_done():
+    def opening(time: float, **player) -> bool:
+        return parse_live({"activePlayer": player, "gameData": {"gameMode": "KIWI", "gameTime": time}}).opening
+
+    assert opening(0.0, currentGold=1400) and opening(60.0, currentGold=1400)
+    assert not opening(60.0, currentGold=150)  # 买完了
+    assert not opening(120.0, currentGold=1400)  # 早就离开泉水了
+    assert opening(30.0) and not opening(120.0)  # 没读到钱：只看时间
 
 
 def test_parse_live_summoner_name_fallback():

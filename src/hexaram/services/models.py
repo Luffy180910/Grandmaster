@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from hexaram import MAYHEM_GAME_MODE
 from hexaram.engine import SelectionAdvice
-from hexaram.game.lcu import ChampSelectState, ReadyCheck
+from hexaram.game.lcu import ChampSelectState
 from hexaram.game.live import LiveState
 from hexaram.game.mode import MODE_LABELS, TFT, detect_mode
 from hexaram.geometry import Rect
@@ -33,7 +33,6 @@ class ClientSnapshot:
     lcu_message: str = "未连接客户端"
     phase: str | None = None
     queue_id: int | None = None
-    ready_check: ReadyCheck | None = None  # 只有打开了自动接受才读
     champ_select: ChampSelectState | None = None
     live: LiveState | None = None
     owned_champions: set[int] | None = None

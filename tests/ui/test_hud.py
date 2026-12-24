@@ -8,20 +8,64 @@ from hexaram.geometry import Rect  # noqa: E402
 from hexaram.system.windows import WindowInfo  # noqa: E402
 
 
-def test_anchor_rect(qapp):
-    from hexaram.ui.ingame.hud import anchor_rect
+def test_build_panel_stays_inside_the_game(qapp):
+    from PySide6.QtCore import QRect, QSize
 
-    target = Rect(100, 50, 1280, 720)
-    r = anchor_rect(target, (300, 200), "right", 0.2, 16, 1.0)
-    assert (r.x(), r.y(), r.width(), r.height()) == (100 + 1280 - 300 - 16, 50 + 144, 300, 200)
-    r = anchor_rect(target, (300, 200), "left", 0.2, 16, 1.0)
-    assert r.x() == 116
-    # 高缩放：物理像素换算成逻辑像素
-    r = anchor_rect(Rect(0, 0, 2560, 1440), (300, 200), "right", 0.0, 16, 2.0)
-    assert r.x() == 1280 - 316 and r.y() == 0
-    # 面板太高时不超出窗口底部
-    r = anchor_rect(target, (300, 700), "right", 0.5, 16, 1.0)
-    assert r.y() + r.height() <= 50 + 720
+    from hexaram.ui.ingame.hud import inside_rect
+
+    game = QRect(100, 50, 1280, 720)
+    assert inside_rect(game, QSize(300, 200), 0.2, 16) == QRect(116, 50 + 144, 300, 200)
+    r = inside_rect(game, QSize(300, 700), 0.5, 16)  # 面板太高时不超出窗口底部
+    assert r.top() + r.height() <= 50 + 720
+
+
+def test_champ_panel_sits_beside_the_client(qapp):
+    """放在客户端外面，不挡客户端；旁边放不下时往里挪，刚好不超出屏幕。"""
+    from PySide6.QtCore import QRect, QSize
+
+    from hexaram.ui.ingame.hud import beside_rect
+
+    screen, size = QRect(0, 0, 1920, 1040), QSize(350, 400)
+    client = QRect(200, 100, 1280, 720)
+    right = beside_rect(client, screen, size, "right", 0.16, 8)
+    assert right == QRect(200 + 1280 + 8, 100 + 115, 350, 400) and not right.intersects(client)
+    tight = beside_rect(client, screen, size, "left", 0.16, 8)  # 左边只有 200，放不下
+    assert tight.left() == 0 and screen.contains(tight)
+    assert beside_rect(QRect(400, 100, 1280, 720), screen, size, "left", 0.16, 8).left() == 42
+    full = beside_rect(QRect(0, 0, 1920, 1080), screen, size, "right", 0.16, 8)  # 最大化：贴着屏幕右边
+    assert full.left() == 1920 - 350
+    low = beside_rect(QRect(200, 700, 1280, 720), screen, size, "right", 0.16, 8)  # 下面有一截在屏幕外
+    assert screen.contains(low)
+    second = QRect(1920, 0, 1920, 1040)  # 客户端在第二个屏幕上，面板不能跑回第一个
+    assert second.contains(beside_rect(QRect(1930, 100, 1280, 720), second, size, "left", 0.16, 8))
+
+
+def test_windows_are_located_on_their_own_screen(qapp, monkeypatch):
+    """每个屏幕缩放可以不一样，都以自己的左上角为原点。"""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QGuiApplication
+
+    from hexaram.ui.ingame.passthrough import locate
+
+    class Screen:
+        def __init__(self, x, y, w, h, scale):
+            self.rect, self.scale = QRect(x, y, w, h), scale
+
+        def geometry(self):
+            return self.rect
+
+        def availableGeometry(self):  # noqa: N802
+            return self.rect.adjusted(0, 0, 0, -40)
+
+        def devicePixelRatio(self):  # noqa: N802
+            return self.scale
+
+    laptop, monitor = Screen(0, 0, 1280, 720, 1.5), Screen(1920, 0, 2048, 1152, 1.25)  # 1920×1080 和 2560×1440
+    monkeypatch.setattr(QGuiApplication, "screens", staticmethod(lambda: [laptop, monitor]))
+    monkeypatch.setattr(QGuiApplication, "primaryScreen", staticmethod(lambda: laptop))
+    assert locate(Rect(300, 150, 1200, 750)) == (QRect(200, 100, 800, 500), laptop.availableGeometry())
+    assert locate(Rect(1920 + 250, 125, 1600, 900)) == (QRect(1920 + 200, 100, 1280, 720), monitor.availableGeometry())
+    assert locate(Rect(9000, 0, 100, 100))[1] == laptop.availableGeometry()  # 哪个屏幕都不在
 
 
 def test_visibility_rules():
@@ -41,6 +85,13 @@ def test_visibility_rules():
     assert build_hud_visible("dead", HudState(**{**game, "is_dead": True}))
     assert build_hud_visible("dead", HudState(**{**game, "pinned": True}))
     assert build_hud_visible("always", HudState(**game))
+    assert build_hud_visible("dead", HudState(**{**game, "opening": True}))  # 开局也显示
+    for shopping in ("is_dead", "opening"):  # 正在选海克斯时让开，免得盖住左边那张卡
+        assert not build_hud_visible("dead", HudState(**{**game, shopping: True, "choosing": True}))
+        assert not build_hud_visible("dead", HudState(**{**game, shopping: True, "closed": True}))
+        assert not build_hud_visible("dead", HudState(**{**game, shopping: True, "ours": False}))  # 别的模式
+    assert build_hud_visible("dead", HudState(**{**game, "pinned": True, "choosing": True}))  # 自己叫出来的不收
+    assert not champ_hud_visible(True, HudState(**{**base, "ours": False}))
     assert not build_hud_visible("off", HudState(**{**game, "is_dead": True}))
     assert not build_hud_visible("always", HudState(**{**game, "game": bg}))
     assert not build_hud_visible("always", HudState(**{**game, "phase": "ChampSelect"}))
@@ -67,7 +118,10 @@ def test_hud_manager_flow(qapp, mini_dir, tmp_path):
     c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
     assert hud.champ.isVisible()
     assert "强英雄" in hud.champ.verdict.text()
-    assert hud.champ.geometry().right() <= 1280
+    assert hud.champ.screen().availableGeometry().contains(hud.champ.geometry())
+    windows["RCLIENT"] = WindowInfo(Rect(0, 0, 400, 600), True)  # 右边有地方：不挡客户端
+    hud.refresh()
+    assert hud.champ.geometry().left() == 408
     assert not hud.build.isVisible()
     hud.champ.grab()
 
@@ -95,3 +149,113 @@ def test_hud_manager_flow(qapp, mini_dir, tmp_path):
     assert not hud.build.isVisible()
     hud.close()
     c.shutdown()
+
+
+@pytest.fixture()
+def ingame(qapp, mini_dir, tmp_path):
+    """正在打海斗，游戏在最前面；``play`` 改一下游戏里的状态。"""
+    from hexaram.config import Settings
+    from hexaram.game.live import LiveState
+    from hexaram.services.controller import Controller
+    from hexaram.services.models import ClientSnapshot
+    from hexaram.ui.ingame.hud import HudManager
+    from hexaram.ui.theme import Theme
+
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    c = Controller(settings)
+    front = WindowInfo(Rect(0, 0, 1600, 900), True)
+    hud = HudManager(c, Theme.create(), None, window_finder=lambda cls: front if cls == "RiotWindowClass" else None)
+    c.data.load(mini_dir)
+    c.set_champion(1)
+
+    def play(time: float, gold: float = 0.0, dead: bool = False, items: tuple = (), mode: str = "KIWI", queue=2400) -> None:
+        live = LiveState(mode, time, "强英雄", "", 3, items, dead, gold=gold)
+        c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=queue, live=live))
+
+    yield c, hud, play
+    hud.close()
+    c.shutdown()
+
+
+def test_build_panel_opens_at_the_start_with_first_buys(ingame):
+    _c, hud, play = ingame
+    play(5.0, gold=1400)
+    assert hud.build.isVisible() and hud.build.first.text() == "开局先买 无用大棒"
+    play(12.0, gold=900)
+    assert hud.build.first.text() == "开局先买 爆裂魔杖"  # 钱不够买贵的那个，就先买便宜的
+    hud.build.grab()
+    play(20.0, gold=200, items=(1058,))
+    assert not hud.build.isVisible()  # 买完了就收起来，不挡画面
+    play(70.0, gold=1400)
+    assert hud.build.isVisible()
+    play(95.0, gold=1400)
+    assert not hud.build.isVisible()
+    play(200.0, gold=1400, dead=True)
+    assert hud.build.isVisible() and hud.build.first.isHidden()  # 阵亡时还是老样子
+
+
+def test_build_panel_stays_away_in_other_modes(ingame):
+    _c, hud, play = ingame
+    play(5.0, gold=500, mode="CLASSIC", queue=420)
+    assert not hud.build.isVisible()
+    play(300.0, gold=500, dead=True, mode="CLASSIC", queue=420)
+    assert not hud.build.isVisible()
+
+
+def test_champ_panel_needs_a_mode_it_knows(ingame):
+    from hexaram.game.lcu.champ_select import ChampSelectState
+    from hexaram.services.models import ClientSnapshot
+
+    c, hud, _play = ingame
+    hud.window_finder = lambda cls: WindowInfo(Rect(0, 0, 400, 600), True)
+
+    def select(queue: int, bench: bool) -> bool:
+        cs = ChampSelectState(0, 1, (2,), (), bench, None)
+        c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=queue, champ_select=cs))
+        return hud.champ.isVisible()
+
+    assert select(2400, False)
+    assert not select(420, False)  # 排位
+    assert select(9999, True)  # 编号没见过，但有替补席，是大乱斗一类的
+
+
+def test_build_panel_makes_room_for_the_cards(ingame):
+    from hexaram.geometry import Box
+    from hexaram.vision.matcher import DetectedCard
+
+    c, hud, play = ingame
+    play(5.0, gold=1400)
+    assert hud.build.isVisible()
+    c.handle_cards([DetectedCard(a, "", 100, Box(0, 0, 1, 1), "") for a in (101, 102, 103)], Rect(0, 0, 1600, 900))
+    assert not hud.build.isVisible()
+    c.scan.cardsGone.emit()
+    assert hud.build.isVisible()
+
+
+def test_hotkey_closes_a_panel_that_opened_by_itself(ingame):
+    _c, hud, play = ingame
+    play(100.0, dead=True)
+    hud.toggle_build()
+    assert not hud.build.isVisible()
+    play(105.0, dead=True)
+    assert not hud.build.isVisible()  # 这一次阵亡都收着
+    play(120.0)
+    play(200.0, dead=True)
+    assert hud.build.isVisible()  # 下一次照常出现
+    hud.s.hud_build = "always"
+    hud.toggle_build()
+    play(210.0)
+    hud.refresh()
+    assert not hud.build.isVisible()  # 一直显示的，收起来以后要自己再叫出来
+    hud.toggle_build()
+    assert hud.build.isVisible()
+
+
+def test_panels_let_clicks_through(ingame):
+    from PySide6.QtCore import Qt
+
+    _c, hud, _play = ingame
+    for w in (hud.champ, hud.build):
+        assert w.windowFlags() & Qt.WindowTransparentForInput and w.testAttribute(Qt.WA_TransparentForMouseEvents)
+        assert w.windowFlags() & Qt.WindowStaysOnTopHint and w.windowFlags() & Qt.FramelessWindowHint

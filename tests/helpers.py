@@ -1,8 +1,11 @@
-"""几个测试目录共用的工具：假的数据仓库和 HTTP、等待界面事件。"""
+"""几个测试目录共用的工具：假的数据仓库和 HTTP、假的英雄联盟客户端、等待界面事件。"""
 
 import hashlib
 import json
+import os
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tests.conftest import write_dataset
 
@@ -64,3 +67,43 @@ def wait_for(cond, timeout=5.0):
             return True
         time.sleep(0.02)
     return False
+
+
+class FakeClient:
+    """本机上的假客户端：真的开端口、收请求。``routes`` 里没有的地址都回 404。"""
+
+    def __init__(self, folder) -> None:
+        self.routes: dict = {}  # 地址 → 返回的内容；内容是函数时把问号后面的参数传给它
+        self.calls: list[tuple[str, str, str | None]] = []  # 方法、地址、验证信息
+        self.on_post = lambda path: 204
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def answer(self, status: int, body=None) -> None:
+                outer.calls.append((self.command, self.path, self.headers.get("Authorization")))
+                data = b"" if body is None else json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self) -> None:  # noqa: N802
+                path, _, query = self.path.partition("?")
+                body = outer.routes.get(path)
+                body = body(query) if callable(body) else body
+                self.answer(404 if body is None else 200, body)
+
+            def do_POST(self) -> None:  # noqa: N802
+                self.answer(outer.on_post(self.path))
+
+            def log_message(self, *args) -> None:
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        (folder / "lockfile").write_text(f"LeagueClient:{os.getpid()}:{self.server.server_port}:secret:http",
+                                         encoding="utf-8")
+
+    def sent(self, method: str = "GET", part: str = "") -> list[str]:
+        """收到过的地址。"""
+        return [path for m, path, _auth in self.calls if m == method and part in path]
