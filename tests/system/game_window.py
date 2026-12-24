@@ -64,6 +64,8 @@ def only_one_at_a_time():
 
 
 class FakeGame:
+    BOX_S = 0.07  # 聊天框打开、收起要这么久，这时候来的字算是按进了游戏里
+
     def __init__(self, class_name: str, blocks_hotkeys: bool = True) -> None:
         """blocks_hotkeys：在最前面时，别的程序登记的热键都不生效。在国服的游戏里就是这样，按了一次通知都没有。"""
         self.class_name, self.blocks_hotkeys = class_name, blocks_hotkeys
@@ -71,6 +73,8 @@ class FakeGame:
         self.hotkeys = 0  # 这个线程登记的热键响了几次
         self.said: list[str] = []  # 发出去的话
         self.box: str | None = None  # 聊天框里的字；关着时是 None
+        self.spilled = ""  # 聊天框没开着的时候来的字：真的游戏里会放技能
+        self._settled = 0.0  # 聊天框什么时候开好、收好
         self.user32 = u = ctypes.WinDLL("user32", use_last_error=True)
         self.kernel32 = k = ctypes.WinDLL("kernel32", use_last_error=True)
         k.GetModuleHandleW.restype = wintypes.HMODULE
@@ -118,17 +122,23 @@ class FakeGame:
         if message == WM_KEYDOWN and self.box is None:
             self.keys.append(int(wparam))
         elif message == WM_CHAR:
-            char = chr(wparam)
-            if char == "\r":
-                if self.box is None:
-                    self.box = ""
-                else:
-                    self.said.append(self.box.encode("utf-16", "surrogatepass").decode("utf-16"))
-                    self.box = None
-            elif self.box is not None:
-                self.box += char
+            self._on_char(chr(wparam))
             return 0
         return self.user32.DefWindowProcW(hwnd, message, wparam, lparam)
+
+    def _on_char(self, char: str) -> None:
+        settled = time.monotonic() >= self._settled
+        if char == "\r":
+            if self.box is None:
+                self.box = "" if settled else None  # 还没收好就按回车：等于白按，框没有开
+            else:
+                self.said.append(self.box.encode("utf-16", "surrogatepass").decode("utf-16"))
+                self.box = None
+            self._settled = time.monotonic() + self.BOX_S
+        elif self.box is None or not settled:
+            self.spilled += char
+        else:
+            self.box += char
 
     def come_to_front(self) -> bool:
         """抢到最前面。Windows 不让后台程序抢，要先和现在最前面的那个窗口接上输入。"""
@@ -147,7 +157,8 @@ class FakeGame:
         return False
 
     def __repr__(self) -> str:
-        return f"<假的游戏：说过 {self.said}，聊天框 {self.box!r}，按键 {self.keys}，在最前面 {self.in_front()}>"
+        return (f"<假的游戏：说过 {self.said}，聊天框 {self.box!r}，漏进游戏的字 {self.spilled!r}，按键 {self.keys}，"
+                f"在最前面 {self.in_front()}>")
 
     def in_front(self) -> bool:
         return self.user32.GetForegroundWindow() == self.hwnd

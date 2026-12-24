@@ -11,6 +11,7 @@
 - ``players``  这一局的队友和对手最近的战绩（:class:`~hexaram.services.players.PlayerLookup`），打开了才查
 - ``post_game``  打完一局谁 C 谁坑（:class:`~hexaram.services.post_game.PostGame`）
 - ``chat``     快捷发话（:class:`~hexaram.services.quick_chat.QuickChat`），打开了才占用按键
+- ``bench``    自定义房间里换替补席上的英雄（:class:`~hexaram.services.bench.Bench`），玩家点了才换
 - ``journal``  自己的云顶对局（:class:`~hexaram.services.tft_recorder.TftRecorder`），打开记录才工作
 
 耗时的工作都在后台线程里做，结果经由信号回到主线程；推荐计算很快，直接在主线程做。
@@ -26,6 +27,7 @@ from hexaram.data.freshness import CheckLog
 from hexaram.engine import ChampSelectAdvice, advise_selection
 from hexaram.engine.items import BuildAdvice, build_advice
 from hexaram.geometry import Box, Rect
+from hexaram.services.bench import Bench
 from hexaram.services.data_service import DataService
 from hexaram.services.game_watcher import GameWatcher
 from hexaram.services.models import IN_GAME_PHASES, POST_GAME_PHASES, ClientSnapshot, SelectionView
@@ -67,6 +69,7 @@ class Controller(QObject):
         self.players = PlayerLookup(settings, self.workers, self.game, self)
         self.post_game = PostGame(settings, self.workers, self.game, self.data, self)
         self.chat = QuickChat(settings, self.workers, self.game, self)
+        self.bench = Bench(self.workers, self.game, self)
         self.tft = TftService(settings, self.workers, self.checks, self)
         self.journal = TftRecorder(settings, self.workers, self.game, self.scan, self.tft, self)
 
@@ -117,6 +120,7 @@ class Controller(QObject):
         """install：有下载好的新版本时，退出后装上。换成管理员身份重新打开时先不装，免得两边撞上。"""
         self.game.stop()
         self.chat.stop()
+        self.bench.stop()
         self.scan.stop()
         self.record.stop()
         self.players.stop()

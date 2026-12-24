@@ -1,5 +1,5 @@
-from hexaram.game.lcu.champ_select import ChampSelectState, parse_session
-from hexaram.game.lcu.client import LcuClient
+from hexaram.game.lcu.champ_select import ChampSelectState, is_custom_room, parse_session
+from hexaram.game.lcu.client import LcuClient, SwapReply
 from hexaram.game.lcu.credentials import (
     LcuAccessDenied,
     LcuCredentials,
@@ -15,7 +15,9 @@ __all__ = [
     "LcuClient",
     "LcuCredentials",
     "Seat",
+    "SwapReply",
     "find_credentials",
+    "is_custom_room",
     "parse_cmdline",
     "parse_lockfile",
     "parse_session",
