@@ -55,6 +55,7 @@ class FakeGame:
         for name in ("SetForegroundWindow", "DestroyWindow", "BringWindowToTop"):
             getattr(u, name).argtypes = [wintypes.HWND]
         u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, wintypes.LPVOID]
 
     def __enter__(self) -> "FakeGame":
         self._proc = WndProc(self._on_message)  # 要留着，不然会被回收
@@ -91,14 +92,23 @@ class FakeGame:
         return self.user32.DefWindowProcW(hwnd, message, wparam, lparam)
 
     def come_to_front(self) -> bool:
+        """抢到最前面。Windows 不让后台程序抢，要先和现在最前面的那个窗口接上输入。"""
+        me = self.kernel32.GetCurrentThreadId()
         for _ in range(40):
+            other = self.user32.GetWindowThreadProcessId(self.user32.GetForegroundWindow(), None)
+            joined = other and other != me and self.user32.AttachThreadInput(me, other, True)
             self.user32.ShowWindow(self.hwnd, 5)
             self.user32.BringWindowToTop(self.hwnd)
             self.user32.SetForegroundWindow(self.hwnd)
+            if joined:
+                self.user32.AttachThreadInput(me, other, False)
             self.pump(0.05)
             if self.in_front():
                 return True
         return False
+
+    def __repr__(self) -> str:
+        return f"<假的游戏：说过 {self.said}，聊天框 {self.box!r}，按键 {self.keys}，在最前面 {self.in_front()}>"
 
     def in_front(self) -> bool:
         return self.user32.GetForegroundWindow() == self.hwnd

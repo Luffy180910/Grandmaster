@@ -100,7 +100,7 @@ def test_hold_pick_release(game, player, chat):
     for _ in range(5):
         player.press(0x32, 0x03)
         game.pump(0.03)
-    assert chat.until(lambda: game.said == [CHAT_LINES[1]])
+    assert chat.until(lambda: game.said == [CHAT_LINES[1]]), (game, chat.where, chat.note, chat._sending)
     player.release(TILDE, SCAN)  # 先松开 ~，数字还按着
     assert chat.until(lambda: chat.where == "")
     for _ in range(5):
@@ -130,12 +130,12 @@ from hexaram.system.chat_keys import Win32Keys, HOLD
 from hexaram.system.elevation import is_admin
 keys = Win32Keys()
 print("admin", is_admin(), file=out)
-print("front", keys.front_class(), file=out)
 print("registered", keys.register(HOLD, 0xC0), file=out, flush=True)
-end, got = time.time() + 6, []
+end, got = time.time() + 8, []
 while time.time() < end and not got:
     got = keys.wait(0.05)
 print("pressed", got, file=out)
+print("front", keys.front_class(), file=out)
 print("seen", keys.is_down(0xC0), file=out)
 print("sent", typist.Keyboard().send([(0x41, 0x1E, 0), (0x41, 0x1E, 2)]), file=out)
 print("done", file=out, flush=True)
@@ -154,7 +154,8 @@ def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
     root = Path(__file__).resolve().parents[2]
     out, script = tmp_path / "out.txt", tmp_path / "plain.py"
     script.write_text(PLAIN.format(src=str(root / "src"), root=str(root), out=str(out)), encoding="utf-8")
-    done = subprocess.run(["runas", "/trustlevel:0x20000", f'"{sys.executable}" "{script}"'], capture_output=True, text=True)
+    python = Path(sys.executable).with_name("pythonw.exe")  # 不带控制台窗口的，不然会抢到最前面
+    done = subprocess.run(["runas", "/trustlevel:0x20000", f'"{python}" "{script}"'], capture_output=True, text=True)
     if done.returncode:
         pytest.skip(f"这台机器不能换成普通身份：{done.stdout}{done.stderr}")
 
@@ -162,7 +163,7 @@ def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
         return out.exists() and word in out.read_text(encoding="utf-8")
 
     assert game.pump(20.0, lambda: said("registered")), "普通身份的程序没有跑起来"
-    game.come_to_front()
+    assert game.come_to_front()
     player.press(TILDE, SCAN)
     assert game.pump(10.0, lambda: said("done"))
     report = dict(line.partition(" ")[::2] for line in out.read_text(encoding="utf-8").splitlines())
