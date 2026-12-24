@@ -23,7 +23,7 @@
 | `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只读 GET**，唯一的例外是 `LcuClient.accept_ready_check`（第 3 节第 1 条） |
 | `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`Dataset`、`my_games` 自己的海斗对局、图标地址规则 | 纯 Python + requests |
 | `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的 | 同上 |
-| `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey`、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
+| `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey` 对局里的按键（只问按键状态：登记热键在国服的游戏里收不到，也不装键盘钩子，见文件开头）、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
 | `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
 
 其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`release_plan.py` 算版本号和更新说明，`check_delta.py` 试装增量包，`trial_line.py` 发试用版，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`changes/` 每个改动一个更新说明；`tools/trial.sh` 把一个分支做成试用版；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。

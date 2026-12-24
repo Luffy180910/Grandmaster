@@ -1,4 +1,13 @@
-"""Windows 全局热键（RegisterHotKey），在独立线程里跑消息循环。"""
+"""对局里的按键：隔一会儿问一下系统「这个键现在按着没有」，只问用得到的那几个。
+
+以前用热键登记（RegisterHotKey），国服的游戏里收不到：登记时不报错，但游戏在最前面时一次通知都没有。
+窗口可以声明「我在最前面时，别的程序的热键不算数」（原始输入的 RIDEV_NOHOTKEYS），按键状态不受它影响，
+两种情况都在 tests/system/test_keys_on_windows.py 里重现了。这样也不用装键盘钩子。
+
+- 平时只看最前面是哪个窗口，用得到的窗口在最前面时才问按键；玩家按的别的键一概不问。
+- 按的键照样会传给游戏，所以要挑游戏里没用到的。
+- 游戏用管理员身份运行、本程序不是的时候，问到的一直是「没按」，按了没有反应。
+"""
 
 from __future__ import annotations
 
@@ -6,20 +15,21 @@ import sys
 import threading
 from typing import Callable
 
-MODIFIERS = {"alt": 0x0001, "ctrl": 0x0002, "control": 0x0002, "shift": 0x0004, "win": 0x0008}
-MOD_NOREPEAT = 0x4000
-WM_HOTKEY = 0x0312
-WM_QUIT = 0x0012
+from hexaram.system.windows import GAME_WINDOW_CLASS
+
+MODIFIERS = {"ctrl": (0x11,), "alt": (0x12,), "shift": (0x10,), "win": (0x5B, 0x5C)}  # 名字 → 虚拟键，Win 键左右各一个
+ALIASES = {"control": "ctrl"}
+IDLE_S, WATCH_S = 0.12, 0.02  # 平时、用得到的窗口在最前面时，隔多久看一次。按一下键最短也有五六十毫秒
 
 
-def parse_hotkey(spec: str) -> tuple[int, int]:
-    """"ctrl+alt+h" → (modifiers, virtual-key code)。"""
-    mods = 0
-    vk = 0
+def parse_hotkey(spec: str) -> tuple[frozenset[str], int]:
+    """"ctrl+alt+h" → （要一起按着的键，最后那个键的虚拟键）。"""
+    mods, vk = set(), 0
     for part in spec.lower().replace(" ", "").split("+"):
+        part = ALIASES.get(part, part)
         if part in MODIFIERS:
-            mods |= MODIFIERS[part]
-        elif len(part) == 1 and part.isalnum():
+            mods.add(part)
+        elif len(part) == 1 and part.isascii() and part.isalnum():
             vk = ord(part.upper())
         elif part.startswith("f") and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
             vk = 0x70 + int(part[1:]) - 1
@@ -27,52 +37,86 @@ def parse_hotkey(spec: str) -> tuple[int, int]:
             raise ValueError(f"无法识别的热键：{spec}")
     if not vk:
         raise ValueError(f"热键缺少按键：{spec}")
-    return mods, vk
+    return frozenset(mods), vk
 
 
-class GlobalHotkey:
-    def __init__(self, spec: str, callback: Callable[[], None]) -> None:
-        self.spec = spec
-        self.callback = callback
+class Keys:
+    """用到的两个系统函数，测试里换成假的。"""
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        self._user32 = u = ctypes.WinDLL("user32", use_last_error=True)
+        self._name = ctypes.create_unicode_buffer(64)
+        u.GetForegroundWindow.restype = wintypes.HWND
+        u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        u.GetAsyncKeyState.argtypes = [ctypes.c_int]
+        u.GetAsyncKeyState.restype = ctypes.c_short
+
+    def front_class(self) -> str:
+        """最前面那个窗口的类名；没有窗口时为空。"""
+        window = self._user32.GetForegroundWindow()
+        return self._name.value if window and self._user32.GetClassNameW(window, self._name, len(self._name)) else ""
+
+    def is_down(self, vk: int) -> bool:
+        return bool(self._user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+class KeyWatch:
+    """在单独的线程里隔一会儿看一次。子类写 :meth:`look`：看一次，返回隔多久再看。"""
+
+    def __init__(self, make_keys: Callable[[], Keys] = Keys) -> None:
+        self._make_keys = make_keys
+        self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
-        self._thread_id: int | None = None
-        self.error: str | None = None
 
     def start(self) -> bool:
-        if sys.platform != "win32":
-            self.error = "全局热键仅支持 Windows"
+        if sys.platform != "win32" and self._make_keys is Keys:
             return False
-        mods, vk = parse_hotkey(self.spec)
-        ready = threading.Event()
-
-        def run() -> None:
-            import ctypes
-            from ctypes import wintypes
-
-            user32 = ctypes.windll.user32
-            kernel32 = ctypes.windll.kernel32
-            self._thread_id = kernel32.GetCurrentThreadId()
-            if not user32.RegisterHotKey(None, 1, mods | MOD_NOREPEAT, vk):
-                self.error = f"热键 {self.spec} 已被其他程序占用"
-                ready.set()
-                return
-            ready.set()
-            msg = wintypes.MSG()
-            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-                if msg.message == WM_HOTKEY:
-                    try:
-                        self.callback()
-                    except Exception:
-                        pass
-            user32.UnregisterHotKey(None, 1)
-
-        self._thread = threading.Thread(target=run, name="hotkey", daemon=True)
+        self._thread = threading.Thread(target=self._run, name=type(self).__name__, daemon=True)
         self._thread.start()
-        ready.wait(2.0)
-        return self.error is None
+        return True
 
     def stop(self) -> None:
-        if sys.platform == "win32" and self._thread_id:
-            import ctypes
+        self._stopping.set()
+        if self._thread is not None:
+            self._thread.join(1.0)
 
-            ctypes.windll.user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
+    def _run(self) -> None:
+        self.keys = self._make_keys()
+        while not self._stopping.wait(self.look()):
+            pass
+
+    def look(self) -> float:
+        raise NotImplementedError
+
+
+class GameHotkeys(KeyWatch):
+    """对局里的组合键，按一次叫一次。回调在这个线程里调用。"""
+
+    def __init__(self, make_keys: Callable[[], Keys] = Keys) -> None:
+        super().__init__(make_keys)
+        self._combos: list[tuple[frozenset[str], int, Callable[[], None]]] = []
+        self._held: set[int] = set()  # 按着还没松开的是第几组
+
+    def add(self, spec: str, action: Callable[[], None]) -> None:
+        """写法不对时报 ValueError。要在 start 之前加。"""
+        self._combos.append((*parse_hotkey(spec), action))
+
+    def look(self) -> float:
+        if self.keys.front_class() != GAME_WINDOW_CLASS:
+            self._held = set(range(len(self._combos)))  # 按着切进游戏的不算，要在游戏里重新按
+            return IDLE_S
+        for k, (mods, vk, action) in enumerate(self._combos):
+            if not self._pressed(mods, vk):
+                self._held.discard(k)
+            elif k not in self._held:
+                self._held.add(k)
+                action()
+        return WATCH_S
+
+    def _pressed(self, mods: frozenset[str], vk: int) -> bool:
+        """正好是这几个键：多按了 Shift 之类的不算，那可能是别的组合键。"""
+        return self.keys.is_down(vk) and all(
+            any(map(self.keys.is_down, codes)) == (name in mods) for name, codes in MODIFIERS.items())

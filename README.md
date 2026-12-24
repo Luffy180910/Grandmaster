@@ -170,7 +170,7 @@ src/hexaram/
   vision/     截屏、找卡框、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配
   game/       lcu（客户端）、live（游戏内 127.0.0.1:2999）、mode（分清大乱斗和云顶）、tft_client（云顶的独立客户端）；除了接受对局，只读
   data/       数据下载（多镜像 + SHA-256 校验）与加载；my_games 是自己的海斗对局；tft/ 是云顶的资料和统计
-  system/     找窗口、全局热键、只开一个程序、Velopack 自动更新
+  system/     找窗口、对局里的热键、只开一个程序、Velopack 自动更新
 tests/        按上面的层分目录
 tools/        render_ui.py：把每个页面渲染成图片
 packaging/    Windows 打包、内置数据和图标
