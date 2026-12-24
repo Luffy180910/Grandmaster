@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Protocol
 
+from grandmaster.version import USER_AGENT
+
 REPO = "czgreat/aramhex-data"
 
 # {ref} 为分支或 tag，{path} 为仓库内路径
@@ -89,7 +91,7 @@ class DataSource:
             import requests
 
             session = requests.Session()
-            session.headers["User-Agent"] = "hex-aram-assistant"
+            session.headers["User-Agent"] = USER_AGENT
         self.session = session
         self.timeout = timeout
         self._order: list[str] = list(self.mirrors)  # 下载时尝试镜像的顺序，清单最先返回的排第一

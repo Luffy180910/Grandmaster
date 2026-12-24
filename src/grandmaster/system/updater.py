@@ -31,7 +31,7 @@ from typing import Callable, Sequence
 
 from grandmaster.system.update_ask import NoAnswer, Round
 from grandmaster.system.update_sources import SOURCES, UpdateSource
-from grandmaster.version import app_version, is_trial, version_key
+from grandmaster.version import USER_AGENT, app_version, is_trial, version_key
 
 PACK_ID = "HaidouAssistant"
 DOWNLOAD_TIMEOUT = (8.0, 30.0)  # (连接, 两次收到数据之间)
@@ -373,7 +373,7 @@ def prefetch_full_package(
         import requests
 
         session = requests.Session()
-        session.headers["User-Agent"] = "hex-aram-assistant"
+        session.headers["User-Agent"] = USER_AGENT
 
     last_error: Exception | None = None
     turn = 0

@@ -34,6 +34,7 @@ from grandmaster.data.icon_urls import (  # noqa: E402
     champion_icon_url,
     icon_file_name,
 )
+from grandmaster.version import USER_AGENT  # noqa: E402
 
 
 def main() -> int:
@@ -120,7 +121,7 @@ NOTE_FILE = "DATA.txt"  # 数据从哪来、什么协议
 def fetch(url: str, tries: int = 3) -> bytes | None:
     for k in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "hex-aram-assistant"})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return resp.read()
         except urllib.error.HTTPError as exc:

@@ -33,7 +33,7 @@ from urllib.parse import urljoin, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from grandmaster.system.update_sources import CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
-from grandmaster.version import is_trial  # noqa: E402
+from grandmaster.version import USER_AGENT, is_trial  # noqa: E402
 
 GITHUB_API = "https://api.github.com"
 CNB_API = "https://api.cnb.cool"
@@ -75,7 +75,7 @@ def request(method: str, url: str, headers: dict | None = None, data=None, timeo
     for wait in (*WAITS, None):
         if hasattr(data, "seek"):
             data.seek(0)
-        req = urllib.request.Request(url, data, {"User-Agent": "hex-aram-assistant", **(headers or {})}, method=method)
+        req = urllib.request.Request(url, data, {"User-Agent": USER_AGENT, **(headers or {})}, method=method)
         try:
             return urllib.request.urlopen(req, timeout=timeout)
         except urllib.error.HTTPError as exc:

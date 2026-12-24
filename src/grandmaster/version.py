@@ -1,4 +1,4 @@
-"""程序版本号，发布时 CI 会写进 grandmaster/_build.py。
+"""程序的名字和版本号。版本号发布时 CI 会写进 grandmaster/_build.py。
 
 正式版是 主.次.数据期数，例如 0.21.30；试用版在后面加上第几次运行，例如 0.22.30-trial.131，比已经发布的都新、比下一个正式版旧。
 怎么算出来的见 ``packaging/release_plan.py``。
@@ -10,6 +10,7 @@ import sys
 
 TRIAL_MARK = "-trial."
 FROM_SOURCE = "源码"
+USER_AGENT = "Grandmaster"  # 下载数据和更新时报的名字，不带别的信息
 
 
 def built_at() -> float:

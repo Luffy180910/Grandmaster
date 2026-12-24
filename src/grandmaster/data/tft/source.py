@@ -24,6 +24,7 @@ from typing import Protocol
 from grandmaster.data.tft.game_names import NAMES_FILE, NAMES_URL, pick_names, with_aliases
 from grandmaster.data.tft.model import Catalog
 from grandmaster.data.tft.tencent import CATALOG_FILES, FormatError, parse_catalog, parse_file
+from grandmaster.version import USER_AGENT
 
 CATALOG_URL = "https://game.gtimg.cn/images/lol/act/img/tft/js/{name}.js"
 DEFAULT_TIMEOUT = (5.0, 20.0)  # (连接, 读取)
@@ -57,7 +58,7 @@ class TftSource:
             import requests
 
             session = requests.Session()
-            session.headers["User-Agent"] = "hex-aram-assistant"
+            session.headers["User-Agent"] = USER_AGENT
         self.session = session
         self.timeout = timeout
 

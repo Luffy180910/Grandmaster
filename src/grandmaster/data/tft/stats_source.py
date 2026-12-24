@@ -13,6 +13,7 @@ from pathlib import Path
 
 from grandmaster.data.tft.model import Catalog
 from grandmaster.data.tft.stats import RANKS, StatsFormatError, TftStats, parse_tftstats, patch_key, tftstats_combo
+from grandmaster.version import USER_AGENT
 
 BASE_URL = "https://stats.tftsimulator.app/data/"
 DEFAULT_TIMEOUT = (5.0, 20.0)
@@ -30,7 +31,7 @@ class StatsSource:
             import requests
 
             session = requests.Session()
-            session.headers["User-Agent"] = "hex-aram-assistant"
+            session.headers["User-Agent"] = USER_AGENT
         self.session, self.timeout = session, timeout
 
     def sync(self, catalog: Catalog, have: ByRank | None = None) -> ByRank:
