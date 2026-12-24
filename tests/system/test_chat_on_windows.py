@@ -1,8 +1,10 @@
 """快捷发话在 Windows 上真的按一遍：假的游戏窗口、真的键盘接口。
 
-这里的「玩家按键」也是模拟出来的，和真键盘走的是同一条路：先经过系统的热键登记，没被占用的才到窗口。
+假的游戏和国服的一样，不让别的程序登记的热键生效（见 test_keys_on_windows.py）。
 """
 
+import json
+import os
 import subprocess
 import sys
 import threading
@@ -21,13 +23,14 @@ from hexaram.services.game_watcher import GameWatcher  # noqa: E402
 from hexaram.services.models import ClientSnapshot  # noqa: E402
 from hexaram.services.workers import Workers  # noqa: E402
 from hexaram.system import typist  # noqa: E402
-from hexaram.system.windows import GAME_WINDOW_CLASS  # noqa: E402
 from hexaram.system.elevation import is_admin  # noqa: E402
+from hexaram.system.windows import GAME_WINDOW_CLASS  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
-from tests.system.game_window import FakeGame, only_one_at_a_time  # noqa: E402
+from tests.system.game_window import FakeGame, Hand, only_one_at_a_time  # noqa: E402
 from tests.system.windows_rights import plain_user  # noqa: E402
 
-TILDE, SCAN = 0xC0, 0x29
+HERE = Path(__file__).parent
+F6, SCAN = 0x75, 0x40
 
 
 @pytest.fixture()
@@ -40,22 +43,9 @@ def game():
 
 @pytest.fixture()
 def player():
-    """玩家的手：按下、松开。结束时把按着的都松开。"""
-    keyboard, held = typist.Keyboard(), set()
-
-    class Hand:
-        def press(self, vk: int, scan: int = 0) -> None:
-            held.add((vk, scan))
-            assert keyboard.send([(vk, scan, 0)])
-
-        def release(self, vk: int, scan: int = 0) -> None:
-            held.discard((vk, scan))
-            keyboard.send([(vk, scan, typist.KEYUP)])
-
     hand = Hand()
     yield hand
-    for vk, scan in list(held):
-        hand.release(vk, scan)
+    hand.let_go()
 
 
 @pytest.fixture()
@@ -77,7 +67,7 @@ def chat(qapp, game):
         return game.pump(seconds, check)
 
     service.until = until
-    assert until(lambda: service._keys._armed), "没能占用 ~"
+    until(lambda: False, 0.4)  # 等它看到游戏窗口、看到键是松开的
     yield service
     service.stop()
     workers.shutdown()
@@ -93,35 +83,47 @@ def test_typing_into_a_window(game):
     assert result == [""] and game.box is None
 
 
-def test_hold_pick_release(game, player, chat):
-    player.press(TILDE, SCAN)
-    assert chat.until(lambda: chat.where == "game")
+def test_hold_choose_release(game, player, chat):
+    player.press(F6, SCAN)
+    assert chat.until(lambda: chat.where == "game"), (game, chat.last)
     for _ in range(5):  # 一直按着，键盘会不停重复
-        player.press(TILDE, SCAN)
-        game.pump(0.03)
-    player.press(0x32, 0x03)
-    for _ in range(5):
-        player.press(0x32, 0x03)
-        game.pump(0.03)
-    assert chat.until(lambda: game.said == [CHAT_LINES[1]]), (game, chat.where, chat.note, chat._sending)
-    player.release(TILDE, SCAN)  # 先松开 ~，数字还按着
-    assert chat.until(lambda: chat.where == "")
-    for _ in range(5):
-        player.press(0x32, 0x03)
-        game.pump(0.05)
-    player.release(0x32, 0x03)
-    assert game.said == [CHAT_LINES[1]]  # 按住不放也只发一句
-    assert not {TILDE, 0x32} & set(game.keys), game.keys  # 按过的键一个都没漏进游戏
-    assert chat.until(lambda: not chat._keys._digits)
-    player.press(0x32, 0x03)  # 收起以后，2 照常归游戏
-    assert game.pump(1.0, lambda: 0x32 in game.keys)
+        player.press(F6, SCAN)
+        chat.until(lambda: False, 0.03)
+    chat.point(1)
+    assert game.said == []  # 没松开就不发
+    player.release(F6, SCAN)
+    assert chat.until(lambda: game.said == [CHAT_LINES[1]]), (game, chat.last)
+    assert chat.until(lambda: not chat._sending) and chat.where == "" and "打进去了" in chat.last
+    assert set(game.keys) <= {F6, typist.VK_RETURN}, game.keys  # 除了按住的那个键和打字用的回车，没有别的键进游戏
+    player.press(F6, SCAN)
+    assert chat.until(lambda: chat.where == "game")
+    player.release(F6, SCAN)  # 没挑哪一句
+    chat.until(lambda: False, 0.5)
+    assert game.said == [CHAT_LINES[1]] and chat.where == ""
 
 
-def test_keys_go_back_when_it_is_not_needed(game, player, chat):
+def test_nothing_happens_when_it_is_not_needed(game, player, chat):
     chat.game.apply(ClientSnapshot(lcu_connected=True, phase="EndOfGame"))
-    assert chat.until(lambda: not chat._keys._armed)
-    player.press(TILDE, SCAN)
-    assert game.pump(1.0, lambda: TILDE in game.keys) and chat.where == ""
+    chat.until(lambda: False, 0.3)
+    player.press(F6, SCAN)
+    assert chat.until(lambda: F6 in game.keys) and not chat.until(lambda: chat.where, 0.4)
+
+
+def test_the_whole_thing_with_real_windows(game):
+    """连界面一起走一遍，单独开一个进程：测试用的是无窗口模式，这里要真的窗口、真的鼠标。"""
+    game.__exit__()  # 那边会自己开一个假游戏
+    try:
+        done = subprocess.run([sys.executable, str(HERE / "real_chat.py")], capture_output=True, text=True, timeout=60,
+                              encoding="utf-8", env={**os.environ, "QT_QPA_PLATFORM": "windows", "PYTHONIOENCODING": "utf-8"})
+    finally:
+        game.__enter__()
+    lines = done.stdout.strip().splitlines()
+    assert done.returncode == 0 and lines, done.stdout + done.stderr
+    got = json.loads(lines[-1])
+    assert got["opened"] and got["game_still_in_front"], got
+    assert got["starts_on"] == -1 and got["pointed"] == [0, 4, 2], got
+    assert got["said"] == [CHAT_LINES[2]], got
+    assert not got["visible_after"], got
 
 
 PLAIN = r'''
@@ -129,16 +131,17 @@ import sys, time
 
 sys.path.insert(0, sys.argv[1])
 from hexaram.system import typist
-from hexaram.system.chat_keys import HOLD, Win32Keys
+from hexaram.system.hotkey import Keys
 
-keys = Win32Keys()
+keys = Keys()
 def say(*words):
     print(*words, flush=True)
-say("registered", keys.register(HOLD, 0xC0))
-end, got = time.time() + 5, []
-while time.time() < end and not got:
-    got = keys.wait(0.05)
-say("pressed", got)
+say("ready")
+end, seen = time.time() + 4, False
+while time.time() < end and not seen:
+    seen = keys.is_down(0x75)
+    time.sleep(0.01)
+say("pressed", seen)
 say("front", keys.front_class())
 say("sent", typist.Keyboard().send([(0x41, 0x1E, 0), (0x41, 0x1E, 2)]))
 say("done")
@@ -146,30 +149,30 @@ say("done")
 
 
 def test_a_plain_program_and_an_admin_window(game, player, tmp_path):
-    """普通身份的程序遇上管理员身份的窗口：登记热键不报错，但按了收不到，打的字也被悄悄丢掉。
+    """普通身份的程序遇上管理员身份的窗口：问按键一直是「没按」，打的字也被悄悄丢掉。
 
     国服的游戏就是管理员身份的，所以设置里要写明：助手也要用管理员身份打开。
     """
     if not is_admin():
         pytest.skip("测试本身要用管理员身份运行，才分得出两种身份")
-    script, lines, here = tmp_path / "plain.py", [], Path(__file__).parent
+    script, lines = tmp_path / "plain.py", []
     script.write_text(PLAIN, encoding="utf-8")
-    program = subprocess.Popen([sys.executable, str(here / "windows_rights.py"), str(script), str(here.parents[1] / "src")],
+    program = subprocess.Popen([sys.executable, str(HERE / "windows_rights.py"), str(script), str(HERE.parents[1] / "src")],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                creationflags=subprocess.CREATE_NO_WINDOW)
     threading.Thread(target=lambda: lines.extend(iter(program.stdout.readline, "")), daemon=True).start()
     try:
-        assert game.pump(30.0, lambda: any(x.startswith("registered") for x in lines)), lines
+        assert game.pump(30.0, lambda: "ready\n" in lines), lines
         assert game.come_to_front()
         game.keys.clear()
-        player.press(TILDE, SCAN)
+        player.press(F6, SCAN)
         assert game.pump(20.0, lambda: "done\n" in lines), lines
         game.pump(0.3)
     finally:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(program.pid)], capture_output=True)
     report = dict(x.strip().partition(" ")[::2] for x in lines)
-    assert report["registered"] == "True" and report["front"] == GAME_WINDOW_CLASS, report
-    assert report["pressed"] == "[]" and game.keys == [TILDE], (report, game)  # 按的键直接进了游戏，程序打的 A 没有进去
+    assert report["front"] == GAME_WINDOW_CLASS and report["pressed"] == "False", report
+    assert game.keys == [F6], (report, game)  # 按的键游戏收到了，程序打的 A 没有进去
 
 
 def test_a_plain_second_copy_finds_the_admin_one(qapp):

@@ -16,6 +16,9 @@ class FakeKeys:
         self.asked.add(vk)
         return vk in self.down
 
+    def at(self, scan: int) -> int:
+        return {0x29: 0xC0}.get(scan, 0)
+
     def press(self, *codes: int) -> None:
         self.down |= set(codes)
 

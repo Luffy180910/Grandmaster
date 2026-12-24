@@ -41,7 +41,7 @@ def parse_hotkey(spec: str) -> tuple[frozenset[str], int]:
 
 
 class Keys:
-    """用到的两个系统函数，测试里换成假的。"""
+    """用到的几个系统函数，测试里换成假的。"""
 
     def __init__(self) -> None:
         import ctypes
@@ -61,6 +61,10 @@ class Keys:
 
     def is_down(self, vk: int) -> bool:
         return bool(self._user32.GetAsyncKeyState(vk) & 0x8000)
+
+    def at(self, scan: int) -> int:
+        """键盘上这个位置是哪个虚拟键；找不到时是 0。"""
+        return self._user32.MapVirtualKeyW(scan, 1)
 
 
 class KeyWatch:

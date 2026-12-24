@@ -1,4 +1,4 @@
-"""设置页「通用」里的「快捷发话」一组：开关、按哪个键、短语、管理员身份。"""
+"""设置页「通用」里的「快捷发话」一组：开关、管理员身份、按哪个键、短语、最近一次用得怎么样。"""
 
 from __future__ import annotations
 
@@ -11,18 +11,18 @@ from hexaram.services.quick_chat import MAX_CHARS, MAX_LINES
 from hexaram.system.elevation import is_admin
 from hexaram.ui.widgets.basic import label
 
-KEYS = {"~": "~（数字 1 左边那个）", "f6": "F6", "f7": "F7"}
+KEYS = {"f6": "F6", "f7": "F7", "f8": "F8", "mouse4": "鼠标侧键（后退）", "mouse5": "鼠标侧键（前进）", "~": "~（数字 1 左边那个）"}
 RISK = (
     "对局里是程序替你按键盘打字，腾讯和 Riot 都没有说过允许。没查到有人因为这个被封，但开了会多一份账号风险。"
-    "按一下只发一句，两句之间至少隔两秒，不会自己发。<br>"
+    "松开一次只发一句，两句之间至少隔两秒，不会自己发。<br>"
     "先在自定义房间里试一次：游戏要用无边框或窗口模式，聊天框要先关着。短语别写骂人的话，国服有屏蔽词，会被拦下来甚至禁言。<br>"
-    "「~」在游戏里默认是「仅攻击英雄」，开着这个功能时按它就只管看短语。要用原来的功能，这里换一个键。"
+    "按住的键游戏也收得到，所以要挑游戏里没用到的。F6 到 F8 和鼠标侧键默认都没用到；「~」默认是「仅攻击英雄」，会一起触发。"
 )
-TAKEN = "这个键被别的程序占用了。换一个，或者关掉那个程序：WeGame 的一键喊话用的也是「~」"
-HINT = f"一行一句，从上到下是数字 1 到 {MAX_LINES}，每句最多 {MAX_CHARS} 个字"
-TOO_MANY = f"只能用前 {MAX_LINES} 句，后面的按不到"
+HINT = f"一行一句，最多 {MAX_LINES} 句，每句最多 {MAX_CHARS} 个字"
+TOO_MANY = f"只能用前 {MAX_LINES} 句，后面的不会列出来"
 IS_ADMIN = "正在用管理员身份运行"
-NOT_ADMIN = "国服的游戏是用管理员身份运行的，助手也要用管理员身份打开，不然在游戏里按了没有反应"
+NOT_ADMIN = "现在用不了：国服的游戏是用管理员身份运行的，助手也要用管理员身份打开，不然在游戏里按了没有反应"
+NEVER = "这次打开助手以后，还没有收到过按键"
 SAVE_MS = 400  # 停下来不打字这么久就保存
 
 
@@ -34,14 +34,14 @@ class ChatSettings(QObject):
         self.page, self.s, self.chat = page, page.s, page.c.chat
         self.form = page._section("快捷发话")
         self.fields: list = []  # 打开以后才显示的几行
-        self.toggle = page._toggle("按住一个键看短语，再按数字，替你打字发给队友", "quick_chat", self._switched)
+        self.toggle = page._toggle("按住一个键看短语，鼠标移到一句上再松开，替你打字发给队友", "quick_chat", self._switched)
         page._row(self.form, "快捷发话", self.toggle)
-        self.key = page._choice(KEYS, "chat_key", lambda: self.chat.set_key(self.s.chat_key))
-        self.taken = label(TAKEN, "muted", wrap=True)
-        self.admin = label("", "muted", wrap=True)
+        self.admin = label("", wrap=True)
         self.always = page._toggle("以后打开时都用管理员身份，Windows 每次会问一下", "run_as_admin", self.refresh)
-        for name, field in (("按住的键", self.key), ("", self.taken), ("短语", self._phrases()), ("权限", self.admin),
-                            ("", self._reopen()), ("", self.always)):
+        self.key = page._choice(KEYS, "chat_key", lambda: self.chat.set_key(self.s.chat_key))
+        self.last = label("", "muted", wrap=True)
+        for name, field in (("权限", self.admin), ("", self._reopen()), ("", self.always), ("按住的键", self.key),
+                            ("短语", self._phrases()), ("最近一次", self.last)):
             page._row(self.form, name, field)
             self.fields.append(field)
         page._text(self.form, RISK)
@@ -93,9 +93,9 @@ class ChatSettings(QObject):
         on, admin = self.s.quick_chat, is_admin()
         for field in self.fields:
             self.form.setRowVisible(field, on)
-        self.form.setRowVisible(self.taken, on and self.chat.key_taken)
         rights = on or self.s.run_as_admin
         self.form.setRowVisible(self.admin, rights)
         self.form.setRowVisible(self.admin_row, rights and not admin)
         self.form.setRowVisible(self.always, rights)
         self.admin.setText(IS_ADMIN if admin else NOT_ADMIN)
+        self.last.setText(self.chat.last or NEVER)

@@ -1,8 +1,8 @@
 """替玩家把一句话打进游戏的聊天框，按回车发出去。
 
-整个程序里只有这个文件会模拟按键，而且只在玩家自己按了快捷发话的数字键以后才用（AGENTS.md 第 3 节第 1 条）。
+整个程序里只有这个文件会模拟按键，而且只在玩家自己挑好一句、松开快捷发话的键以后才用（AGENTS.md 第 3 节第 1 条）。
 游戏的聊天框不能粘贴，只能把字送进去：按回车打开聊天框，送整句话，再按回车发出去。中间停的时间是固定的，
-只为了让游戏来得及反应；不加随机停顿之类装成真人的做法。
+只为了让游戏来得及反应；不加随机停顿之类装成真人的做法。停多久照 github.com/sunerpy/winer 在国服真机上试通的来。
 """
 
 from __future__ import annotations
@@ -15,11 +15,12 @@ VK_RETURN, SCAN_RETURN = 0x0D, 0x1C
 KEYUP, UNICODE = 0x0002, 0x0004  # KEYEVENTF_*
 MODIFIERS = (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift、Ctrl、Alt、两个 Win
 PRESS_S = 0.03  # 回车按下多久，至少要跨过游戏的一帧
-OPEN_S = 0.06  # 等聊天框打开、等字都进去
+OPEN_S = 0.15  # 等聊天框打开
+TAKE_S = 0.08  # 等字都进去
 LET_GO_S = 0.6  # 等玩家松开 Shift 这些键，最多等这么久
 
 NOT_IN_FRONT = "游戏不在最前面，没有发"
-HELD = "先松开 Shift、Ctrl、Alt，再按数字"
+HELD = "先松开 Shift、Ctrl、Alt 再发"
 BLOCKED = "Windows 没让打字，没有发出去"
 NOT_WINDOWS = "只能在 Windows 上用"
 
@@ -83,7 +84,7 @@ def type_line(text: str, in_front: Callable[[], bool], keyboard: Keyboard | None
     """把一句话打进聊天框发出去。返回空字符串表示都按完了，否则是没发的原因。
 
     聊天框原来要是关着的。每一步之前都看一眼游戏还在不在最前面，切走了就停下，免得打到别的窗口里。
-    游戏用管理员身份运行、而本程序不是的时候，Windows 会把按键悄悄丢掉，这里看不出来；不过那时热键也收不到，走不到这里。
+    游戏用管理员身份运行、而本程序不是的时候，Windows 会把按键悄悄丢掉，这里看不出来；不过那时也看不到玩家按键，走不到这里。
     """
     if keyboard is None:
         if sys.platform != "win32":
@@ -95,7 +96,7 @@ def type_line(text: str, in_front: Callable[[], bool], keyboard: Keyboard | None
             return HELD
         keyboard.sleep(PRESS_S)
         waited += PRESS_S
-    for events, pause in (([enter(False)], PRESS_S), ([enter(True)], OPEN_S), (spell(text), OPEN_S),
+    for events, pause in (([enter(False)], PRESS_S), ([enter(True)], OPEN_S), (spell(text), TAKE_S),
                           ([enter(False)], PRESS_S), ([enter(True)], 0.0)):
         if events != [enter(True)] and not in_front():  # 按下去的回车一定要松开
             return NOT_IN_FRONT

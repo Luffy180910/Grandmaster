@@ -221,6 +221,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     show_latest_version()  # 要在引入界面之前
 
+    from PySide6.QtCore import QRect
     from PySide6.QtGui import QColor, QImage, QPainter
     from PySide6.QtWidgets import QApplication
 
@@ -232,7 +233,7 @@ def main() -> int:
     from hexaram.geometry import Box, Rect
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
-    from hexaram.services.quick_chat import TOO_FAST
+    from hexaram.services.quick_chat import NOT_ADMIN
     from hexaram.system.windows import WindowInfo
     from hexaram.ui import window as mw
     from hexaram.ui.icons import IconCache
@@ -390,12 +391,13 @@ def main() -> int:
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
-            hud.chat.set_content(c.chat.lines, "")
+            hud.chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
+            hud.chat.phrases.mark(2)
             for name, panel in (("hud-champ", hud.champ), ("hud-build", hud.build), ("hud-build-start", hud.build),
                                 ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
                                 ("hud-loading-narrow", hud.loading[1]), ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
                 if name == "hud-chat-note":
-                    hud.chat.set_content(["长" * 40, *c.chat.lines[:3]], TOO_FAST)
+                    hud.chat.show_note(NOT_ADMIN, QRect(0, 0, 1600, 900), None)
                 if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子
                     panel.WIDTH = 200 if name.endswith("narrow") else 300
                     panel.setFixedWidth(panel.WIDTH)
