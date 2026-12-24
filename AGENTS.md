@@ -17,7 +17,7 @@
 |---|---|---|
 | `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
 | `ui/` | `window` 拼装；`modes` 两个模式各有哪些页面；`pages/` 一页一个文件，`widgets/` 自绘控件，两处都按模式分成 `aram/`（大乱斗）和 `tft/`（云顶），共用的放在外层；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
-| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`my_record` 什么时候读自己的海斗战绩；`players` 查这一局的队友和对手；`post_game` 赛后小结；`quick_chat` 快捷发话；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
+| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`my_record` 什么时候读自己的海斗战绩；`players` 查这一局的队友和对手；`post_game` 赛后小结；`quick_chat` 快捷发话；`bench_test` 替补席测试（只在试用版里）；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
 | `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`players` 队友和对手最近打得怎么样、`post_game` 打完谁 C 谁坑、`usual` 平时大家打成什么样（量出来的数）、`tft` 云顶阵容排行、弈子带装、装备强度、`tft_augments` 云顶海克斯按给什么分组 | 纯 Python |
 | `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图；`tft`、`tft_hud` 云顶选海克斯的界面和自己的数字 | `matcher` 保持纯 Python |
 | `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只读 GET**，只有两个例外：`LcuClient.accept_ready_check` 和 `LcuClient.say_in_champ_select`（第 3 节第 1 条） |
@@ -30,13 +30,14 @@
 
 ## 3. 不能碰的线
 
-1. **只读，只有两个例外：自动接受对局、快捷发话**：其余只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不装键盘钩子、不模拟鼠标、不自动选人或选海克斯。模拟键盘只有快捷发话打字这一处。
+1. **只读，只有两个例外：自动接受对局、快捷发话**（试用版里多一个替补席测试）：其余只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不装键盘钩子、不模拟鼠标、不自动选人或选海克斯。模拟键盘只有快捷发话打字这一处。
    - 自动接受（`services/game_watcher.py`，设置 `auto_accept`）是作者 2026-12 同意加的，国服真机上用过，有效。规则上是灰色的（见 README「合规说明」），所以这几条不要改：默认关闭，升级也不能替人打开；自己点过接受或拒绝的以自己点的为准；开关旁边写明账号风险。
    - 找到对局就直接接受，没有倒数和取消：v0.19 有过一个倒数小窗，作者用过以后觉得挡画面，2026-12-24 要求去掉，不要再加回来。
    - 不要加随机延迟之类装成真人的做法，也不要在它前后接自动排队、自动选人：连起来就是挂机。
    - 快捷发话（`services/quick_chat.py`，设置 `quick_chat`）是作者 2026-12-24 同意加的：对局里替玩家把短语打进聊天框，选人时交给客户端发。没查到有人因此被封，官方也没说过允许，所以这几条不要改：默认关闭，升级也不能替人打开；玩家自己挑好一句、松开键才发，松开一次只发一句，两句之间至少隔 2 秒；不做连发、定时发、按局势自动发；不加随机停顿之类装成真人的做法；短语里不带队友和对手的战绩；设置里写明账号风险。
    - 会模拟按键的只有 `system/typist.py`，只有 `services/quick_chat.py` 能用它。听按键只问那一个键现在按着没有，只在英雄联盟的窗口在最前面、正在选人或者对局中的时候问；别的键不问、不记。不要打开游戏的进程，也不要往游戏窗口发消息。
-   - 发给客户端的只有两个请求：`/lol-matchmaking/v1/ready-check/accept` 和选人聊天的 `/lol-chat/v1/conversations/<选人的那个>/messages`。这几条 `tests/test_architecture.py` 都会检查。要加别的写操作，先问作者。
+   - 替补席测试（`services/bench_test.py`、`ui/pages/aram/bench_test.py`）是作者 2026-12-24 要的：不等三秒冷却，直接换替补席上的英雄，看服务器认不认。**只在自定义房间里能用**，匹配到的对局里那三秒是留给队友的，不能跳过，所以 `LcuClient.swap_in_custom_room` 每次发之前都重新问客户端，明说是自定义房间才发；不要加开关，也不要放宽。玩家点一下发一次，不自己挑、不接着重试。**`feat/bench-test` 分支只合并到 `trial`，不要合并到 `main`**；`version.for_testing` 再挡一道，正式版里没有这一页，也不会发。作者试完就从 `trial` 里去掉。
+   - 发给客户端的只有这几个请求：`/lol-matchmaking/v1/ready-check/accept`、选人聊天的 `/lol-chat/v1/conversations/<选人的那个>/messages`，和替补席测试的 `/lol-champ-select/v1/session/bench/swap/<英雄>`。这几条 `tests/test_architecture.py` 都会检查。要加别的写操作，先问作者。
 2. **只查这一局里的人，查完就忘**：队友和对手的战绩（`services/players.py`，设置 `lookup_players`）是作者 2026-12-24 同意加的，默认关闭。只在海克斯大乱斗里查正在打的这一局的人，一个人查一次；离开这一局就从内存里清掉，不写文件、不进日志、不上传、不发到聊天里。
    - 名字被游戏藏起来的（`nameVisibilityType` 是 `HIDDEN`）、设成不公开战绩的（`privacy` 是 `PRIVATE`）不查。选人接口里另有一个打乱过的编号 `obfuscatedPuuid`，别的工具会拿它还原出是谁，我们不做：Riot 明确禁止识别被游戏藏起来的玩家。
    - 查来的这些战绩不拿来打分、排高低，也不写「坑」「躺」这类话：只数局数、胜场和杀人数。

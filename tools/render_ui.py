@@ -140,6 +140,25 @@ def made_up_battle(ds):
         for name, ally, kda, *numbers, items in rows))
 
 
+def made_up_swaps(bench, ds) -> None:
+    """编一次替补席测试：替补席上有几个英雄，点过几次，各种结果都有。"""
+    from hexaram.game.lcu import ChampSelectState, SwapReply
+    from hexaram.services.bench_test import Try
+
+    longest = max(ds.champions.values(), key=lambda c: len(c.name)).id  # 名字最长的也要放得下
+    a, b, c = (ds.champion_by_name(name).id for name in ("墨菲特", "亚索", "金克丝"))
+    now = time.monotonic()
+    bench.custom, bench.session = True, ChampSelectState(0, c, (), (a, longest, b), True, 0, "FINALIZATION")
+    bench._since = {a: now - 1.2, longest: now - 0.3, b: now - 60}
+    bench.tries = [
+        Try(b, "20:05:31", 0.0, now),
+        Try(c, "20:05:26", 0.0, now, SwapReply(True, 204), 38, 61, True),
+        Try(c, "20:05:22", 1.8, now, SwapReply(True, 204), 41, None, True),
+        Try(longest, "20:05:20", 2.6, now, SwapReply(True, 500, "Champion is on cooldown and cannot be swapped from the bench right now"), 35, None, True),
+        Try(a, "20:05:18", 2.9, now, SwapReply(False), 12, None, True),
+        Try(a, "20:05:16", 3.0, now, SwapReply(False, message="ConnectionError"), 1502, None, True)]
+
+
 def made_up_games(ds, n: int = 96) -> list:
     """编一份自己的战绩：常玩十几个英雄，每局四个海克斯，胜负随便给。"""
     import random
@@ -383,6 +402,13 @@ def main() -> int:
         c.record.store.games = made_up_games(ds)
         c.record.changed.emit()
         shot("5-record", mw.RECORD)
+        shot("5-bench-waiting", mw.BENCH_TEST)
+        made_up_swaps(c.bench, ds)
+        c.bench.changed.emit()
+        shot("5-bench", mw.BENCH_TEST)
+        c.bench.custom, c.bench.tries = False, []
+        c.bench.changed.emit()
+        shot("5-bench-matched", mw.BENCH_TEST)
         w.settings_page.quick_chat.toggle.setChecked(True)
         w.settings_page.show_group("common")
         shot("6-settings-chat", mw.SETTINGS)

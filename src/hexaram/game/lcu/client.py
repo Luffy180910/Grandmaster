@@ -1,23 +1,35 @@
-"""LCU REST 客户端。除了接受对局和在选人时发一句话，全部只读。
+"""LCU REST 客户端。除了接受对局、在选人时发一句话和试用版的替补席测试，全部只读。
 
 用 GET 请求读取游戏阶段、队列、选人会话和战绩，不自动换人、不自动选海克斯，符合「给建议、由玩家自己决定」的原则。
 会往客户端发东西的只有 :meth:`LcuClient.accept_ready_check` 和 :meth:`LcuClient.say_in_champ_select`，
-都要玩家自己打开对应的开关才会用到（规矩写在 AGENTS.md 第 3 节）。
+都要玩家自己打开对应的开关才会用到；试用版里还有 :meth:`LcuClient.swap_in_custom_room`，只在自定义房间里发
+（规矩写在 AGENTS.md 第 3 节）。
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
-from hexaram.game.lcu.champ_select import ChampSelectState, parse_session
+from hexaram.game.lcu.champ_select import ChampSelectState, is_custom_room, parse_session
 from hexaram.game.lcu.credentials import LcuCredentials
 from hexaram.game.lcu.seats import Seat, both_teams, teammates
 
 READY_CHECK = "/lol-matchmaking/v1/ready-check"
 CHAMP_SELECT = "/lol-champ-select/v1/session"
 CONVERSATIONS = "/lol-chat/v1/conversations"
+GAMEFLOW = "/lol-gameflow/v1/session"
+
+
+@dataclass(frozen=True)
+class SwapReply:
+    """发了一次换人以后客户端怎么说。回应成功不等于换到了，要再看选人会话。"""
+
+    sent: bool  # 不是自定义房间时没有发
+    status: int = 0
+    message: str = ""  # 不让换的时候客户端给的原因
 
 
 class LcuClient:
@@ -103,6 +115,27 @@ class LcuClient:
         resp = self.session.post(f"{self.creds.base_url}{CONVERSATIONS}/{quote(str(room), safe='@')}/messages",
                                  json={"type": "chat", "body": text}, timeout=self.timeout)
         return resp.status_code < 300
+
+    # ------------------------------------------------------------------ 替补席测试：只在试用版里，只在自定义房间里能用
+    def in_custom_room(self) -> bool:
+        return is_custom_room(self.get(GAMEFLOW))
+
+    def swap_in_custom_room(self, champion_id: int) -> SwapReply:
+        """换成替补席上的一个英雄，不等客户端界面上的冷却。
+
+        每次发之前都重新问一遍客户端是不是自定义房间，说是才发。匹配到的对局里，那几秒是留给队友的，不能跳过，
+        所以这一步写在这里，不做成开关，也不给参数。
+        """
+        if not self.in_custom_room():
+            return SwapReply(False)
+        resp = self.session.post(f"{self.creds.base_url}{CHAMP_SELECT}/bench/swap/{int(champion_id)}", timeout=self.timeout)
+        if resp.status_code < 300:
+            return SwapReply(True, resp.status_code)
+        try:
+            message = str(resp.json().get("message") or "")
+        except (ValueError, AttributeError):
+            message = ""
+        return SwapReply(True, resp.status_code, message[:80])
 
     def owned_champion_ids(self) -> set[int] | None:
         data = self.get("/lol-champions/v1/owned-champions-minimal")
