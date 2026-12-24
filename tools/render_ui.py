@@ -143,6 +143,43 @@ def made_up_players(ds) -> tuple[tuple, dict]:
     return tuple(seats), found
 
 
+def made_up_tft(catalog, folder: Path, n: int = 6):
+    """编几局自己的云顶对局：名次、阵容、选过的海克斯，和每个回合的金币、等级、血量。"""
+    import random
+
+    from hexaram.data.tft.journal import Game, Journal, Offer, Piece, Round, Track
+
+    dice = random.Random(3)
+    units = sorted((u for u in catalog.units.values() if 1 <= u.cost <= 5), key=lambda u: u.id)
+    items = sorted(i for i, item in catalog.items.items() if item.icon)
+    longest = sorted(catalog.augments, key=lambda a: -len(catalog.augments[a].name))  # 名字最长的也要放得下
+    journal = Journal(folder / "tft-journal.json")
+    now = 1_766_000_000.0
+    for k in range(n):
+        start, place = now - (k + 1) * 3000, 1 + k * 3 % 8
+        pieces = tuple(Piece(u.id, dice.choice((1, 2, 2, 3)), tuple(dice.sample(items, dice.choice((0, 0, 1, 3)))))
+                       for u in dice.sample(units, 9))
+        journal.games.append(Game(f"编的{k}", start, start + 2200, 1100, catalog.set_no or 0, place, 9, pieces))
+        for i, stage in enumerate(("2-1", "3-2", "4-2")):
+            names = [*longest[i * 2:i * 2 + 2], dice.choice(longest)] if k == 0 else dice.sample(longest, 3)
+            journal.offers.append(Offer(start + 300 * (i + 1), start + 300 * i + 330, catalog.set_no or 0, stage, tuple(names), (), names[i], i == 0))
+        if k == n - 1:
+            continue  # 有一局是没记每个回合的
+        rounds, gold, hp = [], 0, 100
+        stages = [(1, b) for b in range(2, 5)] + [(a, b) for a in range(2, 8) for b in range(1, 8)]
+        for i, (a, b) in enumerate(stages[:44 - place * 2]):
+            gold += 5 + min(5, gold // 10) + dice.choice((0, 1, 3))
+            level = min(9, 3 + (i + 4) // 5)
+            spent = gold - dice.randint(0, 12) if (a, b) in ((3, 2), (4, 1), (4, 5)) or a > 4 else dice.choice((0, 0, 4, 8))
+            hp -= dice.choice((0, 0, 3, 8)) + (a - 1) if a > 1 and dice.random() < 0.55 else 0
+            hp = 0 if place > 1 and i == 43 - place * 2 else max(4, hp)  # 只有第一名最后还有血
+            left = max(0, gold - spent)
+            rounds.append(Round(f"{a}-{b}", left, gold, level, hp) if dice.random() > 0.05 else Round(f"{a}-{b}"))
+            gold = left
+        journal.tracks.append(Track(start + 60, start + 2100, tuple(rounds)))
+    return journal
+
+
 def overlay_shot(overlay, layout, window, path: Path) -> None:
     """游戏内的提示叠在几张空白卡片上，看位置合不合适。"""
     from PySide6.QtGui import QColor, QImage, QPainter
@@ -188,6 +225,7 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication
 
     from hexaram.config import Settings
+    from hexaram.data.tft.journal import Journal
     from hexaram.engine import build_advice
     from hexaram.game.lcu import ChampSelectState
     from hexaram.game.live import LiveState
@@ -340,6 +378,12 @@ def main() -> int:
             shot("9-tft-augments", mw.TFT_AUGMENTS)
             w.tft_augments.search.setText("金币")
             shot("9-tft-augments-search", mw.TFT_AUGMENTS)
+            c.journal.journal = Journal(tmp / "没有的.json")
+            c.journal.changed.emit()
+            shot("9-tft-games-empty", mw.TFT_GAMES)
+            c.journal.journal = made_up_tft(c.tft.catalog, tmp)
+            c.journal.changed.emit()
+            shot("9-tft-games", mw.TFT_GAMES)
             w.set_game_mode("aram")
 
         if mode == "light":  # 游戏内的提示始终是深色，只出一份；在浅色外观下出，字的颜色跟错了看得出来

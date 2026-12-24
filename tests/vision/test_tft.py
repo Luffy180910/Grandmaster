@@ -19,7 +19,7 @@ def screen(window: Rect, names=("部分飞升", "盲盒 I", "认知税"), shade=
     d = ImageDraw.Draw(img)
 
     def box(x, y, w, h, color):
-        r = tft._place(Rect(0, 0, window.width, window.height), x, y, w, h)
+        r = tft.place(Rect(0, 0, window.width, window.height), x, y, w, h)
         d.rectangle((r.left, r.top, r.right - 1, r.bottom - 1), fill=color)
 
     for i, name in enumerate(names):

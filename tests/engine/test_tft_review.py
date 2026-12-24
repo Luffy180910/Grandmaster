@@ -2,9 +2,9 @@
 
 import pytest
 
-from hexaram.data.tft.journal import Game, Offer, Piece
+from hexaram.data.tft.journal import Game, Offer, Piece, Round, Track
 from hexaram.engine.tft import rate_comps
-from hexaram.engine.tft_review import augment_records, record, reviews
+from hexaram.engine.tft_review import augment_records, level_ups, merge_rounds, record, reviews
 from tests.data.tft import stats_raw
 
 
@@ -31,6 +31,32 @@ def test_offers_go_to_the_game_they_happened_in(tft):
     offers = [offer(3300, "a"), offer(6300, "b"), offer(6900, ""), offer(99999, "c")]
     rows = reviews(games, offers, tft[1], tft[0])
     assert [[o.picked for o in r.offers] for r in rows] == [["b", ""], ["a"]]
+
+
+def test_leaving_early_and_starting_another_game(tft):
+    """第 8 名出局就走，上一局还没打完就开了下一局：后面选的海克斯和回合都是新的那局的。"""
+    first, second = Game("A", 0.0, 2300.0, 1100, 19, 8, 7, ()), Game("B", 1500.0, 3700.0, 1100, 19, 2, 9, ())
+    offers = [offer(200, "a"), offer(1700, "b"), offer(2350, "c")]
+    tracks = [Track(60, 1400, (Round("1-1"),)), Track(1560, 3650, (Round("5-1"),))]
+    b, a = reviews([second, first], offers, tft[1], tft[0], tracks)
+    assert [o.picked for o in a.offers] == ["a"] and [o.picked for o in b.offers] == ["b", "c"]
+    assert [r.stage for r in a.rounds] == ["1-1"] and [r.stage for r in b.rounds] == ["5-1"]
+    assert reviews([first], [offer(99999, "a")], tft[1], tft[0], [Track(9e4, 9.1e4, (Round("1-1"),))])[0].rounds == ()
+
+
+def test_pieces_of_one_game_are_joined():
+    """程序中途重开过：前后两段合起来，同一个回合各记了一半的互相补上。"""
+    early = Track(100, 500, (Round("2-1", 10, 14, 4, 100), Round("2-10", 8, 8), Round("3-1", 30, 41, 6, None)))
+    late = Track(600, 900, (Round("3-1", 12, 25, None, 80), Round("3-2", 20, 20, 6, 80)))
+    assert merge_rounds([late, early]) == (Round("2-1", 10, 14, 4, 100), Round("2-10", 8, 8), Round("3-1", 12, 41, 6, 80),
+                                           Round("3-2", 20, 20, 6, 80))
+    assert merge_rounds([]) == ()
+
+
+def test_level_ups():
+    levels = (4, 4, None, 5, 7, None, 1, 7, 8)
+    assert level_ups([Round(f"2-{i}", level=v) for i, v in enumerate(levels, 1)]) == [(3, 5), (4, 7), (8, 8)]
+    assert level_ups([]) == [] and level_ups([Round("2-1"), Round("2-2", level=5)]) == []
 
 
 def test_closest_comp(tft):
