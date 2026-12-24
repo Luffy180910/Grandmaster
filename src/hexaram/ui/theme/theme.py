@@ -82,8 +82,14 @@ class Theme:
         return pal
 
     def apply(self, app) -> None:
-        """设置 Fusion 风格、调色板、默认字体和样式表。"""
-        app.setStyle("Fusion")
+        """设置 Fusion 风格、调色板、默认字体和样式表。
+
+        换样子时先清空再设：直接换成另一份的话，Qt 会从每个控件往下各刷一遍，套了几层就重复几遍，要慢三倍。
+        """
+        if app.styleSheet():
+            app.setStyleSheet("")
+        else:
+            app.setStyle("Fusion")
         app.setPalette(self.qpalette())
         app.setFont(self.font("cell"))
         app.setStyleSheet(stylesheet(self))
