@@ -1,4 +1,4 @@
-"""云顶的弈子页：按费用排的蜂窝墙，点一个看他的装备、哪些阵容用他、星级和技能。"""
+"""云顶的弈子页：按费用排的头像墙，点一个看他的装备、哪些阵容用他、星级和技能。"""
 
 from __future__ import annotations
 
@@ -11,9 +11,12 @@ from hexaram.engine.tft import ItemRating, rate_builds, rate_items
 from hexaram.ui.context import UiContext
 from hexaram.ui.modes import TFT_COMPS, TFT_ITEMS
 from hexaram.ui.pages.tft.common import CREDIT, RANKED, TftPage
-from hexaram.ui.widgets.basic import Figures, Verdict, clear_layout, label, link_button, rule, search_box
+from hexaram.ui.widgets.basic import (
+    COLUMN_GAP, TEXT_WIDTH, Figures, Verdict, clear_layout, label, link_button, rule, search_box,
+)
+from hexaram.ui.widgets.fade import Fader
 from hexaram.ui.widgets.gear import Gear, GearRow, GearSetRow
-from hexaram.ui.widgets.icons import HexIcon
+from hexaram.ui.widgets.icons import Portrait
 from hexaram.ui.widgets.tft.comps import COMP_COLUMNS, CompRow, comp_info
 from hexaram.ui.widgets.tft.table import ColumnNames, Columns
 from hexaram.ui.widgets.tft.units import UnitWall, WallUnit
@@ -119,9 +122,7 @@ class TftUnitsPage(TftPage):
             self.scroll_to(lambda: 0)
         self.current, self._origin = unit_id, origin
         clear_layout(self.detail)
-        back = link_button(BACK.get(origin, "← 全部弈子"))
-        back.clicked.connect(self._go_back)
-        self.detail.addWidget(back, 0, Qt.AlignLeft)
+        self.detail.addWidget(link_button(BACK.get(origin, "← 全部弈子"), self._go_back), 0, Qt.AlignLeft)
         record = stats.units.get(unit_id) if stats else None
         self.detail.addWidget(self._header(catalog, unit, record))
         if record is None:
@@ -141,8 +142,8 @@ class TftUnitsPage(TftPage):
         lay.setSpacing(14)
         top = QHBoxLayout()
         top.setSpacing(18)
-        icon = HexIcon(self.theme, self.icons, 84)
-        icon.set_icon(u.icon, u.name, f"cost:{u.cost}")
+        icon = Portrait(self.theme, self.icons, 72)
+        icon.set_icon(u.icon, u.name)
         top.addWidget(icon)
         title = Verdict(self.theme, "")
         traits = "、".join(catalog.traits[t].name for t in u.traits if t in catalog.traits)
@@ -152,9 +153,11 @@ class TftUnitsPage(TftPage):
             p = record.place
             main = [(f"{p.avg:.2f}", "平均名次"), (f"{p.top4:.0%}", "前四率"), (f"{p.win:.0%}", "第一率")]
             stars = [(f"{s.avg:.2f}", STARS[k]) for k, s in sorted(record.stars.items()) if k in STARS and s.n >= MIN_STAR_GAMES]
-            top.addWidget(Figures(self.theme, [main, stars]))
+            top.addWidget(Figures(self.theme, main + stars))
         lay.addLayout(top)
-        lay.addWidget(label(f"{u.skill}：{u.skill_text}", "muted", wrap=True))
+        skill = label(f"{u.skill}：{u.skill_text}", "muted", wrap=True)
+        skill.setMaximumWidth(TEXT_WIDTH)
+        lay.addWidget(skill)
         return box
 
     def _pair(self, left: tuple[str, list[QWidget]], right: tuple[str, list[QWidget]]) -> None:
@@ -164,14 +167,14 @@ class TftUnitsPage(TftPage):
             return
         box = QWidget()
         cols = QHBoxLayout(box)
-        cols.setContentsMargins(0, 4, 0, 0)
-        cols.setSpacing(48)
+        cols.setContentsMargins(0, 10, 0, 0)
+        cols.setSpacing(COLUMN_GAP)
         for title, rows in sides:
             col = QVBoxLayout()
             col.setSpacing(0)
-            head = label(title, "section")
-            head.setContentsMargins(0, 0, 0, 6)
-            col.addWidget(head)
+            col.addWidget(label(title, "section"))
+            col.addSpacing(8)
+            col.addWidget(rule())
             for w in rows:
                 col.addWidget(w)
             col.addStretch(1)
@@ -219,18 +222,19 @@ class TftUnitsPage(TftPage):
         users.sort(key=lambda r: (u.id not in r.comp.carries, r.avg))
         box = QWidget()
         lay = QVBoxLayout(box)
-        lay.setContentsMargins(0, 4, 0, 0)
+        lay.setContentsMargins(0, 10, 0, 0)
         lay.setSpacing(0)
         lay.addWidget(ColumnNames(self.theme, Columns(COMP_COLUMNS), label("哪些阵容用它", "section")))
-        for i, r in enumerate(users[:TOP_COMPS]):
-            if i:
-                lay.addWidget(rule())
+        rows = []
+        for r in users[:TOP_COMPS]:
+            lay.addWidget(rule())
             row = CompRow(self.theme, self.icons, catalog, comp_info(catalog, r), show_badge=True)
             row.clicked.connect(lambda key=r.comp.key: self.compPicked.emit(key))
             lay.addWidget(row)
+            rows.append(row)
+        Fader(box).set_rows(rows)
         if len(users) > TOP_COMPS:
-            more = link_button(f"在阵容页看全部 {len(users)} 套")
-            more.clicked.connect(lambda: self.compsSearched.emit(u.name))
+            more = link_button(f"在阵容页看全部 {len(users)} 套", lambda: self.compsSearched.emit(u.name))
             lay.addSpacing(4)
             lay.addWidget(more, 0, Qt.AlignLeft)
         self.detail.addWidget(box)

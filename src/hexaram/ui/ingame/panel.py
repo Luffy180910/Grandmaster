@@ -1,13 +1,15 @@
-"""悬浮面板的底子：深色圆角、标题、左上角的小六边形，以及放在窗口的哪里。"""
+"""悬浮面板的底子：深色的方块、外面一条细边、最上面一行小标题，以及放在窗口的哪里。"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize
-from PySide6.QtGui import QPainter, QPainterPath
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtCore import QPoint, QRect, QRectF, QSize
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QLabel, QVBoxLayout
 
 from hexaram.ui.ingame.passthrough import PassthroughWindow
-from hexaram.ui.theme import Theme, hex_path
+from hexaram.ui.theme import Theme
+from hexaram.ui.theme.shapes import frame
+from hexaram.ui.widgets.basic import label
 
 GAP = 8  # 面板和窗口隔开多少
 
@@ -40,24 +42,24 @@ class HudPanel(PassthroughWindow):
     def __init__(self, theme: Theme) -> None:
         super().__init__()
         self.theme = theme  # 由 HudManager 传入，始终是深色
+        self._inks: list[tuple[QLabel, str, str]] = []  # 标签、字体样式、颜色名
         self.setFixedWidth(self.WIDTH)
         self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(16, 12, 16, 12)
+        self.lay.setContentsMargins(16, 12, 16, 14)
         self.lay.setSpacing(6)
+        self.title = self._label("chrome", "fig-cap-ink", wrap=False)
+        self.lay.addWidget(self.title)
 
-        head = QHBoxLayout()
-        head.setSpacing(8)
-        self.title = self._label(16, "chalk", kai=True, wrap=False)
-        head.addSpacing(16)  # 留给左上角的小六边形
-        head.addWidget(self.title, 1)
-        self.lay.addLayout(head)
-
-    def _label(self, px: int = 12, color: str = "fog", kai: bool = False, wrap: bool = True) -> QLabel:
-        lb = QLabel()
-        lb.setFont(self.theme.font("kai" if kai else "ui", px))
-        lb.setWordWrap(wrap)
-        lb.setStyleSheet(f"color: {getattr(self.theme.palette, color)};")
+    def _label(self, style: str, color: str, wrap: bool = True) -> QLabel:
+        """颜色和字体都写在控件自己的样式里：整个程序的样式表跟着浅色外观走，管不了这里。"""
+        lb = label(wrap=wrap)
+        self._inks.append((lb, style, color))
+        self.recolor()
         return lb
+
+    def recolor(self) -> None:
+        for lb, style, color in self._inks:
+            lb.setStyleSheet(f"{self.theme.font_css(style)} color: {self.theme.css(color)};")
 
     def fitted(self) -> QSize:
         """内容要占多大。会换行的文字占几行跟着宽度变，所以按现在的宽度重新排一遍。"""
@@ -65,12 +67,8 @@ class HudPanel(PassthroughWindow):
         return QSize(self.WIDTH, max(self.lay.totalHeightForWidth(self.WIDTH), self.lay.totalMinimumSize().height()))
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        t = self.theme
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        path = QPainterPath()
-        path.addRoundedRect(r, 12, 12)
-        p.fillPath(path, t.soft("deck", 240))
-        p.fillPath(hex_path(QPointF(22, 12 + self.title.height() / 2), 5), t.color("accent"))
+        box = QRectF(self.rect())
+        p.fillRect(box, self.theme.color("bg", 242))
+        frame(p, box, self.theme.color("line"))
         p.end()

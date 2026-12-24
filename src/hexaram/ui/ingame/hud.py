@@ -88,21 +88,22 @@ class ChampSelectHud(HudPanel):
     def __init__(self, theme: Theme, icons: IconCache | None = None) -> None:
         super().__init__(theme)
         self.title.setText("选人建议")
-        self.verdict = self._label(15, "brass", kai=True)
+        self.verdict = self._label("row-title", "ink")
         self.bars = ChampionBars(theme, icons, compact=True)
-        self.note = self._label(11, "fog")
-        self.mates_title = self._label(13, "chalk", kai=True, wrap=False)
+        self.note = self._label("small", "ink-2")
+        self.mates_title = self._label("chrome", "fig-cap-ink", wrap=False)
         self.mates_title.setText("队友最近的战绩")
+        self.mates_title.setContentsMargins(0, 8, 0, 0)
         self.mates = PlayerList(theme, icons)
         for w in (self.verdict, self.bars, self.note, self.mates_title, self.mates):
             self.lay.addWidget(w)
+        self.lay.insertSpacing(2, 2)  # 结论和下面第一条线之间
         self.set_mates([])
 
     def set_advice(self, advice: ChampSelectAdvice | None) -> bool:
         if advice is None or advice.current is None:
             return False
         self.verdict.setText(advice.summary)
-        self.verdict.setStyleSheet(f"color: {self.theme.palette.brass if advice.best_swap else self.theme.palette.chalk};")
         rows = [advice.current] + list(advice.bench) + list(advice.teammates)
         self.bars.set_options(rows)
         if advice.reroll_gain_pp is not None:
@@ -132,18 +133,20 @@ class BuildHud(HudPanel):
     def __init__(self, theme: Theme, icons: IconCache | None, hotkey: str) -> None:
         super().__init__(theme)
         self.icons = icons
-        self.first = self._label(15, "brass", kai=True)
+        self.first = self._label("row-title", "accent")
         self.first.hide()
         self.lay.addWidget(self.first)
         self.strip = BuildStrip(theme, icons, size=36, names=False)
         self.lay.addWidget(self.strip)
-        self.names = self._label(11, "fog")
+        self.names = self._label("small", "ink-2")
         self.lay.addWidget(self.names)
-        self.extra = self._label(12, "chalk")
+        self.extra = self._label("note", "ink")
         self.lay.addWidget(self.extra)
-        self.footer = self._label(10, "dim", wrap=False)
-        self.footer.setText(f"按 {hotkey.upper()} 显示或隐藏")
+        self.footer = self._label("micro", "fig-cap-ink", wrap=False)
+        self.footer.setText(f"[{hotkey.upper()}] 显示或隐藏")
         self.lay.addWidget(self.footer)
+        for w in (self.first, self.names, self.extra):
+            w.break_after = "、→"  # 装备名不拆成两行
 
     def set_advice(self, advice: BuildAdvice | None, champion_name: str) -> bool:
         if advice is None or not advice.routes:
@@ -333,6 +336,7 @@ class HudManager(QObject):
     def set_accent(self, accent: str) -> None:
         self.theme.set_look(accent, "dark")
         for w in self.panels():
+            w.recolor()
             w.update()
 
     def close(self) -> None:

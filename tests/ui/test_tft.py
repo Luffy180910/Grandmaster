@@ -67,6 +67,41 @@ def test_modes_show_their_own_pages(window):
     assert names() == ["英雄", "海克斯", "出装", "队友对手", "赛后小结", "战绩", "设置"] and w.stack.currentIndex() == 0
 
 
+def test_number_keys_open_pages(window, qapp):
+    """侧栏里写着的 [1] 到 [0] 真的能按；在搜索框里打数字时不会跳页。"""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from hexaram.ui.modes import MODE_PAGES, SETTINGS
+
+    w = window
+    w.show()
+    w.activateWindow()
+    qapp.processEvents()
+
+    def press(key: str, on=None) -> int:
+        QTest.keyClick(on or w, key)
+        qapp.processEvents()
+        return w.stack.currentIndex()
+
+    def check(mode: str) -> None:
+        pages = MODE_PAGES[mode]
+        assert [w.sidebar.nav_buttons[i].key for i in pages] == [str(i) for i in range(1, len(pages) + 1)]
+        assert [press(str(i)) for i in range(1, len(pages) + 1)] == list(pages)
+        assert press("0") == SETTINGS and press("9") == SETTINGS  # 没有第九页，按了没有反应
+
+    check("aram")
+    open_tft(w)
+    check("tft")
+    assert press("1") == MODE_PAGES["tft"][0]
+    search = w.tft_comps.search
+    search.setFocus()
+    assert press("3", search) == MODE_PAGES["tft"][0] and search.text() == "3"
+    area = w.stack.currentWidget()
+    QTest.mouseClick(area.widget(), Qt.LeftButton, pos=QPoint(area.width() // 2, area.widget().height() - 4))  # 点一下空白处
+    assert press("2", qapp.focusWidget()) == MODE_PAGES["tft"][1]
+
+
 def test_follow_client_only_on_change(window):
     from hexaram.services.models import ClientSnapshot
 

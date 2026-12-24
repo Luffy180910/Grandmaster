@@ -1,27 +1,30 @@
-"""海克斯卡片、排行、已拿的标签。"""
+"""海克斯卡片、排行、已拿的那几张。"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QSizePolicy, QToolTip, QVBoxLayout
+from PySide6.QtCore import QRect, QRectF, Qt, Signal
+from PySide6.QtGui import QFontMetrics, QPainter
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
 from hexaram.engine import CardAdvice
 from hexaram.ui.icons import IconCache
-from hexaram.ui.theme import Theme, hex_path, paint_facets
+from hexaram.ui.theme import Theme
+from hexaram.ui.theme.shapes import fill, paint_tier
 from hexaram.ui.widgets.bars import delta_axis, paint_delta_bar
-from hexaram.ui.widgets.basic import label
-from hexaram.ui.widgets.icons import HexIcon, IconWidget, paint_hex_icon
+from hexaram.ui.widgets.basic import label, link_button
+from hexaram.ui.widgets.icons import IconWidget, Portrait, paint_augment
+from hexaram.ui.widgets.tags import Tag, TierMark
 from hexaram.ui.wording import band_text, edge_text, games_text
 
 
-class AugmentCardView(QFrame):
+class AugmentCardView(QWidget):
+    """一张卡：图标和档位，名字，拿了之后胜率变多少，现在该怎么办。推荐的那张图标放在强调色的方块上。"""
+
     ownedClicked = Signal(int)
 
     def __init__(self, theme: Theme, icons: IconCache | None = None) -> None:
         super().__init__()
         self.theme, self.icons = theme, icons
-        self.setObjectName("card")
         self.augment_id: int | None = None
         self.card: CardAdvice | None = None
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -30,60 +33,58 @@ class AugmentCardView(QFrame):
         lay.setSpacing(4)
 
         top = QHBoxLayout()
-        top.setSpacing(9)
-        self.icon = HexIcon(theme, icons, 56, zoom=0.86)
-        names = QVBoxLayout()
-        names.setSpacing(2)
-        self.name = label(wrap=True)
-        self.name.setFont(theme.font("ui", 16, QFont.DemiBold))
-        self.rarity = label("", "faint")
-        names.addStretch(1)
-        names.addWidget(self.name)
-        names.addWidget(self.rarity)
-        names.addStretch(1)
-        self.tier = label()
-        self.tier.setFont(theme.font("num", 30, QFont.DemiBold))
+        self.icon = Portrait(theme, icons, 56, augment=True)
+        self.tier = TierMark(theme, 30)
         top.addWidget(self.icon, 0, Qt.AlignTop)
-        top.addLayout(names, 1)
+        top.addStretch(1)
         top.addWidget(self.tier, 0, Qt.AlignTop)
         lay.addLayout(top)
-        lay.addSpacing(12)
+        lay.addSpacing(10)
 
+        tags = QHBoxLayout()  # 状态和分类紧挨着，共用一条边
+        tags.setSpacing(0)
+        self.best_tag = Tag(theme, "推荐", solid=True)
+        self.rarity = Tag(theme)
+        self.rank = label("", "faint")
+        tags.addWidget(self.best_tag)
+        tags.addWidget(self.rarity)
+        tags.addSpacing(10)
+        tags.addWidget(self.rank)
+        tags.addStretch(1)
+        lay.addLayout(tags)
+        lay.addSpacing(4)
+
+        self.name = label("", "feature", wrap=True)
         self.delta = label()
-        self.delta.setFont(theme.font("num", 34, QFont.DemiBold))
-        self.stats = label("", "muted")
-        lay.addWidget(self.delta)
-        lay.addWidget(self.stats)
-        lay.addSpacing(8)
-
-        self.advice = label(wrap=True)
-        self.advice.setFont(theme.font("ui", 14, QFont.DemiBold))
+        self.stats = label("", "faint")
+        self.advice = label("", "strong", wrap=True)
         self.band = label("", "faint", wrap=True)  # 前 5% 和娱乐局差得明显时才显示
         self.band.hide()
         self.note = label("", "faint", wrap=True)  # 数据口径有偏差时的提醒
         self.note.hide()
-        lay.addWidget(self.advice)
-        lay.addWidget(self.band)
-        lay.addWidget(self.note)
+        lay.addWidget(self.name)
+        lay.addSpacing(6)
+        lay.addWidget(self.delta)
+        lay.addWidget(self.stats)
+        lay.addSpacing(8)
+        for w in (self.advice, self.band, self.note):
+            lay.addWidget(w)
         lay.addStretch(1)
         lay.addSpacing(6)
 
-        self.btn_owned = QPushButton("我选了这张")
-        self.btn_owned.setProperty("kind", "link")
-        self.btn_owned.setCursor(Qt.PointingHandCursor)
-        self.btn_owned.clicked.connect(lambda: self.augment_id is not None and self.ownedClicked.emit(self.augment_id))
+        self.btn_owned = link_button("我选了这张", lambda: self.augment_id is not None and self.ownedClicked.emit(self.augment_id))
         lay.addWidget(self.btn_owned, 0, Qt.AlignLeft)
 
     def set_card(self, card: CardAdvice, band_gap=None) -> None:
         s = card.score
         self.card = card
         self.augment_id = s.augment.id
-        self.icon.set_icon(self.icons.augment_url(s.augment.id) if self.icons else "", s.augment.name,
-                           f"rarity:{s.augment.rarity}")
+        self.icon.set_icon(self.icons.augment_url(s.augment.id) if self.icons else "", s.augment.name, card.is_best)
+        self.tier.set_tier(s.tier)
+        self.best_tag.setVisible(card.is_best)
+        self.rarity.set_text(s.augment.rarity_label)
+        self.rank.setText(f"本英雄第 {s.rank}/{s.rank_total}" if s.rank else "")
         self.name.setText(s.augment.name)
-        rank = f"，本英雄第 {s.rank}/{s.rank_total}" if s.rank else ""
-        self.rarity.setText(f"{s.augment.rarity_label}{rank}")
-        self.tier.setText(s.tier)
         self.delta.setText(f"{s.delta_pp:+.1f}%")
         self.stats.setText(f"拿了之后胜率 {s.win_rate:.1%}，{games_text(s.games)}" if s.games else "本英雄还没有样本，按其他英雄估算")
         self.advice.setText(card.label)
@@ -93,19 +94,14 @@ class AugmentCardView(QFrame):
         self.note.setText("\n".join(t for t in notes if t))
         self.note.setVisible(any(notes))
         self.setToolTip("\n".join(s.reasons))
-        self.setProperty("best", "true" if card.is_best else "false")
         self.recolor()
 
     def recolor(self) -> None:
+        """数字按变高变低上色，写在控件自己的样式里，换深浅时要重写。"""
         if self.card is None:
             return
-        t, s = self.theme, self.card.score
-        self.tier.setStyleSheet(f"color: {t.tier_color(s.tier).name()};")
-        self.delta.setStyleSheet(f"color: {t.delta_color(s.delta_pp).name()};")
-        strong = self.card.is_best or self.card.action == "reroll"
-        self.advice.setStyleSheet(f"color: {t.color('brass' if strong else 'fog').name()};")
-        self.style().unpolish(self)
-        self.style().polish(self)
+        t = self.theme
+        self.delta.setStyleSheet(f"{t.font_css('stat')} font-size: 28px; color: {t.delta_color(self.card.score.delta_pp).name()};")
 
     def set_band_gap(self, gap) -> None:
         """gap 为 hexaram.engine.BandGap 或 None。"""
@@ -117,32 +113,30 @@ class AugmentCardView(QFrame):
         self.band.show()
 
 
-class EmptyHint(QFrame):
-    """还没有内容可看时：三种稀有度的空六边形，加一句话说明这里会出现什么。"""
+class CardGrid(QWidget):
+    """几张卡并排，中间只有一条细线。有卡收起来时，别的卡位置不变，自己那一格的线还在。"""
 
-    def __init__(self, theme: Theme, text: str) -> None:
+    def __init__(self, theme: Theme) -> None:
         super().__init__()
         self.theme = theme
-        self.setObjectName("empty")
-        self.setMinimumHeight(118)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(214, 10, 24, 10)
-        self.text = label(text, "muted", wrap=True)
-        lay.addWidget(self.text)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(1, 1, 1, 1)
+        self.grid.setSpacing(1)
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        super().paintEvent(event)
-        t = self.theme
+        color = self.theme.color("line-soft")
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        for i, rarity in enumerate(("silver", "gold", "prismatic")):
-            c = QPointF(34 + i * 60, self.height() / 2)
-            color = t.rarity_color(rarity)
-            color.setAlpha(150)
-            p.setPen(QPen(color, 1.6))
-            p.setBrush(Qt.NoBrush)
-            p.drawPath(hex_path(c, 28))
-            paint_facets(p, c, 28, color, 55)
+        lines = set()  # 相邻的卡共用一条线，只画一次，不然半透明的颜色会变深
+        for w in self.findChildren(AugmentCardView, options=Qt.FindDirectChildrenOnly):
+            if not w.isHidden():
+                g = w.geometry()
+                x, y, right, bottom = g.x() - 1, g.y() - 1, g.x() + g.width(), g.y() + g.height()
+                lines |= {("h", y, x, right), ("h", bottom, x, right), ("v", x, y, bottom), ("v", right, y, bottom)}
+        for kind, at, start, end in lines:
+            if kind == "h":
+                fill(p, start, at, end - start + 1, 1, color)
+            else:
+                fill(p, at, start + 1, 1, end - start - 1, color)
         p.end()
 
 
@@ -151,11 +145,14 @@ class RankList(IconWidget):
 
     ROW_H = 40
     HEAD_H = 30
+    ICON, NAME_X = 26, 38
 
     def __init__(self, theme: Theme, icons: IconCache | None) -> None:
         super().__init__(theme, icons)
         self.rows: list[tuple[object, object]] = []  # (AugmentScore, BandGap | None)
         self.total = 0
+        self.spotlight = True  # 第一名用强调色；上面有推荐的卡时让给它
+        self._hover = -1
         self.setMinimumWidth(420)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -171,11 +168,15 @@ class RankList(IconWidget):
         self.setVisible(bool(rows))
         self.update()
 
+    def set_spotlight(self, on: bool) -> None:
+        self.spotlight = on
+        self.update()
+
     def _columns(self) -> dict[str, QRectF]:
         w = self.width()
         num, tier, wr, games = 30, 34, 60, 84
-        band = 96 if any(gap is not None for _, gap in self.rows) else 0
-        name = max(166, min(230, w * 0.27))
+        band = 104 if any(gap is not None for _, gap in self.rows) else 0
+        name = max(170, min(236, w * 0.27))
         if w - 48 - num - name - tier - wr - games - band < 130:
             games = 0  # 地方不够时先省掉局数，悬停仍然能看到
         bar = max(110, w - 48 - num - name - tier - wr - games - band)
@@ -187,9 +188,23 @@ class RankList(IconWidget):
             x += cw + (12 if key in ("tier", "bar") else 0)
         return out
 
+    def name_room(self) -> int:
+        """名字最多写多宽。"""
+        return int(self._columns()["name"].width()) - self.NAME_X - 4
+
+    def _point(self, i: int) -> None:
+        if i != self._hover:
+            self._hover = i
+            self.update()
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self._point(-1)
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         i = int((event.position().y() - self.HEAD_H) // self.ROW_H)
-        if 0 <= i < len(self.rows) and event.position().y() >= self.HEAD_H:
+        inside = 0 <= i < len(self.rows)
+        self._point(i if inside else -1)
+        if inside:
             s, gap = self.rows[i]
             tip = [f"胜率 {s.win_rate:.1%}，{games_text(s.games)}", *s.reasons] + ([f"注意：{s.unreliable}"] if s.unreliable else []) + ([gap.text, gap.detail] if gap else [])
             QToolTip.showText(event.globalPosition().toPoint(), "\n".join([s.augment.name, *tip]), self)
@@ -197,10 +212,9 @@ class RankList(IconWidget):
     def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         col = self._columns()
-        p.setFont(t.font("ui", 12))
-        p.setPen(t.color("dim"))
+        p.setFont(t.font("fig-meta"))
+        p.setPen(t.color("fig-cap-ink"))
         for key, text, align in (("name", "海克斯", Qt.AlignLeft), ("tier", "档位", Qt.AlignHCenter),
                                  ("bar", "拿了之后胜率变化", Qt.AlignLeft), ("wr", "胜率", Qt.AlignRight),
                                  ("games", "局数", Qt.AlignRight), ("band", "谁更会用", Qt.AlignRight)):
@@ -209,67 +223,62 @@ class RankList(IconWidget):
             r = QRectF(col[key])
             r.setHeight(self.HEAD_H - 6)
             p.drawText(r, align | Qt.AlignVCenter, text)
-        p.setPen(QPen(t.color("hair"), 1))
-        p.drawLine(QPointF(0, self.HEAD_H - 0.5), QPointF(self.width(), self.HEAD_H - 0.5))
 
         zero, per = delta_axis(col["bar"], [s.delta_pp for s, _ in self.rows])
-        dark = t.hud().color("deck")
         for i, (s, gap) in enumerate(self.rows):
             y = self.HEAD_H + i * self.ROW_H
-            if not event.rect().intersects(QRect(0, y, self.width(), self.ROW_H)):
+            if not event.rect().intersects(QRect(0, y - 1, self.width(), self.ROW_H + 1)):
                 continue
 
             def cell(key: str, y=y) -> QRectF:
                 return col[key].translated(0, y)
 
-            cy = y + self.ROW_H / 2
-            p.setFont(t.font("num", 12))
-            p.setPen(t.color("dim"))
+            hot = i == self._hover
+            fill(p, 0, y - 1, self.width(), 1, t.color("line-soft"))
+            if hot:
+                fill(p, 0, y, self.width(), self.ROW_H - 1, t.color("hover-row"))
+            p.setFont(t.font("fig-meta"))
+            p.setPen(t.color("fig-cap-ink"))
             p.drawText(cell("num"), Qt.AlignLeft | Qt.AlignVCenter, str(s.rank))
             nx = col["name"].x()
-            paint_hex_icon(p, t, self.icons, self.icons.augment_url(s.augment.id) if self.icons else "",
-                           QPointF(nx + 14, cy), 13, s.augment.name, t.rarity_color(s.augment.rarity), 1.3,
-                           zoom=0.86, fill=dark)
-            p.setFont(t.font("ui", 14))
-            p.setPen(t.color("chalk"))
-            nr = cell("name").adjusted(36, 0, -4, 0)
-            p.drawText(nr, Qt.AlignLeft | Qt.AlignVCenter,
-                       QFontMetrics(p.font()).elidedText(s.augment.name, Qt.ElideRight, int(nr.width())))
-            p.setFont(t.font("num", 15, QFont.DemiBold))
-            p.setPen(t.tier_color(s.tier))
-            p.drawText(cell("tier"), Qt.AlignCenter, s.tier)
-            paint_delta_bar(p, t, cell("bar"), s.delta_pp, zero, per)
-            p.setFont(t.font("num", 13))
-            p.setPen(t.color("chalk"))
+            paint_augment(p, t, self.icons, self.icons.augment_url(s.augment.id) if self.icons else "",
+                          QRectF(nx, y + (self.ROW_H - self.ICON) // 2, self.ICON, self.ICON), s.augment.name)
+            p.setFont(t.font("cell"))
+            p.setPen(t.color("ink"))
+            p.drawText(cell("name").adjusted(self.NAME_X, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(s.augment.name, Qt.ElideRight, self.name_room()))
+            tier = cell("tier")
+            paint_tier(p, t, QRectF(tier.center().x() - 10, y + 10, 20, 20), s.tier)
+            paint_delta_bar(p, t, cell("bar"), s.delta_pp, zero, per, "accent" if self.spotlight and i == 0 else "ink-3")
+            p.setFont(t.font("data", 13))
+            p.setPen(t.color("ink"))
             p.drawText(cell("wr"), Qt.AlignRight | Qt.AlignVCenter, f"{s.win_rate:.1%}")
-            p.setFont(t.font("ui", 12))
+            p.setFont(t.font("small"))
             if "games" in col:
-                p.setPen(t.color("dim"))
+                p.setPen(t.color("fig-cap-ink"))
                 p.drawText(cell("games"), Qt.AlignRight | Qt.AlignVCenter, games_text(s.games) if s.games else "无样本")
             if gap is not None and "band" in col:
-                p.setPen(t.color("fog"))
+                p.setPen(t.color("ink-2"))
                 p.drawText(cell("band"), Qt.AlignRight | Qt.AlignVCenter, gap.short)
-            if i < len(self.rows) - 1:
-                p.setPen(QPen(t.color("hair"), 1))
-                p.drawLine(QPointF(0, y + self.ROW_H - 0.5), QPointF(self.width(), y + self.ROW_H - 0.5))
         p.end()
 
 
-class Chip(QFrame):
+class OwnedRow(QWidget):
+    """本局已经拿到的一张，可以移除。"""
+
     removed = Signal(int)
 
-    def __init__(self, theme: Theme, icons: IconCache | None, key: int, text: str, rarity: str = "silver") -> None:
+    def __init__(self, theme: Theme, icons: IconCache | None, key: int, text: str, rarity: str) -> None:
         super().__init__()
-        self.setObjectName("chip")
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(8, 4, 12, 4)
-        lay.setSpacing(8)
-        icon = HexIcon(theme, icons, 34, zoom=0.86)
-        icon.set_icon(icons.augment_url(key) if icons else "", text, f"rarity:{rarity}")
+        lay.setContentsMargins(0, 8, 0, 8)
+        lay.setSpacing(10)
+        icon = Portrait(theme, icons, 30, augment=True)
+        icon.set_icon(icons.augment_url(key) if icons else "", text)
         lay.addWidget(icon)
-        lay.addWidget(label(text), 1)
-        x = QPushButton("移除")
-        x.setProperty("kind", "link")
-        x.setCursor(Qt.PointingHandCursor)
-        x.clicked.connect(lambda: self.removed.emit(key))
-        lay.addWidget(x)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(label(text))
+        names.addWidget(label(rarity, "faint"))
+        lay.addLayout(names, 1)
+        lay.addWidget(link_button("移除", lambda: self.removed.emit(key)))

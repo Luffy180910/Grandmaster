@@ -51,7 +51,7 @@ class IconCache(QObject):
 
     # ------------------------------------------------------------------ 取图
     def scaled(self, url: str, px: int) -> QPixmap | None:
-        """缩小到 px 像素的图标（高质量缩放并缓存，蜂窝墙一次要画一百多个）。"""
+        """缩小到 px 像素的图标（高质量缩放并缓存，英雄墙一次要画一百多个）。"""
         key = (url, int(px))
         pm = self._scaled.get(key)
         if pm is None:

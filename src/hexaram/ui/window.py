@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 from hexaram.config import app_data_dir
@@ -32,8 +33,9 @@ from hexaram.ui.pages.tft.games import TftGamesPage
 from hexaram.ui.pages.tft.items import TftItemsPage
 from hexaram.ui.pages.tft.units import TftUnitsPage
 from hexaram.ui.shell.champion_bar import ChampionBar
+from hexaram.ui.shell.look_fade import LookFade
 from hexaram.ui.shell.sidebar import Sidebar
-from hexaram.ui.theme import Theme, app_icon, resolve_avatar, style_titlebar
+from hexaram.ui.theme import Theme, app_icon, motion, resolve_avatar, style_titlebar
 
 
 def _scrollable(page: Page) -> QScrollArea:
@@ -105,6 +107,8 @@ class MainWindow(QMainWindow):
 
         self._connect_pages()
         self._connect_services()
+        for key in {b.key for b in self.sidebar.nav_buttons}:
+            QShortcut(QKeySequence(key), self).activated.connect(lambda k=key: self._open_by_key(k))
         self.set_game_mode(self.s.mode)
         self.apply_profile()
         self.apply_look()
@@ -179,6 +183,12 @@ class MainWindow(QMainWindow):
             self.tft_units.show_wall()
         self.show_page(index)
 
+    def _open_by_key(self, key: str) -> None:
+        """按侧栏里写着的键打开那一页。在输入框里打字时不会触发：Qt 先把键给输入框。"""
+        for b in self.sidebar.nav_buttons:
+            if b.key == key and not b.isHidden():
+                b.click()
+
     def show_page(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         self.champion_bar.setVisible(index in (AUGMENTS, BUILDS))
@@ -196,11 +206,12 @@ class MainWindow(QMainWindow):
     def apply_look(self) -> None:
         """强调色或深浅模式变了：换调色板、样式表、标题栏，再让所有自绘控件重画。"""
         t = self.theme
+        fade = LookFade(self) if self.isVisible() and motion.allowed() else None
         t.set_look(self.s.accent, self.s.appearance)
         app = QApplication.instance()
         if app is not None:
             t.apply(app)
-            app.setWindowIcon(app_icon(t))
+            app.setWindowIcon(app_icon())
         style_titlebar(self, t)
         for w in self.findChildren(QWidget):
             if hasattr(w, "recolor"):  # 颜色写在控件自己的样式里，要重新写一遍
@@ -209,6 +220,8 @@ class MainWindow(QMainWindow):
         for ingame in (self.overlay, self.hud):
             if ingame is not None:
                 ingame.set_accent(self.s.accent)
+        if fade is not None:
+            fade.start()
 
     def apply_profile(self) -> None:
         nickname = self.s.nickname.strip() or "召唤师"

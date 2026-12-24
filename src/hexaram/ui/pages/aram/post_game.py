@@ -9,11 +9,13 @@ from hexaram.services.post_game import FAILED, READING, SKIPPED
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import Page
 from hexaram.ui.widgets.aram.post_game import GradeLine, GradeTable
-from hexaram.ui.widgets.basic import Verdict
+from hexaram.ui.widgets.basic import COLUMN_GAP, Verdict
+from hexaram.ui.widgets.blank import Blank
 from hexaram.ui.wording import average_text, review_text, standing_text
 
 WAITING = "打完一局海斗，这里写谁 C、谁坑"
 WAITING_SUB = "看的是这一局结算时的数据，打完几秒就出来，客户端旁边也会显示（设置里可以关掉）。"
+FORGET = "只写英雄，不留名字；下一局开始就清掉。"
 PLACEHOLDERS = {
     READING: ("正在读这一局的数据", "一般几秒，慢的时候要一两分钟。"),
     SKIPPED: ("上一局没有评", "重开的、一开局就结束的、人头太少的，看不出谁好谁坏。"),
@@ -34,11 +36,13 @@ class PostGamePage(Page):
         self.columns = QWidget()
         row = QHBoxLayout(self.columns)
         row.setContentsMargins(0, 8, 0, 0)
-        row.setSpacing(48)
+        row.setSpacing(COLUMN_GAP)
         self.ours, self.theirs = (GradeTable(self.theme, self.icons) for _ in range(2))
         for table in (self.ours, self.theirs):
             row.addWidget(table, 1, Qt.AlignTop)
         self.body.addWidget(self.columns)
+        self.blank = Blank(self.theme, FORGET)
+        self.body.addWidget(self.blank)
         self.note = self.add_note(NOTE)
         self.add_note(LIMITS)
         self.body.addStretch(1)
@@ -48,6 +52,7 @@ class PostGamePage(Page):
         review, ds = self.c.post_game.review, self.c.dataset
         for w in (self.columns, self.note):
             w.setVisible(review is not None)
+        self.blank.setVisible(review is None)
         if review is None or ds is None:
             state, problem = self.c.post_game.state, self.c.post_game.problem
             title, sub = PLACEHOLDERS.get(state, (WAITING, WAITING_SUB))

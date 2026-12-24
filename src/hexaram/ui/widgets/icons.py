@@ -1,60 +1,56 @@
-"""英雄、海克斯、装备的图标，以及用户头像。"""
+"""英雄、弈子、海克斯、装备的图标，以及用户头像。全部是方的，不描彩色的边。"""
 
 from __future__ import annotations
 
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from hexaram.ui.icons import IconCache
-from hexaram.ui.theme import Theme, avatar_pixmap, fill_with_pixmap, hex_path, paint_facets
+from hexaram.ui.theme import Theme, paint_avatar
+from hexaram.ui.theme.pixels import paint_check
+from hexaram.ui.theme.shapes import frame, paint_picture
+
+FACE_ZOOM = 1.12  # 头像四周有一圈黑边，放大一点裁掉
+AUGMENT_ZOOM = 0.86  # 海克斯图标是线条，四周留一点空
 
 
-def paint_hex_icon(p: QPainter, theme: Theme, icons: IconCache | None, url: str, center: QPointF, r: float,
-                   text: str, ring: QColor | None = None, ring_w: float = 2.0, alpha: float = 1.0,
-                   zoom: float = 1.0, fill: QColor | None = None) -> None:
-    """六边形里的头像或图标；图还没下载好时写名字的第一个字。"""
-    p.save()
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setOpacity(p.opacity() * alpha)
-    path = hex_path(center, r)
+def paint_icon(p: QPainter, theme: Theme, icons: IconCache | None, url: str, box: QRectF, text: str,
+               zoom: float = FACE_ZOOM, ground: QColor | None = None) -> None:
+    """一个方形图标；图还没下载好时写名字的第一个字。ground：图标是透明底的线条时垫的底色。"""
     dpr = p.device().devicePixelRatioF() if p.device() else 1.0
-    pm = icons.scaled(url, int(math.ceil(2 * r * zoom * dpr))) if (icons and url) else None
-    if fill is not None or pm is None:
-        p.fillPath(path, fill if fill is not None else theme.color("panel"))
+    pm = icons.scaled(url, int(math.ceil(box.width() * zoom * dpr))) if (icons and url) else None
+    if ground is not None:
+        p.fillRect(box, ground)
+    if pm is not None and zoom >= 1:
+        paint_picture(p, box, pm, zoom)
+        return
     if pm is not None:
-        fill_with_pixmap(p, path, pm, zoom)
-    else:
-        p.setFont(theme.font("kai", max(10, int(r * 0.82))))
-        p.setPen(theme.color("fog") if fill is None else QColor("#B9C7D2"))
-        p.drawText(QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r), Qt.AlignCenter, (text or "?")[:1])
-    if ring is not None:
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(ring, ring_w))
-        p.drawPath(hex_path(center, r + ring_w * 0.5 + 1))
-    p.restore()
+        spare = box.width() * (1 - zoom) / 2
+        paint_picture(p, box.adjusted(spare, spare, -spare, -spare), pm)
+        return
+    if ground is None:
+        p.fillRect(box, theme.color("bg-raised"))
+        frame(p, box, theme.color("line-soft"))
+    p.setFont(theme.font("cell", max(10, int(box.height() * 0.4))))
+    p.setPen(theme.color("ink-2") if ground is None else theme.color("tile-ink"))
+    p.drawText(box, Qt.AlignCenter, (text or "?")[:1])
+
+
+def paint_augment(p: QPainter, theme: Theme, icons: IconCache | None, url: str, box: QRectF, text: str,
+                  best: bool = False, zoom: float = AUGMENT_ZOOM) -> None:
+    """海克斯图标，两种外观都放在深色底上。best：现在推荐的那一个，放在强调色的方块上，一屏只有它。"""
+    paint_icon(p, theme, icons, url, box, text, zoom, theme.color("tile" if best else "shade"))
 
 
 def paint_item_icon(p: QPainter, theme: Theme, icons: IconCache | None, box: QRectF, name: str, icon: str,
-                    owned: bool, radius: float = 7) -> None:
-    """画一个装备图标；没有图标时用装备名的第一个字代替。已做出的描一圈绿色。"""
-    clip = QPainterPath()
-    clip.addRoundedRect(box, radius, radius)
-    dpr = p.device().devicePixelRatioF() if p.device() else 1.0
-    pm = icons.scaled(icon, int(math.ceil(box.width() * 1.06 * dpr))) if icons and icon else None
-    if pm is not None:
-        fill_with_pixmap(p, clip, pm, 1.06)
-    else:
-        p.fillPath(clip, theme.color("panel"))
-        p.setFont(theme.font("kai", max(10, int(box.height() * 0.42))))
-        p.setPen(theme.color("fog"))
-        p.drawText(box, Qt.AlignCenter, name[:1])
+                    owned: bool = False) -> None:
+    """一个装备图标，已经做出来的右下角打勾。"""
+    paint_icon(p, theme, icons, icon, box, name, 1.06)
     if owned:
-        p.setPen(QPen(theme.color("up"), 2.4))
-        p.setBrush(Qt.NoBrush)
-        p.drawRoundedRect(box.adjusted(1.2, 1.2, -1.2, -1.2), radius - 1, radius - 1)
+        paint_check(p, theme, QPointF(box.right(), box.bottom()))
 
 
 class IconWidget(QWidget):
@@ -74,13 +70,12 @@ class IconWidget(QWidget):
         self.update()
 
 
-class HexAvatar(QWidget):
+class Avatar(QWidget):
     """用户自己的头像。"""
 
-    def __init__(self, theme: Theme, size: int = 72) -> None:
+    def __init__(self, theme: Theme, size: int) -> None:
         super().__init__()
         self.theme = theme
-        self._size = size
         self.nickname = ""
         self.image_path = ""
         self.setFixedSize(size, size)
@@ -91,19 +86,19 @@ class HexAvatar(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         p = QPainter(self)
-        dpr = self.devicePixelRatioF()
-        p.drawPixmap(0, 0, avatar_pixmap(self.theme, self._size, self.nickname, self.image_path, dpr))
+        paint_avatar(p, self.theme, QRectF(self.rect()), self.nickname, self.image_path)
         p.end()
 
 
-class HexIcon(IconWidget):
-    """一个英雄或海克斯的六边形图标。"""
+class Portrait(IconWidget):
+    """单独一个图标：英雄、弈子的头像，或者海克斯。"""
 
-    def __init__(self, theme: Theme, icons: IconCache | None, size: int, zoom: float = 1.12) -> None:
+    def __init__(self, theme: Theme, icons: IconCache | None, size: int, augment: bool = False, zoom: float = 0.0) -> None:
         super().__init__(theme, icons)
-        self.zoom = zoom
+        self.augment = augment
+        self.zoom = zoom or (AUGMENT_ZOOM if augment else FACE_ZOOM)
         self.url = self.text = ""
-        self.ring: str | None = None  # 主题颜色名，或 "rarity:gold"（海克斯稀有度）、"cost:4"（云顶费用）
+        self.best = False
         self.empty = True
         self.setFixedSize(size, size)
 
@@ -111,8 +106,8 @@ class HexIcon(IconWidget):
         if url == self.url:
             self.update()
 
-    def set_icon(self, url: str, text: str, ring: str | None = None) -> None:
-        self.url, self.text, self.ring, self.empty = url, text, ring, False
+    def set_icon(self, url: str, text: str, best: bool = False) -> None:
+        self.url, self.text, self.best, self.empty = url, text, best, False
         self.update()
 
     def clear(self) -> None:
@@ -121,24 +116,12 @@ class HexIcon(IconWidget):
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        t = self.theme
+        t, box = self.theme, QRectF(self.rect())
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        c = QPointF(self.width() / 2, self.height() / 2)
-        r = self.width() / 2 - 4
         if self.empty:
-            p.setPen(QPen(t.color("line"), 1.5))
-            p.drawPath(hex_path(c, r))
-            paint_facets(p, c, r, t.color("dim"), 80)
+            frame(p, box, t.color("line"))
+        elif self.augment:
+            paint_augment(p, t, self.icons, self.url, box, self.text, self.best, self.zoom)
         else:
-            ring = None
-            fill = None
-            if self.ring and self.ring.startswith("rarity:"):
-                ring = t.rarity_color(self.ring.split(":", 1)[1])
-                fill = QColor(t.hud().color("deck"))  # 海克斯图标是浅色线条，两种模式都放在深色底上
-            elif self.ring and self.ring.startswith("cost:"):
-                ring = t.cost_color(int(self.ring.split(":", 1)[1]))
-            elif self.ring:
-                ring = t.color(self.ring)
-            paint_hex_icon(p, t, self.icons, self.url, c, r, self.text, ring, 2.0, zoom=self.zoom, fill=fill)
+            paint_icon(p, t, self.icons, self.url, box, self.text, self.zoom)
         p.end()

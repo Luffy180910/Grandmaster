@@ -1,11 +1,12 @@
-"""表示胜率变化的横条。"""
+"""表示胜率变化的横条：一排小格子，从零点往左右数。"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QFont, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QPainter
 
 from hexaram.ui.theme import Theme
+from hexaram.ui.theme.shapes import CELL_GAP, CELL_W, cells_width, fill, paint_cells
 
 BAR_NUM_W = 60.0  # 横条末端留给数字的宽度
 
@@ -20,22 +21,18 @@ def delta_axis(r: QRectF, deltas: list[float], min_span: float = 4.0, num_w: flo
     return zero, per
 
 
-def paint_delta_bar(p: QPainter, t: Theme, r: QRectF, delta: float, zero: float, per: float, alpha: int = 255,
+def paint_delta_bar(p: QPainter, t: Theme, r: QRectF, delta: float, zero: float, per: float, color: str = "ink-3",
                     fmt: str = "{:+.1f}%") -> None:
-    """从零点向左右伸展的横条，数字写在条的末端外侧；fmt 是空的就不写数字。"""
-    cy = r.center().y()
-    p.setPen(QPen(t.color("line"), 1))
-    p.drawLine(QPointF(zero, cy - 9), QPointF(zero, cy + 9))
-    color = t.delta_color(delta)
-    color.setAlpha(alpha)
-    length = abs(delta) * per
-    path = QPainterPath()
-    path.addRoundedRect(QRectF(zero + 1 if delta >= 0 else zero - 1 - length, cy - 4, max(1.5, length), 8), 2, 2)
-    p.fillPath(path, color)
+    """从零点向左右伸展，数字写在末端外侧；fmt 是空的就不写数字。color：一屏只有推荐的那条用强调色。"""
+    middle = r.center().y()
+    fill(p, zero, middle - 9, 1, 18, t.color("line"))
+    n = max(1, round(abs(delta) * per / (CELL_W + CELL_GAP))) if delta else 0
+    length = cells_width(n) + 3
+    paint_cells(p, zero + 3 if delta >= 0 else zero - length + 1, middle, n, t.color(color))
     if not fmt:
         return
-    p.setFont(t.font("num", 13, QFont.DemiBold))
-    p.setPen(color)
+    p.setFont(t.font("data", 13))
+    p.setPen(t.delta_color(delta))
     if delta >= 0:
         p.drawText(QRectF(zero + length + 7, r.y(), BAR_NUM_W, r.height()), Qt.AlignLeft | Qt.AlignVCenter, fmt.format(delta))
     else:

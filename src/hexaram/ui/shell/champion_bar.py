@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QComboBox, QCompleter, QHBoxLayout, QPushButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QComboBox, QCompleter, QSizePolicy, QVBoxLayout, QWidget
 
 from hexaram.data import Dataset
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.base import PAGE_LEFT, PAGE_MAX_WIDTH
 from hexaram.ui.widgets.aram.champions import ChampionHeader
+from hexaram.ui.widgets.basic import button, combo_box, rule
 
 
 class ChampionBar(QWidget):
@@ -17,12 +18,14 @@ class ChampionBar(QWidget):
     def __init__(self, ctx: UiContext) -> None:
         super().__init__()
         self.setMaximumWidth(PAGE_MAX_WIDTH)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(PAGE_LEFT - 4, 22, PAGE_LEFT, 14)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(PAGE_LEFT, 24, PAGE_LEFT, 0)
+        lay.setSpacing(16)
         self.header = ChampionHeader(ctx.theme, ctx.icons)
         lay.addWidget(self.header)
+        lay.addWidget(rule())  # 下面的内容会从这条线后面滚过去
 
-        self.combo = QComboBox()
+        self.combo = combo_box()
         self.combo.setEditable(True)
         self.combo.setInsertPolicy(QComboBox.NoInsert)
         self.combo.completer().setFilterMode(Qt.MatchContains)
@@ -36,10 +39,7 @@ class ChampionBar(QWidget):
         self.combo.currentIndexChanged.connect(lambda _i: self.combo.lineEdit().setCursorPosition(0))
         self.combo.activated.connect(self._on_activated)
 
-        self.btn_scan = QPushButton(f"识别屏幕（{ctx.settings.hotkey.upper()}）")
-        self.btn_scan.setProperty("kind", "primary")
-        self.btn_scan.setCursor(Qt.PointingHandCursor)
-        self.btn_scan.clicked.connect(lambda: ctx.controller.scan.scan())
+        self.btn_scan = button(f"识别屏幕 [{ctx.settings.hotkey.upper()}]", lambda: ctx.controller.scan.scan(), "primary")
         self.header.actions.addWidget(self.combo)
         self.header.actions.addWidget(self.btn_scan)
 

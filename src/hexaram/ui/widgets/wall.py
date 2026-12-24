@@ -1,18 +1,19 @@
-"""蜂窝墙：大乱斗首页的英雄，云顶的弈子也用它排（见 ``tft/units.py``）。"""
+"""头像墙：大乱斗首页的英雄，云顶的弈子也用它排（见 ``tft/units.py``）。"""
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from hexaram.data.icon_urls import champion_icon_url
 from hexaram.ui.icons import IconCache
-from hexaram.ui.theme import Theme, hex_path
-from hexaram.ui.widgets.icons import paint_hex_icon
+from hexaram.ui.theme import Theme
+from hexaram.ui.theme.motion import DIM
+from hexaram.ui.theme.shapes import fill, paint_focus
+from hexaram.ui.widgets.icons import paint_icon
 from hexaram.ui.wording import games_text, search_key
 
 
@@ -28,17 +29,18 @@ class WallChampion:
 @dataclass
 class _Cell:
     champ: WallChampion
-    center: QPointF
+    box: QRectF  # 头像的位置
 
 
-class HexWall(QWidget):
-    """全部英雄的六边形头像，按胜率从高到低分组，像蜂窝一样错开排列。点一个英雄就切到他。"""
+class Wall(QWidget):
+    """全部英雄的头像，按胜率从高到低分组，一组一条细线。点一个英雄就切到他。"""
 
     clicked = Signal(int)
-    R = 30.0  # 六边形半径
-    GAP = 2.6
-    LABEL_W = 96
-    GROUP_GAP = 20
+    SIZE = 52
+    GAP = 5
+    NAME_H = 0  # 头像下面写名字的地方
+    LABEL_W = 104
+    PAD = 16  # 一组的内容和细线隔开多少
     NOUN = "英雄"
     BANDS = ((0.55, "55% 以上"), (0.53, "53–55%"), (0.51, "51–53%"), (0.49, "49–51%"), (0.47, "47–49%"), (0.0, "47% 以下"))
 
@@ -49,7 +51,7 @@ class HexWall(QWidget):
         self.query = ""
         self.selected: int | None = None
         self._cells: list[_Cell] = []
-        self._labels: list[tuple[float, str, int]] = []
+        self._labels: list[tuple[float, str, int]] = []  # 每一组从哪里开始、叫什么、几个
         self._hover = -1
         self._focus = -1
         self.setMouseTracking(True)
@@ -92,35 +94,24 @@ class HexWall(QWidget):
     def tip(self, champ: WallChampion) -> str:
         return f"{champ.name}  {champ.title}\n胜率 {champ.win_rate:.1%}，{games_text(champ.games)}"
 
-    def ring(self, _champ: WallChampion) -> QColor | None:
-        """平时的边框颜色。"""
-        return None
-
-    def paint_over(self, p: QPainter, champ: WallChampion, center: QPointF) -> None:
-        """画在头像上面的东西，例如名字。"""
+    def paint_under(self, p: QPainter, champ: WallChampion, box: QRectF) -> None:
+        """画在头像下面的东西，例如名字。"""
 
     def _layout_cells(self) -> None:
-        rg = self.R + self.GAP / 2 + 0.6
-        dx, dy = math.sqrt(3) * rg, 1.5 * rg
-        avail = max(dx * 3, self.width() - self.LABEL_W)
-        even = max(2, int(avail // dx))
-        odd = max(1, int((avail - dx / 2) // dx))
+        dx, dy = self.SIZE + self.GAP, self.SIZE + self.NAME_H + self.GAP
+        columns = max(3, int((self.width() - self.LABEL_W + self.GAP) // dx))
         self._cells, self._labels = [], []
-        y = rg
+        y = 0.0
         for text, group in self.groups():
             if not group:
                 continue
             self._labels.append((y, text, len(group)))
-            i = row = 0
-            while i < len(group):
-                n = even if row % 2 == 0 else odd
-                x0 = self.LABEL_W + dx / 2 + (0 if row % 2 == 0 else dx / 2)
-                for k, champ in enumerate(group[i:i + n]):
-                    self._cells.append(_Cell(champ, QPointF(x0 + k * dx, y + row * dy)))
-                i += n
-                row += 1
-            y += (row - 1) * dy + 2 * rg + self.GROUP_GAP
-        self.setFixedHeight(int(max(1, y - rg - self.GROUP_GAP + 6)))
+            top = y + 1 + self.PAD
+            for i, champ in enumerate(group):
+                row, col = divmod(i, columns)
+                self._cells.append(_Cell(champ, QRectF(self.LABEL_W + col * dx, top + row * dy, self.SIZE, self.SIZE)))
+            y = top + ((len(group) - 1) // columns + 1) * dy - self.GAP + self.PAD
+        self.setFixedHeight(int(max(1, y)))
         self.update()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
@@ -128,15 +119,10 @@ class HexWall(QWidget):
             self._layout_cells()
 
     def _cell_rect(self, i: int) -> QRect:
-        c, m = self._cells[i].center, self.R + 6
-        return QRectF(c.x() - m, c.y() - m, 2 * m, 2 * m).toAlignedRect()
+        return self._cells[i].box.adjusted(-5, -5, 5, 5 + self.NAME_H).toAlignedRect()
 
     def _hit(self, pos: QPointF) -> int:
-        for i, cell in enumerate(self._cells):
-            if abs(cell.center.x() - pos.x()) < self.R and abs(cell.center.y() - pos.y()) < self.R:
-                if hex_path(cell.center, self.R + 1).contains(pos):
-                    return i
-        return -1
+        return next((i for i, cell in enumerate(self._cells) if cell.box.adjusted(0, 0, 0, self.NAME_H).contains(pos)), -1)
 
     def _on_icon(self, url: str) -> None:
         if any(self.icon_url(c) == url for c in self.champions):
@@ -179,13 +165,7 @@ class HexWall(QWidget):
         if key in (Qt.Key_Left, Qt.Key_Right):
             i = min(len(self._cells) - 1, max(0, i + (1 if key == Qt.Key_Right else -1)))
         elif key in (Qt.Key_Up, Qt.Key_Down):
-            here = self._cells[i].center
-            down = key == Qt.Key_Down
-            rows = sorted({round(c.center.y(), 1) for c in self._cells}, reverse=not down)
-            target = next((y for y in rows if (y > here.y() + 1 if down else y < here.y() - 1)), None)
-            if target is not None:
-                i = min((k for k, c in enumerate(self._cells) if abs(c.center.y() - target) < 1),
-                        key=lambda k: abs(self._cells[k].center.x() - here.x()))
+            i = self._above_or_below(i, key == Qt.Key_Down)
         else:
             return super().keyPressEvent(event)
         self._focus = i
@@ -193,9 +173,19 @@ class HexWall(QWidget):
         while area is not None and not isinstance(area, QScrollArea):
             area = area.parentWidget()
         if area is not None:  # 用方向键移到屏幕外的英雄时跟着滚动
-            c = self.mapTo(area.widget(), self._cells[i].center.toPoint())
-            area.ensureVisible(c.x(), c.y(), 0, int(self.R * 2))
+            c = self.mapTo(area.widget(), self._cells[i].box.center().toPoint())
+            area.ensureVisible(c.x(), c.y(), 0, self.SIZE)
         self.update()
+
+    def _above_or_below(self, i: int, down: bool) -> int:
+        """上一排或下一排里离得最近的那个；没有就不动。"""
+        here = self._cells[i].box
+        rows = sorted({c.box.y() for c in self._cells}, reverse=not down)
+        target = next((y for y in rows if (y > here.y() if down else y < here.y())), None)
+        if target is None:
+            return i
+        return min((k for k, c in enumerate(self._cells) if c.box.y() == target),
+                   key=lambda k: abs(self._cells[k].box.x() - here.x()))
 
     def focusInEvent(self, event) -> None:  # noqa: N802
         if self._focus < 0 and event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason):
@@ -209,26 +199,22 @@ class HexWall(QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         for y, text, n in self._labels:
-            p.setFont(t.font("num", 15, QFont.DemiBold))
-            p.setPen(t.color("chalk"))
-            p.drawText(QRectF(0, y - 20, self.LABEL_W - 8, 22), Qt.AlignLeft | Qt.AlignVCenter, text)
-            p.setFont(t.font("ui", 12))
-            p.setPen(t.color("dim"))
-            p.drawText(QRectF(0, y + 2, self.LABEL_W - 8, 20), Qt.AlignLeft | Qt.AlignVCenter, f"{n} 个{self.NOUN}")
+            fill(p, 0, y, self.width(), 1, t.color("line-soft"))
+            p.setFont(t.font("data"))
+            p.setPen(t.color("ink"))
+            p.drawText(QRectF(0, y + self.PAD, self.LABEL_W - 8, 20), Qt.AlignLeft | Qt.AlignVCenter, text)
+            p.setFont(t.font("small"))
+            p.setPen(t.color("fig-cap-ink"))
+            p.drawText(QRectF(0, y + self.PAD + 22, self.LABEL_W - 8, 18), Qt.AlignLeft | Qt.AlignVCenter, f"{n} 个{self.NOUN}")
         for i, cell in enumerate(self._cells):
             if not event.rect().intersects(self._cell_rect(i)):
                 continue
-            c = cell.champ
-            ring = self.ring(c)
-            if i == self._hover or c.id == self.selected or (self.hasFocus() and i == self._focus):
-                ring = t.color("accent")
-            elif self.query and self.matches(c):
-                ring = t.color("brass")
-            alpha = 1.0 if self.matches(c) else 0.18
-            paint_hex_icon(p, t, self.icons, self.icon_url(c), cell.center, self.R, c.name, ring, 2.2, alpha=alpha, zoom=1.1)
-            p.setOpacity(alpha)
-            self.paint_over(p, c, cell.center)
+            c, box, found = cell.champ, cell.box, self.matches(cell.champ)
+            p.setOpacity(1.0 if found else DIM)
+            paint_icon(p, t, self.icons, self.icon_url(c), box, c.name)
+            self.paint_under(p, c, box)
             p.setOpacity(1.0)
+            if i == self._hover or c.id == self.selected or (self.hasFocus() and i == self._focus) or (self.query and found):
+                paint_focus(p, t, box)
         p.end()

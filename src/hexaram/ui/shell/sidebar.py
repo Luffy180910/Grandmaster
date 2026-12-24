@@ -1,18 +1,33 @@
-"""侧栏：头像和昵称、模式切换、云顶看哪个段位、这个模式的页面；下面是运行状态、设置、版本和更新。"""
+"""侧栏：头像、昵称和签名，模式切换，云顶看哪个段位，这个模式的页面；下面是运行状态、设置、版本和更新。"""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QDesktopServices, QFontMetrics
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from hexaram.data.tft.stats import RANKS
 from hexaram.ui.context import UiContext
 from hexaram.ui.modes import ARAM, MODE_NAMES, MODE_PAGES, SETTINGS, TFT
-from hexaram.ui.widgets.basic import Segmented, label, link_button
-from hexaram.ui.widgets.icons import HexAvatar
-from hexaram.ui.widgets.rail import ModeButton, NavButton, StatusRow
+from hexaram.ui.widgets.basic import Segmented, button, combo_box, label, restyle, rule
+from hexaram.ui.widgets.icons import Avatar
+from hexaram.ui.widgets.rail import RAIL_PAD, NavButton, StatusRow
 from hexaram.version import version_text
+
+SETTINGS_KEY = "0"  # 设置不属于哪个模式，两边都是这个键
+WIDTH = 208
+NICK_SIZES = (24, 20, 17)  # 昵称长就用小一号的字，最小的还放不下才换行：窗口最矮时下面没有多余的地方
+
+
+def _padded(*items: QWidget, top: int = 0, bottom: int = 0, stretch: bool = False) -> QHBoxLayout:
+    """一行，两边留出侧栏的边距。stretch：最后一个靠右。"""
+    row = QHBoxLayout()
+    row.setContentsMargins(RAIL_PAD, top, RAIL_PAD, bottom)
+    for i, w in enumerate(items):
+        if stretch and i == len(items) - 1:
+            row.addStretch(1)
+        row.addWidget(w)
+    return row
 
 
 class Sidebar(QWidget):
@@ -25,63 +40,50 @@ class Sidebar(QWidget):
         super().__init__()
         self.c = ctx.controller
         self.s = ctx.settings
-        t = ctx.theme
+        self.theme = t = ctx.theme
         self.setObjectName("rail")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setFixedWidth(208)
+        self.setFixedWidth(WIDTH)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 26, 0, 16)
         lay.setSpacing(0)
 
-        profile = QHBoxLayout()
-        profile.setContentsMargins(14, 0, 12, 0)
-        profile.setSpacing(10)
-        self.avatar = HexAvatar(t, 50)
-        self.nick_label = label()
-        self.nick_label.setFont(t.font("kai", 19))
-        self.motto_label = label("", "muted", wrap=True)
-        self.motto_label.setFont(t.font("kai", 12))
-        names = QVBoxLayout()
-        names.setSpacing(1)
-        names.addStretch(1)
-        names.addWidget(self.nick_label)
-        names.addWidget(self.motto_label)
-        names.addStretch(1)
-        profile.addWidget(self.avatar, 0, Qt.AlignTop)
-        profile.addLayout(names, 1)
-        lay.addLayout(profile)
-        lay.addSpacing(20)
+        self.avatar = Avatar(t, 48)
+        self.nick_label = label("", "wordmark", wrap=True)
+        self.motto_label = label("", "faint", wrap=True)
+        lay.addLayout(_padded(self.avatar, stretch=False, bottom=12))
+        lay.itemAt(0).layout().addStretch(1)
+        lay.addLayout(_padded(self.nick_label))
+        lay.addLayout(_padded(self.motto_label, top=2))
+        lay.addSpacing(22)
 
-        self.game_mode = Segmented(list(MODE_NAMES.items()), ARAM, track=True)
+        self.game_mode = Segmented(list(MODE_NAMES.items()), ARAM, large=True)
         self.game_mode.changed.connect(self.gameModeClicked)
-        switch = QHBoxLayout()
-        switch.setContentsMargins(14, 0, 14, 0)
-        switch.addWidget(self.game_mode)
-        lay.addLayout(switch)
+        modes = _padded(self.game_mode)
+        modes.addStretch(1)
+        lay.addLayout(modes)
 
-        self.rank_box = QComboBox()  # 云顶统计看哪个段位，阵容、弈子、装备三页一起变
+        self.rank_box = combo_box()  # 云顶统计看哪个段位，阵容、弈子、装备三页一起变
         self.rank_box.setAccessibleName("云顶统计的段位")
         self.rank_box.setToolTip("阵容、弈子、装备用哪个段位的对局来算")
         self.rank_box.activated.connect(lambda _index: self.c.tft.set_rank(self.rank_box.currentData()))
         self.rank_wrap = QWidget()
         ranks = QHBoxLayout(self.rank_wrap)
-        ranks.setContentsMargins(14, 10, 14, 0)
+        ranks.setContentsMargins(RAIL_PAD, 10, RAIL_PAD, 0)
         ranks.addWidget(self.rank_box)
         self.rank_wrap.hide()
         lay.addWidget(self.rank_wrap)
-        lay.addSpacing(14)
+        lay.addSpacing(10)
 
         self.nav_buttons: list[NavButton] = []
         for i, name in enumerate(page_names):
             btn = NavButton(t, name)
             btn.clicked.connect(lambda _=False, k=i: self.pageClicked.emit(k))
             self.nav_buttons.append(btn)
-        nav = QVBoxLayout()
-        nav.setSpacing(2)
         for pages in MODE_PAGES.values():
-            for i in pages:
-                nav.addWidget(self.nav_buttons[i])
-        lay.addLayout(nav)
+            for key, i in enumerate(pages, 1):
+                self.nav_buttons[i].set_key(str(key))
+                lay.addWidget(self.nav_buttons[i])
         lay.addStretch(1)
 
         self.st_data = StatusRow(t, "数据")
@@ -91,40 +93,30 @@ class Sidebar(QWidget):
         for row in (self.st_data, self.st_tft, self.st_lcu, self.st_ocr):
             lay.addWidget(row)
         lay.addSpacing(10)
+        lay.addWidget(rule())
+        lay.addSpacing(8)
+        self.nav_buttons[SETTINGS].set_key(SETTINGS_KEY)
         lay.addWidget(self.nav_buttons[SETTINGS])  # 设置不属于哪个模式，和页面分开放
-        lay.addSpacing(4)
 
-        self.home_btn = link_button()
-        self.home_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.s.homepage)))
-        home = QHBoxLayout()
-        home.setContentsMargins(24, 0, 12, 0)
-        home.addWidget(self.home_btn)
+        self.home_btn = button("", lambda: QDesktopServices.openUrl(QUrl(self.s.homepage)), "version")
+        home = _padded(self.home_btn, top=4)
         home.addStretch(1)
         lay.addLayout(home)
 
-        self.version_btn = QPushButton(version_text())  # 旁边写更新状态，点一下就检查
-        self.version_btn.setProperty("kind", "version")
-        self.version_btn.setCursor(Qt.PointingHandCursor)
+        self.version_btn = button(version_text(), lambda: self.c.updates.check(auto=True), "version")  # 旁边写更新状态
         self.version_btn.setToolTip("点一下检查新版本")
-        self.version_btn.clicked.connect(lambda: self.c.updates.check(auto=True))
-        self.btn_mode = ModeButton(t)
-        self.btn_mode.clicked.connect(lambda: self.modeClicked.emit())
-        foot = QHBoxLayout()
-        foot.setContentsMargins(24, 0, 12, 0)
-        foot.addWidget(self.version_btn)
-        foot.addStretch(1)
-        foot.addWidget(self.btn_mode)
-        lay.addLayout(foot)
+        self.btn_mode = button("", self.modeClicked.emit, "version")
+        self.btn_mode.setAccessibleName("切换深色或浅色")
+        lay.addLayout(_padded(self.version_btn, self.btn_mode, stretch=True))
 
-        self.btn_update = QPushButton()  # 更新下载好了才出现
-        self.btn_update.setProperty("kind", "primary")
-        self.btn_update.setCursor(Qt.PointingHandCursor)
-        self.btn_update.clicked.connect(lambda: self.c.updates.apply())
+        self.btn_update = button("", self.c.updates.apply, "primary")  # 更新下载好了才出现
         self.btn_update.hide()
-        wrap = QHBoxLayout()
-        wrap.setContentsMargins(14, 8, 12, 0)
-        wrap.addWidget(self.btn_update)
-        lay.addLayout(wrap)
+        lay.addLayout(_padded(self.btn_update, top=8))
+        self.recolor()
+
+    def recolor(self) -> None:
+        """写的是按一下会换成什么。"""
+        self.btn_mode.setText("浅色" if self.theme.mode == "dark" else "深色")
 
     def set_game_mode(self, mode: str) -> None:
         """只显示这个模式的页面和状态。"""
@@ -155,6 +147,9 @@ class Sidebar(QWidget):
     def show_profile(self, nickname: str, avatar: str) -> None:
         self.avatar.set_profile(nickname, avatar)
         self.nick_label.setText(nickname)
+        fits = (px for px in NICK_SIZES
+                if QFontMetrics(self.theme.font("wordmark", px)).horizontalAdvance(nickname) <= WIDTH - 2 * RAIL_PAD)
+        self.nick_label.setStyleSheet(f"font-size: {next(fits, NICK_SIZES[-1])}px;")
         self.motto_label.setText(self.s.motto)
         self.motto_label.setVisible(bool(self.s.motto.strip()))
         url = self.s.homepage.strip()
@@ -191,10 +186,8 @@ class Sidebar(QWidget):
         btn = self.version_btn
         btn.setText(version_text() + brief)
         btn.setToolTip((state.get("text") or "") + ("" if st in ("checking", "downloading", "ready") else "\n点一下检查新版本"))
-        btn.setProperty("alert", "true" if st == "error" else "false")
-        btn.style().unpolish(btn)
-        btn.style().polish(btn)
+        restyle(btn, "alert", "true" if st == "error" else "false")
         ready = st == "ready" and update is not None
         if ready:
-            self.btn_update.setText(f"重启更新到 v{update.version}")
+            self.btn_update.setText(f"重启更新 {version_text(update.version)}")
         self.btn_update.setVisible(ready)

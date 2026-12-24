@@ -118,6 +118,7 @@ def test_page_says_what_is_going_on(app):
 
     page = app.window.post_game
     assert page.verdict.text() == mod.WAITING and page.columns.isHidden() and page.note.isHidden()
+    assert not page.blank.isHidden()
     for state in (service.READING, service.SKIPPED, service.FAILED):
         app.post_game.state = state
         app.post_game.changed.emit()
@@ -131,7 +132,7 @@ def test_page_shows_both_sides(app):
     page = app.window.post_game
     app.finish(p1=dict(STAR, champion=2), p6=dict(POOR, champion=3))
     assert page.verdict.text() == "C 的是弱英雄，坑的是冷门" and page.verdict.sub.text().startswith("赢了，你 ")
-    assert not page.columns.isHidden() and not page.note.isHidden()
+    assert not page.columns.isHidden() and not page.note.isHidden() and page.blank.isHidden()
     assert [x.hero for x in page.ours.lines][0] == "弱英雄" and [x.hero for x in page.theirs.lines][-1] == "冷门"
     assert (page.ours.title, page.theirs.title) == ("我方", "对面") and len(page.ours.lines) == len(page.theirs.lines) == 5
     assert page.ours.fight_text(page.ours.lines[0]) == "28/6/20　参团 71%"

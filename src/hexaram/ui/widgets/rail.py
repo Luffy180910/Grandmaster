@@ -1,49 +1,57 @@
-"""侧栏里的导航、状态行、深浅切换按钮。"""
+"""侧栏里的导航和状态行。"""
 
 from __future__ import annotations
 
-import math
-
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QFont, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtGui import QFontMetrics, QPainter
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QWidget
 
-from hexaram.ui.theme import Theme, hex_path
+from hexaram.ui.theme import Theme
+from hexaram.ui.theme.pixels import CHECK, paint_pixels
+from hexaram.ui.theme.shapes import paint_elbow, paint_focus
 from hexaram.ui.widgets.basic import ElidedLabel
+
+RAIL_PAD = 22  # 侧栏里的内容离两边多远
 
 
 class NavButton(QAbstractButton):
-    """侧栏的一项：选中时左边出现一个实心六边形，不用色块。"""
+    """侧栏的一项，写成目录的样子：折角、快捷键、名字。当前这一页只是墨色更深，没有底色。"""
 
-    H = 42
+    H = 32
+    KEY_X, NAME_X = RAIL_PAD + 16, RAIL_PAD + 48
 
     def __init__(self, theme: Theme, text: str) -> None:
         super().__init__()
         self.theme = theme
+        self.key = ""  # 按哪个键能打开这一页；每个模式按先后从 1 开始
         self.setText(text)
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(self.H)
-        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFocusPolicy(Qt.TabFocus)
+
+    def set_key(self, key: str) -> None:
+        self.key = key
+        self.setToolTip(f"按 {key} 打开" if key else "")
+        self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(180, self.H)
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        t = self.theme
+        t, h, active = self.theme, self.height(), self.isChecked()
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        h = self.height()
-        active = self.isChecked()
-        c = QPointF(30, h / 2)
-        if active:
-            p.fillPath(hex_path(c, 6), t.color("accent"))
-        elif self.underMouse() or self.hasFocus():
-            p.setPen(QPen(t.color("accent") if self.hasFocus() else t.color("dim"), 1.4))
-            p.drawPath(hex_path(c, 5.5))
-        p.setFont(t.font("ui", 15, QFont.DemiBold if active else QFont.Normal))
-        p.setPen(t.color("chalk") if active or self.underMouse() else t.color("fog"))
-        p.drawText(QRectF(48, 0, self.width() - 54, h), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        paint_elbow(p, t.color("ink" if active else "ink-4"), RAIL_PAD + 1, h // 2)
+        p.setFont(t.font("chrome"))
+        p.setPen(t.color("ink-2" if active or self.underMouse() else "fig-cap-ink"))
+        p.drawText(QRectF(self.KEY_X, 0, 30, h), Qt.AlignVCenter | Qt.AlignLeft, f"[{self.key}]" if self.key else "")
+        font = t.font("row-title", weight=500 if active else 400)
+        p.setFont(font)
+        p.setPen(t.color("ink" if active or self.underMouse() else "fig-cap-ink"))
+        p.drawText(QRectF(self.NAME_X, 0, self.width() - self.NAME_X, h), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        if self.hasFocus():
+            room = QFontMetrics(font).horizontalAdvance(self.text())
+            paint_focus(p, t, QRectF(self.KEY_X, 6, self.NAME_X - self.KEY_X + room, h - 12))
         p.end()
 
     def enterEvent(self, event) -> None:  # noqa: N802
@@ -54,7 +62,9 @@ class NavButton(QAbstractButton):
 
 
 class StatusRow(QWidget):
-    COLORS = {"ok": "up", "warn": "brass", "error": "down", "off": "dim"}
+    """一行运行状态，像终端里的输出：前面一个符号，后面写现在怎么样。符号不一样，不是只靠颜色分。"""
+
+    MARKS = {"warn": ("●", "ink-3"), "error": ("!", "diff-del"), "off": ("-", "fig-cap-ink")}  # ok 画对勾
 
     def __init__(self, theme: Theme, title: str) -> None:
         super().__init__()
@@ -63,7 +73,7 @@ class StatusRow(QWidget):
         self.name = title
         self.setFixedHeight(22)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(42, 0, 14, 0)
+        lay.setContentsMargins(RAIL_PAD + 16, 0, RAIL_PAD - 8, 0)
         lay.setSpacing(0)
         self.text = ElidedLabel(title)
         self.text.setProperty("role", "faint")
@@ -76,49 +86,13 @@ class StatusRow(QWidget):
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(Qt.NoPen)
-        p.setBrush(self.theme.color(self.COLORS.get(self.state, "dim")))
-        p.drawEllipse(QPointF(30, self.height() / 2), 3, 3)
-        p.end()
-
-
-class ModeButton(QAbstractButton):
-    """深色 / 浅色切换：画的是切换之后的样子（深色时画太阳）。"""
-
-    def __init__(self, theme: Theme) -> None:
-        super().__init__()
-        self.theme = theme
-        self.setFixedSize(30, 30)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setFocusPolicy(Qt.StrongFocus)
-        self.setAccessibleName("切换深色或浅色")
-
-    def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
-        self.setToolTip("换成浅色" if t.mode == "dark" else "换成深色")
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        color = t.color("accent") if self.underMouse() or self.hasFocus() else t.color("dim")
-        c = QPointF(15, 15)
-        if t.mode == "dark":
-            p.setPen(QPen(color, 1.6, Qt.SolidLine, Qt.RoundCap))
-            p.drawEllipse(c, 4.2, 4.2)
-            for i in range(8):
-                a = math.radians(45 * i)
-                p.drawLine(QPointF(c.x() + 7 * math.cos(a), c.y() + 7 * math.sin(a)),
-                           QPointF(c.x() + 9 * math.cos(a), c.y() + 9 * math.sin(a)))
+        if self.state == "ok":
+            paint_pixels(p, RAIL_PAD + 1, self.height() // 2 - 2, 1, CHECK, {"#": t.color("ink-2")})
         else:
-            moon = QPainterPath()
-            moon.addEllipse(c, 7.5, 7.5)
-            cut = QPainterPath()
-            cut.addEllipse(QPointF(c.x() + 4, c.y() - 3), 6.4, 6.4)
-            p.fillPath(moon.subtracted(cut), color)
+            mark, color = self.MARKS[self.state]
+            p.setFont(t.font("chrome"))
+            p.setPen(t.color(color))
+            p.drawText(QRectF(RAIL_PAD, 0, 14, self.height()), Qt.AlignVCenter | Qt.AlignLeft, mark)
         p.end()
-
-    def enterEvent(self, event) -> None:  # noqa: N802
-        self.update()
-
-    def leaveEvent(self, event) -> None:  # noqa: N802
-        self.update()

@@ -87,9 +87,8 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w.settings_page.set_profile("avatar_path", "monogram")
     assert w.sidebar.avatar.image_path == ""
     w.settings_page.set_accent("#D4A35E")
-    assert theme.accent_setting == "#D4A35E" and theme.palette.accent == theme.accent_for("#D4A35E")
-    for t in (theme, overlay.theme):  # 推荐色避开强调色：色相要差得明显
-        assert abs(t.color("brass").hue() - t.color("accent").hue()) > 60
+    assert theme.accent_setting == "#D4A35E" and theme.color("accent") == theme.swatch("#D4A35E")
+    assert overlay.theme.color("accent").name() == "#d4a35e"  # 游戏画面上的始终是深色外观的那个
     for i in range(4):
         w.show_page(i)
         w.grab()
@@ -158,13 +157,14 @@ def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, mon
 
 
 def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, monkeypatch):
-    """首页蜂窝墙：按胜率排序、搜索、点一下切到该英雄的海克斯；深浅切换马上生效，游戏内提示保持深色。"""
+    """首页英雄墙：按胜率排序、搜索、点一下切到该英雄的海克斯；深浅切换马上生效，游戏内提示保持深色。"""
     from hexaram.config import Settings
     from hexaram.services.controller import Controller
     from hexaram.services.models import ClientSnapshot
     from hexaram.ui import window as mw
     from hexaram.ui.ingame.overlay import AugmentOverlay
     from hexaram.ui.theme import Theme
+    from hexaram.ui.theme.fonts import SANS
     from hexaram.ui.window import MainWindow
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
@@ -201,21 +201,21 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
             labels = (w.sidebar.nick_label, w.heroes.verdict.main, w.augments.verdict.main, w.champion_bar.header.name, w.augments.cards[0].delta)
             return [(x.font().family(), x.font().pixelSize()) for x in labels]
 
-        dark = theme.color("ink").lightness()
+        dark = theme.color("bg").lightness()
         before = fonts()
-        assert before[2] == (theme.fonts.kai, 20)
+        assert before[2] == (SANS, 22)
         w.sidebar.btn_mode.click()
         qapp.processEvents()
         assert fonts() == before  # 换主题会重新应用样式表，字体不能被还原
         assert settings.appearance == "light" and saved[-1] == "light"
-        assert theme.color("ink").lightness() > 200 > dark
+        assert theme.color("bg").lightness() > 200 > dark
         assert w.settings_page.mode_seg.current == "light" and w.settings_page.mode_seg.buttons["light"].isChecked()
-        assert overlay.theme.mode == "dark" and overlay.theme.color("deck").lightness() < 60
+        assert overlay.theme.mode == "dark" and overlay.theme.color("bg").lightness() < 60
         for i in range(4):
             w.show_page(i)
             w.grab()
         w.settings_page.set_appearance("dark")
-        assert theme.color("ink").lightness() == dark
+        assert theme.color("bg").lightness() == dark
         c.game.apply(ClientSnapshot())
     finally:
         c.shutdown()

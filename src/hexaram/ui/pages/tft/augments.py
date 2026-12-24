@@ -14,8 +14,8 @@ from hexaram.engine.tft_augments import GROUPS, augment_group
 from hexaram.ui.context import UiContext
 from hexaram.ui.pages.tft.common import CREDIT, TftPage
 from hexaram.ui.widgets.basic import Segmented, clear_layout, link_button, search_box
-from hexaram.ui.widgets.tft.augments import RARITY, AugmentCell
-from hexaram.ui.widgets.tft.table import PAD, GroupLabel
+from hexaram.ui.widgets.tft.augments import AugmentCell
+from hexaram.ui.widgets.tft.table import GroupLabel
 from hexaram.ui.wording import search_key
 
 STRENGTH_URL = "https://metabot.gg/en/TFT/{set_no}/augments"
@@ -36,17 +36,14 @@ class TftAugmentsPage(TftPage):
         self.add_head(self.verdict, self.search)
         self.tabs = Segmented([(str(t), AUGMENT_TIERS[t]) for t in TIERS], str(self.tier))
         self.tabs.changed.connect(self.show_tier)
-        self.btn_strength = link_button("去英文网站 MetaBot.gg 看强度排行")
-        self.btn_strength.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.strength_url())))
+        self.btn_strength = link_button("去英文网站 MetaBot.gg 看强度排行 ↗", lambda: QDesktopServices.openUrl(QUrl(self.strength_url())))
         bar = QHBoxLayout()
         bar.addWidget(self.tabs)
         bar.addStretch(1)
         bar.addWidget(self.btn_strength)
-        lay.addSpacing(6)
+        lay.addSpacing(10)
         lay.addLayout(bar)
-        lay.addSpacing(4)
         lay.addLayout(self.groups)
-        self.groups.setSpacing(26)
         lay.addSpacing(6)
         self.add_note(NOTE)
         self.add_note(CREDIT)
@@ -100,16 +97,15 @@ class TftAugmentsPage(TftPage):
         for tier in TIERS:
             rows = [a for a in shown if a.tier == tier]
             if rows:
-                tag = GroupLabel(self.theme, [f"{len(rows)} 个"], title=AUGMENT_TIERS[tier], color=f"rarity:{RARITY[tier]}")
+                tag = GroupLabel(self.theme, [f"{len(rows)} 个"], title=AUGMENT_TIERS[tier])
                 self._add(tag, rows)
         self.verdict.set_text(f"找到 {len(found)} 个海克斯", f"先列 {MAX_FOUND} 个，再多写几个字可以缩小范围。" if len(found) > MAX_FOUND else "")
 
     def _add(self, tag: GroupLabel, rows: list[Augment]) -> None:
         """一行放两个，从左到右、从上到下看。"""
         grid = QGridLayout()
-        grid.setContentsMargins(PAD, 0, 0, 0)
-        grid.setHorizontalSpacing(28)
-        grid.setVerticalSpacing(14)
+        grid.setHorizontalSpacing(36)
+        grid.setVerticalSpacing(18)
         for col in (0, 1):
             grid.setColumnStretch(col, 1)
         same: dict[str, list[Augment]] = {}  # 「金字塔骗局」等级 3 到 8 效果一样，写成一格
@@ -119,4 +115,4 @@ class TftAugmentsPage(TftPage):
         for i, cell in enumerate(cells):
             grid.addWidget(cell, i // 2, i % 2, Qt.AlignTop)
         self.cells += cells
-        self.add_group(tag, grid)
+        self.add_group(tag, grid, spare=18)
