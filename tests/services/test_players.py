@@ -91,6 +91,14 @@ def test_off_by_default_and_then_nothing_is_read(rig):
     assert rig.rows(True) == [] and asked(rig) == [] and asked(rig, SUMMONER) == []
 
 
+def test_off_means_off_even_if_seats_are_known(rig):
+    from hexaram.game.lcu import Seat
+
+    rig.settings.lookup_players = False
+    rig.watcher.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, seats=(Seat("a1", 1, True),)))
+    assert rig.rows(True) == [] and not wait_for(lambda: asked(rig, SUMMONER), timeout=0.1)
+
+
 def test_turning_it_off_forgets_and_on_again_asks(rig):
     rig.phase("ChampSelect")
     assert wait_for(lambda: states(rig, True) == ["done"] * 4)
@@ -141,6 +149,34 @@ def test_a_new_champ_select_starts_over(rig):
     rig.phase("ChampSelect")
     assert wait_for(lambda: [r.name for r in rig.rows(True)] == ["玩家e1"])
     assert set(rig._found) == {"e1"}
+
+
+def test_same_people_again_are_asked_again(rig):
+    """连着两局是同一批人：上一局查到的不留到下一局。"""
+    rig.phase("InProgress")
+    assert wait_for(lambda: states(rig, False) == ["done"] * 5)
+    rig.phase("EndOfGame")
+    rig.phase("ChampSelect")  # 两次轮询之间就开了下一局
+    assert states(rig, True) == ["reading"] * 4 and rig.rows(False) == []
+    assert wait_for(lambda: states(rig, True) == ["done"] * 4) and asked(rig).count("a1") == 2
+
+
+def test_only_people_in_this_game_are_kept(rig):
+    rig.phase("ChampSelect")
+    assert wait_for(lambda: states(rig, True) == ["done"] * 4)
+    rig.client.routes[SELECT]["myTeam"][1] = cell(1, "e5", 9)  # 队友换了人
+    rig.phase("ChampSelect")
+    assert set(rig._found) == {"e5", "a2", "a3", "a4"}
+
+
+def test_nothing_new_means_no_redraw(rig):
+    rig.phase("ChampSelect")
+    assert wait_for(lambda: states(rig, True) == ["done"] * 4)
+    seen = []
+    rig.changed.connect(lambda: seen.append(1))
+    for _ in range(5):
+        rig.phase("ChampSelect")
+    assert seen == []
 
 
 def test_late_answers_of_the_last_round_are_dropped(rig):

@@ -93,6 +93,7 @@ def test_says_so_when_it_did_not_go_out(rig):
     rig.client.routes["/lol-chat/v1/conversations"].pop()  # 选人已经结束了
     rig.press(1, SELECT)
     assert wait_for(lambda: rig.note == mod.NO_ROOM) and rig.client.posted == []
+    FakeKeys.made[-1].close()  # 收起来，提示也清掉
     rig.client.routes["/lol-chat/v1/conversations"].append({"id": ROOM, "type": "championSelect"})
     rig.client.on_post = lambda path: 500
     rig.press(1, SELECT)

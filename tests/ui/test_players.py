@@ -173,6 +173,18 @@ def test_loading_panels_only_when_wanted(app):
     assert showing(app) == [False, False]
 
 
+def test_loading_panels_belong_to_mayhem(qapp):
+    from hexaram.ui.ingame.hud import HudState, loading_hud_visible
+
+    here = WindowInfo(Rect(0, 0, 1920, 1080), True)
+    base = dict(phase="InProgress", has_champ_advice=False, has_build_advice=False, client=None, game=here, is_dead=False,
+                pinned=False, loading=True)
+    assert loading_hud_visible(True, HudState(**base))
+    for change in ({"ours": False}, {"loading": False}, {"game": None}):
+        assert not loading_hud_visible(True, HudState(**{**base, **change})), change
+    assert not loading_hud_visible(False, HudState(**base))
+
+
 def test_loading_panels_stay_beside_the_cards(qapp):
     from PySide6.QtCore import QRect, QSize
 
