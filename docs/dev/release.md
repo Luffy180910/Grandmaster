@@ -37,7 +37,7 @@ vpk 1.2 自带的 zstd 打不开中文名的文件，这种文件一变，整个
 CNB（cnb.cool）是腾讯的代码托管，不登录就能下载，也能断点续传。`packaging/mirror_cnb.py` 用它的接口（https://api.cnb.cool）把文件传上去。
 
 - 地址是 `system/update_sources.py` 里的 `CNB_REPO`，软件和同步脚本都读它。那个仓库只放安装包和一个下载说明，不放源码。
-- 仓库从 hex-aram-assistant 改名成 Grandmaster 以后，v0.28 及以前的软件还写死着旧的 CNB 仓库，所以同步脚本也给 `CNB_OLD_REPOS` 里的旧仓库传一份。等几乎没人用旧版本了，再从 `CNB_OLD_REPOS` 里删掉。
+- 仓库从 hex-aram-assistant 改名成 Grandmaster 以后，v0.28 及以前的软件还写死着旧的 CNB 仓库，从国内收不到以后的更新，要能连上 GitHub，或者从新仓库手动装一次。作者 2026-12-24 说只有自己用，不再往旧仓库同步；要恢复的话把它写回 `CNB_OLD_REPOS`，`CNB_TOKEN` 也要有旧仓库的读写权限。
 - 清单不是照搬 GitHub 的，而是把最近十个版本的合在一起，增量包也都带上：软件只看得到 CNB 上最新的那一个版本，只放一个增量包的话，隔了几个版本没更新的人就要下完整包。
 - 文件全部传好、核对过，才设为最新版本。旧版本只留 5 个：一个版本约 200 MB，免费空间是 100 GB。
 - 令牌存在 GitHub 仓库的 Secret `CNB_TOKEN` 里，要有代码和 Release 的读写权限。日志里出现「CNB 不认这个令牌」就是过期了，请作者重新建一个换上，不要让作者把令牌发到对话里。没有设置时只提醒，不算失败，使用者照常从 GitHub 更新。

@@ -108,7 +108,7 @@ class GameWatcher(QObject):
                 self._last_queue_read = time.time()
             snap.queue_id = prev.queue_id if fresh else lcu.queue_id()
             if snap.phase == READY_CHECK and self.settings.auto_accept:
-                lcu.accept_ready_check()  # 默认关闭，要自己打开；没接受成功的话下一次读的时候再点
+                lcu.accept_ready_check()  # 没接受成功的话下一次读的时候再点
         elif snap.phase in IN_GAME_PHASES:
             # 中途打开本程序时选人阶段没拿到队列，这里补一次
             snap.queue_id = self.snapshot.queue_id or lcu.queue_id()
