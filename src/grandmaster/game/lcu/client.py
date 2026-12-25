@@ -1,10 +1,4 @@
-"""LCU REST 客户端。除了接受对局、在选人时发一句话、在自定义房间里换替补席上的英雄，全部只读。
-
-用 GET 请求读取游戏阶段、队列、选人会话和战绩，不自动换人、不自动选海克斯，符合「给建议、由玩家自己决定」的原则。
-会往客户端发东西的只有 :meth:`LcuClient.accept_ready_check` 和 :meth:`LcuClient.say_in_champ_select`，
-都要玩家自己打开对应的开关才会用到；还有 :meth:`LcuClient.swap_in_custom_room`，只在自定义房间里、玩家点了才发
-（规矩写在 AGENTS.md 第 3 节）。
-"""
+"""LCU REST 客户端：读取游戏阶段、队列、选人会话与战绩，以及自动接受对局、选人发言和替补席换人。"""
 
 from __future__ import annotations
 
@@ -13,21 +7,20 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
-from grandmaster.game.lcu.champ_select import ChampSelectState, is_custom_room, parse_session
+from grandmaster.game.lcu.champ_select import ChampSelectState, parse_session
 from grandmaster.game.lcu.credentials import LcuCredentials
 from grandmaster.game.lcu.seats import Seat, both_teams, teammates
 
 READY_CHECK = "/lol-matchmaking/v1/ready-check"
 CHAMP_SELECT = "/lol-champ-select/v1/session"
 CONVERSATIONS = "/lol-chat/v1/conversations"
-GAMEFLOW = "/lol-gameflow/v1/session"
 
 
 @dataclass(frozen=True)
 class SwapReply:
     """发了一次换人以后客户端怎么说。回应成功不等于换到了，要再看选人会话。"""
 
-    sent: bool  # 不是自定义房间时没有发
+    sent: bool  # 连接失败时没有发出去
     status: int = 0
     message: str = ""  # 不让换的时候客户端给的原因
 
@@ -116,18 +109,9 @@ class LcuClient:
                                  json={"type": "chat", "body": text}, timeout=self.timeout)
         return resp.status_code < 300
 
-    # ------------------------------------------------------------------ 换替补席上的英雄：只在自定义房间里能用
-    def in_custom_room(self) -> bool:
-        return is_custom_room(self.get(GAMEFLOW))
-
-    def swap_in_custom_room(self, champion_id: int) -> SwapReply:
-        """换成替补席上的一个英雄，不等客户端界面上的三秒。
-
-        每次发之前都重新问一遍客户端是不是自定义房间，说是才发。匹配到的对局里，那三秒是留给队友的，不能这样抢，
-        所以这一步写在这里，不做成开关，也不给参数。
-        """
-        if not self.in_custom_room():
-            return SwapReply(False)
+    # ------------------------------------------------------------------ 换替补席上的英雄
+    def swap_bench(self, champion_id: int) -> SwapReply:
+        """换成替补席上的一个英雄，不等客户端界面上的三秒冷却。"""
         resp = self.session.post(f"{self.creds.base_url}{CHAMP_SELECT}/bench/swap/{int(champion_id)}", timeout=self.timeout)
         if resp.status_code < 300:
             return SwapReply(True, resp.status_code)
@@ -171,7 +155,7 @@ class LcuClient:
         return data if isinstance(data, dict) else None
 
     def my_match(self, game_id: int) -> dict | None:
-        """自己打过的一局的详情，十个人的都在里面。记自己的战绩时只取自己的；赛后小结只取数字，名字不要留。"""
+        """自己打过的一局的详情，十个人的都在里面。"""
         data = self.get(f"/lol-match-history/v1/games/{int(game_id)}")
         return data if isinstance(data, dict) else None
 

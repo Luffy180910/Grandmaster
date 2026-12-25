@@ -40,6 +40,7 @@ def cramped(root, theme, where: str) -> list[str]:
     from grandmaster.ui.widgets.basic import ElidedLabel
     from grandmaster.ui.widgets.gear import GearRow
     from grandmaster.ui.widgets.tft.comps import CompRow
+    from grandmaster.ui.widgets.tft.data import AUGMENTS, DataRow, cells
     from grandmaster.ui.widgets.tft.items import StrengthRow
     from grandmaster.ui.widgets.tft.table import GroupLabel
     from grandmaster.ui.wording import champion_record_text, kda_text, reasons_text, record_text
@@ -105,6 +106,11 @@ def cramped(root, theme, where: str) -> list[str]:
         if row.isVisible():
             tight("装备名", row.item.name, "cell", row.name_room())
             tight("配方", row.recipe, "small", row.name_room())
+    for row in root.findChildren(DataRow):  # 海克斯三个名字连着写，放不下可以省略，鼠标指着看全的
+        if row.isVisible():
+            for i, box in cells(row.width(), row.H):
+                if i != AUGMENTS:
+                    tight("表格里的字", row.texts[i], row.style(i)[0], box.width(), row.style(i)[1])
     for tag in root.findChildren(GroupLabel):
         if tag.isVisible():
             tight("组名", tag.title, "row-title", tag.W - 8)
@@ -144,7 +150,7 @@ def made_up_swaps(bench, ds) -> None:
     a, b, c, *others = (ds.champion_by_name(name).id for name in ("墨菲特", "亚索", "金克丝", "拉克丝", "锤石", "盖伦"))
     now, ok = time.monotonic(), SwapReply(True, 204)
     refused = SwapReply(True, 500, "Champion is on cooldown and cannot be swapped from the bench right now")
-    bench.custom, bench.session = True, ChampSelectState(0, c, (), (a, longest, b, *others), True, 0, bt.FINAL)
+    bench.session = ChampSelectState(0, c, (), (a, longest, b, *others), True, 0, bt.FINAL)
     bench._seen = {a: now - 1.2, longest: now - 0.3, b: now - 60}
     bench.tries = [
         bt.Try(longest, "20:05:31", False, 2.8, now, 1, now, ok),
@@ -194,28 +200,39 @@ def made_up_players(ds) -> tuple[tuple, dict]:
     return tuple(seats), found
 
 
-def made_up_tft(catalog, folder: Path, n: int = 6):
-    """编几局自己的云顶对局：名次、阵容、选过的海克斯，和每个回合的金币、等级、血量。"""
-    import random
+def made_up_tft(catalog, folder: Path, n: int = 6, comps=()):
+    """编几局自己的云顶对局：名次、阵容、选过的海克斯，每个回合的金币、等级、血量，和伤害、羁绊这些。
 
-    from grandmaster.data.tft.journal import Game, Journal, Offer, Piece, Round, Track
+    给了 comps（统计里的阵容）就照着它们上弈子，名字才对得上；最早的一局什么都没多记。
+    """
+    import random
+    from collections import Counter
+
+    from grandmaster.data.tft.details import Details, DetailStore, TraitUse
+    from grandmaster.data.tft.journal import QUEUES, Game, Journal, Offer, Piece, Round, Track
 
     dice = random.Random(3)
     units = sorted((u for u in catalog.units.values() if 1 <= u.cost <= 5), key=lambda u: u.id)
     items = sorted(i for i, item in catalog.items.items() if item.icon)
     longest = sorted(catalog.augments, key=lambda a: -len(catalog.augments[a].name))  # 名字最长的也要放得下
-    journal = Journal(folder / "tft-journal.json")
+    journal, details = Journal(folder / "tft-journal.json"), DetailStore(folder / "tft-details.json")
     now = 1_766_000_000.0
     for k in range(n):
         start, place = now - (k + 1) * 3000, 1 + k * 3 % 8
+        team = [catalog.units[u.unit] for u in dice.choice(comps).comp.core] if comps and k % 4 else dice.sample(units, 9)
         pieces = tuple(Piece(u.id, dice.choice((1, 2, 2, 3)), tuple(dice.sample(items, dice.choice((0, 0, 1, 3)))))
-                       for u in dice.sample(units, 9))
-        journal.games.append(Game(f"编的{k}", start, start + 2200, 1100, catalog.set_no or 0, place, 9, pieces))
+                       for u in team)
+        queue = dice.choice((1100, 1100, 1100, 1090, *QUEUES)) if comps else 1100
+        journal.games.append(Game(f"编的{k}", start, start + 2200, queue, catalog.set_no or 0, place, dice.choice((7, 8, 9, 10)), pieces))
         for i, stage in enumerate(("2-1", "3-2", "4-2")):
             names = [*longest[i * 2:i * 2 + 2], dice.choice(longest)] if k == 0 else dice.sample(longest, 3)
             journal.offers.append(Offer(start + 300 * (i + 1), start + 300 * i + 330, catalog.set_no or 0, stage, tuple(names), (), names[i], i == 0))
         if k == n - 1:
             continue  # 有一局是没记每个回合的
+        count = Counter(t for u in team for t in u.traits if t in catalog.traits)
+        traits = [TraitUse(t, c, tier) for t, c in count.items() if (tier := sum(x.count <= c for x in catalog.traits[t].levels))]
+        details.games[f"编的{k}"] = Details(dice.randint(20, 60) + (8 - place) * 18, max(0, 4 - place + dice.choice((0, 1))),
+                                           dice.choice((0, 2, 7, 31, 64)), 45 - place * 2, 2200 - place * 90, "16.24", tuple(traits))
         rounds, gold, hp = [], 0, 100
         stages = [(1, b) for b in range(2, 5)] + [(a, b) for a in range(2, 8) for b in range(1, 8)]
         for i, (a, b) in enumerate(stages[:44 - place * 2]):
@@ -228,7 +245,7 @@ def made_up_tft(catalog, folder: Path, n: int = 6):
             rounds.append(Round(f"{a}-{b}", left, gold, level, hp) if dice.random() > 0.05 else Round(f"{a}-{b}"))
             gold = left
         journal.tracks.append(Track(start + 60, start + 2100, tuple(rounds)))
-    return journal
+    return journal, details
 
 
 def overlay_shot(overlay, layout, window, path: Path) -> None:
@@ -381,8 +398,8 @@ def main() -> int:
         w.augments.refresh_owned()
         shot("4-augments", 1)
         shot("5-build", 2)
+        w.players.toggle.setChecked(False)
         shot("5-players-off", mw.PLAYERS)
-        c.settings.lookup_players = True
         w.players.toggle.setChecked(True)
         shot("5-players-waiting", mw.PLAYERS)
         seats, c.players._found = made_up_players(ds)
@@ -404,9 +421,6 @@ def main() -> int:
         made_up_swaps(c.bench, ds)
         c.bench.changed.emit()
         shot("5-bench", mw.BENCH)
-        c.bench.custom, c.bench.tries = False, []
-        c.bench.changed.emit()
-        shot("5-bench-matched", mw.BENCH)
         w.settings_page.quick_chat.toggle.setChecked(True)
         w.settings_page.show_group("common")
         shot("6-settings-chat", mw.SETTINGS)
@@ -445,9 +459,21 @@ def main() -> int:
             c.journal.journal = Journal(tmp / "没有的.json")
             c.journal.changed.emit()
             shot("9-tft-games-empty", mw.TFT_GAMES)
-            c.journal.journal = made_up_tft(c.tft.catalog, tmp)
+            shot("9-tft-data-empty", mw.TFT_DATA)
+            c.journal.journal, c.journal.details = made_up_tft(c.tft.catalog, tmp)
             c.journal.changed.emit()
             shot("9-tft-games", mw.TFT_GAMES)
+            c.journal.journal, c.journal.details = made_up_tft(c.tft.catalog, tmp, 60, c.tft.ratings)
+            c.journal.changed.emit()
+            shot("9-tft-data", mw.TFT_DATA)
+            w.tft_data.head.buttons[2].click()  # 按名次排
+            w.tft_data.tabs.buttons["ranked"].click()
+            shot("9-tft-data-place", mw.TFT_DATA)
+            w.tft_data.tabs.buttons["other"].click()
+            shot("9-tft-data-other", mw.TFT_DATA)
+            w.tft_data.tabs.buttons["all"].click()
+            w.tft_data.rows[0].clicked.emit()
+            shot("9-tft-data-game", mw.TFT_GAMES)
             w.set_game_mode("aram")
 
         if mode == "light":  # 游戏内的提示始终是深色，只出一份；在浅色外观下出，字的颜色跟错了看得出来

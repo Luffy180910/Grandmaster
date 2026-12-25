@@ -15,7 +15,7 @@ APP_DIR_NAME = "HexAram"
 _OTHER_DIR_NAME = "hexaram"  # 不是 Windows 的时候（开发用）
 
 # 设置默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
-PROFILE_VERSION = 7
+PROFILE_VERSION = 8
 _OLD_PROFILE_DEFAULTS = {
     1: {"nickname": "Luffy180910", "motto": "期望值优先，方差随缘"},
     2: {"auto_update_data": True},
@@ -23,6 +23,7 @@ _OLD_PROFILE_DEFAULTS = {
     4: {"appearance": "dark"},  # 0.10 默认深色，0.11 起默认浅色
     5: {"chat_key": "~"},  # 试用版原来按住 ~，游戏里它是「仅攻击英雄」，改成游戏没用到的键
     6: {"accent": "#58C4DD"},  # 换成 Paper Terminal 的样子以后，默认的强调色是墨蓝
+    7: {"auto_accept": False, "lookup_players": False, "quick_chat": False, "tft_record": False},
 }
 
 # 快捷发话自带的短语。国服有屏蔽词，会拦下来甚至禁言，所以只写平常打配合的话
@@ -88,9 +89,9 @@ class Settings:
     queue_ids: list[int] = field(default_factory=lambda: list(MAYHEM_QUEUE_IDS))
     tft_queue_ids: list[int] = field(default_factory=lambda: list(TFT_QUEUE_IDS))
     extra_lockfile_dirs: list[str] = field(default_factory=list)
-    auto_accept: bool = False  # 找到对局后直接接受。会替玩家操作客户端，要自己打开
-    lookup_players: bool = False  # 查这一局的队友和对手最近的战绩。查的是别人，要自己打开
-    quick_chat: bool = False  # 按住一个键挑一句，松开替玩家打进聊天框。会模拟按键，要自己打开
+    auto_accept: bool = True  # 找到对局后直接接受
+    lookup_players: bool = True  # 查这一局的队友和对手最近的战绩
+    quick_chat: bool = True  # 按住一个键挑一句，松开替玩家打进聊天框
     chat_key: str = "f6"  # 按住哪个键。按的时候游戏也收得到，要选游戏里没用到的
     chat_lines: list[str] = field(default_factory=lambda: list(CHAT_LINES))  # 最多九句
     run_as_admin: bool = False  # 打开程序时换成管理员身份（Windows 每次都会问），快捷发话要用
@@ -99,7 +100,7 @@ class Settings:
     mode: str = "aram"  # 打开时显示哪个模式：aram | tft
     tft_rank: str = "master"  # 云顶统计看哪个段位：master | gm | chal
     follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
-    tft_record: bool = False  # 记录自己的云顶对局：局中读选海克斯的界面，平时读自己的战绩。会截屏，要自己打开
+    tft_record: bool = True  # 记录自己的云顶对局：局中读选海克斯的界面和回合数据，平时读自己的战绩
 
     # 界面
     overlay_enabled: bool = True  # 局内海克斯三选一提示

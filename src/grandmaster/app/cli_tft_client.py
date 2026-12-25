@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from grandmaster.config import Settings
 from grandmaster.data.tft import Catalog
+from grandmaster.data.tft.details import NOTHING, Details, round_name
 
 
 def cmd_client(_args, _settings: Settings) -> int:
-    from grandmaster.data.tft.journal import parse_history
+    from grandmaster.data.tft.details import parse_details
+    from grandmaster.data.tft.journal import own_rows, parse_history
     from grandmaster.game.lcu import LcuClient
     from grandmaster.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
     from grandmaster.system.process import command_line, process_ids
@@ -32,11 +34,28 @@ def cmd_client(_args, _settings: Settings) -> int:
     if found is None:
         print("本机接口：连上了，但没有返回战绩")
         return 1
-    games = parse_history(found[1], found[0])
+    puuid, payload = found
+    games, details = parse_history(payload, puuid), parse_details(payload, puuid)
     print(f"自己的战绩：读到 {len(games)} 局")
     for g in games[:5]:
-        print(f"  第 {g.place} 名，队列 {g.queue}，S{g.set_no}，{len(g.pieces)} 个弈子")
+        print(f"  第 {g.place} 名，队列 {g.queue}，S{g.set_no}，{len(g.pieces)} 个弈子；{_details_text(details.get(g.id, NOTHING))}")
+    for _, info, me in list(own_rows(payload, puuid))[:1]:
+        print("战绩里有哪些项（只列有什么，不写内容）：")
+        print("  这一局：" + "、".join(sorted(info)))
+        print("  自己的：" + "、".join(sorted(me)))
+        for key in ("traits", "units"):
+            rows = me.get(key)
+            first = next((x for x in (rows if isinstance(rows, list) else ()) if isinstance(x, dict)), {})
+            print(f"  {key} 里的：" + "、".join(sorted(first)))
     return 0
+
+
+def _details_text(d: Details) -> str:
+    """「数据」页那几列读到了什么，没读到的写「没有」：国服的写法和外服不一样时，一看就知道是哪几项。"""
+    cells = (("版本", d.version), ("伤害", d.damage), ("淘汰", d.eliminated), ("剩余金币", d.gold),
+             ("最后回合", d.last_round and f"{d.last_round}（{round_name(d.last_round)}）"), ("存活秒数", d.alive),
+             ("激活的羁绊", None if d.traits is None else len(d.traits)))
+    return "，".join(f"{name} {'没有' if value is None else value}" for name, value in cells)
 
 
 def cmd_screen(args, settings: Settings, catalog: Catalog) -> int:

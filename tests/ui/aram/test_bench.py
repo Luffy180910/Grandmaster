@@ -15,7 +15,6 @@ from grandmaster.services.aram.bench import (  # noqa: E402
     KEEP,
     LANDED,
     LEFT,
-    NOT_CUSTOM,
     OFFLINE,
     TOO_LATE,
     Try,
@@ -36,9 +35,8 @@ def app(qapp, mini_dir, tmp_path):
     clicked: list[int] = []
     c.bench.swap = clicked.append
 
-    def room(custom: bool | None, bench=(), enabled: bool = True, phase: str = FINAL) -> None:
-        c.bench.custom = custom
-        c.bench.session = ChampSelectState(0, 9, (), tuple(bench), enabled, 0, phase) if custom is not None else None
+    def room(present: bool | None, bench=(), enabled: bool = True, phase: str = FINAL) -> None:
+        c.bench.session = ChampSelectState(0, 9, (), tuple(bench), enabled, 0, phase) if present else None
         c.bench.changed.emit()
 
     c.window, c.page, c.clicked, c.room = w, w.bench, clicked, room
@@ -49,13 +47,13 @@ def app(qapp, mini_dir, tmp_path):
 
 def test_every_state_says_what_to_do(app):
     page, seen = app.page, []
-    for args in ((None,), (False, (1, 2)), (True, (), False), (True, ()), (True, (1, 2))):
+    for args in ((None,), (True, (), False), (True, ()), (True, (1, 2))):
         app.room(*args)
         seen.append(page.verdict.text())
         ready = args == (True, (1, 2))
-        assert len(page.slots) == (2 if ready else 0), args  # 匹配到的对局里没有按钮可点
+        assert len(page.slots) == (2 if ready else 0), args
         assert page.note.isHidden() is not ready and page.blank.isHidden() is ready
-    assert seen == ["等你进自定义房间的选人", "这一局是匹配到的，不能用", "这个房间没有替补席", "替补席上还没有英雄", "替补席上有 2 个英雄"]
+    assert seen == ["等你进选人", "这一局没有替补席", "替补席上还没有英雄", "替补席上有 2 个英雄"]
 
 
 def test_a_full_room_fits(app, mini_dir):
@@ -114,7 +112,6 @@ def test_results(app):
             (t(TOO_LATE, ok), "没换到，试了 3 次"), (t(TOO_LATE), "没换到，试了 3 次"),
             (t(TOO_LATE, SwapReply(True, 500, "on cooldown")), "没换到，客户端不让换（on cooldown）"),
             (t(TOO_LATE, SwapReply(True, 404)), "没换到，客户端不让换（404）"),
-            (t(NOT_CUSTOM, SwapReply(False)), "客户端说不是自定义房间，没有换"),
             (t(OFFLINE, SwapReply(False, message="Timeout")), "没连上客户端（Timeout）")):
         assert result_text(one) == text
     assert [when_text(x) for x in (t(cooling=1.84), t(), t(cooling=1.0, early=True))] == ["冷却还剩 1.8 秒", "不在冷却", "初选还没结束"]

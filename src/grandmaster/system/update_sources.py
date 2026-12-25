@@ -12,8 +12,9 @@ from typing import Callable
 
 GITHUB_REPO = "Luffy180910/Grandmaster"
 CNB_REPO = "Luffy180910/Grandmaster"  # CNB 上的「组织/仓库」，名字取得和 GitHub 一样
-# 改名前的 CNB 仓库。v0.28 及以前的软件只会去这里查更新，同步脚本也给它传一份；大家都换到新版本以后再删掉
-CNB_OLD_REPOS = ("Luffy180910/hex-aram-assistant",)
+# 改名前的 CNB 仓库，写在这里的同步脚本也传一份。v0.28 及以前的软件只认 Luffy180910/hex-aram-assistant，
+# 作者 2026-12-24 说只有自己用，不用再传
+CNB_OLD_REPOS: tuple[str, ...] = ()
 GITHUB_RELEASES = f"https://github.com/{GITHUB_REPO}/releases"
 CNB_RELEASES = f"https://cnb.cool/{CNB_REPO}/-/releases"
 TRIAL_TAG = "trial-build"  # 试用版的 Release 用的标签，每次都放在同一个里面

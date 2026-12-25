@@ -60,7 +60,7 @@ def test_modes_show_their_own_pages(window):
     assert names() == ["英雄", "海克斯", "出装", "队友对手", "赛后小结", "战绩", "替补席", "设置"]
     assert w.c.tft.catalog is None  # 没切过去就不读云顶数据
     open_tft(w)
-    assert names() == ["阵容", "弈子", "装备", "海克斯", "对局", "设置"] and w.stack.currentIndex() == 3
+    assert names() == ["阵容", "弈子", "装备", "海克斯", "对局", "数据", "设置"] and w.stack.currentIndex() == 3
     assert w.saved == ["tft"] and not w.champion_bar.isVisible()
     assert w.sidebar.st_data.isHidden() and "19.2" in w.sidebar.st_tft.text.text()
     w.sidebar.game_mode.buttons["aram"].click()
@@ -134,7 +134,7 @@ def test_comps_grouped_by_tier_with_low_tiers_folded(window):
     page.more.click()
     assert len(page.entries) == 1 and page.groups.count() == 1
     assert not any("官方" in t or "推荐" in t for t in texts(page))  # 国服推荐已经去掉
-    assert any("tftstats" in t and "Riot Games" in t for t in texts(page))
+    assert any("tftstats" in t for t in texts(page)) and not any("Riot Games" in t for t in texts(page))
 
 
 def test_comps_search_and_styles(window):

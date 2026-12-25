@@ -66,10 +66,10 @@ class Room:
 def rig(qapp, tmp_path, monkeypatch):
     clock, looks = [100.0], []
     monkeypatch.setattr(mod.time, "monotonic", lambda: clock[0])
-    for name in ("LOOK_MS", "WAIT_MS", "SLOW_MS"):
+    for name in ("LOOK_MS", "WAIT_MS"):
         monkeypatch.setattr(mod, name, 1)
     on_look = mod.Bench._on_look
-    monkeypatch.setattr(mod.Bench, "_on_look", lambda self, *a: (on_look(self, *a), looks.append(a[2])))
+    monkeypatch.setattr(mod.Bench, "_on_look", lambda self, *a: (on_look(self, *a), looks.append(a[1])))
     client = FakeClient(tmp_path)
     settings, workers = Settings(), Workers()
     game = GameWatcher(settings, workers)
@@ -137,7 +137,7 @@ def test_when_to_try():
 def test_a_cooling_one_is_taken_at_once(rig):
     """最平常的情况：冷却还没过就点，一次就换到，换下来的马上又能换回来。"""
     enter(rig)
-    assert rig.custom is True and rig.session.bench_champion_ids == (22, 99)
+    assert rig.session.bench_champion_ids == (22, 99)
     tick(rig, 0.4)
     click(rig, 99)
     t = rig.tries[0]
@@ -304,23 +304,12 @@ def test_there_is_a_limit(rig, monkeypatch):
     assert rig.tries[0].end == mod.TOO_LATE and len(rig.room.asked) == mod.MOST
 
 
-def test_nothing_is_sent_in_a_matched_game(rig):
+def test_works_in_matched_aram_too(rig):
     rig.room.custom = False
-    rig.game.apply(SELECTING)
-    assert until(lambda: rig.custom is False) and rig.session is None
-    rig.swap(99)
-    tick(rig, 4.0, 0.5)
-    assert rig.tries == [] and rig.room.asked == []
-    assert SESSION not in rig.client.sent("GET")  # 替补席上有谁也不看
-
-
-def test_asks_again_right_before_every_request(rig):
-    """页面上还写着自定义房间，实际已经是匹配到的那一局：发之前再问一次，拦下来。"""
     enter(rig)
-    rig._timer.stop()
-    rig.room.custom = False
-    rig.swap(99)
-    assert until(lambda: rig.tries[0].end) and rig.tries[0].end == mod.NOT_CUSTOM and rig.room.asked == []
+    assert rig.session.bench_champion_ids == (22, 99)
+    click(rig, 99)
+    assert rig.tries[0].end == mod.LANDED and rig.session.my_champion_id == 99
 
 
 def test_waits_for_the_answer_before_asking_again(rig):
@@ -339,18 +328,6 @@ def test_waits_for_the_answer_before_asking_again(rig):
     assert rig.tries[0].end == mod.LANDED and rig.session.my_champion_id == 99
 
 
-def test_stops_when_the_room_turns_out_to_be_matched(rig):
-    rig.room.strict = True
-    enter(rig)
-    click(rig, 99)
-    rig._asking = True  # 正好没在试
-    rig.room.custom = False
-    rig.clock[0] += mod.ROOM_S  # 隔一秒会重新问一次
-    assert until(lambda: rig.custom is False) and rig.tries[0].end == mod.NOT_CUSTOM
-    rig.swap(22)  # 之后也点不了
-    assert len(rig.tries) == 1
-
-
 def test_the_client_goes_away(rig):
     enter(rig)
     rig._timer.stop()
@@ -358,6 +335,7 @@ def test_the_client_goes_away(rig):
     rig.client.server.shutdown()
     rig.client.server.server_close()
     rig._lcu = None
+    rig._timer.start(1000)
     rig.swap(22)
     assert until(lambda: rig.tries[0].end) and rig.tries[0].end == mod.OFFLINE and rig.tries[0].reply.message
 
@@ -371,16 +349,15 @@ def test_one_missed_read_changes_nothing(rig):
     tick(rig, 0.5, 0.25)
     assert rig.want is not None and rig.cooling(99) == pytest.approx(1.5)
     rig.client.routes[SESSION] = route
-    ask = LcuClient.in_custom_room
+    ask = LcuClient.champ_select
 
     def broken(self):
-        LcuClient.in_custom_room = ask  # 只坏一次
+        LcuClient.champ_select = ask  # 只坏一次
         raise OSError("断了一下")
 
-    LcuClient.in_custom_room = broken
+    LcuClient.champ_select = broken
     rig._look()
-    rig._room_at = mod.NEVER  # 正好轮到重新问是不是自定义房间
-    assert until(lambda: LcuClient.in_custom_room is ask) and calm(rig) and rig.custom is True and rig.want is not None
+    assert until(lambda: LcuClient.champ_select is ask) and calm(rig) and rig.want is not None
     tick(rig, 1.7)
     assert rig.tries[0].end == mod.LANDED and 2.0 <= rig.tries[0].took <= 2.2
 
@@ -391,7 +368,7 @@ def test_only_works_while_selecting(rig):
     enter(rig)
     rig.swap(99)
     rig.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress"))
-    assert rig.custom is rig.session is None and not rig._timer.isActive()
+    assert rig.session is None and not rig._timer.isActive()
     assert [t.end for t in rig.tries] == [mod.LEFT]  # 结果留着，进了游戏还能看
     rig.swap(99)
     assert len(rig.tries) == 1

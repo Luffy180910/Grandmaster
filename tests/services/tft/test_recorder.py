@@ -6,12 +6,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.tft.journal import Round  # noqa: E402
+from grandmaster.data.tft.journal import Round, parse_history  # noqa: E402
 from grandmaster.geometry import Rect  # noqa: E402
 from grandmaster.vision.tft.cards import Choice, card_area  # noqa: E402
 from grandmaster.vision.tft.hud import Hud  # noqa: E402
 from tests.data.tft import stats_raw  # noqa: E402
-from tests.data.tft.history_raw import game, payload  # noqa: E402
+from tests.data.tft.history_raw import game, leaks, payload  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 
 WINDOW = Rect(0, 0, 1920, 1080)
@@ -161,6 +161,26 @@ def test_reads_my_history_and_reports_problems(rec):
     before = rec.calls["command"]
     run(rec, 0.3)
     assert rec.calls["command"] == before  # 三分钟内不重复读
+
+
+def test_keeps_the_other_numbers_too(rec, tmp_path):
+    """伤害、羁绊这些和名次一次读完，不多发请求；以前记过的对局，客户端里还翻得到的就补上。"""
+    old = game("A", 1_000_000)
+    rec.journal.add_games(parse_history(payload(old, game("更早的", 900_000)), "me"))
+    assert rec.details.games == {}
+    changes = []
+    rec.changed.connect(lambda: changes.append(1))
+    rec.calls["matches"] = ("me", payload(old, game("B", 1_100_000, total_damage_to_players=66)))
+    rec.read_history()
+    assert wait_for(lambda: not rec._reading)
+    assert {gid: d.damage for gid, d in rec.details.games.items()} == {"A": 120, "B": 66} and len(rec.journal.games) == 3
+    assert rec.calls["command"] == 1 and len(changes) == 1
+    rec.read_history()
+    assert wait_for(lambda: not rec._reading) and len(changes) == 1  # 没有新东西，页面不用重画
+    files = {p.name: p.read_text(encoding="utf-8") for p in tmp_path.glob("*.json")}
+    assert set(files) == {"j.json", "tft-details.json"} and not any(leaks(text) for text in files.values())
+    rec.clear()
+    assert rec.details.games == {} and not list(tmp_path.glob("*.json"))
 
 
 def test_without_ocr_only_the_choices_are_missing(rec, quick):

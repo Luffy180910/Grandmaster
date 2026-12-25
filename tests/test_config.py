@@ -50,13 +50,14 @@ def test_custom_profile_is_kept(tmp_path):
     assert s.nickname == "别人" and s.motto == "自己写的"
 
 
-def test_auto_accept_stays_off_after_upgrade(tmp_path):
-    """升级上来的人没有选过，不能替他们打开；自己打开的要记住。"""
+def test_features_turn_on_after_upgrade_unless_turned_off_later(tmp_path):
+    """v0.29 起自动接受、快捷发话、查队友战绩、云顶记录默认开启；旧版默认值升级后自动迁移，之后手动关掉的保持关闭。"""
     path = tmp_path / "settings.json"
-    path.write_text(json.dumps({"nickname": "Luffy", "profile_version": PROFILE_VERSION}), encoding="utf-8")
+    path.write_text(json.dumps({"nickname": "Luffy", "profile_version": 7}), encoding="utf-8")
+    s = Settings.load(path)
+    assert (s.auto_accept, s.lookup_players, s.quick_chat, s.tft_record) == (True, True, True, True)
+    path.write_text(json.dumps({"auto_accept": False, "profile_version": PROFILE_VERSION}), encoding="utf-8")
     assert Settings.load(path).auto_accept is False
-    Settings(auto_accept=True).save(path)
-    assert Settings.load(path).auto_accept is True
 
 
 def test_trial_builds_stay_off_after_upgrade(tmp_path):

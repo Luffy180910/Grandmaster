@@ -1,5 +1,6 @@
 """Velopack 更新器：整理信息、超时和备用地址。不联网，部分用真正的 Velopack 库配本机服务器。"""
 
+import re
 import time
 import zipfile
 from dataclasses import replace
@@ -160,7 +161,8 @@ def test_mirror_without_a_new_version_is_checked_against_github(tmp_path, serve,
     t0 = time.monotonic()
     u = AppUpdater([source(serve(old), "国内", True), source(silent_url), source(silent_url)], locator, confirm_timeout=0.5)
     assert u.check() is None and time.monotonic() - t0 < 1.5  # 两个地址一起等，不是一个一个等
-    assert len(u.trace) == 3 and "没有新版本" in u.trace[0] and "0.5 秒还没有回应" in u.trace[2]
+    assert len(u.trace) == 3 and "没有新版本" in u.trace[0]
+    assert re.search(r"0\.[5-9] 秒还没有回应", u.trace[2])  # 每 0.1 秒看一次，慢一点的机器会写成 0.6
 
 
 def test_background_check_waits_longer_for_github(tmp_path, serve):

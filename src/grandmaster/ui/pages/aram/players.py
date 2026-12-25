@@ -23,9 +23,6 @@ OFFLINE = "没连上英雄联盟客户端"
 FORGET = "只看这一局里的人，离开这一局就清掉。"
 NOTE = ("每个人最多查得到最近一二十局。小方块是最近十局的输赢，左边最新，实心是赢。最近没打过海斗的，写的是其他模式。"
         "局数这么少，胜率高低多半是运气，看个大概就好。")
-RISK = ("只查这一局里的人，读的是你自己的客户端。名字被游戏藏起来的、自己设成不公开战绩的不查。"
-        "查到的只放在内存里，离开这一局就清掉，不存文件，不上传，也不会发到聊天里。"
-        "腾讯和 Riot 没有说过允许这样查，开了会多一份账号风险，请自行判断。")
 
 
 class PlayersPage(Page):
@@ -50,7 +47,6 @@ class PlayersPage(Page):
         self.why = label("", "faint", wrap=True)
         self.body.addWidget(self.why)
         self.note = self.add_note(NOTE)
-        self.add_note(RISK)
         self.body.addStretch(1)
         self._connected: bool | None = None
         self.refresh()

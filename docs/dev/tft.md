@@ -1,6 +1,6 @@
 # 云顶：资料、统计、读屏和自己的对局
 
-改 `engine/tft`、`data/tft`、`services/tft`、`vision/tft`、`game/tft_client.py` 之前先看这份。局中不给任何提示，不看对手，见 `AGENTS.md` 第 3 节第 4 条。
+改 `engine/tft`、`data/tft`、`services/tft`、`vision/tft`、`game/tft_client.py` 之前先看这份。
 
 **改算法前**先看 `tests/engine/tft/` 下的测试，保证阈值和不变量不被破坏。
 
@@ -13,27 +13,27 @@
 - 同一个弈子在不同来源里编号写法不同（`DA_Ahri19` / `DA_19_Ahri`），查找一律用 `Catalog.unit()` 这类方法，不要直接拿编号当字典键。
 - 海克斯的名字官网有时比游戏慢几天（游戏里已经是「Drop」，官网还写「节拍」），读屏会认不出来，所以再按编号对照 Riot 公开的静态资料（Data Dragon），不一样的记在 `Augment.aka`，识别和搜索两个都认（`data/tft/game_names.py`）。显示只用官网的：2026-12-23 两份差 4 个，哪份对说不准。
 - 国服官方推荐阵容 v0.15 按作者要求去掉了，不要再加回来。
-- 官网的胜率阵容用的是没有公开的内部接口（`mlol.qt.qq.com`），按 `AGENTS.md` 第 3 节第 2 条不用。
+- 官网的胜率阵容用的是内部接口（`mlol.qt.qq.com`），这里没有接入。
 - 文件格式变了时 `sync` 会报错并保留旧资料；推送到 `feat/tft…` 分支，`云顶资料检查` 会用真实文件测一遍。
 
 ## 云顶统计
 
 代码：`data/tft/stats*.py`、`engine/tft/comps.py`。
 
-- 只有 tftstats 一个来源，仓库主人和作者沟通过，同意放进软件里（2026-12）。打包时从 `carsonhu/tftstats-site` 仓库取，只带最新版本、三服合计的，大师以上、宗师以上、王者各一份；程序单独更新时读它的网站，先看 `meta.json`，没更新就不下载。不提交到本仓库、不另外转存，测试里用编的数字。界面、安装包里的 `DATA.txt` 和文档都要注明来源。
-- 用 Riot 接口自己采集的程序写好过，没有放进来：个人密钥不能用于公开发布的程序，要先拿到正式密钥。那个分支已经删了，要用时从历史里取：`git checkout 89a04e0 -- tools/tft_collect tests/tools`。它和 tftstats 是**同一批高分段对局，绝不能相加**。
+- 只有 tftstats 一个来源（2026-12）。打包时从 `carsonhu/tftstats-site` 仓库取，只带最新版本、三服合计的，大师以上、宗师以上、王者各一份；程序单独更新时读它的网站，先看 `meta.json`，没更新就不下载。测试里用编的数字。
+- 用 Riot 接口自己采集的程序写好过，那个分支已经删了，要用时从历史里取：`git checkout 89a04e0 -- tools/tft_collect tests/tools`。它和 tftstats 是**同一批高分段对局，绝不能相加**。
 - 阵容按弈子构成分，不看星级、等级、名次，否则「凑成了的」会自成一组，名次虚高。装备只和同一弈子常做的（≥ 5%）同类装备比：少见的装备多半是后期顺手挂的，名次好看不代表强。
 - 装备强度（`rank_items`）在每个弈子身上比「带这件」和「带其他同类装备」，再按局数加权合起来，减掉运气造成的差异后收缩。不要直接按平均名次排：肉装总是前排带、输出装总是主 C 带。档位 S ≥ +0.15 名、A ≥ +0.07、B ≥ −0.03、C ≥ −0.10。冠冕多一个人口，和纹章放一组。
-- 海克斯没有强度数据：Riot 接口里没有，tftstats 也没有。页面上的分组（`engine/tft/augments.py`）只看效果文字里先提到什么，会有分得不准的，不要当成资料用。DataTFT 的评级要先谈授权，别的仓库里从它那里抓来的也不能用。MetaBot.gg 允许注明来源后使用它公开接口（metabot.gg/en/ai）返回的数据，但接口里没有海克斯（2026-12-23 试过：云顶只有阵容、弈子、羁绊、装备，按名字查四个海克斯都查不到）；它网页上的评级不能抓，要用得先问。现在只放一个去它那里的链接。
+- 海克斯没有强度数据：Riot 接口里没有，tftstats 也没有。页面上的分组（`engine/tft/augments.py`）只看效果文字里先提到什么，会有分得不准的，不要当成资料用。MetaBot.gg 公开接口（metabot.gg/en/ai）里也没有海克斯（2026-12-23 试过：云顶只有阵容、弈子、羁绊、装备，按名字查四个海克斯都查不到），现在只放一个去它那里的链接。
 - 段位（`stats.RANKS`，侧栏里选）：大师以上含同一局里的全部玩家，平均第 4.49 名；宗师以上、王者只算这些玩家自己的盘面，平均第 4.20、4.05 名（19.2）。所以阵容档位和**同段位的平均**比：S 好 0.20 名以上、A 好 0.05、B 差 0.10 以内、C 差 0.35 以内；不同段位的名次不能直接比，也不能相加（低档包含高档）。
 
 ## 云顶客户端和自己的对局
 
-代码：`game/tft_client.py`、`services/tft/recorder.py`、`services/tft/choices.py`、`services/tft/rounds.py`、`vision/tft/cards.py`、`vision/tft/hud.py`、`data/tft/journal.py`、`engine/tft/review.py`。
+代码：`game/tft_client.py`、`services/tft/recorder.py`、`services/tft/choices.py`、`services/tft/rounds.py`、`vision/tft/cards.py`、`vision/tft/hud.py`、`data/tft/journal.py`、`data/tft/details.py`、`engine/tft/review.py`、`engine/tft/table.py`、`services/tft/export.py`。
 
 - 国服云顶 2026-11 起是独立客户端，英雄联盟客户端里看不到云顶的房间，游戏内的 2999 接口也没有了。它自己带一份 LCU，端口和令牌在 `TFTTencentClient.exe` 的启动参数里（`LeagueClientPort`、`LeagueClientAuthToken`）。真正的游戏进程 `TFTTencentClient-Win64-Shipping.exe` 受反作弊保护：只看名字，不要打开它；读启动参数用 `system/process.py`，不要换成 psutil 的 `cmdline()`（会先试着读对方内存）。
-- 用到的接口只有两个，都只查登录的账号自己：`/lol-summoner/v1/current-summoner`、`/lol-match-history/v1/products/tft/<自己的 puuid>/matches`。战绩里有同局其他人，解析时直接丢掉，不存。
-- 客户端还会写 `%LOCALAPPDATA%\TFT\Saved\Logs\TFTEoGStats.json`，对局中每几十秒更新一次，有八个人的血量和盘面。那是对手的实时信息，不要用；里面的海克斯一直是空的，用了也没好处。
+- 用到的接口只有两个，都只查登录的账号自己：`/lol-summoner/v1/current-summoner`、`/lol-match-history/v1/products/tft/<自己的 puuid>/matches`。战绩里有同局其他人，解析时直接丢掉，不存：读战绩一律先过 `journal.own_rows`，它只交出自己的那一份，后面的代码碰不到别人的。
+- 客户端还会写 `%LOCALAPPDATA%\TFT\Saved\Logs\TFTEoGStats.json`，对局中每几十秒更新一次，里面的海克斯一直是空的。
 - 海克斯在战绩、本地文件、日志里都没有（14.23 起 Riot 去掉了），只能读屏。选了哪张画面上看不出来，按卡消失前鼠标在哪张卡上猜，界面上标「猜的」，可以改。
 - 名字只差罗马数字的（「盲盒 I / II / III」）必须一字不差才认，少读了数字就当没认出来：记错比没记更糟。「拥抱」和「拥抱 II」这种，数字没读到时会认成前一个（2,160 次里出现过 1 次）。
 - 选海克斯的位置照国服 S19 真机截图量的（`vision/tft/cards.py` 开头的常量）。黄金的卡框和棱彩一样，只是图标颜色不同，白银的还没见过。改了以后把分支命名为 `feat/tft-screen…` 推送，`识别检查` 会在 Windows 上把全部名字认一遍。
@@ -41,5 +41,8 @@
 - 自己的血量固定在右上角最上面那一格，不在下面按血量排的列表里，所以不用看别人的。选秀时画面上没有金币和等级，看弈子介绍、选装备时会被挡住，读不到是正常的。不是 16:9 的窗口还没见过真机画面。
 - 每个回合记一条：金币记回合结束时剩的和这个回合里最多有过的，等级、血量记回合结束时的（`services/tft/rounds.py`）。回合号正在变的时候不记，发下来的钱要算在新的回合里；连着两次读到一样的才算，数字刚变时 0.1 秒后就再看一次，不然连着花钱时会漏掉最多有过多少；往回走的回合号、变低的等级要多看几次。自己出局以后不再记：留下来看别人打时，屏幕上的数字不是自己的。
 - 先出局的人可以不等这一局打完就开下一局，两局的时间会叠在一起，读屏记下的都算给后开的那局（`engine/tft/review.py` 的 `_playing`）。
-- `tft-journal.json` 加东西时不要改 `SCHEMA`：装回旧版本时，旧版本会把编号不认识的文件当成空的，再存一次就全没了。
+- `tft-journal.json` 加东西时不要改 `SCHEMA`：装回旧版本时，旧版本会把编号不认识的文件当成空的，再存一次就全没了。`Game`、`Offer`、`Track` 里也不要加新的项：旧版本用 `Game(**g)` 读，多一项就会把整个记录当成坏文件。
+- 战绩里自己的其他数据（激活的羁绊、对玩家伤害、淘汰人数、剩余金币、最后回合、存活时间、游戏版本）因此另外存在 `tft-details.json`（`data/tft/details.py`），这个文件不认识的项会跳过，以后可以直接加。战绩里没写的记 `None`，页面上画短横，不要当成 0：一点伤害没打出来和没记到是两回事。以前记过的对局，客户端里还翻得到的，下次读战绩时补上；对局超过 500 局去掉旧的，这里跟着去掉。
+- 字段名和最后回合的算法（2-1 是 5：第一阶段 4 个回合，以后每个阶段 7 个）照 Riot 公开的 TFT-MATCH-V1，国服还没核对过。`grandmaster tft client` 会列出战绩里有哪些项（只列项的名字）和每局读到了什么，对不上时先看它。
+- 导出的 CSV 要带 BOM，不然 Excel 里中文是乱码；「3-2」这样的回合 Excel 会改成 3 月 2 日，所以拆成阶段、回合两列数字。两个文件都写得了才换掉旧的（有一个在 Excel 里开着就写不了）。
 - 个人对局太少，海克斯名次按 60 局往自己的平均收缩，不到 20 局的明说看不出好坏，不要给档位。

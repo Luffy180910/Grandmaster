@@ -19,6 +19,7 @@ from grandmaster.engine.aram.post_game import (
     WEAK,
 )
 from grandmaster.engine.tft.comps import ITEM_TIERS, TIERS
+from grandmaster.engine.tft.table import queue_name
 
 
 def games_text(n: int) -> str:
@@ -151,6 +152,17 @@ def average_text(side) -> str:
 def gain_text(gain: float) -> str:
     """比平均好多少名。差不到 0.01 名就不写正负号，免得出现「-0.00」。"""
     return "0.00 名" if abs(gain) < 0.005 else f"{gain:+.2f} 名"
+
+
+def game_text(row) -> str:
+    """一局云顶除了名次和阵容以外的数字。没记到的不写。row 见 engine/tft/table.py。"""
+    d = row.details
+    said = [f"打到 {row.last_stage}" if row.last_stage else "", "" if d.alive is None else f"活了 {d.alive / 60:.0f} 分钟",
+            "" if d.damage is None else f"造成 {d.damage} 点伤害", "" if d.eliminated is None else f"淘汰 {d.eliminated} 人",
+            "" if d.gold is None else f"剩 {d.gold} 金币"]
+    parts = [f"{row.when}，{queue_name(row.game.queue)}，{row.level} 级" if row.level else f"{row.when}，{queue_name(row.game.queue)}",
+             "，".join(filter(None, said)), "羁绊：" + "、".join(row.traits) if row.traits else ""]
+    return "".join(f"{p}。" for p in parts if p)
 
 
 def tier_range(tier: str, average: float) -> str:
