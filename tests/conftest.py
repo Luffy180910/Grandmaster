@@ -12,6 +12,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# 测试会连本机的假服务器。开着代理时不绕开的话，「连不上」会变成代理的回答，每次都有测试假失败
+for _name in ("NO_PROXY", "no_proxy"):
+    os.environ[_name] = ",".join(filter(None, [os.environ.get(_name), "127.0.0.1", "localhost"]))
 
 # 英雄：1 强势（60%），2 弱势（45%），3 冷门小样本
 HEROES = {

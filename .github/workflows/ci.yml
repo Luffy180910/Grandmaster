@@ -1,17 +1,25 @@
 name: CI
 
+# 分支上只测 Windows + 3.12：软件只在 Windows 上用，打包也是这个版本，开发机上测不到的就是这一份。
+# 合并到 main 以后（和 PR）才把 Linux、3.11 和真实数据都测一遍。只改说明的不测
 on:
   push:
-    branches: [main, trial, "feat/**", "fix/**", "refactor/**"] # 分支先测过再合并
+    branches: [main, trial, "feat/**", "fix/**", "refactor/**"]
+    paths-ignore: ["docs/**", "changes/**", "AGENTS.md"]
   pull_request:
+
+# 同一个分支又推了新的，旧的就不用测了；main 上正在测的不打断
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.11", "3.12"]
+        os: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && '["ubuntu-latest", "windows-latest"]' || '["windows-latest"]') }}
+        python: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && '["3.11", "3.12"]' || '["3.12"]') }}
     runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
