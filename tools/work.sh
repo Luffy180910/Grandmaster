@@ -3,8 +3,8 @@
 #
 #   bash tools/work.sh new feat/round-picker     从最新的 main 开一个分支，放进单独的文件夹
 #   bash tools/work.sh list                      谁在改什么，落后多少，有没有和别人改到同一个文件
-#   bash tools/work.sh land "一句话说清改了什么"   合进最新的 main，跑完全部测试再推送。推上去就等于发布
-#   bash tools/work.sh done feat/round-picker    发布成功以后，删掉这个分支和它的文件夹
+#   bash tools/work.sh land "一句话说清改了什么"   合进最新的 main，跑完全部测试再推送。不会发布，先攒着
+#   bash tools/work.sh done feat/round-picker    合并以后，删掉这个分支和它的文件夹
 #
 # land 后面可以再写几段，会放进提交说明里。动到了打包或更新的，先在 refactor/ 开头的分支上演练过，再加 --rehearsed。
 set -euo pipefail
@@ -103,7 +103,7 @@ $(git status --short)"
       fetch
       if git merge-base --is-ancestor "$commit" origin/main; then
         say "已经推送到 main：$(git log -1 --format='%h %s' "$commit")"
-        say "几分钟后自动发布。成功以后运行：bash tools/work.sh done $branch"
+        say "还没有发布，先在 main 上攒着，作者说发布时再发（docs/dev/release.md）。收拾：bash tools/work.sh done $branch"
         return
       fi
       git merge-base --is-ancestor origin/main HEAD || break  # 测试的时候别人先合并了
