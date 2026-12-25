@@ -281,7 +281,20 @@ def test_app_icon_stays_the_same(qapp):
     from grandmaster.ui.theme import app_icon
 
     icon = app_icon().pixmap(256, 256).toImage()
-    assert icon.pixelColor(1, 1).name() == "#141413"  # 外框
-    assert icon.pixelColor(20, 20).name() == "#f6f4e8"  # 暖色纸底
+    assert icon.pixelColor(1, 1).alpha() == 0  # 背景透明
     assert icon.pixelColor(128, 70).name() == "#0a0a0a"  # 头发
-    assert icon.pixelColor(96, 162).name() == "#cb3135"  # 红背心
+    assert icon.pixelColor(105, 160).name() == "#ce2c32"  # 红背心
+
+
+def test_app_icon_is_sharp(qapp):
+    """32、48、256 像素正好能一格一格地放大：只有原图里的颜色，没有糊出来的。"""
+    from PySide6.QtGui import QImage
+
+    from grandmaster.ui.theme import ASSETS, app_icon
+
+    def colors(image: QImage) -> set[int]:
+        return {image.pixel(x, y) for x in range(image.width()) for y in range(image.height())}
+
+    original = colors(QImage(str(ASSETS / "luffy.png")))
+    for size in (32, 48, 256):
+        assert colors(app_icon().pixmap(size, size).toImage()) <= original, size
