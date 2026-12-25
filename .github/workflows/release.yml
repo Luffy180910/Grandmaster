@@ -179,7 +179,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure() && needs.plan.outputs.kind != 'rehearsal' # 没发布成时留一份，方便查
         with:
-          name: HexAram-velopack
+          name: Grandmaster-velopack
           path: releases/*
           if-no-files-found: ignore
 

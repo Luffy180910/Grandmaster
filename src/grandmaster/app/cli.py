@@ -242,7 +242,7 @@ def cmd_lcu(args, settings: Settings) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="grandmaster", description="海克斯大乱斗助手命令行")
+    p = argparse.ArgumentParser(prog="grandmaster", description="Grandmaster 命令行")
     p.add_argument("--data", help="数据目录：aramhex-data 仓库根目录，或某个 patches/<版本>/<规则> 目录")
     p.add_argument("--band", choices=list(BANDS), help="统计分段（默认读设置）")
     sub = p.add_subparsers(dest="cmd", required=True)

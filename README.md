@@ -1,4 +1,4 @@
-# Grandmaster（原名海斗助手）
+# Grandmaster
 
 英雄联盟**国服「海克斯大乱斗」（ARAM: Mayhem）** 的 Windows 桌面助手。用国服对局统计数据，在三个时刻给建议：
 

@@ -50,7 +50,7 @@ SETTLE = (3, 10, 30, 60, 120)  # 设为最新版本以后，隔几秒看一次�
 # 核对时和软件（Velopack）发一样的请求，免得这里能下、软件却下不了
 SOFTWARE = {"User-Agent": "ureq/3"}
 QUERY = "?localVersion=0.1.0&id=HaidouAssistant&stagingId=mirror"
-README = f"""# Grandmaster（原名海斗助手）：国内下载
+README = f"""# Grandmaster：国内下载
 
 [下载安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Setup.exe)，
 或者 [免安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Portable.zip)（解压后运行 `HexAram.exe`）。装好以后会自动更新。

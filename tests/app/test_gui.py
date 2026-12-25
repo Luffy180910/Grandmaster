@@ -38,7 +38,7 @@ def test_stays_when_the_player_says_no(monkeypatch):
 
 
 def test_opens_itself_again(monkeypatch):
-    monkeypatch.setattr(sys, "executable", r"C:\海斗 助手\HaidouAssistant.exe")
+    monkeypatch.setattr(sys, "executable", r"C:\宗师 助手\Grandmaster.exe")
     assert elevation.launch_command() == (sys.executable, "-m grandmaster")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert elevation.launch_command() == (sys.executable, "")
