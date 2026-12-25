@@ -28,15 +28,16 @@ def fill(w, n=3):
     return a, b, c
 
 
-def test_off_by_default_and_explains_itself(window):
+def test_on_by_default_and_explains_itself(window):
     w = window
     open_tft(w)
     page = w.tft_games
-    assert not w.s.tft_record and not page.toggle.isChecked()
-    assert page.verdict.text() == "可以记录自己的云顶对局" and "不上传" in page.blank.text.text() and page.btn_clear.isHidden()
-    page.toggle.click()
-    assert w.s.tft_record and page.verdict.text() == "还没有对局记录"
+    assert w.s.tft_record and page.toggle.isChecked()
+    assert page.verdict.text() == "还没有对局记录" and "自动记录" in page.blank.text.text() and page.btn_clear.isHidden()
     assert "打开云顶客户端" in page.state.text() and page.btn_reload.isHidden()
+    page.toggle.click()
+    assert not w.s.tft_record and page.verdict.text() == "可以记录自己的云顶对局"
+    page.toggle.click()
 
 
 def test_lists_games_and_choices(window):

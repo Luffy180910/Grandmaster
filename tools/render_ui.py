@@ -144,7 +144,7 @@ def made_up_swaps(bench, ds) -> None:
     a, b, c, *others = (ds.champion_by_name(name).id for name in ("墨菲特", "亚索", "金克丝", "拉克丝", "锤石", "盖伦"))
     now, ok = time.monotonic(), SwapReply(True, 204)
     refused = SwapReply(True, 500, "Champion is on cooldown and cannot be swapped from the bench right now")
-    bench.custom, bench.session = True, ChampSelectState(0, c, (), (a, longest, b, *others), True, 0, bt.FINAL)
+    bench.session = ChampSelectState(0, c, (), (a, longest, b, *others), True, 0, bt.FINAL)
     bench._seen = {a: now - 1.2, longest: now - 0.3, b: now - 60}
     bench.tries = [
         bt.Try(longest, "20:05:31", False, 2.8, now, 1, now, ok),
@@ -381,8 +381,8 @@ def main() -> int:
         w.augments.refresh_owned()
         shot("4-augments", 1)
         shot("5-build", 2)
+        w.players.toggle.setChecked(False)
         shot("5-players-off", mw.PLAYERS)
-        c.settings.lookup_players = True
         w.players.toggle.setChecked(True)
         shot("5-players-waiting", mw.PLAYERS)
         seats, c.players._found = made_up_players(ds)
@@ -404,9 +404,6 @@ def main() -> int:
         made_up_swaps(c.bench, ds)
         c.bench.changed.emit()
         shot("5-bench", mw.BENCH)
-        c.bench.custom, c.bench.tries = False, []
-        c.bench.changed.emit()
-        shot("5-bench-matched", mw.BENCH)
         w.settings_page.quick_chat.toggle.setChecked(True)
         w.settings_page.show_group("common")
         shot("6-settings-chat", mw.SETTINGS)

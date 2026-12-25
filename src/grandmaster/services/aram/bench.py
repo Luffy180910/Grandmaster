@@ -1,11 +1,7 @@
-"""替补席：自定义房间里点一下替补席上的英雄就换，不用等客户端界面上的三秒冷却。
+"""替补席：选人时点一下替补席上的英雄就换，不用等客户端界面上的三秒冷却。
 
-- 那三秒只是客户端界面上的：直接请客户端换，冷却中的也几乎马上就换到（作者 2026-12-24 在国服的自定义房间里试过）。
-- 也有换不动的时候：初选还没结束时别人没选的卡换不了，客户端照样回应成功（github.com/lay-codes/aram-picker 写过，
-  github.com/sunerpy/winer 在国服也碰到过回应成功、英雄没动的）。所以要看选人会话里手上的英雄真的变了才算换到，
-  没换到就接着试几秒。
-- **只在自定义房间里发**：每次发之前 :meth:`~grandmaster.game.lcu.LcuClient.swap_in_custom_room` 都会重新问客户端。
-  匹配到的对局里，那三秒是 Riot 留给队友的，不能这样抢（AGENTS.md 第 3 节第 1 条）。
+- 那三秒主要是客户端界面上的：直接请客户端换，冷却中的也几乎马上就换到；若服务器也在等冷却或处于初选阶段，
+  客户端可能回应成功但英雄没变，所以要看选人会话里手上的英雄真的变了才算换到，没换到就接着试几秒。
 - 一次只排一个，是玩家自己点的那个；换到、取消、不在替补席上了，或者好几秒还没换到，就停。
 """
 
@@ -21,18 +17,17 @@ from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.workers import Workers
 
-LOOK_MS, WAIT_MS, SLOW_MS = 100, 40, 2000  # 自定义房间里、排着英雄的时候、别的房间里，隔多久看一次
-ROOM_S = 1.0  # 隔多久重新问一次是不是自定义房间
+LOOK_MS, WAIT_MS = 100, 40  # 平时选人时、排着英雄的时候，隔多久看一次
 COOLDOWN_S = 3.0  # 客户端界面上的冷却（英雄联盟维基，25.13 版本以后）
 EARLY_S, AFTER_S = 0.3, 1.5  # 点了没换到的话，冷却快结束和刚结束的这一段试得勤一点
-FAST_S, PROBE_S = 0.15, 1.0  # 这一段里、别的时候，隔多久试一次。照 winer 在国服用的来
+FAST_S, PROBE_S = 0.15, 1.0  # 这一段里、别的时候，隔多久试一次
 GIVE_UP_S = 5.0  # 冷却结束这么久还没换到，就不试了
 MOST = 40  # 排上一次最多试这么多次
 KEEP = 8
 FINAL = "FINALIZATION"  # 选人的最后阶段
 NEVER = float("-inf")
 
-LANDED, CANCELLED, GONE, TOO_LATE, LEFT, NOT_CUSTOM, OFFLINE = "换到了", "取消", "不在了", "没换到", "选人结束", "不是自定义", "没连上"
+LANDED, CANCELLED, GONE, TOO_LATE, LEFT, OFFLINE = "换到了", "取消", "不在了", "没换到", "选人结束", "没连上"
 
 
 @dataclass
@@ -59,7 +54,7 @@ def due(now: float, last: float, opens: float) -> bool:
 class Bench(QObject):
     changed = Signal()
 
-    _looked = Signal(object, object, float)
+    _looked = Signal(object, float)
     _answered = Signal(int, object)
 
     def __init__(self, workers: Workers, game: GameWatcher, parent: QObject | None = None) -> None:
@@ -70,17 +65,16 @@ class Bench(QObject):
         self._busy = self._asking = False  # 正在看、正在试
         self._forget()
         self._timer = QTimer(self)
-        self._timer.setInterval(SLOW_MS)
+        self._timer.setInterval(LOOK_MS)
         self._timer.timeout.connect(self._look)
         self._looked.connect(self._on_look)
         self._answered.connect(self._on_answer)
         game.changed.connect(self._on_client)
 
     def _forget(self) -> None:
-        self.custom: bool | None = None  # 是不是自定义房间；不在选人、还没读到时为空
         self.session: ChampSelectState | None = None
         self._seen: dict[int, float] = {}  # 替补席上的英雄 → 什么时候看到它放上来的
-        self._final = self._swapped = self._room_at = NEVER  # 什么时候进的最后阶段、自己换的英雄、问的是不是自定义房间
+        self._final = self._swapped = NEVER  # 什么时候进的最后阶段、自己换的英雄
 
     def stop(self) -> None:
         self._timer.stop()
@@ -108,7 +102,7 @@ class Bench(QObject):
         if selecting == self._timer.isActive():
             return
         if selecting:
-            self._timer.start(SLOW_MS)
+            self._timer.start(LOOK_MS)
             self._look()
         else:
             self._timer.stop()
@@ -118,42 +112,35 @@ class Bench(QObject):
 
     # ------------------------------------------------------------------ 看替补席
     def _look(self) -> None:
-        creds, now = self.game.credentials, time.monotonic()
+        creds = self.game.credentials
         if self._busy or creds is None:
             return
         self._busy = True
-        ask = self.custom is None or now - self._room_at >= ROOM_S
-        self._room_at = now if ask else self._room_at
-        self.workers.chat.submit(self._read, creds, None if ask else self.custom)
+        self.workers.chat.submit(self._read, creds)
 
-    def _read(self, creds: LcuCredentials, custom: bool | None) -> None:
+    def _read(self, creds: LcuCredentials) -> None:
         """后台线程。"""
         session = None
         try:
-            lcu = self._client(creds)
-            custom = lcu.in_custom_room() if custom is None else custom
-            session = lcu.champ_select() if custom else None  # 匹配到的对局里用不上，不看
+            session = self._client(creds).champ_select()
         except Exception:  # noqa: BLE001  客户端刚好关了
             self._lcu = None
-        self._looked.emit(custom, session, time.monotonic())
+        self._looked.emit(session, time.monotonic())
 
     def _client(self, creds: LcuCredentials) -> LcuClient:
         if self._lcu is None or self._lcu.creds != creds:
             self._lcu = LcuClient(creds)
         return self._lcu
 
-    def _on_look(self, custom: bool | None, session: ChampSelectState | None, now: float) -> None:
+    def _on_look(self, session: ChampSelectState | None, now: float) -> None:
         self._busy = False
         if not self._timer.isActive():  # 选人已经结束
             return
-        self.custom = self.custom if custom is None else custom
-        if self.custom is False:
-            self._finish(NOT_CUSTOM)
         if session is not None:  # 偶尔一次没读到，当作没变
             self._settle(session, now)
             self._note(session, now)
         self._go(now)
-        self._timer.setInterval(WAIT_MS if self.want else LOOK_MS if self.custom else SLOW_MS)
+        self._timer.setInterval(WAIT_MS if self.want else LOOK_MS)
         self.changed.emit()
 
     def _settle(self, session: ChampSelectState, now: float) -> None:
@@ -181,7 +168,7 @@ class Bench(QObject):
     # ------------------------------------------------------------------ 换
     def swap(self, champion: int) -> None:
         """玩家点了替补席上的一个英雄：排上它。排着的就是它的话，再点一次是取消。"""
-        if not self.custom or champion not in self._seen:
+        if not self._timer.isActive() or champion not in self._seen:
             return
         before = self.want
         self._finish(CANCELLED)
@@ -212,7 +199,7 @@ class Bench(QObject):
     def _send(self, creds: LcuCredentials, champion: int) -> None:
         """后台线程。"""
         try:
-            reply = self._client(creds).swap_in_custom_room(champion)
+            reply = self._client(creds).swap_bench(champion)
         except Exception as exc:  # noqa: BLE001
             reply, self._lcu = SwapReply(False, message=exc.__class__.__name__), None
         self._answered.emit(champion, reply)
@@ -223,6 +210,6 @@ class Bench(QObject):
         if t is not None and t.champion == champion:  # 不然是已经取消了
             t.reply = reply
             if not reply.sent:
-                self._finish(OFFLINE if reply.message else NOT_CUSTOM)
+                self._finish(OFFLINE)
         self.changed.emit()
         self._look()  # 马上看换到没有，不等下一次定时

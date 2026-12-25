@@ -20,11 +20,10 @@ PAGE = 20
 MAX_AUGMENTS = 12
 WHAT = ("打开右上角的开关以后，局中会读选海克斯界面上的三个名字，和你自己每个回合的金币、等级、血量，"
         "再从云顶客户端读你自己的战绩，打完在这里看。")
-PRIVATE = "记录只存在这台电脑上，不上传，别人的名字和阵容不会存；游戏里不会弹任何提示。"
+BLANK = "打开右上角开关后，局中自动记录选过的海克斯与每回合数据。"
 NOTE = ("海克斯的好坏要自己打很多局才看得出来：20 局的平均名次，误差还有 1 名左右。"
         "选了哪张是按卡消失前鼠标的位置猜的，猜错了点一下对的那张。"
         "点开一局看每个回合的金币、等级、血量，鼠标移上去看数字。选秀时画面上没有金币和等级，切出游戏的时候记不到，都会空着。")
-RISK = "会截取云顶窗口的画面。第三方工具存在账号风险，请自行判断；不想用随时可以关掉。"
 
 
 class TftGamesPage(TftPage):
@@ -49,7 +48,7 @@ class TftGamesPage(TftPage):
         bar.addWidget(self.btn_clear)
         self.body.addLayout(bar)
         self.body.addLayout(self.groups)
-        self.blank = Blank(self.theme, PRIVATE)
+        self.blank = Blank(self.theme, BLANK)
         self.body.addWidget(self.blank)
         self.btn_more = button(f"再看 {PAGE} 局", self._more)
         more = QHBoxLayout()
@@ -57,7 +56,6 @@ class TftGamesPage(TftPage):
         more.addStretch(1)
         self.body.addLayout(more)
         self.note = self.add_note(NOTE)
-        self.add_note(RISK)
         self.body.addStretch(1)
         self.refresh()
 

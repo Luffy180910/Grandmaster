@@ -201,11 +201,13 @@ def rows(app) -> list[bool]:
     return [form.isRowVisible(field) for field in app.group.fields]
 
 
-def test_settings_start_with_only_the_switch(app, monkeypatch):
+def test_settings_start_enabled_and_hide_details_when_off(app, monkeypatch):
     from grandmaster.ui.pages import settings_chat
 
     monkeypatch.setattr(settings_chat, "is_admin", lambda: False)
-    assert app.settings.quick_chat is False and rows(app) == [False] * 6
+    assert app.settings.quick_chat is True and rows(app) == [True] * 6
+    app.group.toggle.setChecked(False)
+    assert app.settings.quick_chat is False and app.chat._keys is None and rows(app) == [False] * 6
     app.group.toggle.setChecked(True)
     assert app.settings.quick_chat is True and app.chat._keys is not None
     assert rows(app) == [True] * 6

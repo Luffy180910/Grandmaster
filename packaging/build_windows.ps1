@@ -1,4 +1,4 @@
-# Build the Windows bundle. Run from the repo root:
+﻿# Build the Windows bundle. Run from the repo root:
 #   powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1
 $ErrorActionPreference = "Stop"
 
@@ -43,7 +43,7 @@ foreach ($item in $remove) {
     if (Test-Path $path) { Remove-Item -Recurse -Force $path }
 }
 
-Copy-Item README.md, LICENSE dist\HexAram\
+Copy-Item README.md dist\HexAram\
 
 # 设置了 GRANDMASTER_DATA_REPO（aramhex-data 的本地克隆）时，把两个模式的最新数据和图标打进安装包。另外两个可以不设：
 # - GRANDMASTER_TFTSTATS_REPO：tftstats-site 的本地克隆，不设就不带云顶统计

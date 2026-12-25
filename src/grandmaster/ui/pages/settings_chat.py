@@ -12,10 +12,8 @@ from grandmaster.ui.widgets.basic import button, label
 from grandmaster.ui.widgets.prose import line_height
 
 KEYS = {"f6": "F6", "f7": "F7", "f8": "F8", "mouse4": "鼠标侧键（后退）", "mouse5": "鼠标侧键（前进）", "~": "~（数字 1 左边那个）"}
-RISK = (
-    "对局里是程序替你按键盘打字，腾讯和 Riot 都没有说过允许。没查到有人因为这个被封，但开了会多一份账号风险。"
-    "松开一次只发一句，不会自己发。连着发太多句，可能会被举报刷屏。<br>"
-    "先在自定义房间里试一次：游戏要用无边框或窗口模式，聊天框要先关着。短语别写骂人的话，国服有屏蔽词，会被拦下来甚至禁言。<br>"
+NOTE = (
+    "游戏要用无边框或窗口模式，聊天框要先关着。松开一次发一句。<br>"
     "按住的键游戏也收得到，所以要挑游戏里没用到的。F6 到 F8 和鼠标侧键默认都没用到；「~」默认是「仅攻击英雄」，会一起触发。"
 )
 HINT = f"一行一句，最多 {MAX_LINES} 句，每句最多 {MAX_CHARS} 个字"
@@ -44,7 +42,7 @@ class ChatSettings(QObject):
                             ("短语", self._phrases()), ("最近一次", self.last)):
             page._row(self.form, name, field)
             self.fields.append(field)
-        page._text(self.form, RISK)
+        page._text(self.form, NOTE)
         self.chat.changed.connect(self.refresh)
         self.refresh()
 

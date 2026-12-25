@@ -1,6 +1,6 @@
 ## Grandmaster（原名海斗助手 · 海克斯大乱斗与云顶之弈国服桌面助手）
 
-**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。在国内可以从 CNB 下载：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意。
+**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。在国内可以从 CNB 下载：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data，稀有度概率引用自 ARAMKit（aramkit.cn）；云顶资料来自国服官网 lol.qq.com/tft，云顶统计来自 tftstats（stats.tftsimulator.app）。
 
 ### 这一版的变化
 <!-- 这一版的变化 -->
@@ -29,15 +29,13 @@
 - **出装**：开局先买什么、三件套路线、命运之武器首件参考、「升级：X」类海克斯联动
 - **赛后小结**：打完一局，十个人各打几分，谁 C、谁坑、为什么
 - **战绩**：自己每个英雄、每个海克斯的胜率
-- **队友和对手的战绩**：默认关闭，在「队友对手」页打开；选人时看队友，加载时看两边
+- **队友和对手的战绩**：选人时看队友，加载时看两边
 - **云顶**：阵容排行、弈子适合带什么、装备强度排名、海克斯查询、自己的对局记录（选过的海克斯，每个回合的金币、等级、血量）
-- **自动接受对局**：默认关闭，打开后找到对局直接接受
-- **快捷发话**：默认关闭，按住 F6 用鼠标挑一句短语，松开就替你发给队友
-- **替补席**：在自定义房间里选人时，点一下就换，不用等三秒冷却；匹配到的对局里不能用
+- **自动接受对局**：找到对局直接接受
+- **快捷发话**：按住 F6 用鼠标挑一句短语，松开就替你发给队友
+- **替补席**：选人时点一下替补席上的英雄就换，不用等客户端上的三秒冷却
 
 ### 使用前
 - 游戏窗口模式选 **无边框** 或 **窗口**，否则悬浮窗显示不出来
 - 连不上客户端、游戏里按热键没有反应时，右键 **以管理员身份运行**
 - 没有自动显示时，按 `Ctrl+Alt+H` 手动识别一次
-
-本工具只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入；除了自己打开的「自动接受」「快捷发话」，和自定义房间里自己点的「替补席」，不会替你操作。第三方工具存在账号风险，请自行判断。界面字体为 Hanken Grotesk 和 JetBrains Mono 的子集（SIL OFL 1.1）；英雄、海克斯和装备图标归 Riot Games 所有。本项目与腾讯、Riot Games 无关。

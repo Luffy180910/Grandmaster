@@ -75,11 +75,13 @@ def answered(chat, times: int = 1) -> bool:
     return wait_for(lambda: len(chat.answers) == times)
 
 
-def test_off_by_default(qapp):
+def test_on_by_default_and_idle_when_off(qapp):
+    assert Settings().quick_chat is True and Settings().run_as_admin is False
     workers = Workers()
-    chat = mod.QuickChat(Settings(), workers, GameWatcher(Settings(), workers))
+    off = Settings(quick_chat=False)
+    chat = mod.QuickChat(off, workers, GameWatcher(off, workers))
     chat.start()
-    assert Settings().quick_chat is Settings().run_as_admin is False and chat._keys is None
+    assert chat._keys is None
     workers.shutdown()
 
 

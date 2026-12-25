@@ -35,28 +35,16 @@ GROUPS = [(COMMON, "通用"), (ARAM, MODE_NAMES[ARAM]), (TFT, MODE_NAMES[TFT])]
 OCR_BACKENDS = {"auto": "自动选择", "windows": "Windows OCR", "rapidocr": "RapidOCR", "none": "关闭"}
 HUD_SIDES = {"right": "客户端右侧", "left": "客户端左侧"}
 HUD_BUILD_MODES = {"dead": "开局和阵亡时显示", "always": "一直显示", "off": "关闭"}
-ABOUT = (
-    "作者 Luffy180910，代码以 MIT 协议开源。<br>"
-    "统计数据来自 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用）；"
-    "云顶统计来自 stats.tftsimulator.app（tftstats），已征得作者同意；"
-    "字体是 Hanken Grotesk 和 JetBrains Mono（SIL OFL 1.1）；英雄、海克斯和装备图标归 Riot Games 所有。<br>"
-    "只读取屏幕画面和客户端本地接口，不读写游戏内存、不注入；除了你自己打开的「自动接受」和「快捷发话」，不会替你操作。"
-    "第三方工具存在账号风险，请自行判断。"
-    "本项目与腾讯、Riot Games 无关。"
-)
-ACCEPT_RISK = (
-    "这是程序替你点接受，腾讯和 Riot 都没有说过允许，开了会多一份账号风险。"
-    "人不在电脑前时不要开：进了游戏没人操作，会坑到队友。<br>"
-    "找到对局就马上接受，不会再问你；不想接了，在客户端里退出排队，或者先关掉这个开关。"
+ACCEPT_NOTE = (
+    "找到对局就马上接受，不会再问你；人不在电脑前时记得先关掉，不想接了可在客户端里退出排队。"
     "英雄联盟客户端里的模式都有效；云顶是单独的客户端，不起作用。"
 )
-TRIAL_NOTE = "新功能先在这里试，好用再发给大家，可能有毛病。关掉以后会装回正式版。"
+TRIAL_NOTE = "新功能先在这里试，好用再发正式版。关掉以后会装回正式版。"
 TRIAL_TAPS = 5  # 连点几下「当前版本」显示试用版的开关
 TFT_SOURCES = (
     "弈子、羁绊、装备和海克斯来自国服官网 lol.qq.com/tft。阵容和装备的名次来自 tftstats（stats.tftsimulator.app），"
-    "是韩服、欧服、美服大师以上的排位，已征得作者同意；看哪个段位在侧栏选。<br>"
-    "局中不会在游戏画面上显示提示。打开「记录我的云顶对局」后，局中会读选海克斯界面上的名字，"
-    "和你自己每个回合的金币、等级、血量，留着打完再看，只存在本机。"
+    "是韩服、欧服、美服大师以上的排位；看哪个段位在侧栏选。<br>"
+    "打开「记录我的云顶对局」后，局中会读选海克斯界面上的名字和你自己每个回合的金币、等级、血量，打完在「对局」页看。"
 )
 
 
@@ -87,7 +75,7 @@ class SettingsPage(Page):
         self.body.addSpacing(12)
         self.groups: dict[str, QWidget] = {}
         builders = {COMMON: (self._build_look, self._build_profile, self._build_mode, self._build_accept,
-                             self._build_chat, self._build_update, self._build_about),
+                             self._build_chat, self._build_update),
                     ARAM: (self._build_data, self._build_recognition, self._build_ingame),
                     TFT: (self._build_tft,)}
         for key, _name in GROUPS:
@@ -249,7 +237,7 @@ class SettingsPage(Page):
         QApplication.clipboard().setText(self.s.fan_group)
         self.btn_copy_group.setText("已复制")
 
-    # ================================================================== 模式、接受对局、关于
+    # ================================================================== 模式、接受对局
     def _build_mode(self) -> None:
         form = self._section("模式")
         self._row(form, "自动切换", self._toggle("客户端进了云顶或大乱斗的房间时，跟着切过去", "follow_client"))
@@ -257,13 +245,10 @@ class SettingsPage(Page):
     def _build_accept(self) -> None:
         form = self._section("接受对局")
         self._row(form, "自动接受", self._toggle("找到对局后直接接受", "auto_accept"))
-        self._text(form, ACCEPT_RISK)
+        self._text(form, ACCEPT_NOTE)
 
     def _build_chat(self) -> None:
         self.quick_chat = ChatSettings(self)
-
-    def _build_about(self) -> None:
-        self._text(self._section("关于"), ABOUT)
 
     @staticmethod
     def _text(form: QFormLayout, text: str) -> None:
