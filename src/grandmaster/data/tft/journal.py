@@ -1,6 +1,7 @@
 """自己的云顶对局：名次和阵容来自客户端的战绩，选过的海克斯、每回合的金币等级血量来自读屏（战绩里没有）。
 
 只存自己的，同一局里别人的名字、编号和阵容读到就丢掉。存在本机的一个文件里，不上传。
+战绩里自己的其他数据（伤害、羁绊这些）在 ``details.py``，另存一个文件。
 """
 
 from __future__ import annotations
@@ -8,10 +9,12 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, astuple, dataclass, replace
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 SCHEMA = 1
 MAX_GAMES = 500
+QUEUES = {1090: "匹配", 1100: "排位", 1130: "狂暴模式", 1160: "双人作战"}
+SOLO = (0, 1090, 1100)  # 匹配和排位才算平均名次；双人、狂暴模式的名次不是一回事
 
 
 @dataclass(frozen=True)
@@ -80,33 +83,43 @@ def _int(value: Any) -> int:
         return 0
 
 
-def parse_history(payload: dict, puuid: str) -> list[Game]:
-    """客户端战绩接口的原文 → 自己的对局，新的在前。看不懂的跳过。"""
+def own_rows(payload: dict, puuid: str) -> Iterator[tuple[str, dict, dict]]:
+    """战绩接口的原文 → 每一局的 (编号, 这一局的信息, 自己的那一份)。看不懂的、没有自己的跳过。
+
+    别人的那几份在这里就去掉，后面用的地方拿不到。
+    """
     rows = payload.get("games")
     if isinstance(rows, dict):
         rows = rows.get("games")
-    out: dict[str, Game] = {}
     for row in rows if isinstance(rows, list) else ():
-        game = _parse_game(row, puuid) if isinstance(row, dict) else None
+        info = row.get("json", row) if isinstance(row, dict) else None
+        if isinstance(info, str):
+            try:
+                info = json.loads(info)
+            except ValueError:
+                continue
+        if not isinstance(info, dict):
+            continue
+        players, meta = info.get("participants"), row.get("metadata")
+        me = next((p for p in (players if isinstance(players, list) else ()) if isinstance(p, dict) and p.get("puuid") == puuid), None)
+        gid = (meta.get("match_id") if isinstance(meta, dict) else None) or info.get("gameId") or info.get("game_id")
+        if me is not None and gid:
+            yield str(gid), {k: v for k, v in info.items() if k != "participants"}, me
+
+
+def parse_history(payload: dict, puuid: str) -> list[Game]:
+    """客户端战绩接口的原文 → 自己的对局，新的在前。看不懂的跳过。"""
+    out: dict[str, Game] = {}
+    for gid, info, me in own_rows(payload, puuid):
+        game = _parse_game(gid, info, me)
         if game is not None:
             out.setdefault(game.id, game)
     return sorted(out.values(), key=lambda g: -g.end)
 
 
-def _parse_game(row: dict, puuid: str) -> Game | None:
-    info = row.get("json", row)
-    if isinstance(info, str):
-        try:
-            info = json.loads(info)
-        except ValueError:
-            return None
-    if not isinstance(info, dict):
-        return None
-    me = next((p for p in info.get("participants") or () if isinstance(p, dict) and p.get("puuid") == puuid), None)
-    meta = row.get("metadata")
-    gid = (meta.get("match_id") if isinstance(meta, dict) else None) or info.get("gameId") or info.get("game_id")
-    place = _int(me.get("placement")) if me else 0
-    if not gid or not 1 <= place <= 8:
+def _parse_game(gid: str, info: dict, me: dict) -> Game | None:
+    place = _int(me.get("placement"))
+    if not 1 <= place <= 8:
         return None
     try:
         length = float(info.get("game_length") or info.get("gameDuration") or 0)
@@ -120,7 +133,7 @@ def _parse_game(row: dict, puuid: str) -> Game | None:
         Piece(uid, _int(u.get("tier")), tuple(i for i in u.get("itemNames") or () if isinstance(i, str) and i))
         for u in me.get("units") or () if isinstance(u, dict)
         and isinstance(uid := u.get("character_id") or u.get("characterId"), str) and uid)
-    return Game(str(gid), start, max(ended, start + length), _int(info.get("queue_id") or info.get("queueId")),
+    return Game(gid, start, max(ended, start + length), _int(info.get("queue_id") or info.get("queueId")),
                 _int(info.get("tft_set_number")), place, _int(me.get("level")), pieces)
 
 

@@ -13,7 +13,7 @@ from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.shapes import paint_tier
 
 CHEVRON = 30  # 行的最右边有展开箭头时，给它留的地方
-NARROW = 760  # 行比这还窄时省掉不要紧的列
+NARROW = 760  # 行比这还窄时省掉不要紧的列。列特别多的表自己另外定
 
 
 @dataclass(frozen=True)
@@ -33,10 +33,11 @@ class Columns:
     cols: tuple[Column, ...]
     start: int = 0  # 占满剩余地方的那一列从哪里开始
     tail: int = 0  # 最右边留多少
+    narrow: int = NARROW
 
     def place(self, width: float) -> list[tuple[int, QRectF]]:
         """返回 (第几列, 位置)，只有横向有意义。"""
-        shown = [i for i, c in enumerate(self.cols) if width >= NARROW or not c.optional]
+        shown = [i for i, c in enumerate(self.cols) if width >= self.narrow or not c.optional]
         fixed = sum(self.cols[i].width for i in shown)
         rest = max(0.0, width - self.tail - self.start - fixed)
         widths = {i: float(self.cols[i].width or rest) for i in shown}

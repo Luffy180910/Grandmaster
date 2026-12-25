@@ -57,7 +57,8 @@ def test_cli_tft_client_never_prints_secrets(monkeypatch, capsys):
     monkeypatch.setattr(LcuClient, "my_tft_matches", lambda self: ("my-puuid", payload(game("A", 1_000_000, me="my-puuid"))))
     assert main(["tft", "client"]) == 0
     out = capsys.readouterr().out
-    assert "读到 1 局" in out and "第 3 名" in out
+    assert "读到 1 局" in out and "第 3 名" in out and "伤害 120，淘汰 2，剩余金币 4，最后回合 36（6-4）" in out
+    assert "gold_left" in out and "tier_current" in out and "98765" not in out  # 有哪些项列出来，好核对国服的写法；不写内容
     assert not any(x in out for x in ("secret", "51234", "my-puuid", "名字"))
 
 
