@@ -130,6 +130,23 @@ def test_updates_must_be_rehearsed_first(home):
     two = home.new("feat/notes")
     two.save("packaging/RELEASE_NOTES.md", "x")
     two.work("land", "只改说明")
+    three = home.new("feat/icons")
+    three.save("packaging/bundle_data.py", "x")  # 坏了会在打包时当场失败，不用演练
+    three.work("land", "多带一种图标")
+    four = home.new("refactor/mirror")
+    four.save("packaging/mirror_cnb.py", "x")
+    assert "演练" in four.work("land", "x", code=1)
+
+
+def test_only_prose_skips_the_tests(home):
+    one = home.new("fix/words")
+    one.save("docs/dev/ui.md", "x")
+    one.save("changes/words.md", "x")
+    assert "不跑测试" in one.work("land", "只改说明", test="false")
+    two = home.new("fix/both")
+    two.save("docs/dev/ui.md", "y")
+    two.save("src/a.py", "x")
+    assert "测试没过" in two.work("land", "也改了代码", code=1, test="false")
 
 
 def test_done_only_removes_what_is_merged(home):

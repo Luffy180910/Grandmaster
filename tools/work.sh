@@ -3,7 +3,7 @@
 #
 #   bash tools/work.sh new feat/round-picker     从最新的 main 开一个分支，放进单独的文件夹
 #   bash tools/work.sh list                      谁在改什么，落后多少，有没有和别人改到同一个文件
-#   bash tools/work.sh land "一句话说清改了什么"   合进最新的 main，跑完全部测试再推送。不会发布，先攒着
+#   bash tools/work.sh land "一句话说清改了什么"   合进最新的 main，跑一遍全部测试再推送（只改说明的不跑）。不会发布，先攒着
 #   bash tools/work.sh done feat/round-picker    合并以后，删掉这个分支和它的文件夹
 #
 # land 后面可以再写几段，会放进提交说明里。动到了打包或更新的，先在 refactor/ 开头的分支上演练过，再加 --rehearsed。
@@ -14,6 +14,11 @@ die() { echo "$*" >&2; exit 1; }
 home=$(git worktree list --porcelain | sed -n '1s/^worktree //p')  # 主文件夹
 # 改到这些，更新坏了就没法远程修好，一定要先演练
 risky='^(packaging/|pyproject\.toml$|\.github/workflows/release\.yml$|src/grandmaster/(system/update|services/update_service|ui/theme/app_icon))'
+
+# 这几个不用演练：坏了会在打包时当场失败，发不出去，伤不到装好的软件
+harmless='^packaging/(RELEASE_NOTES\.md|bundle_data\.py|bundle_tft\.py|make_icon\.py)$'
+# 只改了这些就不跑测试。README.md 不在里面：有测试会读它
+prose='^(docs/|changes/|AGENTS\.md$)'
 
 # 连 GitHub 经常断，多试几次
 again() {
@@ -76,7 +81,7 @@ run_tests() {
 }
 
 land() {
-  local rehearsed="" branch top base commit touched turn more=()
+  local rehearsed="" branch top base commit touched code turn more=()
   [ "${1:-}" != --rehearsed ] || { rehearsed=1; shift; }
   [ -n "${1:-}" ] || die '写一句话说清改了什么：bash tools/work.sh land "选海克斯时先看第几轮"'
   branch=$(git branch --show-current); top=$(git rev-parse --show-toplevel); cd "$top"
@@ -90,10 +95,15 @@ $(git status --short)"
     base=$(git rev-parse origin/main)
     ! git merge-base --is-ancestor HEAD "$base" || die "$branch 里没有 main 还没有的提交"
     git merge -q --no-edit -m "合并最新的 main" "$base" || die "和 main 有冲突：$(git diff --name-only --diff-filter=U | joined)。在这里改好、提交，再运行一次"
-    touched=$(git diff --name-only --no-renames "$base" HEAD | grep -E "$risky" | grep -vx packaging/RELEASE_NOTES.md | joined || true)
+    touched=$(git diff --name-only --no-renames "$base" HEAD | grep -E "$risky" | grep -vE "$harmless" | joined || true)
     [ -z "$touched" ] || [ -n "$rehearsed" ] || die "动到了打包或更新：$touched
 先推到 refactor/ 开头的分支演练，全部通过以后加上 --rehearsed 再运行（docs/dev/release.md）"
-    run_tests || die "测试没过，没有推送"
+    code=$(git diff --name-only --no-renames "$base" HEAD | grep -vE "$prose" || true)
+    if [ -n "$code" ]; then
+      run_tests || die "测试没过，没有推送"
+    else
+      say "只改了说明，不跑测试"
+    fi
     [ -z "$(git status --porcelain)" ] || die "跑测试的时候文件变了，没有推送：
 $(git status --short)"
     # 推上去的内容和刚测过的一模一样，只多一个合并的记录

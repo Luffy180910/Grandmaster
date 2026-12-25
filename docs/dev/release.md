@@ -1,6 +1,6 @@
 # 更新与发布
 
-改 `packaging/`、`.github/workflows/release.yml`、`system/updater.py`、`system/update_ask.py`、`services/update_service.py`、依赖版本或者程序图标之前先看这份。每次都要守住的几条在 `AGENTS.md` 第 6 节。
+改 `packaging/`、`.github/workflows/release.yml`、`system/updater.py`、`system/update_ask.py`、`services/update_service.py`、依赖版本或者程序图标之前先看这份。哪些要演练由 `tools/work.sh` 开头的名单决定。每次都要守住的几条在 `AGENTS.md` 第 6 节。
 
 - 版本号 `主.次.数据期数`，例如 `0.21.30`；tag 为 `v0.21.30`。**不用手动改**：发布时由 `packaging/release_plan.py` 算，`changes/` 里有已经发布的版本没有的说明文件，就把「次」加 1，没有就只换期数。要跳大版本（例如 1.0）时才改 `pyproject.toml`。
 - **使用者看得出来的改动，在 `changes/` 里加一个说明文件**，写法见 `changes/README.md`。没有说明的不会拦住新一期数据自动发布，会跟着它一起发出去，所以只有整理代码、改测试才能不写。
