@@ -103,7 +103,7 @@ def _check_tft(checks: dict[str, object], app, tft) -> None:
 
 
 def _check_image_plugins(checks: dict[str, object]) -> None:
-    """JPEG（用户选的头像多半是 JPEG）和 SVG 解码插件。"""
+    """JPEG（用户选的头像多半是 JPEG）和 SVG 解码插件，还有自带的像素小人。"""
     from PySide6.QtGui import QImage
 
     from grandmaster.ui.theme import ASSETS
@@ -114,6 +114,7 @@ def _check_image_plugins(checks: dict[str, object]) -> None:
     probe.save(str(jpg), "JPG")
     checks["jpeg_plugin"] = not QImage(str(jpg)).isNull()
     checks["svg"] = not QImage(str(ASSETS / "chevron-light.svg")).isNull()
+    checks["luffy"] = not QImage(str(ASSETS / "luffy.png")).isNull()
 
 
 def _check_hud(checks: dict[str, object], controller, theme, icons) -> None:
