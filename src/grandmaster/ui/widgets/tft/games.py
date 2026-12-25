@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout
 from grandmaster.data.tft import Catalog
 from grandmaster.data.tft.journal import Offer
 from grandmaster.engine.tft.review import AugmentRecord, Review
+from grandmaster.engine.tft.table import queue_name
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.pixels import CHECK, paint_pixels
@@ -21,8 +22,6 @@ from grandmaster.ui.widgets.tft.rounds import RoundChart
 from grandmaster.ui.widgets.tft.table import CHEVRON
 from grandmaster.ui.widgets.tft.units import UnitCell, paint_unit, unit_tip
 from grandmaster.ui.wording import gain_text
-
-QUEUES = {1090: "匹配", 1100: "排位", 1130: "狂暴模式", 1160: "双人作战"}
 
 
 def unit_cells(review: Review, catalog: Catalog) -> list[UnitCell]:
@@ -49,7 +48,7 @@ class GameLine(IconWidget):
         game = review.game
         self.when = time.strftime("%Y-%m-%d %H:%M", time.localtime(game.end))
         self.title = f"第 {game.place} 名"
-        self.sub = f"{review.comp.name}（{review.comp.tier} 档）" if review.comp else QUEUES.get(game.queue, "其他")
+        self.sub = f"{review.comp.name}（{review.comp.tier} 档）" if review.comp else queue_name(game.queue)
         self.opened = False
         if review.rounds:
             self.setCursor(Qt.PointingHandCursor)

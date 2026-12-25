@@ -21,10 +21,10 @@
 |---|---|---|---|---|
 | `app/` | `gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | | `cli_tft`、`cli_tft_client` | 只负责启动和拼装 |
 | `ui/` | `window` 拼装；`modes` 两个模式各有哪些页面；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | `pages/aram/` 一页一个文件，`widgets/aram/` 自绘控件 | `pages/tft/`、`widgets/tft/` | 不直接联网、截屏、读客户端，都通过 `services` |
-| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`quick_chat` 快捷发话；`update_service` 程序更新；`workers` 各用各的线程池 | `data_service` 加载和更新数据；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`my_record` 什么时候读自己的战绩；`players` 查这一局的队友和对手；`post_game` 赛后小结；`bench` 自定义房间里换替补席上的英雄 | `service` 加载和更新数据；`recorder` 记自己的对局；`choices` 选了哪张海克斯；`rounds` 每个回合的金币、等级、血量 | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
-| `engine/` | `stats` 收缩与区间 | `augments` 英雄基线 Δ 与卡池过滤、`rounds` 每轮会出哪些卡、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`players` 队友和对手最近打得怎么样、`post_game` 打完谁 C 谁坑、`usual` 平时大家打成什么样（量出来的数） | `comps` 阵容排行、弈子带装、装备强度；`augments` 海克斯按给什么分组；`review` 自己的对局 | 纯 Python |
+| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`quick_chat` 快捷发话；`update_service` 程序更新；`workers` 各用各的线程池 | `data_service` 加载和更新数据；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`my_record` 什么时候读自己的战绩；`players` 查这一局的队友和对手；`post_game` 赛后小结；`bench` 自定义房间里换替补席上的英雄 | `service` 加载和更新数据；`recorder` 记自己的对局；`choices` 选了哪张海克斯；`rounds` 每个回合的金币、等级、血量；`export` 把对局导出成 CSV | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
+| `engine/` | `stats` 收缩与区间 | `augments` 英雄基线 Δ 与卡池过滤、`rounds` 每轮会出哪些卡、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`players` 队友和对手最近打得怎么样、`post_game` 打完谁 C 谁坑、`usual` 平时大家打成什么样（量出来的数） | `comps` 阵容排行、弈子带装、装备强度；`augments` 海克斯按给什么分组；`review` 自己的对局、`table` 对局排成表（页面和导出共用） | 纯 Python |
 | `vision/` | `capture` 截屏、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配 | `cards` 找卡框定位置、`scanner` 串起来、`debug` 存排查截图 | `cards` 选海克斯的界面、`hud` 自己的数字 | `matcher` 保持纯 Python |
-| `data/` | `bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`icon_urls` 图标地址规则 | `source` 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`dataset`、`match_history` 战绩原文怎么读、`my_games` 自己的对局、`players` 别人最近的对局、`post_game` 刚打完的一局（后两样只在内存里） | `source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找，`game_names` 游戏里的名字；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的；`journal` 自己的对局 | 纯 Python + requests |
+| `data/` | `bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`icon_urls` 图标地址规则 | `source` 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`dataset`、`match_history` 战绩原文怎么读、`my_games` 自己的对局、`players` 别人最近的对局、`post_game` 刚打完的一局（后两样只在内存里） | `source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找，`game_names` 游戏里的名字；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的；`journal` 自己的对局、`details` 战绩里自己的羁绊和伤害这些 | 纯 Python + requests |
 
 不分模式的：
 
@@ -52,7 +52,7 @@
    - 赛后小结（`services/aram/post_game.py`，设置 `hud_post_game`）是作者 2026-12-24 要的，是唯一给人打分的地方。只评刚打完的这一局，只看这一局结算时的数据；只写英雄，玩家的名字和编号读到就丢；只给玩家自己看，不发到聊天里，也不做一键发送、一键复制；只放在内存里，下一局开始就清掉。不要和上面查来的战绩合在一起，也不要攒起来算谁的水平高：Riot 不许第三方另做一套水平分。这几条 `tests/test_architecture.py` 会检查。
    - 不做输入名字查任何人、不存「遇到过谁」，不批量抓取腾讯的非公开接口。要做先问作者。
 3. **数据协议**：aramhex-data 不可商用，分发时保留署名和协议文件（`packaging/bundle_data.py` 已处理）。
-4. **云顶不做局内提示**：Riot 允许开局前就定好的固定推荐，不允许随局内情况变化的建议，也不能追踪对手；它的说法是「先自己打，打完再分析」。所以局中只能读屏记下自己的东西：选过的海克斯，和每个回合的金币、等级、血量（`tft_record`，默认关闭；后三样是作者 2026-12-23 同意加的），打完在「对局」页看。局中不要加悬浮面板、强度提示或「现在该拿什么」，不要读对手的盘面和血量。再要多记别的，先问作者。快捷发话在云顶里也不能用，因为它要弹短语面板。
+4. **云顶不做局内提示**：Riot 允许开局前就定好的固定推荐，不允许随局内情况变化的建议，也不能追踪对手；它的说法是「先自己打，打完再分析」。所以局中只能读屏记下自己的东西：选过的海克斯，和每个回合的金币、等级、血量（`tft_record`，默认关闭；后三样是作者 2026-12-23 同意加的），打完在「对局」和「数据」页看。战绩里自己的羁绊、伤害、剩余金币这些打完再读，也存（作者 2026-12-24 要的）；同局别人的现在一样都不存。局中不要加悬浮面板、强度提示或「现在该拿什么」，不要读对手的盘面和血量。再要多记别的，先问作者。快捷发话在云顶里也不能用，因为它要弹短语面板。
 5. **仓库是公开的**：不提交版权图片（作者头像只在本机设置里选；英雄头像、海克斯和装备图标只在打包时下载进安装包；带官方图标的截图也不提交）、密钥和个人信息。
 6. **网络**：使用者在国内，GitHub 经常连不上。任何联网都必须在后台线程、有短的连接超时，并且不能阻塞读客户端和截屏识别（`services/workers.py` 里联网、读客户端、截屏识别、发快捷短语各用各的线程池）。
 7. **更新的要求**：每次更新都要是增量的，国内要下得到，数据跟着软件一起下载，平时尽量不联网。具体见第 6 节和 `docs/dev/release.md`。

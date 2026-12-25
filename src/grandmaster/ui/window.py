@@ -29,6 +29,7 @@ from grandmaster.ui.modes import (
     TFT,
     TFT_AUGMENTS,
     TFT_COMPS,
+    TFT_DATA,
     TFT_GAMES,
     TFT_ITEMS,
     TFT_UNITS,
@@ -44,6 +45,7 @@ from grandmaster.ui.pages.base import PAGE_MAX_WIDTH, Page
 from grandmaster.ui.pages.settings import SettingsPage
 from grandmaster.ui.pages.tft.augments import TftAugmentsPage
 from grandmaster.ui.pages.tft.comps import TftCompsPage
+from grandmaster.ui.pages.tft.data import TftDataPage
 from grandmaster.ui.pages.tft.games import TftGamesPage
 from grandmaster.ui.pages.tft.items import TftItemsPage
 from grandmaster.ui.pages.tft.units import TftUnitsPage
@@ -87,11 +89,12 @@ class MainWindow(QMainWindow):
         self.bench = BenchPage(ctx)
         self.tft_augments = TftAugmentsPage(ctx)
         self.tft_games = TftGamesPage(ctx)
+        self.tft_data = TftDataPage(ctx)
         self.settings_page = SettingsPage(ctx)
         by_index = {HEROES: self.heroes, AUGMENTS: self.augments, BUILDS: self.builds, PLAYERS: self.players,
                     POST_GAME: self.post_game, RECORD: self.record, TFT_COMPS: self.tft_comps, TFT_UNITS: self.tft_units,
                     TFT_ITEMS: self.tft_items, TFT_AUGMENTS: self.tft_augments, TFT_GAMES: self.tft_games,
-                    SETTINGS: self.settings_page, BENCH: self.bench}
+                    SETTINGS: self.settings_page, BENCH: self.bench, TFT_DATA: self.tft_data}
         pages: list[Page] = [by_index[i] for i in sorted(by_index)]
         self.sidebar = Sidebar(ctx, [p.accessibleName() for p in pages])
         self.game_mode = ""
@@ -142,6 +145,8 @@ class MainWindow(QMainWindow):
         self.tft_units.compPicked.connect(self._open_comp)
         self.tft_units.compsSearched.connect(self._search_comps)
         self.tft_units.backTo.connect(self.show_page)
+        self.tft_data.gamePicked.connect(self._open_game)
+        self.tft_games.backToTable.connect(lambda: self.show_page(TFT_DATA))
         self.champion_bar.picked.connect(self.select_champion)
         self.settings_page.lookChanged.connect(self.apply_look)
         self.settings_page.profileChanged.connect(self.apply_profile)
@@ -163,10 +168,11 @@ class MainWindow(QMainWindow):
         c.bench.changed.connect(self.bench.refresh)
         c.post_game.changed.connect(self.post_game.refresh)
         c.data.bandGapsChanged.connect(self._on_band_gaps)
-        for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games):
+        for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games, self.tft_data):
             c.tft.changed.connect(page.refresh)
         c.tft.changed.connect(self.sidebar.show_ranks)
-        c.journal.changed.connect(self.tft_games.refresh)
+        for page in (self.tft_games, self.tft_data):
+            c.journal.changed.connect(page.refresh)
         c.scan.ocrErrorChanged.connect(self.settings_page.show_ocr_error)
         c.updates.changed.connect(self.sidebar.show_update)
         c.updates.changed.connect(self.settings_page.show_update)
@@ -198,6 +204,8 @@ class MainWindow(QMainWindow):
     def _on_nav(self, index: int) -> None:
         if index == TFT_UNITS == self.stack.currentIndex():  # 正在看一个弈子时再点一次「弈子」，回到全部弈子
             self.tft_units.show_wall()
+        if index == TFT_GAMES:  # 从「数据」页点进来时只看那一局，自己点「对局」就是要看全部
+            self.tft_games.show_all()
         self.show_page(index)
 
     def _open_by_key(self, key: str) -> None:
@@ -275,6 +283,10 @@ class MainWindow(QMainWindow):
     def _search_comps(self, name: str) -> None:
         self.show_page(TFT_COMPS)
         self.tft_comps.search_unit(name)
+
+    def _open_game(self, game_id: str) -> None:
+        self.tft_games.show_only(game_id)
+        self.show_page(TFT_GAMES)
 
     # ================================================================== 服务的变化
     def _on_status(self, key: str, message: str) -> None:

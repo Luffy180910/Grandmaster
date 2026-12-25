@@ -3,7 +3,7 @@
 import json
 
 from grandmaster.data.tft.journal import Journal, Offer, Round, Track, parse_history, stage_order
-from tests.data.tft.history_raw import game, payload
+from tests.data.tft.history_raw import game, leaks, payload
 
 
 def test_parse_keeps_only_me():
@@ -36,7 +36,17 @@ def test_journal_round_trip_without_other_players(tmp_path):
     again = Journal(tmp_path / "j.json")
     assert again.games == j.games and again.offers == [offer]
     text = (tmp_path / "j.json").read_text(encoding="utf-8")
-    assert "别人" not in text and "名字" not in text and '"me"' not in text  # 别人的和自己的身份都不存
+    assert not leaks(text)  # 别人的和自己的身份都不存
+
+
+def test_old_versions_can_still_read_the_file(tmp_path):
+    """旧版本用 Game(**g) 读，多一项就会把整个记录当成坏文件。要多记的放进 details.py 的那个文件。"""
+    j = Journal(tmp_path / "j.json")
+    j.add_games(parse_history(payload(game("A", 1_000_000)), "me"))
+    raw = json.loads((tmp_path / "j.json").read_text(encoding="utf-8"))
+    assert set(raw) == {"schema", "games", "offers", "tracks"} and raw["schema"] == 1
+    assert set(raw["games"][0]) == {"id", "start", "end", "queue", "set_no", "place", "level", "pieces"}
+    assert set(raw["games"][0]["pieces"][0]) == {"unit", "star", "items"}
 
 
 def test_rounds_are_kept_and_replaced(tmp_path):
