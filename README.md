@@ -79,7 +79,7 @@
 
 ### 直接使用（推荐）
 
-到 [Releases](../../releases/latest) 下载。打不开 GitHub 时用国内的地址，文件一样：[安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。
+到 [Releases](../../releases/latest) 下载。打不开 GitHub 时用国内的地址，文件一样：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。
 
 二选一：
 
@@ -96,7 +96,7 @@
 
 - 版本号是 `主.次.数据期数`，例如 `0.5.28` 表示程序 0.5、对局数据第 28 期。它和更新说明都是自动算的：每个改动在 [`changes/`](changes/README.md) 里加一个说明文件，合并到 main 就会发新版。
 - 每天北京时间 10:23 检查一次 aramhex-data，有新数据就自动发一个新版本；对已安装的用户只是一个很小的增量更新。
-- 发布以后自动同步一份到国内的 [CNB](https://cnb.cool/Luffy180910/hex-aram-assistant)。
+- 发布以后自动同步一份到国内的 [CNB](https://cnb.cool/Luffy180910/Grandmaster)。
 - 推送到 `trial` 分支会打一个试用版，标成「预发布」，给作者自己试新功能用，软件不会自动更新到它。
 - GitHub 会停用 60 天没有任何提交的仓库里的定时任务，到时在 Actions 页面重新启用即可。
 
@@ -105,8 +105,8 @@
 需要 Windows 10/11、Python 3.11+。
 
 ```powershell
-git clone https://github.com/Luffy180910/hex-aram-assistant.git
-cd hex-aram-assistant
+git clone https://github.com/Luffy180910/Grandmaster.git
+cd Grandmaster
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[gui,winocr]"      # 可选再加 rapidocr：pip install -e ".[rapidocr]"

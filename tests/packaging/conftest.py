@@ -20,7 +20,7 @@ def world(tmp_path, monkeypatch):
     w.git = tmp_path / "cnb.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(w.git)], check=True)
     for name, value in (("GITHUB_API", w.base["github"]), ("CNB_API", w.base["api"]), ("CNB_RELEASES", w.web),
-                        ("CNB_GIT", str(w.git)), ("WAITS", (0, 0)), ("SETTLE", (0, 0))):
+                        ("CNB_GIT", str(w.git)), ("WAITS", (0, 0)), ("SETTLE", (0, 0)), ("OLD_TARGETS", ())):
         monkeypatch.setattr(m, name, value)
     monkeypatch.setattr(t, "GITHUB_API", w.base["github"])
     monkeypatch.setattr(t, "GITHUB_UPLOADS", w.base["github"])

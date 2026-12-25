@@ -93,7 +93,7 @@ grandmaster tft comps                                    # 云顶阵容排行；
 
 改代码、改打包、发布时都要守住这几条。
 
-1. **每次更新都要是增量的**：使用者在国内连 GitHub 很慢，几 MB 和 60 MB 差别很大。最新版里没有 `-delta.nupkg`，又不是特意换了图标或升级了 vpk（见下文），就是出了问题，先查清原因再发下一版。查看：`gh api repos/Luffy180910/hex-aram-assistant/releases/latest --jq '.assets[].name'`。
+1. **每次更新都要是增量的**：使用者在国内连 GitHub 很慢，几 MB 和 60 MB 差别很大。最新版里没有 `-delta.nupkg`，又不是特意换了图标或升级了 vpk（见下文），就是出了问题，先查清原因再发下一版。查看：`gh api repos/Luffy180910/Grandmaster/releases/latest --jq '.assets[].name'`。
 2. **国内要下得到**：软件先从国内的 CNB 更新，连不上再用 GitHub。每次发布后自动同步过去，两边的文件必须一模一样。
 3. **数据跟着软件一起下载**：两个模式的数据、统计和图标都放进安装包，装好不联网就能用。有了新数据就发新版本，不要做成打开软件以后再去下载。新加一种数据或图标时，打包脚本（`bundle_data.py`、`bundle_tft.py`）和打包后的自检（`app/selftest.py`）一起加上。
 4. **平时尽量不联网**：只有每天查一次新版本（`update_service.CHECK_HOURS`）。数据一周没确认过、又没有新版本时才单独去查（`Controller._refresh_data`、`data/freshness.py`），安装包里没有的图标用到才下。不要加每次启动、每次打开某一页就发的请求；设置里的手动更新随时可以。

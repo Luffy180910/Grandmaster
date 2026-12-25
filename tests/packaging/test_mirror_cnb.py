@@ -167,3 +167,19 @@ def test_trial_does_not_block_the_stable_version(world, capsys):
     world.fail = lambda method, path: 500 if "trial" in path else None
     code, out = run(capsys)
     assert code == 1 and "试用版没有同步到国内" in out and world.latest()["tag_name"] == "v0.18.31"
+
+
+def test_old_repository_gets_a_copy_too(world, capsys, monkeypatch):
+    """改名前的旧仓库也同步一份，同步完地址换回新仓库。"""
+    import mirror_cnb
+
+    seen = []
+    monkeypatch.setattr(mirror_cnb, "OLD_TARGETS", (("old/repo", "https://old.example/-/releases", "old.git"),))
+    for name in ("mirror", "mirror_trial"):
+        monkeypatch.setattr(mirror_cnb, name, lambda token, dry_run, n=name: seen.append((n, mirror_cnb.CNB_REPO,
+                                                                                          mirror_cnb.CNB_GIT)) or "好了")
+    new = (mirror_cnb.CNB_REPO, mirror_cnb.CNB_RELEASES, mirror_cnb.CNB_GIT)
+    code, out = run(capsys)
+    assert code == 0 and "old/repo：好了" in out
+    assert [r for _, r, _ in seen] == [new[0], new[0], "old/repo", "old/repo"] and seen[2][2] == "old.git"
+    assert (mirror_cnb.CNB_REPO, mirror_cnb.CNB_RELEASES, mirror_cnb.CNB_GIT) == new

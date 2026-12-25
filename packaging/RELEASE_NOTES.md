@@ -1,6 +1,6 @@
 ## Grandmaster（原名海斗助手 · 海克斯大乱斗与云顶之弈国服桌面助手）
 
-**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。在国内可以从 CNB 下载：[安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意。
+**下载**：安装版 `HaidouAssistant-win-Setup.exe`，或免安装版 `HaidouAssistant-win-Portable.zip`（解压后运行 `HexAram.exe`）。在国内可以从 CNB 下载：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data（CC BY-NC 4.0，不可商用），稀有度概率引用自 ARAMKit（aramkit.cn）。云顶资料来自国服官网 lol.qq.com/tft；云顶统计来自 tftstats（stats.tftsimulator.app），已征得作者同意。
 
 ### 这一版的变化
 <!-- 这一版的变化 -->
