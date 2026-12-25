@@ -72,3 +72,56 @@ def test_settings_roundtrip(tmp_path):
     Settings(nickname="Luffy", accent="#A48BE0").save(path)
     s = Settings.load(path)
     assert s.nickname == "Luffy" and s.accent == "#A48BE0"
+
+
+# ---------------------------------------------------------------------- 改名后搬文件夹
+def _old_folders(tmp_path, monkeypatch, platform="win32"):
+    import grandmaster.config as config
+
+    monkeypatch.setattr(config.sys, "platform", platform)
+    for name in ("APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name))
+    old = tmp_path / ("APPDATA" if platform == "win32" else "XDG_CONFIG_HOME") / (
+        config.OLD_DIR_NAME if platform == "win32" else config._OLD_OTHER_DIR_NAME)
+    old.mkdir(parents=True)
+    (old / "settings.json").write_text('{"nickname": "我"}', encoding="utf-8")
+    return config, old
+
+
+def test_old_folders_move_to_the_new_names(tmp_path, monkeypatch):
+    config, old = _old_folders(tmp_path, monkeypatch)
+    data = tmp_path / "LOCALAPPDATA" / "HexAram"
+    (data / "data").mkdir(parents=True)
+    (data / "aram-record.json").write_text("[1]", encoding="utf-8")
+    assert config.app_config_dir() == tmp_path / "APPDATA" / "Grandmaster"
+    assert Settings.load(config.app_config_dir() / "settings.json").nickname == "我"
+    assert (config.app_data_dir() / "aram-record.json").read_text(encoding="utf-8") == "[1]"
+    assert config.app_data_dir() == tmp_path / "LOCALAPPDATA" / "GrandmasterData"  # 不能和安装目录 Grandmaster 同名
+    assert not old.exists() and not data.exists()
+
+
+def test_new_folder_wins_and_old_one_is_left_alone(tmp_path, monkeypatch):
+    config, old = _old_folders(tmp_path, monkeypatch)
+    new = tmp_path / "APPDATA" / "Grandmaster"
+    new.mkdir(parents=True)
+    assert config.app_config_dir() == new and not (new / "settings.json").exists() and old.exists()
+
+
+def test_copies_when_the_old_folder_cannot_be_renamed(tmp_path, monkeypatch):
+    """旧版软件还开着时改不了名：复制一份，旧的不动。"""
+    config, old = _old_folders(tmp_path, monkeypatch)
+
+    def refuse(self, target):
+        raise PermissionError("正在使用")
+
+    monkeypatch.setattr(config.Path, "rename", lambda self, target: refuse(self, target) if self == old else
+                        __import__("os").rename(self, target))
+    new = config.app_config_dir()
+    assert (new / "settings.json").read_text(encoding="utf-8") == '{"nickname": "我"}' and old.exists()
+    assert not new.with_name("Grandmaster.moving").exists()
+
+
+def test_old_folders_move_off_windows_too(tmp_path, monkeypatch):
+    config, old = _old_folders(tmp_path, monkeypatch, platform="linux")
+    assert config.app_config_dir() == tmp_path / "XDG_CONFIG_HOME" / "grandmaster"
+    assert (config.app_config_dir() / "settings.json").exists() and not old.exists()

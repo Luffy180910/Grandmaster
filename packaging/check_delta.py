@@ -24,7 +24,7 @@ UPDATER = "lib/app/Squirrel.exe"  # 装好以后叫 Update.exe
 
 
 def version(package: Path) -> str:
-    """HaidouAssistant-0.22.30-trial.131-full.nupkg → 0.22.30-trial.131"""
+    """Grandmaster-0.22.30-trial.131-full.nupkg → 0.22.30-trial.131"""
     return package.stem.partition("-")[2].rpartition("-")[0]
 
 

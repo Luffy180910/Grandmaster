@@ -77,12 +77,12 @@
 
 ### 直接使用（推荐）
 
-到 [Releases](../../releases/latest) 下载。打不开 GitHub 时用国内的地址，文件一样：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。
+到 [Releases](../../releases/latest) 下载。打不开 GitHub 时用国内的地址，文件一样：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/Grandmaster-windows-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/Grandmaster-windows-Portable.zip)。
 
 二选一：
 
-- `HaidouAssistant-win-Setup.exe`：安装版，装在当前用户目录下，不需要管理员权限，会建开始菜单和桌面快捷方式。
-- `HaidouAssistant-win-Portable.zip`：免安装版，解压后运行 `HexAram.exe`。
+- `Grandmaster-windows-Setup.exe`：安装版，装在当前用户目录下，不需要管理员权限，会建开始菜单和桌面快捷方式。
+- `Grandmaster-windows-Portable.zip`：免安装版，解压后运行 `Grandmaster.exe`。
 
 两种都会**自动更新**：每天检查一次新版本，先走国内的地址，连不上再走 GitHub，在后台只下载变化的部分（增量包，通常几百 KB 到两三 MB），关闭程序时自动装好，也可以点侧栏的「重启更新」立即生效。
 

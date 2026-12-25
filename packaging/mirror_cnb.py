@@ -5,7 +5,7 @@
 
 每次发布后运行，每天也跑一次：已经同步过就什么都不做，上次没传完的接着传。
 
-清单（releases.win.json）不是照搬，而是把最近十个版本的合在一起，这些版本的增量包也都带上：软件只看得到 CNB 上最新的
+清单（releases.windows.json）不是照搬，而是把最近十个版本的合在一起，这些版本的增量包也都带上：软件只看得到 CNB 上最新的
 那一个版本，只放一个增量包的话，隔了几个版本没更新的人就要下完整包。文件全部传好、核对过，才把它设为最新版本，
 所以使用者看不到传到一半的样子。旧版本在 CNB 上用不着，只留几个，GitHub 上的不动。
 
@@ -34,7 +34,7 @@ from urllib.parse import urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from grandmaster.system.update_sources import CNB_OLD_REPOS, CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
+from grandmaster.system.update_sources import CHANNEL, CNB_OLD_REPOS, CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
 from grandmaster.version import USER_AGENT, is_trial  # noqa: E402
 
 GITHUB_API = "https://api.github.com"
@@ -42,18 +42,18 @@ CNB_API = "https://api.cnb.cool"
 CNB_GIT = f"https://cnb.cool/{CNB_REPO}.git"
 # 也要同步的旧仓库：（仓库, 下载页, git 地址）
 OLD_TARGETS = tuple((repo, f"https://cnb.cool/{repo}/-/releases", f"https://cnb.cool/{repo}.git") for repo in CNB_OLD_REPOS)
-FEED = "releases.win.json"
+FEED = f"releases.{CHANNEL}.json"
 VERSIONS = 10  # 清单里放最近几个版本的增量包，和软件从 GitHub 查时能看到的一样多
 KEEP = 5  # CNB 上留最近几个版本。一个版本约 200 MB，免费空间是 100 GB
 WAITS = (3, 10, 30)  # 网络出错后等几秒再试
 SETTLE = (3, 10, 30, 60, 120)  # 设为最新版本以后，隔几秒看一次生效了没有
 # 核对时和软件（Velopack）发一样的请求，免得这里能下、软件却下不了
 SOFTWARE = {"User-Agent": "ureq/3"}
-QUERY = "?localVersion=0.1.0&id=HaidouAssistant&stagingId=mirror"
+QUERY = "?localVersion=0.1.0&id=Grandmaster&stagingId=mirror"
 README = f"""# Grandmaster：国内下载
 
-[下载安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Setup.exe)，
-或者 [免安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Portable.zip)（解压后运行 `HexAram.exe`）。装好以后会自动更新。
+[下载安装版]({CNB_RELEASES}/latest/download/Grandmaster-windows-Setup.exe)，
+或者 [免安装版]({CNB_RELEASES}/latest/download/Grandmaster-windows-Portable.zip)（解压后运行 `Grandmaster.exe`）。装好以后会自动更新。
 
 这里只放安装包，和 GitHub 上发布的一模一样。源码和使用说明见 https://github.com/{GITHUB_REPO} 。
 

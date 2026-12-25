@@ -18,7 +18,7 @@ def server_name() -> str:
         user = getpass.getuser()
     except Exception:  # noqa: BLE001
         user = "user"
-    return f"HaidouAssistant-{user}"  # 沿用最早的名字，更新或换管理员身份重开时旧版和新版才能认出彼此
+    return f"Grandmaster-{user}"  # 更新或换管理员身份重开时旧版和新版靠它认出彼此，改了要等大家都换到新版
 
 
 class SingleInstance(QObject):

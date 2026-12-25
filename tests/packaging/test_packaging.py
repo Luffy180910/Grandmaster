@@ -7,7 +7,7 @@ import pytest
 
 from tests.packaging.fakes import ROOT
 
-NEW = {"HaidouAssistant.nuspec": "0.2", "lib/app/HexAram.exe": "new", "lib/app/data/a.json": "same"}
+NEW = {"Grandmaster.nuspec": "0.2", "lib/app/Grandmaster.exe": "new", "lib/app/data/a.json": "same"}
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def test_delta_that_rebuilds_the_full_package(check):
 
 
 @pytest.mark.parametrize("rebuilt", [
-    {**NEW, "lib/app/HexAram.exe": "old"},  # 内容不对
+    {**NEW, "lib/app/Grandmaster.exe": "old"},  # 内容不对
     {k: v for k, v in NEW.items() if "data" not in k},  # 少了
     {**NEW, "lib/app/data/gone.json": "x"},  # 旧文件没删掉
 ])

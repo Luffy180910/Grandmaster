@@ -1,6 +1,6 @@
 """打包后的自检：字体、图片插件、数据、各页面都能正常加载。CI 用它检查裁剪后的安装包。
 
-运行：``HexAram.exe --selftest 结果.json``，全部正常时返回 0。
+运行：``Grandmaster.exe --selftest 结果.json``，全部正常时返回 0。
 """
 
 from __future__ import annotations

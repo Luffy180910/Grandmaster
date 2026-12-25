@@ -17,6 +17,9 @@ CNB_REPO = "Luffy180910/Grandmaster"  # CNB 上的「组织/仓库」，名字�
 CNB_OLD_REPOS: tuple[str, ...] = ()
 GITHUB_RELEASES = f"https://github.com/{GITHUB_REPO}/releases"
 CNB_RELEASES = f"https://cnb.cool/{CNB_REPO}/-/releases"
+# 安装包的「频道」，安装包、清单的文件名里都带着它（Grandmaster-windows-Setup.exe、releases.windows.json）。
+# 改名前用的是默认的 win：旧版软件（程序 ID HaidouAssistant）只认 releases.win.json，换一个就不会把新程序 ID 的包错装到旧版上
+CHANNEL = "windows"
 TRIAL_TAG = "trial-build"  # 试用版的 Release 用的标签，每次都放在同一个里面
 
 

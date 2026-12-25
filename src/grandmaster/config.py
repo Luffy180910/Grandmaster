@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from grandmaster import MAYHEM_QUEUE_IDS, TFT_QUEUE_IDS
 
-# 存东西的文件夹一直用最早的名字：软件后来改了名，设置、战绩和对局记录都还在里面，换了就找不到了
-APP_DIR_NAME = "HexAram"
-_OTHER_DIR_NAME = "hexaram"  # 不是 Windows 的时候（开发用）
+# 存东西的文件夹。本地数据不能叫 Grandmaster：%LOCALAPPDATA%\Grandmaster 是安装目录，卸载时整个删掉
+CONFIG_DIR_NAME = "Grandmaster"  # %APPDATA% 下：设置
+DATA_DIR_NAME = "GrandmasterData"  # %LOCALAPPDATA% 下：数据、图标、战绩和对局记录
+_OTHER_DIR_NAME = "grandmaster"  # 不是 Windows 的时候（开发用）
+# 改名前的文件夹。第一次用新名字时整个搬过来（见 _moved_here），设置、战绩和对局记录都在里面
+OLD_DIR_NAME = "HexAram"
+_OLD_OTHER_DIR_NAME = "hexaram"
 
 # 设置默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
 PROFILE_VERSION = 8
@@ -50,15 +55,40 @@ BANDS = {
 def app_config_dir() -> Path:
     if sys.platform == "win32":
         base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-        return base / APP_DIR_NAME
-    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / _OTHER_DIR_NAME
+        return _moved_here(base / OLD_DIR_NAME, base / CONFIG_DIR_NAME)
+    base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    return _moved_here(base / _OLD_OTHER_DIR_NAME, base / _OTHER_DIR_NAME)
 
 
 def app_data_dir() -> Path:
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-        return base / APP_DIR_NAME
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / _OTHER_DIR_NAME
+        return _moved_here(base / OLD_DIR_NAME, base / DATA_DIR_NAME)
+    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return _moved_here(base / _OLD_OTHER_DIR_NAME, base / _OTHER_DIR_NAME)
+
+
+def _moved_here(old: Path, new: Path) -> Path:
+    """新文件夹还没有、旧文件夹在：把旧的整个搬过来。返回新文件夹。
+
+    先直接改名，一步完成，不会搬到一半。改不了名（例如旧版软件还开着、占着文件）就复制一份，旧的留着不动，
+    复制先放在临时文件夹里，完整了才换成正式的名字，所以不会留下搬了一半的新文件夹。
+    """
+    if new.exists() or not old.is_dir():
+        return new
+    try:
+        old.rename(new)
+        return new
+    except OSError:
+        pass
+    temp = new.with_name(new.name + ".moving")
+    try:
+        shutil.rmtree(temp, ignore_errors=True)
+        shutil.copytree(old, temp)
+        temp.rename(new)
+    except OSError:
+        shutil.rmtree(temp, ignore_errors=True)  # 没搬成：旧文件夹不动，这次先用新的空文件夹
+    return new
 
 
 @dataclass

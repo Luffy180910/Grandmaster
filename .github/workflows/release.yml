@@ -27,7 +27,8 @@ permissions:
 
 env:
   VPK_VERSION: "1.2.161" # 要和 pyproject 里 velopack 的版本一致
-  PACK_ID: HaidouAssistant
+  PACK_ID: Grandmaster
+  CHANNEL: windows # 和 system/update_sources.py 里的 CHANNEL 一样
 
 jobs:
   plan:
@@ -89,7 +90,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "vpk 没装上" }
           }
           foreach ($wait in 10, 30, 0) {
-            vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases
+            vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN --channel $env:CHANNEL -o releases
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep $wait
           }
@@ -115,10 +116,10 @@ jobs:
         shell: pwsh
         run: |
           # 窗口程序不会阻塞终端，用 Start-Process 等待并检查退出码
-          $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--data", "dist\HexAram\data", "champs", "--top", "3" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "HexAram.exe exited with $($p.ExitCode)" }
+          $p = Start-Process dist\Grandmaster\Grandmaster.exe -ArgumentList "--data", "dist\Grandmaster\data", "champs", "--top", "3" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Grandmaster.exe exited with $($p.ExitCode)" }
           $log = Join-Path $env:RUNNER_TEMP "selftest.json"
-          $p = Start-Process dist\HexAram\HexAram.exe -ArgumentList "--selftest", $log -Wait -PassThru
+          $p = Start-Process dist\Grandmaster\Grandmaster.exe -ArgumentList "--selftest", $log -Wait -PassThru
           if (Test-Path $log) { Get-Content $log }
           if ($p.ExitCode -ne 0) { throw "界面自检失败：$($p.ExitCode)" }
       - name: 生成安装包、免安装包和增量包（Velopack），试装增量包
@@ -128,7 +129,7 @@ jobs:
         run: |
           $version = if ($env:KIND -eq "rehearsal") { "99.0.0" } else { $env:APP_VERSION }  # 演练时随便用一个比已发布的都新的
           @($env:NOTES) + (Get-Content dist\data_notes.md) | Set-Content -Encoding utf8 dist\release_notes.md
-          $pack = @("pack", "-u", $env:PACK_ID, "-v", $version, "-p", "dist\HexAram", "-e", "HexAram.exe",
+          $pack = @("pack", "-u", $env:PACK_ID, "-v", $version, "-p", "dist\Grandmaster", "-e", "Grandmaster.exe", "--channel", $env:CHANNEL,
             "--packTitle", "Grandmaster", "--packAuthors", "Luffy180910", "-i", "packaging\app.ico",
             "--releaseNotes", "dist\release_notes.md", "-o", "releases")
           if ($env:KIND -eq "trial") { $pack += "--noInst" }  # 试用版都是在软件里更新的，用不着安装包

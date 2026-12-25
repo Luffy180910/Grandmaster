@@ -26,9 +26,9 @@ def test_first_sync(world, capsys):
     assert code == 0 and "v0.18.31 已经同步到 CNB" in out
     latest = world.latest()
     assert latest["tag_name"] == "v0.18.31"
-    assert names(latest) == sorted([FEED, "App-win-Setup.exe", "App-win-Portable.zip", full("0.18.31"),
+    assert names(latest) == sorted([FEED, "App-windows-Setup.exe", "App-windows-Portable.zip", full("0.18.31"),
                                     delta("0.18.31"), delta("0.18.30"), delta("0.18.29")])  # 旧版本只带增量包
-    assert world.uploads[latest["id"], "App-win-Setup.exe"] == world.github[0]["files"]["App-win-Setup.exe"]
+    assert world.uploads[latest["id"], "App-windows-Setup.exe"] == world.github[0]["files"]["App-windows-Setup.exe"]
     assert world.log[-1][0] == "PATCH" and world.log[-1][2]["make_latest"] == "true"  # 都传好了才设为最新
     readme = subprocess.run(["git", "--git-dir", str(world.git), "show", "main:README.md"],
                             capture_output=True, encoding="utf-8").stdout
@@ -71,7 +71,7 @@ def test_interrupted_sync_continues(world, capsys):
     assert code == 1 and "::error::" in out and world.latest()["tag_name"] == "v0.18.30"
     world.fail = lambda method, path: None
     code, out = run(capsys)
-    assert code == 0 and "App-win-Setup.exe 上次已经传好" in out and world.latest()["tag_name"] == "v0.18.31"
+    assert code == 0 and "App-windows-Setup.exe 上次已经传好" in out and world.latest()["tag_name"] == "v0.18.31"
 
 
 def test_short_outage_is_retried(world, capsys):
