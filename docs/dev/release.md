@@ -28,7 +28,8 @@ vpk 1.2 自带的 zstd 打不开中文名的文件，这种文件一变，整个
 
 - 安装包里的文件名只能用英文，`build_windows.ps1` 会检查。以前的 `数据说明.txt` 每次换数据都变，已改名 `DATA.txt`。
 - 软件显示名改成英文 `Grandmaster` 以后，包里的启动器是 `Grandmaster_ExecutionStub.exe`（早期旧版包里是 `海斗助手_ExecutionStub.exe`），它跟着软件显示名、程序图标和 vpk 的版本变。所以图标用提交在仓库里的 `packaging/app.ico`，打包时不重新画：同样的代码在不同机器上画出来会差十几个像素。它要和上一个已发布版本的一个字节不差，不一致时从那一版的完整包里取出 `setup.ico` 换上。
-- 换图标（`theme/app_icon.py`，改完运行 `packaging/make_icon.py`）或者升级 vpk，那一版就没有增量包，要先告诉作者这个代价。上游在 1.2.161 之后修好了（velopack 提交 8d2844f），等有正式版再升。
+- 换图标：换掉 `ui/assets/luffy.png`，运行 `packaging/make_icon.py`，推到 `refactor/` 分支演练。启动器改成英文名以后，换图标不会再断增量包：2026-12-24 在 0.29.29 上换图标演练过，增量包 0.7 MB，拼回去 1379 个文件全部一致。
+- 升级 vpk 还没这样试过，先当作那一版没有增量包，要先告诉作者这个代价。上游在 1.2.161 之后修好了（velopack 提交 8d2844f），等有正式版再升。
 - 断一次影响不止一版：没跟上那一版的人，之后第一次更新都要下完整包。
 - 打包用的依赖版本固定在 `packaging/constraints.txt`，隔几个月攒着升一次：Qt 一变，增量包会大十几 MB。
 
