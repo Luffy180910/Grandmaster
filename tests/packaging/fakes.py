@@ -33,7 +33,7 @@ def github_release(v, has_delta=True, **more):
     files = {n: (n * 50).encode() for n in names}
     files[FEED] = b"\xef\xbb\xbf" + json.dumps({"Assets": [feed_entry(v, n, files[n]) for n in names]}).encode()
     files.update({"App-win-Setup.exe": f"setup {v}".encode() * 9, "App-win-Portable.zip": f"zip {v}".encode() * 9, "RELEASES": b"old"})
-    return {"tag_name": f"v{v}", "name": f"海斗助手 v{v}", "body": "更新说明", "draft": False, "prerelease": False, "files": files, **more}
+    return {"tag_name": f"v{v}", "name": f"Grandmaster v{v}", "body": "更新说明", "draft": False, "prerelease": False, "files": files, **more}
 
 
 def names(release):

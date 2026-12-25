@@ -17,14 +17,14 @@ if sys.platform != "win32":
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import CHAT_LINES, Settings  # noqa: E402
-from hexaram.services import quick_chat as mod  # noqa: E402
-from hexaram.services.game_watcher import GameWatcher  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.services.workers import Workers  # noqa: E402
-from hexaram.system import typist  # noqa: E402
-from hexaram.system.elevation import is_admin  # noqa: E402
-from hexaram.system.windows import GAME_WINDOW_CLASS  # noqa: E402
+from grandmaster.config import CHAT_LINES, Settings  # noqa: E402
+from grandmaster.services import quick_chat as mod  # noqa: E402
+from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.services.workers import Workers  # noqa: E402
+from grandmaster.system import typist  # noqa: E402
+from grandmaster.system.elevation import is_admin  # noqa: E402
+from grandmaster.system.windows import GAME_WINDOW_CLASS  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 from tests.system.game_window import FakeGame, Hand, only_one_at_a_time  # noqa: E402
 from tests.system.windows_rights import plain_user  # noqa: E402
@@ -142,8 +142,8 @@ PLAIN = r'''
 import sys, time
 
 sys.path.insert(0, sys.argv[1])
-from hexaram.system import typist
-from hexaram.system.hotkey import Keys
+from grandmaster.system import typist
+from grandmaster.system.hotkey import Keys
 
 keys = Keys()
 def say(*words):
@@ -193,11 +193,11 @@ def test_a_plain_second_copy_finds_the_admin_one(qapp):
 
     from PySide6.QtNetwork import QLocalServer
 
-    from hexaram.system.single_instance import SingleInstance
+    from grandmaster.system.single_instance import SingleInstance
 
     if not is_admin():
         pytest.skip("测试本身要用管理员身份运行，才分得出两种身份")
-    name, called = f"hexaram-test-{uuid.uuid4().hex[:8]}", []
+    name, called = f"grandmaster-test-{uuid.uuid4().hex[:8]}", []
     first = SingleInstance(name)
     assert first.already_running() is False
     first.on_activate(lambda: called.append(1))

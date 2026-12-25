@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from hexaram.system import updater
-from hexaram.system.update_ask import Answer, NoAnswer, pick
-from hexaram.system.update_sources import UpdateSource
-from hexaram.system.updater import AppUpdater, AvailableUpdate, UpdateCheckFailed, UpdaterUnavailable, summarize
-from hexaram.version import version_key
+from grandmaster.system import updater
+from grandmaster.system.update_ask import Answer, NoAnswer, pick
+from grandmaster.system.update_sources import UpdateSource
+from grandmaster.system.updater import AppUpdater, AvailableUpdate, UpdateCheckFailed, UpdaterUnavailable, summarize
+from grandmaster.version import version_key
 
 
 def source(url, name="GitHub", mirror=False):

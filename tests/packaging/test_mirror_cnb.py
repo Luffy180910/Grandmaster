@@ -5,8 +5,8 @@ import zipfile
 
 import pytest
 
-from hexaram.system.update_sources import UpdateSource
-from hexaram.system.updater import AppUpdater
+from grandmaster.system.update_sources import UpdateSource
+from grandmaster.system.updater import AppUpdater
 from tests.packaging.fakes import CNB_TOKEN, FEED, TRIAL_TAG, delta, full, github_release, names
 from tests.system.test_updater import installed_app
 

@@ -16,12 +16,12 @@ sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.services.controller import Controller  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.system.windows import GAME_WINDOW_CLASS  # noqa: E402
-from hexaram.ui.ingame.hud import HudManager  # noqa: E402
-from hexaram.ui.theme import Theme  # noqa: E402
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.services.controller import Controller  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.system.windows import GAME_WINDOW_CLASS  # noqa: E402
+from grandmaster.ui.ingame.hud import HudManager  # noqa: E402
+from grandmaster.ui.theme import Theme  # noqa: E402
 from tests.system.game_window import FakeGame, Hand  # noqa: E402
 
 F6 = (0x75, 0x40)

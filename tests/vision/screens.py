@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
-from hexaram.geometry import Box, Rect
-from hexaram.vision.matcher import OcrLine
+from grandmaster.geometry import Box, Rect
+from grandmaster.vision.matcher import OcrLine
 
 WINDOW = Rect(0, 0, 1920, 1080)
 FRAME = {"silver": (139, 139, 139), "gold": (218, 192, 158), "prismatic": (170, 120, 210)}
@@ -90,7 +90,7 @@ class ScreenOcr:
 
 def make_scanner(screen: Screen, matcher, wrong: dict[str, str] | None = None):
     """真正的识别流程 + 假屏幕 + 假 OCR。读某张卡之前告诉假 OCR 这是哪张。"""
-    from hexaram.vision.scanner import CardScanner
+    from grandmaster.vision.aram.scanner import CardScanner
 
     ocr = ScreenOcr(screen, wrong)
 

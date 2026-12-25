@@ -1,4 +1,4 @@
-from hexaram.app.cli import main
+from grandmaster.app.cli import main
 
 
 def test_cli_commands(mini_dir, capsys):
@@ -33,7 +33,7 @@ def test_cli_tft_reads_the_bundle(tmp_path, monkeypatch, capsys):
     package = tmp_path / "package"
     stats_raw.write_tft(package / "tft")
     (package / "latest.json").write_text("{}", encoding="utf-8")
-    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(package))
+    monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(package))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "home"))
     monkeypatch.setattr("requests.Session.get", lambda *a, **k: 1 / 0)
@@ -43,9 +43,9 @@ def test_cli_tft_reads_the_bundle(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_tft_client_never_prints_secrets(monkeypatch, capsys):
-    from hexaram.app.cli import main
-    from hexaram.game.lcu import LcuClient
-    from hexaram.system import process
+    from grandmaster.app.cli import main
+    from grandmaster.game.lcu import LcuClient
+    from grandmaster.system import process
     from tests.data.tft.history_raw import game, payload
 
     monkeypatch.setattr(process, "process_ids", lambda name: [])
@@ -62,10 +62,10 @@ def test_cli_tft_client_never_prints_secrets(monkeypatch, capsys):
 
 
 def test_cli_lcu_counts_my_own_games(tmp_path, monkeypatch, capsys):
-    from hexaram.app.cli import main
-    from hexaram.game import lcu
-    from hexaram.game.live import LiveClient
-    from tests.data.match_raw import ME, match, payload
+    from grandmaster.app.cli import main
+    from grandmaster.game import lcu
+    from grandmaster.game.live import LiveClient
+    from tests.data.aram.match_raw import ME, match, payload
     from tests.helpers import FakeClient
 
     client = FakeClient(tmp_path)

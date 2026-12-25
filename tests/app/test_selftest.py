@@ -8,8 +8,8 @@ pytest.importorskip("PySide6")
 def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
     import json
 
-    from hexaram.app.selftest import selftest
-    from hexaram.data.icon_urls import icon_file_name
+    from grandmaster.app.selftest import selftest
+    from grandmaster.data.icon_urls import icon_file_name
     from tests.data.tft import stats_raw
     from tests.helpers import make_repo
 
@@ -18,7 +18,7 @@ def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
     (root / "icons").mkdir()
     for unit in catalog.units.values():  # 只有弈子的图标，装备和海克斯的都缺
         (root / "icons" / icon_file_name(unit.icon)).write_bytes(b"x")
-    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
+    monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(root))
     log = tmp_path / "selftest.json"
     code = selftest(str(log))
     checks = json.loads(log.read_text(encoding="utf-8"))

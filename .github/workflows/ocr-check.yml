@@ -4,7 +4,7 @@ name: 识别检查
 on:
   push:
     branches: ["feat/scan**", "feat/tft-screen**"]
-    paths: ["src/hexaram/vision/**", "tools/ocr_check.py", "tools/ocr_check_tft.py", ".github/workflows/ocr-check.yml"]
+    paths: ["src/grandmaster/vision/**", "tools/ocr_check.py", "tools/ocr_check_tft.py", ".github/workflows/ocr-check.yml"]
   workflow_dispatch:
 
 permissions:
@@ -39,5 +39,5 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          for i in 1 2 3; do hexaram tft --dir "$RUNNER_TEMP/tft" update && break || sleep 20; done
+          for i in 1 2 3; do grandmaster tft --dir "$RUNNER_TEMP/tft" update && break || sleep 20; done
           python tools/ocr_check_tft.py "$RUNNER_TEMP/tft"

@@ -6,9 +6,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import Settings  # noqa: E402
-from hexaram.services import game_watcher as mod  # noqa: E402
-from hexaram.services.workers import Workers  # noqa: E402
+from grandmaster.config import Settings  # noqa: E402
+from grandmaster.services import game_watcher as mod  # noqa: E402
+from grandmaster.services.workers import Workers  # noqa: E402
 from tests.helpers import FakeClient, wait_for  # noqa: E402
 
 PHASE, CHECK = "/lol-gameflow/v1/gameflow-phase", "/lol-matchmaking/v1/ready-check"

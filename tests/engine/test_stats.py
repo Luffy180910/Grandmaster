@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from hexaram.engine.stats import expected_max, expit, logit, posterior_interval, shrink, wilson_lower
+from grandmaster.engine.stats import expected_max, expit, logit, posterior_interval, shrink, wilson_lower
 
 
 def test_logit_expit_roundtrip():

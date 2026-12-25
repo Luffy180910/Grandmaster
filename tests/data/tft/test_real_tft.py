@@ -1,6 +1,6 @@
 """用真实的官网文件检查（可选）。
 
-先 ``hexaram tft --dir <目录> update``，再 ``HEXARAM_REAL_TFT=<目录> pytest tests/data/tft/test_real_tft.py``。
+先 ``grandmaster tft --dir <目录> update``，再 ``GRANDMASTER_REAL_TFT=<目录> pytest tests/data/tft/test_real_tft.py``。
 新赛季第一次跑不过时，先看是官网格式变了，还是赛季机制变了（例如多了 6 费弈子）。
 """
 
@@ -9,14 +9,14 @@ from collections import Counter
 
 import pytest
 
-from hexaram.data.tft import AUGMENT_TIERS, ITEM_KINDS, TftSource, match_key
+from grandmaster.data.tft import AUGMENT_TIERS, ITEM_KINDS, TftSource, match_key
 
-pytestmark = pytest.mark.skipif(not os.environ.get("HEXARAM_REAL_TFT"), reason="没有设置 HEXARAM_REAL_TFT")
+pytestmark = pytest.mark.skipif(not os.environ.get("GRANDMASTER_REAL_TFT"), reason="没有设置 GRANDMASTER_REAL_TFT")
 
 
 @pytest.fixture(scope="module")
 def catalog():
-    c = TftSource(os.environ["HEXARAM_REAL_TFT"]).load()
+    c = TftSource(os.environ["GRANDMASTER_REAL_TFT"]).load()
     assert c is not None
     return c
 
@@ -63,10 +63,10 @@ def test_id_matching_has_no_collisions(catalog):
 def stats(catalog):
     from pathlib import Path
 
-    from hexaram.data.tft.stats import RANKS
-    from hexaram.data.tft.stats_source import StatsSource
+    from grandmaster.data.tft.stats import RANKS
+    from grandmaster.data.tft.stats_source import StatsSource
 
-    found = StatsSource(Path(os.environ["HEXARAM_REAL_TFT"]) / "stats").load(catalog)
+    found = StatsSource(Path(os.environ["GRANDMASTER_REAL_TFT"]) / "stats").load(catalog)
     assert list(found) == list(RANKS)
     return found["master"]
 
@@ -86,7 +86,7 @@ def test_stats_average_is_sane(stats):
 
 
 def test_ratings_on_real_stats(catalog, stats):
-    from hexaram.engine.tft import rank_items, rate_comps, rate_items
+    from grandmaster.engine.tft.comps import rank_items, rate_comps, rate_items
 
     assert {"S", "D"} <= {r.tier for r in rate_comps(stats, catalog)}
     assert sum(bool(rate_items(r, catalog)) for r in stats.units.values()) >= 0.8 * len(stats.units)

@@ -2,7 +2,7 @@
 
 import json
 
-from hexaram.data.tft.journal import Journal, Offer, Round, Track, parse_history, stage_order
+from grandmaster.data.tft.journal import Journal, Offer, Round, Track, parse_history, stage_order
 from tests.data.tft.history_raw import game, payload
 
 
@@ -64,7 +64,7 @@ def test_files_from_before_rounds_were_kept(tmp_path):
 
 
 def test_old_rounds_go_with_their_games(tmp_path, monkeypatch):
-    monkeypatch.setattr("hexaram.data.tft.journal.MAX_GAMES", 2)
+    monkeypatch.setattr("grandmaster.data.tft.journal.MAX_GAMES", 2)
     j = Journal(tmp_path / "j.json")
     for at in (100, 5_000, 9_000):
         j.put_track(Track(at, at + 1_000, (Round("1-1"),)))

@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from hexaram.data.tft.stats import StatsFormatError, parse_tftstats, tftstats_combo
-from hexaram.data.tft.stats_source import BASE_URL, StatsSource, StatsUnavailable
-from hexaram.data.tft.tencent import parse_catalog
+from grandmaster.data.tft.stats import StatsFormatError, parse_tftstats, tftstats_combo
+from grandmaster.data.tft.stats_source import BASE_URL, StatsSource, StatsUnavailable
+from grandmaster.data.tft.tencent import parse_catalog
 from tests.data.tft import raw, stats_raw
 from tests.helpers import FakeHttp
 

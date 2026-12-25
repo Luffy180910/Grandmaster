@@ -9,7 +9,7 @@ def test_avatar_is_a_square_cut_from_the_middle(qapp, tmp_path):
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
-    from hexaram.ui.theme import Theme, paint_avatar
+    from grandmaster.ui.theme import Theme, paint_avatar
 
     photo = QImage(80, 40, QImage.Format_RGB32)  # 左右两边是蓝的，中间一块是红的
     photo.fill(QColor("#0000ff"))
@@ -26,11 +26,13 @@ def test_avatar_is_a_square_cut_from_the_middle(qapp, tmp_path):
         p.end()
         return pm.toImage()
 
-    picture, letter = drawn(str(path)), drawn("")
+    picture, pixel, letter = drawn(str(path)), drawn(""), drawn("monogram")
     for at in ((38, 38), (3, 3), (72, 72)):  # 铺满到四个角，两边多出来的裁掉
         c = picture.pixelColor(*at)
         assert c.red() > 200 and c.blue() < 60, at
-    assert letter.pixelColor(3, 3) == Theme.create().color("panel") and drawn("没有这个文件.png") == letter
+    assert pixel.pixelColor(3, 3).name() == "#f6f4e8" and pixel.pixelColor(38, 20).name() == "#0a0a0a"
+    assert drawn("没有这个文件.png") == pixel and pixel != letter
+    assert letter.pixelColor(3, 3) == Theme.create().color("panel")
 
 
 def test_icon_cache_reads_bundled_icons(qapp, tmp_path):
@@ -38,7 +40,7 @@ def test_icon_cache_reads_bundled_icons(qapp, tmp_path):
 
     from PySide6.QtGui import QColor, QImage
 
-    from hexaram.ui.icons import IconCache
+    from grandmaster.ui.icons import IconCache
 
     url = "https://example.invalid/item/3157.png"
     bundled = tmp_path / "icons"
@@ -55,7 +57,7 @@ def test_icon_cache_reads_bundled_icons(qapp, tmp_path):
 def test_delta_axis_uses_full_width_when_all_positive(qapp):
     from PySide6.QtCore import QRectF
 
-    from hexaram.ui.widgets.bars import BAR_NUM_W, delta_axis
+    from grandmaster.ui.widgets.bars import BAR_NUM_W, delta_axis
 
     r = QRectF(10, 0, 300, 40)
     zero, per = delta_axis(r, [6.0, 2.0])
@@ -66,7 +68,7 @@ def test_delta_axis_uses_full_width_when_all_positive(qapp):
 
 def test_text_contrast_in_both_themes():
     """两套外观、每种强调色，小字和它的底对比度都要够（WCAG AA：4.5）。"""
-    from hexaram.ui.theme import ACCENTS, Theme
+    from grandmaster.ui.theme import ACCENTS, Theme
 
     def lum(c):
         v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in (c.redF(), c.greenF(), c.blueF())]
@@ -86,7 +88,7 @@ def test_text_contrast_in_both_themes():
 
 def test_unknown_color_names_fail_loudly(qapp):
     """写错颜色名要当场报错，不能画出一片黑。"""
-    from hexaram.ui.theme import Theme
+    from grandmaster.ui.theme import Theme
 
     theme = Theme.create()
     with pytest.raises(KeyError):
@@ -99,8 +101,8 @@ def test_own_fonts_have_the_marks_we_write(qapp):
     """自带的字体只留了用得到的字：缺了的会换成别的字体，粗细高低就对不齐。中文标点正相反，要用中文字体的。"""
     from PySide6.QtGui import QFontMetrics, QRawFont
 
-    from hexaram.ui.theme import ASSETS, Theme
-    from hexaram.ui.theme.fonts import FILES, MONO, SANS
+    from grandmaster.ui.theme import ASSETS, Theme
+    from grandmaster.ui.theme.fonts import FILES, MONO, SANS
 
     theme = Theme.create()
     assert (theme.fonts.sans, theme.fonts.mono) == (SANS, MONO)
@@ -118,7 +120,7 @@ def test_thin_lines_are_even_at_fractional_scaling(qapp):
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QColor, QImage, QPainter
 
-    from hexaram.ui.theme.shapes import fill, frame
+    from grandmaster.ui.theme.shapes import fill, frame
 
     img = QImage(120, 120, QImage.Format_RGB32)
     img.setDevicePixelRatio(1.5)
@@ -142,8 +144,8 @@ def test_wrapped_text_breaks_after_marks(qapp):
     """一行放不下时在句号后面换行，一串名字在顿号、箭头后面换；有一段自己就放不下，才在中间断开。"""
     from PySide6.QtGui import QFontMetrics
 
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.widgets.basic import label
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.widgets.basic import label
 
     font = Theme.create().font("cell")
     wide = QFontMetrics(font).horizontalAdvance  # 测试机上的中文字体不一样宽，所以现量
@@ -172,7 +174,7 @@ def test_wrapped_text_asks_for_the_height_it_really_needs(qapp):
     """限了最大宽度的文字，在更宽的一栏里也要按自己的宽度算高度，不然最后一行会被切掉。"""
     from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-    from hexaram.ui.widgets.basic import label
+    from grandmaster.ui.widgets.basic import label
 
     box = QWidget()
     lay = QVBoxLayout(box)
@@ -191,8 +193,8 @@ def test_neighbours_step_back_when_one_row_is_pointed_at(qapp):
     from PySide6.QtGui import QEnterEvent
     from PySide6.QtWidgets import QWidget
 
-    from hexaram.ui.theme.motion import DIM
-    from hexaram.ui.widgets.fade import Fader
+    from grandmaster.ui.theme.motion import DIM
+    from grandmaster.ui.widgets.fade import Fader
 
     owner, rows = QObject(), [QWidget() for _ in range(3)]
     fader = Fader(owner)
@@ -213,9 +215,9 @@ def test_animations_end_in_the_right_place(qapp, monkeypatch):
     from PySide6.QtGui import QEnterEvent
     from PySide6.QtWidgets import QWidget
 
-    from hexaram.ui.shell.look_fade import LookFade
-    from hexaram.ui.theme import motion
-    from hexaram.ui.widgets.fade import Fader
+    from grandmaster.ui.shell.look_fade import LookFade
+    from grandmaster.ui.theme import motion
+    from grandmaster.ui.widgets.fade import Fader
     from tests.helpers import wait_for
 
     monkeypatch.setattr(motion, "allowed", lambda: True)
@@ -241,7 +243,7 @@ def test_reduced_motion_is_respected(monkeypatch):
 
     from PySide6.QtCore import Qt
 
-    from hexaram.ui.theme import motion
+    from grandmaster.ui.theme import motion
 
     def system(platform: str, hints: Obj) -> None:
         app = Obj(platformName=lambda: platform, styleHints=lambda: hints)
@@ -265,7 +267,7 @@ def test_packaged_icon_matches_the_drawn_one(qapp):
     from PIL import Image, ImageChops, ImageStat
     from PySide6.QtGui import QImage
 
-    from hexaram.ui.theme import app_icon
+    from grandmaster.ui.theme import app_icon
 
     drawn = app_icon().pixmap(256, 256).toImage().convertToFormat(QImage.Format_RGBA8888)
     ico = Image.open(Path(__file__).resolve().parents[2] / "packaging" / "app.ico")
@@ -275,10 +277,11 @@ def test_packaged_icon_matches_the_drawn_one(qapp):
 
 
 def test_app_icon_stays_the_same(qapp):
-    """程序图标不跟着界面的样子变：它一变，增量更新包就生成不了（见 theme/app_icon.py）。"""
-    from hexaram.ui.theme import app_icon
+    """程序图标不跟着界面的样子变：它一变，启动器和主程序文件都要重下（见 theme/app_icon.py）。"""
+    from grandmaster.ui.theme import app_icon
 
     icon = app_icon().pixmap(256, 256).toImage()
-    assert icon.pixelColor(40, 128).name() == "#131c27"  # 底色
-    ring = icon.pixelColor(128, 8)  # 顶端的描边
-    assert abs(ring.red() - 0xD4) < 12 and abs(ring.green() - 0xA3) < 12
+    assert icon.pixelColor(1, 1).name() == "#141413"  # 外框
+    assert icon.pixelColor(20, 20).name() == "#f6f4e8"  # 暖色纸底
+    assert icon.pixelColor(128, 70).name() == "#0a0a0a"  # 头发
+    assert icon.pixelColor(96, 162).name() == "#cb3135"  # 红背心

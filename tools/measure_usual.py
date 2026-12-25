@@ -1,4 +1,4 @@
-"""量出平时大家在海斗里打成什么样，写成 ``src/hexaram/engine/usual.py``，给赛后小结用。
+"""量出平时大家在海斗里打成什么样，写成 ``src/grandmaster/engine/aram/usual.py``，给赛后小结用。
 
 用法：python tools/measure_usual.py <aramhex-data> <YugoTracker> <mayhem-tracker> [--write]
 
@@ -20,9 +20,9 @@ from typing import Iterator, Sequence
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
 
-from hexaram.data import Dataset  # noqa: E402
-from hexaram.data.post_game import Battle, Fighter  # noqa: E402
-from hexaram.engine import post_game as engine  # noqa: E402
+from grandmaster.data.aram import Dataset  # noqa: E402
+from grandmaster.data.aram.post_game import Battle, Fighter  # noqa: E402
+from grandmaster.engine.aram import post_game as engine  # noqa: E402
 
 FIGHTS = engine.FIGHTS
 ROUNDS = 4  # 英雄的特点和一局的中间水平互相影响，来回算几遍就稳了
@@ -160,7 +160,7 @@ def main() -> None:
     ds = Dataset.load(data / json.loads((data / "latest.json").read_text(encoding="utf-8-sig"))["path"])
     games = battles(yugo(first), tracker(second))
     if "--write" in sys.argv:
-        (SRC / "hexaram/engine/usual.py").write_text(measure(games, ds), encoding="utf-8")
+        (SRC / "grandmaster/engine/aram/usual.py").write_text(measure(games, ds), encoding="utf-8")
     else:
         check(games, ds)
 

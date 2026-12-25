@@ -1,7 +1,7 @@
 """国服云顶独立客户端：从启动参数拿到本机接口的端口和令牌，只读自己的战绩。"""
 
-from hexaram.game.lcu import LcuClient, LcuCredentials
-from hexaram.game.tft_client import parse_command_line
+from grandmaster.game.lcu import LcuClient, LcuCredentials
+from grandmaster.game.tft_client import parse_command_line
 
 
 def test_parse_command_line():

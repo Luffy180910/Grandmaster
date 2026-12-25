@@ -2,10 +2,10 @@
 
 import pytest
 
-from hexaram.app.cli import main
-from hexaram.data.tft import TftDataError, TftSource
-from hexaram.data.tft.source import CATALOG_URL
-from hexaram.data.tft.stats_source import StatsSource
+from grandmaster.app.cli import main
+from grandmaster.data.tft import TftDataError, TftSource
+from grandmaster.data.tft.source import CATALOG_URL
+from grandmaster.data.tft.stats_source import StatsSource
 from tests.data.tft import raw, stats_raw
 from tests.helpers import FakeHttp
 

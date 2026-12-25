@@ -2,8 +2,8 @@
 
 import pytest
 
-from hexaram.data.tft import TftSource
-from hexaram.data.tft.game_names import NAMES_URL
+from grandmaster.data.tft import TftSource
+from grandmaster.data.tft.game_names import NAMES_URL
 from tests.data.tft import raw
 from tests.helpers import FakeHttp
 
@@ -34,7 +34,7 @@ def test_old_aliases_survive_a_failed_download(tmp_path):
 
 
 def test_recognition_accepts_both_names(tmp_path):
-    from hexaram.services.tft_recorder import augment_names
+    from grandmaster.services.tft.recorder import augment_names
 
     catalog = sync(tmp_path, raw.names(DA_Aug3="符文3 I")).catalog
     ids, names = augment_names(catalog)

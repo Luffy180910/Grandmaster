@@ -4,8 +4,8 @@ import sys
 
 import pytest
 
-from hexaram.system import typist
-from hexaram.system.typist import KEYUP, UNICODE, enter, spell, type_line
+from grandmaster.system import typist
+from grandmaster.system.typist import KEYUP, UNICODE, enter, spell, type_line
 
 DOWN, UP = [enter(False)], [enter(True)]
 

@@ -2,7 +2,7 @@
 
 import math
 
-from hexaram.data.freshness import CheckLog
+from grandmaster.data.freshness import CheckLog
 
 
 def test_check_log(tmp_path):

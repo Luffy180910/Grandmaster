@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
-from hexaram.data.tft import Catalog, TftSource
-from hexaram.data.tft.stats_source import BASE_URL, StatsSource
+from grandmaster.data.tft import Catalog, TftSource
+from grandmaster.data.tft.stats_source import BASE_URL, StatsSource
 from tests.data.tft import raw
 from tests.helpers import FakeHttp
 

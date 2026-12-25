@@ -32,7 +32,7 @@ def _render(text: str, cjk: bool = False):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows OCR 只在 Windows 上可用")
 def test_windows_ocr_english():
-    from hexaram.vision.ocr import OcrUnavailable, WindowsOcrBackend
+    from grandmaster.vision.ocr import OcrUnavailable, WindowsOcrBackend
 
     try:
         backend = WindowsOcrBackend("en-US")
@@ -46,7 +46,7 @@ def test_windows_ocr_english():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows OCR 只在 Windows 上可用")
 def test_windows_ocr_chinese_if_available():
-    from hexaram.vision.ocr import OcrUnavailable, WindowsOcrBackend
+    from grandmaster.vision.ocr import OcrUnavailable, WindowsOcrBackend
 
     try:
         backend = WindowsOcrBackend("zh-Hans-CN")
@@ -54,7 +54,7 @@ def test_windows_ocr_chinese_if_available():
         pytest.skip(str(exc))
     if not backend.language.lower().startswith("zh"):
         pytest.skip("系统没有中文 OCR")
-    from hexaram.vision.matcher import AugmentMatcher
+    from grandmaster.vision.matcher import AugmentMatcher
 
     lines = backend.recognize(_render("泰坦的坚决", cjk=True))
     m = AugmentMatcher({1: "泰坦的坚决"})
@@ -63,8 +63,8 @@ def test_windows_ocr_chinese_if_available():
 
 def test_rapidocr_chinese():
     pytest.importorskip("rapidocr_onnxruntime")
-    from hexaram.vision.matcher import AugmentMatcher
-    from hexaram.vision.ocr import RapidOcrBackend
+    from grandmaster.vision.matcher import AugmentMatcher
+    from grandmaster.vision.ocr import RapidOcrBackend
 
     lines = RapidOcrBackend().recognize(_render("鼓声暴起 低音轰鸣", cjk=True))
     m = AugmentMatcher({7: "鼓声暴起 低音轰鸣"})
@@ -76,7 +76,7 @@ def test_windows_ocr_splits_far_apart_words_on_one_line():
     """三张卡的名字在同一高度：Windows OCR 会合成一行，拆开后应该是三段。"""
     from PIL import Image, ImageDraw, ImageFont
 
-    from hexaram.vision.ocr import OcrUnavailable, WindowsOcrBackend
+    from grandmaster.vision.ocr import OcrUnavailable, WindowsOcrBackend
 
     try:
         backend = WindowsOcrBackend("en-US")

@@ -12,13 +12,13 @@ if __name__ == "__main__":
         pass
 
     if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
-        from hexaram.app.selftest import selftest
+        from grandmaster.app.selftest import selftest
 
         raise SystemExit(selftest(sys.argv[2] if len(sys.argv) > 2 else None))
     if len(sys.argv) > 1 and sys.argv[1] not in ("--gui",):
-        from hexaram.app.cli import main as cli_main
+        from grandmaster.app.cli import main as cli_main
 
         raise SystemExit(cli_main(sys.argv[1:]))
-    from hexaram.app.gui import main
+    from grandmaster.app.gui import main
 
     raise SystemExit(main())

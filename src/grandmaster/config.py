@@ -1,0 +1,156 @@
+"""用户设置与本地目录。"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+from grandmaster import MAYHEM_QUEUE_IDS, TFT_QUEUE_IDS
+
+# 存东西的文件夹一直用最早的名字：软件后来改了名，设置、战绩和对局记录都还在里面，换了就找不到了
+APP_DIR_NAME = "HexAram"
+_OTHER_DIR_NAME = "hexaram"  # 不是 Windows 的时候（开发用）
+
+# 设置默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
+PROFILE_VERSION = 7
+_OLD_PROFILE_DEFAULTS = {
+    1: {"nickname": "Luffy180910", "motto": "期望值优先，方差随缘"},
+    2: {"auto_update_data": True},
+    3: {"auto_update_data": False},  # 0.3.2 曾默认关闭联网更新，0.3.3 起恢复默认打开
+    4: {"appearance": "dark"},  # 0.10 默认深色，0.11 起默认浅色
+    5: {"chat_key": "~"},  # 试用版原来按住 ~，游戏里它是「仅攻击英雄」，改成游戏没用到的键
+    6: {"accent": "#58C4DD"},  # 换成 Paper Terminal 的样子以后，默认的强调色是墨蓝
+}
+
+# 快捷发话自带的短语。国服有屏蔽词，会拦下来甚至禁言，所以只写平常打配合的话
+CHAT_LINES = (
+    "等一下，人齐了再开",
+    "我有大招，可以开",
+    "我大招没好，先别开",
+    "先退，守塔",
+    "先推塔，别追",
+    "先打前排",
+    "先打后排",
+    "打得好",
+    "谢谢",
+)
+
+BANDS = {
+    "all": "全体",
+    "casual": "娱乐",
+    "mid": "中分",
+    "high": "前 5%",
+}
+
+
+def app_config_dir() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+        return base / APP_DIR_NAME
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / _OTHER_DIR_NAME
+
+
+def app_data_dir() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        return base / APP_DIR_NAME
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / _OTHER_DIR_NAME
+
+
+@dataclass
+class Settings:
+    # 数据
+    band: str = "all"
+    data_dir: str = ""  # 为空时使用 app_data_dir()/data
+    manifest_mirrors: list[str] = field(default_factory=list)  # 为空时使用内置镜像
+    auto_update_app: bool = True  # 每天检查一次新版本并在后台下载（增量包，带着新数据），退出时安装
+    auto_update_data: bool = True  # 数据一周没更新、又没有新版本时，单独联网查一次
+    trial_builds: bool = False  # 提前收到还没正式发布的试用版。给作者用的，开关平时不显示，要自己打开
+
+    # 推荐引擎
+    augment_prior_strength: float = 300.0
+    champion_prior_strength: float = 2000.0
+    swap_threshold_pp: float = 1.0
+
+    # 识别
+    ocr_backend: str = "auto"  # auto | windows | rapidocr | none
+    ocr_language: str = "zh-Hans-CN"
+    auto_scan: bool = True
+    scan_debug: bool = True  # 有卡没认出来时存一张截图（最多 40 张，只在本机），排查用
+    hotkey: str = "ctrl+alt+h"
+    # 标准位置上没有卡时，在这块区域里找卡框（相对游戏窗口的比例）：left, top, right, bottom
+    scan_region: list[float] = field(default_factory=lambda: [0.08, 0.12, 0.92, 0.72])
+
+    # 客户端
+    queue_ids: list[int] = field(default_factory=lambda: list(MAYHEM_QUEUE_IDS))
+    tft_queue_ids: list[int] = field(default_factory=lambda: list(TFT_QUEUE_IDS))
+    extra_lockfile_dirs: list[str] = field(default_factory=list)
+    auto_accept: bool = False  # 找到对局后直接接受。会替玩家操作客户端，要自己打开
+    lookup_players: bool = False  # 查这一局的队友和对手最近的战绩。查的是别人，要自己打开
+    quick_chat: bool = False  # 按住一个键挑一句，松开替玩家打进聊天框。会模拟按键，要自己打开
+    chat_key: str = "f6"  # 按住哪个键。按的时候游戏也收得到，要选游戏里没用到的
+    chat_lines: list[str] = field(default_factory=lambda: list(CHAT_LINES))  # 最多九句
+    run_as_admin: bool = False  # 打开程序时换成管理员身份（Windows 每次都会问），快捷发话要用
+
+    # 云顶
+    mode: str = "aram"  # 打开时显示哪个模式：aram | tft
+    tft_rank: str = "master"  # 云顶统计看哪个段位：master | gm | chal
+    follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
+    tft_record: bool = False  # 记录自己的云顶对局：局中读选海克斯的界面，平时读自己的战绩。会截屏，要自己打开
+
+    # 界面
+    overlay_enabled: bool = True  # 局内海克斯三选一提示
+    overlay_offset_y: int = 36
+    hud_champ_select: bool = True  # 选人时在客户端旁边显示胜率面板
+    hud_champ_side: str = "right"  # right | left
+    hud_loading: bool = True  # 加载界面两边显示队友和对手的战绩，要先打开 lookup_players
+    hud_post_game: bool = True  # 打完在客户端旁边显示赛后小结：谁 C、谁坑
+    hud_build: str = "dead"  # 局内出装面板：dead（开局和阵亡时显示）| always | off
+    hud_build_hotkey: str = "ctrl+alt+b"
+
+    # 个人
+    nickname: str = "Luffy"
+    motto: str = "lpl救世主-✌️神"
+    avatar_path: str = ""  # 空：程序自带头像；"monogram"：昵称的第一个字；其他：图片路径
+    accent: str = "#7198CA"
+    appearance: str = "light"  # 界面深浅：light / dark（游戏画面上的提示始终是深色）
+    homepage: str = "https://luffy180910.github.io"
+    fan_group: str = "1012710508"  # QQ 粉丝群
+    profile_version: int = PROFILE_VERSION
+
+    def resolved_data_dir(self) -> Path:
+        return Path(self.data_dir) if self.data_dir else app_data_dir() / "data"
+
+    @classmethod
+    def path(cls) -> Path:
+        return app_config_dir() / "settings.json"
+
+    @classmethod
+    def load(cls, path: Path | None = None) -> "Settings":
+        path = path or cls.path()
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return cls()
+        known = {f.name for f in fields(cls)}
+        settings = cls(**{k: v for k, v in raw.items() if k in known})
+        settings._migrate_profile(int(raw.get("profile_version", 1)))
+        return settings
+
+    def _migrate_profile(self, from_version: int) -> None:
+        defaults = {f.name: f.default for f in fields(Settings)}
+        for version in range(from_version, PROFILE_VERSION):
+            for key, old in _OLD_PROFILE_DEFAULTS.get(version, {}).items():
+                if getattr(self, key) == old:
+                    setattr(self, key, defaults[key])
+        self.profile_version = PROFILE_VERSION
+
+    def save(self, path: Path | None = None) -> None:
+        path = path or self.path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)
