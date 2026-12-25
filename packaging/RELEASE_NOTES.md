@@ -1,6 +1,6 @@
 ## Grandmaster（海克斯大乱斗与云顶之弈国服桌面助手）
 
-**下载**：安装版 `Grandmaster-windows-Setup.exe`，或免安装版 `Grandmaster-windows-Portable.zip`（解压后运行 `Grandmaster.exe`）。在国内可以从 CNB 下载：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/Grandmaster-windows-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/Grandmaster-windows-Portable.zip)。已经装了 0.5 及以后版本的会自动更新，不用手动下载。统计数据来源 github.com/czgreat/aramhex-data，稀有度概率引用自 ARAMKit（aramkit.cn）；云顶资料来自国服官网 lol.qq.com/tft，云顶统计来自 tftstats（stats.tftsimulator.app）。
+**下载**：安装版 `Grandmaster-windows-Setup.exe`，或免安装版 `Grandmaster-windows-Portable.zip`（解压后运行 `Grandmaster.exe`）。在国内可以从 CNB 下载：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/Grandmaster-windows-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/Grandmaster-windows-Portable.zip)。装了 0.30 及以后版本的会自动更新；0.29 及以前的旧版要从这里重新装一次，设置和战绩会自动带过来。统计数据来源 github.com/czgreat/aramhex-data，稀有度概率引用自 ARAMKit（aramkit.cn）；云顶资料来自国服官网 lol.qq.com/tft，云顶统计来自 tftstats（stats.tftsimulator.app）。
 
 ### 这一版的变化
 <!-- 这一版的变化 -->
