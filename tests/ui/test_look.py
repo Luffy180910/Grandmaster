@@ -26,11 +26,13 @@ def test_avatar_is_a_square_cut_from_the_middle(qapp, tmp_path):
         p.end()
         return pm.toImage()
 
-    picture, letter = drawn(str(path)), drawn("")
+    picture, pixel, letter = drawn(str(path)), drawn(""), drawn("monogram")
     for at in ((38, 38), (3, 3), (72, 72)):  # 铺满到四个角，两边多出来的裁掉
         c = picture.pixelColor(*at)
         assert c.red() > 200 and c.blue() < 60, at
-    assert letter.pixelColor(3, 3) == Theme.create().color("panel") and drawn("没有这个文件.png") == letter
+    assert pixel.pixelColor(3, 3).name() == "#f6f4e8" and pixel.pixelColor(38, 20).name() == "#0a0a0a"
+    assert drawn("没有这个文件.png") == pixel and pixel != letter
+    assert letter.pixelColor(3, 3) == Theme.create().color("panel")
 
 
 def test_icon_cache_reads_bundled_icons(qapp, tmp_path):
@@ -275,10 +277,11 @@ def test_packaged_icon_matches_the_drawn_one(qapp):
 
 
 def test_app_icon_stays_the_same(qapp):
-    """程序图标不跟着界面的样子变：它一变，增量更新包就生成不了（见 theme/app_icon.py）。"""
+    """程序图标不跟着界面的样子变：它一变，启动器和主程序文件都要重下（见 theme/app_icon.py）。"""
     from grandmaster.ui.theme import app_icon
 
     icon = app_icon().pixmap(256, 256).toImage()
-    assert icon.pixelColor(40, 128).name() == "#131c27"  # 底色
-    ring = icon.pixelColor(128, 8)  # 顶端的描边
-    assert abs(ring.red() - 0xD4) < 12 and abs(ring.green() - 0xA3) < 12
+    assert icon.pixelColor(1, 1).name() == "#141413"  # 外框
+    assert icon.pixelColor(20, 20).name() == "#f6f4e8"  # 暖色纸底
+    assert icon.pixelColor(128, 70).name() == "#0a0a0a"  # 头发
+    assert icon.pixelColor(96, 162).name() == "#cb3135"  # 红背心

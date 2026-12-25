@@ -29,7 +29,7 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     assert w.windowTitle() == "Luffy 的 Grandmaster"
     assert w.sidebar.nick_label.text() == "Luffy"
     assert w.sidebar.motto_label.text() == "lpl救世主-✌️神"
-    assert w.sidebar.avatar.image_path == ""  # 默认字母徽记（不再自带头像图片）
+    assert w.sidebar.avatar.image_path == ""  # 默认自带的像素小人头像
     assert overlay._avatar == ""
 
     # 选人阶段：当前弱英雄，替补席有强英雄（冷门英雄留在池子里，用来算掷骰子期望）
@@ -85,6 +85,8 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w.settings_page.set_profile("avatar_path", str(pic))
     assert w.sidebar.avatar.image_path == str(pic) and overlay._avatar == str(pic)
     w.settings_page.set_profile("avatar_path", "monogram")
+    assert w.sidebar.avatar.image_path == "monogram"
+    w.settings_page.set_profile("avatar_path", "")
     assert w.sidebar.avatar.image_path == ""
     w.settings_page.set_accent("#D4A35E")
     assert theme.accent_setting == "#D4A35E" and theme.color("accent") == theme.swatch("#D4A35E")
