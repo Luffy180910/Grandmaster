@@ -205,6 +205,7 @@ def test_settings_start_enabled_and_hide_details_when_off(app, monkeypatch):
     from grandmaster.ui.pages import settings_chat
 
     monkeypatch.setattr(settings_chat, "is_admin", lambda: False)
+    app.group.refresh()  # 页面建好时已经按真的身份排过一次，GitHub 的 Windows 机器是管理员
     assert app.settings.quick_chat is True and rows(app) == [True] * 6
     app.group.toggle.setChecked(False)
     assert app.settings.quick_chat is False and app.chat._keys is None and rows(app) == [False] * 6
