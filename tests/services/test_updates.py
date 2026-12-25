@@ -7,7 +7,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
-from hexaram.system.updater import AvailableUpdate, UpdateCheckFailed  # noqa: E402
+from grandmaster.system.updater import AvailableUpdate, UpdateCheckFailed  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 
 
@@ -16,8 +16,9 @@ class FakeUpdater:
         self.update = update
         self.calls = []
 
-    def check(self):
+    def check(self, patient=False):
         self.calls.append("check")
+        self.patient = patient
         return self.update
 
     def download(self, upd, progress=None):
@@ -33,11 +34,11 @@ class FakeUpdater:
 
 
 def test_update_flow_in_ui(qapp, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
@@ -82,12 +83,12 @@ def test_update_flow_in_ui(qapp, tmp_path, monkeypatch):
 
 def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
     """已是最新也会每天再查；失败时几分钟后重试；对局中先不查。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui import window as mw
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
@@ -102,7 +103,7 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
         assert "已是最新" in w.sidebar.version_btn.text() and "检查" in w.settings_page.update_text.text()
         assert c.updates._timer.isActive() and c.updates._timer.interval() == 20 * 60 * 60_000  # 一天查一次
 
-        def boom():
+        def boom(patient):
             raise UpdateCheckFailed("国内（CNB）：没查成（os error 111）")
 
         fake.check = boom
@@ -123,7 +124,7 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
         assert c.updates.state["state"] == "idle" and c.updates._timer.interval() == 5 * 60_000
 
         c.game.snapshot = ClientSnapshot()
-        fake.check = lambda: AvailableUpdate("9.9.9", 1000, True, "", object())
+        fake.check = lambda patient: AvailableUpdate("9.9.9", 1000, True, "", object())
         w.sidebar.version_btn.click()  # 点版本号：检查并下载
         assert wait_for(lambda: c.updates.state["state"] == "ready")
         n = len(fake.calls)
@@ -135,8 +136,8 @@ def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
 
 
 def make_controller(tmp_path, updater, **settings):
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
 
     s = Settings(data_dir=str(tmp_path / "data"), ocr_backend="none", **settings)
     s.save = lambda *a, **k: None
@@ -151,7 +152,7 @@ def test_checked_once_a_day(qapp, tmp_path):
     fake = FakeUpdater(None)
     first = make_controller(tmp_path, fake, auto_update_data=False)
     first.updates.start()
-    assert wait_for(lambda: first.updates.state["state"] == "none")
+    assert wait_for(lambda: first.updates.state["state"] == "none") and fake.patient  # 自己查的，多等一会儿
     first.shutdown()
 
     again = make_controller(tmp_path, fake, auto_update_data=False)
@@ -160,7 +161,7 @@ def test_checked_once_a_day(qapp, tmp_path):
     assert fake.calls == ["check"]
     assert 19 * 3600_000 < again.updates._timer.interval() <= 20 * 3600_000  # 一直开着的话，到时间再查
     again.updates.check()  # 手动检查随时可以
-    assert wait_for(lambda: fake.calls == ["check", "check"])
+    assert wait_for(lambda: fake.calls == ["check", "check"]) and not fake.patient  # 玩家点的，要快
     again.shutdown()
 
 
@@ -191,10 +192,10 @@ def test_new_version_brings_the_data(qapp, tmp_path, monkeypatch, found, asked):
 
 def test_trial_switch(qapp, tmp_path, monkeypatch):
     """试用版的开关平时不显示，连点五下版本号才出来；打开、关掉都马上换一套地址重新查，下好没装的不要了。"""
-    from hexaram.services import update_service
-    from hexaram.system.update_sources import SOURCES, TRIAL_SOURCES
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    from grandmaster.services import update_service
+    from grandmaster.system.update_sources import SOURCES, TRIAL_SOURCES
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
     made, version, waiting = [], ["0.20.29"], tmp_path / "packages" / "HaidouAssistant-0.21.30-trial.7-full.nupkg"
     waiting.parent.mkdir()
@@ -207,7 +208,7 @@ def test_trial_switch(qapp, tmp_path, monkeypatch):
         def _packages(self):
             return waiting.parent
 
-        def check(self):
+        def check(self, patient=False):
             if self.back_to_stable:
                 return AvailableUpdate("0.20.29", 50 << 20, False, "", object(), is_downgrade=True)
             return AvailableUpdate("0.21.30-trial.7", 1000, True, "", object()) if self._sources != SOURCES else None
@@ -266,8 +267,8 @@ def test_recent_data_is_not_checked(qapp, tmp_path, monkeypatch):
 
 def test_reopening_as_admin_leaves_the_update_for_later(qapp, tmp_path):
     """换成管理员身份重新打开时，新开的那个马上就在用这些文件，退出时不能装。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
 
     for install, calls in ((False, []), (True, ["exit"])):
         settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")

@@ -1,4 +1,4 @@
-# 海斗助手 · hex-aram-assistant
+# Grandmaster（原名海斗助手）
 
 英雄联盟**国服「海克斯大乱斗」（ARAM: Mayhem）** 的 Windows 桌面助手。用国服对局统计数据，在三个时刻给建议：
 
@@ -14,7 +14,7 @@
 |---|---|
 | ![选人面板](docs/screenshot-hud-champ-select.png) | ![出装面板](docs/screenshot-hud-build.png) |
 
-> **不读写游戏内存、不注入、不自动选人或选海克斯**，只给建议。会替你操作的只有「自动接受对局」和「快捷发话」，都默认关闭，要自己打开。
+> **不读写游戏内存、不注入、不自动选人或选海克斯**，只给建议。会替你操作的只有「自动接受对局」「快捷发话」，都默认关闭，要自己打开；还有「替补席」页，只在自定义房间里能用，你点了才换。
 
 **自动接受对局**（设置 → 通用，默认关闭）：找到对局后直接替你接受，不会再问你。英雄联盟客户端里的模式都有效，云顶是单独的客户端，不起作用。腾讯和 Riot 都没有说过允许这类功能，开了会多一份账号风险；人不在电脑前时不要开，会坑到队友。
 
@@ -37,6 +37,8 @@
 ![赛后小结页](docs/screenshot-post-game.png)
 
 按最后出的装备分清每个人主要是打伤害、承伤还是帮队友，再和别人这么出装、用这个英雄时比，所以坦克和辅助不会因为伤害低就算坑；分数不够低也不会硬找一个背锅的。只看得到数据面板上有的，开团、挡技能这些看不出来，当个参考就好。只写英雄，不留玩家名字，下一局开始就清掉。（截图里的对局是编的。）
+
+**替补席**（大乱斗的「替补席」页）：在自定义房间里选人时，点一下替补席上的英雄就换，不用等客户端上的三秒冷却；没马上换到会接着试几秒。**匹配到的对局里不能用**：那三秒是留给队友的。房间里还有别人的话，先跟他们说一声，他们那边还是要等。腾讯和 Riot 都没有说过允许用别的软件换人，用了会多一份账号风险。
 
 **我的战绩**（大乱斗的「战绩」页）：自己每个英雄、每个海克斯打了几局、胜率多少，旁边是大家的胜率。连上客户端会自动读最近的对局，以后每打完一局记一次；只读登录的账号自己的，存在本机，不上传，也不看别人的。
 
@@ -71,13 +73,13 @@
 1. **英雄基线校正**：强势英雄拿什么胜率都高。评分统一用 `Δ = 该组合胜率 − 本英雄总体胜率`，并且先在所有英雄内部估计每个海克斯的平均效应，再以它为先验做贝叶斯收缩（Beta-Binomial），小样本组合不会乱跳。
 2. **卡池过滤**：数据里有些「英雄 × 海克斯」只有 1~5 局（来自随机授予海克斯的效果），说明它不在该英雄的卡池里。这类组合不参与排名和重随期望计算。
 3. **重随决策**：每张卡可以重随一次、换成同稀有度的另一张。因为最后只拿一张，**重随非最优卡没有任何损失**，期望收益 `E[max(b, X)] − b`；重随最优卡才有风险，期望收益 `E[max(m, X)] − b`（m 为其余卡里最好的）。工具会直接告诉你先重随哪几张。
-4. **选人决策**：替补席换人的胜率增益；掷骰子时分别给出「旧英雄还能换回」和「换不回」两种期望。平时首页是全部英雄按胜率排成的蜂窝墙，点一个就能看他的海克斯和出装。
+4. **选人决策**：替补席换人的胜率增益；掷骰子时分别给出「旧英雄还能换回」和「换不回」两种期望。平时首页是全部英雄的头像，按胜率分段排好，点一个就能看他的海克斯和出装。
 
 ## 安装与运行
 
 ### 直接使用（推荐）
 
-到 [Releases](../../releases/latest) 下载。打不开 GitHub 时用国内的地址，文件一样：[安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/hex-aram-assistant/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。
+到 [Releases](../../releases/latest) 下载。打不开 GitHub 时用国内的地址，文件一样：[安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Setup.exe)、[免安装版](https://cnb.cool/Luffy180910/Grandmaster/-/releases/latest/download/HaidouAssistant-win-Portable.zip)。
 
 二选一：
 
@@ -94,7 +96,7 @@
 
 - 版本号是 `主.次.数据期数`，例如 `0.5.28` 表示程序 0.5、对局数据第 28 期。它和更新说明都是自动算的：每个改动在 [`changes/`](changes/README.md) 里加一个说明文件，合并到 main 就会发新版。
 - 每天北京时间 10:23 检查一次 aramhex-data，有新数据就自动发一个新版本；对已安装的用户只是一个很小的增量更新。
-- 发布以后自动同步一份到国内的 [CNB](https://cnb.cool/Luffy180910/hex-aram-assistant)。
+- 发布以后自动同步一份到国内的 [CNB](https://cnb.cool/Luffy180910/Grandmaster)。
 - 推送到 `trial` 分支会打一个试用版，标成「预发布」，给作者自己试新功能用，软件不会自动更新到它。
 - GitHub 会停用 60 天没有任何提交的仓库里的定时任务，到时在 Actions 页面重新启用即可。
 
@@ -103,12 +105,12 @@
 需要 Windows 10/11、Python 3.11+。
 
 ```powershell
-git clone https://github.com/Luffy180910/hex-aram-assistant.git
-cd hex-aram-assistant
+git clone https://github.com/Luffy180910/Grandmaster.git
+cd Grandmaster
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[gui,winocr]"      # 可选再加 rapidocr：pip install -e ".[rapidocr]"
-hexaram-gui                          # 或 python -m hexaram
+grandmaster-gui                          # 或 python -m grandmaster
 ```
 
 ### 使用前检查
@@ -116,35 +118,38 @@ hexaram-gui                          # 或 python -m hexaram
 - 游戏设置 → 视频 → 窗口模式选 **无边框** 或 **窗口**（全屏独占模式下悬浮窗显示不出来）。
 - OCR 用 Windows 自带的识别引擎，需要系统装有中文（简体）的「光学字符识别」组件。如果提示 OCR 不可用，「设置 → 大乱斗」会显示原因；缺中文组件时可以在 设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项 里下载「光学字符识别」，或用管理员 PowerShell 运行 `Add-WindowsCapability -Online -Name "Language.OCR~~~zh-CN~0.0.1.0"`。
 - 国服客户端由 WeGame 以管理员权限启动时，本程序可能需要**右键 → 以管理员身份运行**才能连上客户端。游戏里按热键没有反应，也是这个原因：Windows 不会把管理员窗口里按的键告诉普通程序。
-- 识别有问题时：在选海克斯的界面按 `Ctrl+Alt+H`，程序会存一张截图，在「设置 → 大乱斗 → 打开截图文件夹」里；整屏截图可以用 `hexaram ocr-test 截图.png` 试，文件夹里的截图加上 `--debug-shot`。
+- 识别有问题时：在选海克斯的界面按 `Ctrl+Alt+H`，程序会存一张截图，在「设置 → 大乱斗 → 打开截图文件夹」里；整屏截图可以用 `grandmaster ocr-test 截图.png` 试，文件夹里的截图加上 `--debug-shot`。
 
 ## 个性化
 
 「设置 → 通用」里可以改：
 
-- **昵称和签名**：显示在侧栏和窗口标题，用文楷字体；默认是 `Luffy` 和「lpl救世主-✌️神」。
-- **头像**：默认是六边形字母徽记；在设置里选一张自己电脑上的图片，会自动裁成六边形，侧栏和游戏内提示条都会显示。图片只保存在自己电脑上，不会打进安装包。
+- **昵称和签名**：显示在侧栏和窗口标题；默认是 `Luffy` 和「lpl救世主-✌️神」。
+- **头像**：默认是自带的像素小人，也可以切换成昵称的第一个字（字母徽记），或者选一张自己电脑上的图片（会从中间裁成方的），侧栏和游戏内提示条都会显示。自己选的图片只保存在本机。
 - **主页**：侧栏底部的链接，默认是 luffy180910.github.io。
-- **主题色**：三蓝（默认，取自 3Blue1Brown 的蓝）、黄铜、青绿、珊瑚、紫晶。
+- **深浅**：浅色（默认）或深色，也可以点侧栏右下角切换。叠在客户端和游戏上的面板始终是深色的。
+- **强调色**：墨蓝（默认）、三蓝、黄铜、青绿、珊瑚、紫晶。一屏只用在一个地方：推荐的那一个。
 - **QQ 粉丝群**：1012710508，设置页可以一键复制群号。
+
+侧栏每一页前面写着 `[1]`、`[2]`……，在键盘上按这个数字就能打开那一页，`[0]` 是设置。
 
 ## 命令行
 
 ```powershell
-hexaram update                                  # 下载 / 更新数据
-hexaram champs --top 20                         # 英雄胜率排行
-hexaram augments 亚索 --rarity gold             # 某英雄的海克斯排行（含前 5% 与娱乐局对比）
-hexaram pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预   # 比较几张海克斯（含重随建议）
-hexaram build 亚索 --owned 命运之武器            # 出装建议
-hexaram --band high augments 金克丝              # 只看前 5% 玩家
-hexaram ocr-test 截图.png                       # 用一张游戏截图试试识别
-hexaram lcu                                     # 检查客户端连接
-hexaram tft update                              # 下载云顶之弈资料（弈子、羁绊、装备、海克斯）
-hexaram tft show 阿狸                            # 按名字查云顶资料
-hexaram tft client                              # 检查能不能连上云顶客户端、读到自己的战绩
-hexaram tft screen 截图.png                     # 读一张选海克斯的截图，看认得对不对
-hexaram tft comps --rank gm                     # 云顶阵容排行：master 大师以上，gm 宗师以上，chal 王者
-hexaram tft items 阿狸                           # 某个弈子的装备排行
+grandmaster update                                  # 下载 / 更新数据
+grandmaster champs --top 20                         # 英雄胜率排行
+grandmaster augments 亚索 --rarity gold             # 某英雄的海克斯排行（含前 5% 与娱乐局对比）
+grandmaster pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预   # 比较几张海克斯（含重随建议）
+grandmaster build 亚索 --owned 命运之武器            # 出装建议
+grandmaster --band high augments 金克丝              # 只看前 5% 玩家
+grandmaster ocr-test 截图.png                       # 用一张游戏截图试试识别
+grandmaster lcu                                     # 检查客户端连接
+grandmaster tft update                              # 下载云顶之弈资料（弈子、羁绊、装备、海克斯）
+grandmaster tft show 阿狸                            # 按名字查云顶资料
+grandmaster tft client                              # 检查能不能连上云顶客户端、读到自己的战绩
+grandmaster tft screen 截图.png                     # 读一张选海克斯的截图，看认得对不对
+grandmaster tft comps --rank gm                     # 云顶阵容排行：master 大师以上，gm 宗师以上，chal 王者
+grandmaster tft items 阿狸                           # 某个弈子的装备排行
 ```
 
 示例输出（16.24 国服数据）：
@@ -159,44 +164,34 @@ hexaram tft items 阿狸                           # 某个弈子的装备排行
 
 ## 项目结构
 
-上面的层可以用下面的，反过来不行（`tests/test_architecture.py` 会检查）：
+上面的层可以用下面的，反过来不行；每一层里，只有大乱斗用的放 `aram/`，只有云顶用的放 `tft/`，两边共用的放外层，`aram/` 和 `tft/` 互相不引用（`tests/test_architecture.py` 会检查）：
 
 ```
-src/hexaram/
-  app/        程序入口：gui（桌面程序）、cli（命令行）、selftest（打包后的自检）
+src/grandmaster/
+  app/        程序入口：gui（桌面程序）、cli / cli_tft / cli_tft_client（命令行）、selftest（打包后的自检）
   ui/         界面，只管显示和接收操作
     window.py    主窗口：拼装侧栏和页面，把服务的变化分发出去
     modes.py     大乱斗和云顶各有哪些页面
-    shell/       侧栏、英雄页头
-    pages/       一个文件一页：aram/（英雄、海克斯、出装、队友对手、战绩）、tft/（云顶的阵容、弈子、装备、海克斯、对局）、设置
-    widgets/     自绘控件：共用的，和只有一边用的 aram/、tft/
+    shell/       侧栏、英雄页头、换外观时的过渡
+    pages/       一个文件一页：aram/（英雄、海克斯、出装、队友对手、赛后小结、战绩、替补席）、tft/（阵容、弈子、装备、海克斯、对局）、设置
+    widgets/     自绘控件：共用的，和按模式分的 aram/、tft/
     ingame/      叠在客户端和游戏上的提示
-    theme/       配色、字体、样式表、六边形绘制
+    theme/       外观，照 Paper Terminal 设计系统：颜色、字体、样式表、细线和像素图形、动效、程序图标
   services/   后台服务：线程、定时器和信号都在这里
-    controller.py      一局游戏的进展，把下面几个服务接起来
-    game_watcher.py    定时读客户端和游戏；打开了自动接受时，找到对局就接受
-    my_record.py       自己的海斗战绩：什么时候读
-    players.py         这一局的队友和对手最近的战绩（默认关闭）
-    quick_chat.py      快捷发话（默认关闭）
-    scan_service.py    截屏识别选海克斯的界面
-    card_tracker.py    认出来之后显示什么（纯规则）
-    round_tracker.py   现在是第几次选海克斯（纯规则）
-    scan_policy.py     什么时候识别（纯规则）
-    data_service.py    加载和更新数据
-    tft_service.py     加载和更新云顶数据
-    tft_recorder.py    记录自己的云顶对局（默认关闭）
-    update_service.py  程序更新的流程
-  engine/     推荐计算：stats（收缩和区间）、augments（海克斯评分）、reroll（选卡与重随）、rounds（每轮会出哪些卡）、
-              champions（换人与掷骰子）、items（出装）、bands（分段对比）、my_record（自己的胜率）、
-              players（队友和对手最近打得怎么样）、
-              tft（云顶的阵容和装备排行）
-  vision/     截屏、找卡框、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配
-  game/       lcu（客户端）、live（游戏内 127.0.0.1:2999）、mode（分清大乱斗和云顶）、tft_client（云顶的独立客户端）；除了接受对局、选人时发一句话，只读
-  data/       数据下载（多镜像 + SHA-256 校验）与加载；my_games 是自己的海斗对局；tft/ 是云顶的资料和统计
-  system/     找窗口、对局里的热键、替玩家打字（只有快捷发话用）、管理员身份、只开一个程序、Velopack 自动更新
-tests/        按上面的层分目录
-tools/        render_ui.py：把每个页面渲染成图片
-packaging/    Windows 打包、内置数据和图标
+    controller.py / game_watcher.py / quick_chat.py / update_service.py / workers.py（两边共用）
+    aram/        数据加载与更新、选卡截屏识别与轮次跟踪、自己的海斗战绩、队友和对手战绩、赛后小结、自定义房间替补席换人
+    tft/         云顶资料与统计加载、记录自己的云顶对局（选过的海克斯，每个回合的金币、等级、血量）
+  engine/     纯 Python 推荐计算：stats（收缩和区间）
+    aram/        海克斯评分、每轮卡池、选卡与重随、换人与骰子、出装、分段对比、自己的胜率、队友对手近期战绩、赛后小结评分
+    tft/         阵容排行、弈子带装与装备强度、海克斯分组、自己的对局复盘
+  vision/     截屏、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配；aram/ 与 tft/ 各自的界面定位与读屏
+  game/       lcu（客户端）、live（游戏内 127.0.0.1:2999）、mode（分清大乱斗和云顶）、tft_client（云顶独立客户端）；除三个例外全部只读
+  data/       安装包内置数据、更新时间和图标地址；aram/（多镜像 + SHA-256 校验与战绩解析）、tft/（国服资料、tftstats 统计与本地对局记录）
+  system/     找窗口、对局按键状态、快捷发话打字、管理员身份、单实例锁、Velopack 多源并发自动更新
+docs/dev/     各模块详细开发约定（大乱斗、云顶、界面、发布与试过的方向）
+tests/        按上面的层和模式同样分目录
+tools/        render_ui.py（渲染界面检查排版）、work.sh（多对话独立目录协同）、trial.sh（发试用版）
+packaging/    Windows 打包、内置数据和图标、增量包校验、CNB 同步与真机模拟更新
 ```
 
 `engine`、`vision`、`game`、`data` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何系统上测试：
@@ -204,14 +199,14 @@ packaging/    Windows 打包、内置数据和图标
 ```bash
 pip install -e ".[dev,gui]"
 pytest
-HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   # 用真实数据检查
+GRANDMASTER_REAL_DATA=/path/to/aramhex-data pytest tests/engine/aram/test_real_data.py   # 用真实数据检查
 ```
 
 ## 数据来源与统计口径
 
 数据来自 [czgreat/aramhex-data](https://github.com/czgreat/aramhex-data)（国服各大区合计，每个版本数千万局），协议 **CC BY-NC 4.0**：需注明来源、**不能商用**。安装包里的 `data/` 目录附带数据原样副本、署名和协议全文；本项目和安装包都只能非商业使用（目前只给自己和朋友用）。
 
-各轮出现白银、黄金、棱彩的概率引用自 [ARAMKit](https://aramkit.cn/zh-CN/augment-rarity)（数据来源自该站）。每张海克斯在哪几轮出、稀有度之间差多少，是按国服统计自己推算的，写在 `src/hexaram/engine/rounds.py`。
+各轮出现白银、黄金、棱彩的概率引用自 [ARAMKit](https://aramkit.cn/zh-CN/augment-rarity)（数据来源自该站）。每张海克斯在哪几轮出、稀有度之间差多少，是按国服统计自己推算的，写在 `src/grandmaster/engine/aram/rounds.py`。
 
 需要知道的局限：
 
@@ -233,14 +228,15 @@ HEXARAM_REAL_DATA=/path/to/aramhex-data pytest tests/engine/test_real_data.py   
 - **装备强度**：同一个弈子带这件，比带别的同类装备平均名次好多少，再把所有弈子合起来。直接比平均名次，比出来的是谁在带它，不是装备强不强。
 - 名次是**对局结束时的盘面**的相关关系：高费弈子、三星、三件套本来就更容易出现在活得久的对局里。所以阵容不按有没有凑成来分，装备只和同一个弈子常做的同类装备比。
 
-海斗助手没有得到 Riot Games 的认可，也不代表 Riot Games 或任何参与制作、管理其产品的人的观点。Riot Games 及其所有相关产品是 Riot Games, Inc. 的商标或注册商标。
+Grandmaster 没有得到 Riot Games 的认可，也不代表 Riot Games 或任何参与制作、管理其产品的人的观点。Riot Games 及其所有相关产品是 Riot Games, Inc. 的商标或注册商标。
 
 ## 合规说明
 
 - 只用 LCU 和 Live Client 的**只读 GET 接口**，以及屏幕截图；不读内存（2026 年 10 月起 Vanguard 也已阻止第三方读内存）、不注入。
-- 会替你操作的只有下面两个，都默认关闭，不打开就完全不发送操作。
+- 会替你操作的只有下面三个：前两个默认关闭，第三个要你自己点。不打开、不点就完全不发送操作。
 - **自动接受对局**：打开后，找到对局时会通过客户端本地接口发一次「接受」；自己已经点过接受或拒绝的，以自己点的为准。规则上它是灰色的：腾讯的用户协议（第 6.4 条）不允许未授权的第三方软件；Riot 的第三方应用说明反对替玩家操作，指的是挂机和脚本，没有单独提到自动接受。
 - **快捷发话**：你挑一句松开，它替你打一句话，不会自己发，也不会连着发。对局里是模拟键盘打字，不碰游戏内存，不装键盘钩子；选人时用客户端自己的聊天接口。同样是灰色的，官方没有说过允许。
+- **替补席换人**：只在自定义房间里能用，你点哪个就换哪个，不会自己挑。它不等客户端界面上的三秒冷却；那是 Riot 为了不让人抢替补席加的，所以匹配到的对局里不发。同样是灰色的，官方没有说过允许。
 - **队友和对手的战绩**，默认关闭：读的是你自己的客户端，只查这一局里的人。Riot 不允许识别被游戏藏起来的玩家，所以藏了名字的不查，也不去还原。2025 年 3 月，国内做同样功能的 Seraphine 停止更新，League Akari 去掉了对国服的支持，都没有细说原因；风险请自行判断。
 - 推荐在三张卡下方各给出评分和理由，由玩家自己决定，不替玩家选择（只有大乱斗有）。
 - 云顶局中不给任何提示：Riot 不接受软件在对局中替玩家下结论，但接受打完再分析。

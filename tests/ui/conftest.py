@@ -17,7 +17,8 @@ def delete_windows():
     if QApplication.instance() is None:
         return
     for widget in QApplication.topLevelWidgets():
-        widget.close()
-        widget.deleteLater()
+        if widget.parent() is None:  # 下拉列表这种跟着窗口的，窗口删掉时一起删，单独删会删两次
+            widget.close()
+            widget.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     gc.collect()

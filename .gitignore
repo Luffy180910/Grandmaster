@@ -18,5 +18,5 @@ venv/
 /*.png
 /packaging/app_icon.png
 /bundled-data/
-/src/hexaram/ui/assets/avatar.jpg
-/src/hexaram/_build.py
+/src/grandmaster/ui/assets/avatar.jpg
+/src/grandmaster/_build.py

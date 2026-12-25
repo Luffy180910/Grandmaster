@@ -6,16 +6,16 @@ pytest.importorskip("PySide6")
 
 
 def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.game.lcu.champ_select import ChampSelectState
-    from hexaram.geometry import Box, Rect
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui import window as mw
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
-    from hexaram.vision.matcher import DetectedCard
+    from grandmaster.config import Settings
+    from grandmaster.game.lcu.champ_select import ChampSelectState
+    from grandmaster.geometry import Box, Rect
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
+    from grandmaster.vision.matcher import DetectedCard
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
@@ -26,10 +26,10 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w = MainWindow(c, overlay, theme)
     c.data.load(mini_dir)
     assert w.champion_bar.combo.count() == 3
-    assert w.windowTitle() == "Luffy 的海斗助手"
+    assert w.windowTitle() == "Luffy 的 Grandmaster"
     assert w.sidebar.nick_label.text() == "Luffy"
     assert w.sidebar.motto_label.text() == "lpl救世主-✌️神"
-    assert w.sidebar.avatar.image_path == ""  # 默认字母徽记（不再自带头像图片）
+    assert w.sidebar.avatar.image_path == ""  # 默认自带的像素小人头像
     assert overlay._avatar == ""
 
     # 选人阶段：当前弱英雄，替补席有强英雄（冷门英雄留在池子里，用来算掷骰子期望）
@@ -76,7 +76,7 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     # 个人设置：昵称、主题色
     w.settings_page.ed_nick.setText("测试玩家")
     w.settings_page.set_profile("nickname", w.settings_page.ed_nick.text())
-    assert w.windowTitle() == "测试玩家 的海斗助手"
+    assert w.windowTitle() == "测试玩家 的 Grandmaster"
     from PySide6.QtGui import QImage
     pic = tmp_path / "me.jpg"
     img = QImage(32, 32, QImage.Format_RGB32)
@@ -85,11 +85,12 @@ def test_main_window_flow(qapp, mini_dir, tmp_path, monkeypatch):
     w.settings_page.set_profile("avatar_path", str(pic))
     assert w.sidebar.avatar.image_path == str(pic) and overlay._avatar == str(pic)
     w.settings_page.set_profile("avatar_path", "monogram")
+    assert w.sidebar.avatar.image_path == "monogram"
+    w.settings_page.set_profile("avatar_path", "")
     assert w.sidebar.avatar.image_path == ""
     w.settings_page.set_accent("#D4A35E")
-    assert theme.accent_setting == "#D4A35E" and theme.palette.accent == theme.accent_for("#D4A35E")
-    for t in (theme, overlay.theme):  # 推荐色避开强调色：色相要差得明显
-        assert abs(t.color("brass").hue() - t.color("accent").hue()) > 60
+    assert theme.accent_setting == "#D4A35E" and theme.color("accent") == theme.swatch("#D4A35E")
+    assert overlay.theme.color("accent").name() == "#d4a35e"  # 游戏画面上的始终是深色外观的那个
     for i in range(4):
         w.show_page(i)
         w.grab()
@@ -104,15 +105,15 @@ def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, mon
     """分段对比后台算好后，卡片、排行表和游戏内提示都显示「娱乐局用得更好」。"""
     import time
 
-    from hexaram.config import Settings
-    from hexaram.geometry import Box, Rect
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui import window as mw
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
-    from hexaram.vision.matcher import DetectedCard
+    from grandmaster.config import Settings
+    from grandmaster.geometry import Box, Rect
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
+    from grandmaster.vision.matcher import DetectedCard
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
@@ -158,14 +159,15 @@ def test_band_gap_shown_on_cards_table_and_overlay(qapp, mini_dir, tmp_path, mon
 
 
 def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, monkeypatch):
-    """首页蜂窝墙：按胜率排序、搜索、点一下切到该英雄的海克斯；深浅切换马上生效，游戏内提示保持深色。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.services.models import ClientSnapshot
-    from hexaram.ui import window as mw
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
+    """首页英雄墙：按胜率排序、搜索、点一下切到该英雄的海克斯；深浅切换马上生效，游戏内提示保持深色。"""
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.theme.fonts import SANS
+    from grandmaster.ui.window import MainWindow
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
@@ -173,6 +175,7 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
     saved = []
     settings.save = lambda *a, **k: saved.append(settings.appearance)
     theme = Theme.create(settings.accent, settings.appearance)
+    theme.apply(qapp)  # 和真的打开程序一样，先套上外观
     c = Controller(settings)
     overlay = AugmentOverlay(theme=theme)
     w = MainWindow(c, overlay, theme)
@@ -201,21 +204,21 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
             labels = (w.sidebar.nick_label, w.heroes.verdict.main, w.augments.verdict.main, w.champion_bar.header.name, w.augments.cards[0].delta)
             return [(x.font().family(), x.font().pixelSize()) for x in labels]
 
-        dark = theme.color("ink").lightness()
+        dark = theme.color("bg").lightness()
         before = fonts()
-        assert before[2] == (theme.fonts.kai, 20)
+        assert before[2] == (SANS, 22)
         w.sidebar.btn_mode.click()
         qapp.processEvents()
         assert fonts() == before  # 换主题会重新应用样式表，字体不能被还原
         assert settings.appearance == "light" and saved[-1] == "light"
-        assert theme.color("ink").lightness() > 200 > dark
+        assert theme.color("bg").lightness() > 200 > dark
         assert w.settings_page.mode_seg.current == "light" and w.settings_page.mode_seg.buttons["light"].isChecked()
-        assert overlay.theme.mode == "dark" and overlay.theme.color("deck").lightness() < 60
+        assert overlay.theme.mode == "dark" and overlay.theme.color("bg").lightness() < 60
         for i in range(4):
             w.show_page(i)
             w.grab()
         w.settings_page.set_appearance("dark")
-        assert theme.color("ink").lightness() == dark
+        assert theme.color("bg").lightness() == dark
         c.game.apply(ClientSnapshot())
     finally:
         c.shutdown()
@@ -224,15 +227,15 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, mini_dir, tmp_path, mon
 
 def test_four_cards_waiting_and_unread_notes(qapp, mini_dir, tmp_path, monkeypatch):
     """四选一排成两行；有卡正在换时收起它和推荐；没认出来的要说明；提示画在卡片里面。"""
-    from hexaram.config import Settings
-    from hexaram.geometry import Box, Rect
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
-    from hexaram.ui.ingame.overlay import AugmentOverlay
-    from hexaram.ui.theme import Theme
-    from hexaram.ui.window import MainWindow
-    from hexaram.vision.cards import standard_layouts
-    from hexaram.vision.matcher import DetectedCard
+    from grandmaster.config import Settings
+    from grandmaster.geometry import Box, Rect
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
+    from grandmaster.vision.aram.cards import standard_layouts
+    from grandmaster.vision.matcher import DetectedCard
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False,
@@ -281,10 +284,10 @@ def test_four_cards_waiting_and_unread_notes(qapp, mini_dir, tmp_path, monkeypat
 
 def test_settings_are_grouped_by_mode(qapp, tmp_path, monkeypatch):
     """设置分成通用、大乱斗、云顶三组，一次只显示一组；两边数据的状态都能看到。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
-    from hexaram.ui.widgets.basic import Toggle
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
+    from grandmaster.ui.widgets.basic import Toggle
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
@@ -311,9 +314,9 @@ def test_settings_are_grouped_by_mode(qapp, tmp_path, monkeypatch):
 
 def test_manual_compare_sits_next_to_the_verdict(qapp, tmp_path, monkeypatch):
     """不在选卡时，海克斯页只留一句说明，排行紧跟在下面。"""
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
-    from hexaram.ui import window as mw
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
+    from grandmaster.ui import window as mw
 
     monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")

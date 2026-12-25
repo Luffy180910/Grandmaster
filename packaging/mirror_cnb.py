@@ -9,6 +9,8 @@
 那一个版本，只放一个增量包的话，隔了几个版本没更新的人就要下完整包。文件全部传好、核对过，才把它设为最新版本，
 所以使用者看不到传到一半的样子。旧版本在 CNB 上用不着，只留几个，GitHub 上的不动。
 
+改名前的旧仓库（``CNB_OLD_REPOS``）也照样同步一份：旧版软件只认那个地址，不传过去，国内的人就只能慢慢从 GitHub 更新。
+
 试用版（``trial_line.py`` 发到 GitHub 上的那一个 Release）也同步一份，照搬就行。它不能变成「最新版本」，不然所有人都会
 收到，所以换清单之前和之后都看一眼「最新版本」还是不是正式版。
 """
@@ -32,12 +34,14 @@ from urllib.parse import urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from hexaram.system.update_sources import CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
-from hexaram.version import is_trial  # noqa: E402
+from grandmaster.system.update_sources import CNB_OLD_REPOS, CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
+from grandmaster.version import USER_AGENT, is_trial  # noqa: E402
 
 GITHUB_API = "https://api.github.com"
 CNB_API = "https://api.cnb.cool"
 CNB_GIT = f"https://cnb.cool/{CNB_REPO}.git"
+# 也要同步的旧仓库：（仓库, 下载页, git 地址）
+OLD_TARGETS = tuple((repo, f"https://cnb.cool/{repo}/-/releases", f"https://cnb.cool/{repo}.git") for repo in CNB_OLD_REPOS)
 FEED = "releases.win.json"
 VERSIONS = 10  # 清单里放最近几个版本的增量包，和软件从 GitHub 查时能看到的一样多
 KEEP = 5  # CNB 上留最近几个版本。一个版本约 200 MB，免费空间是 100 GB
@@ -46,7 +50,7 @@ SETTLE = (3, 10, 30, 60, 120)  # 设为最新版本以后，隔几秒看一次�
 # 核对时和软件（Velopack）发一样的请求，免得这里能下、软件却下不了
 SOFTWARE = {"User-Agent": "ureq/3"}
 QUERY = "?localVersion=0.1.0&id=HaidouAssistant&stagingId=mirror"
-README = f"""# 海斗助手：国内下载
+README = f"""# Grandmaster（原名海斗助手）：国内下载
 
 [下载安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Setup.exe)，
 或者 [免安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Portable.zip)（解压后运行 `HexAram.exe`）。装好以后会自动更新。
@@ -75,7 +79,7 @@ def request(method: str, url: str, headers: dict | None = None, data=None, timeo
     for wait in (*WAITS, None):
         if hasattr(data, "seek"):
             data.seek(0)
-        req = urllib.request.Request(url, data, {"User-Agent": "hex-aram-assistant", **(headers or {})}, method=method)
+        req = urllib.request.Request(url, data, {"User-Agent": USER_AGENT, **(headers or {})}, method=method)
         try:
             return urllib.request.urlopen(req, timeout=timeout)
         except urllib.error.HTTPError as exc:
@@ -259,7 +263,7 @@ def ensure_main(token: str) -> None:
         Path(tmp, "README.md").write_text(README, encoding="utf-8")
         git("init", "-q", "-b", "main", cwd=tmp)
         git("add", "README.md", cwd=tmp)
-        git("-c", "user.name=hex-aram-assistant", "-c", "user.email=noreply@github.com",
+        git("-c", "user.name=Grandmaster", "-c", "user.email=noreply@github.com",
             "commit", "-q", "-m", "下载说明", cwd=tmp)
         git("push", "-q", CNB_GIT, "main", cwd=tmp)
     log("CNB 上的仓库是空的，已经放进下载说明")
@@ -365,12 +369,25 @@ def main(argv: list[str] | None = None) -> int:
         log("::warning::没有设置 CNB_TOKEN，这次不同步到国内，使用者还是从 GitHub 更新")
         return 0
     failed = 0
-    for what, job in (("正式版", mirror), ("试用版", mirror_trial)):  # 一个没成也试另一个
-        try:
-            log(job(token, args.dry_run))
-        except (MirrorError, OSError, KeyError, ValueError, StopIteration, subprocess.TimeoutExpired) as exc:
-            failed = 1
-            log(f"::error::{what}没有同步到国内：{exc}")
+    for target in ((CNB_REPO, CNB_RELEASES, CNB_GIT), *OLD_TARGETS):  # 一个仓库没成也试下一个
+        failed |= sync_to(target, token, args.dry_run)
+    return failed
+
+
+def sync_to(target: tuple[str, str, str], token: str, dry_run: bool) -> int:
+    """把正式版和试用版同步到一个 CNB 仓库。旧仓库用同一套代码：临时换上它的地址，做完换回来。"""
+    global CNB_REPO, CNB_RELEASES, CNB_GIT
+    saved, (CNB_REPO, CNB_RELEASES, CNB_GIT) = (CNB_REPO, CNB_RELEASES, CNB_GIT), target
+    failed = 0
+    try:
+        for what, job in (("正式版", mirror), ("试用版", mirror_trial)):  # 一个没成也试另一个
+            try:
+                log(f"{CNB_REPO}：{job(token, dry_run)}")
+            except (MirrorError, OSError, KeyError, ValueError, StopIteration, subprocess.TimeoutExpired) as exc:
+                failed = 1
+                log(f"::error::{what}没有同步到国内的 {CNB_REPO}：{exc}")
+    finally:
+        CNB_REPO, CNB_RELEASES, CNB_GIT = saved
     return failed
 
 

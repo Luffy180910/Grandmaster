@@ -5,10 +5,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from hexaram.geometry import Box
-from hexaram.vision import ink
-from hexaram.vision.matcher import AugmentMatcher, OcrLine, normalize
-from hexaram.vision.reader import NameReader
+from grandmaster.geometry import Box
+from grandmaster.vision import ink
+from grandmaster.vision.matcher import AugmentMatcher, OcrLine, normalize
+from grandmaster.vision.reader import NameReader
 
 
 def bars(offsets, background=(1, 15, 16)):

@@ -1,6 +1,6 @@
 """这一局里有谁：藏起名字的不给编号。"""
 
-from hexaram.game.lcu.seats import Seat, both_teams, teammates
+from grandmaster.game.lcu.seats import Seat, both_teams, teammates
 
 NOBODY = "00000000-0000-0000-0000-000000000000"
 

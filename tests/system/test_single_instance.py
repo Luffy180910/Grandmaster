@@ -5,9 +5,9 @@ def test_single_instance(qapp):
     import time
     import uuid
 
-    from hexaram.system.single_instance import SingleInstance
+    from grandmaster.system.single_instance import SingleInstance
 
-    name = f"hexaram-test-{uuid.uuid4().hex[:8]}"
+    name = f"grandmaster-test-{uuid.uuid4().hex[:8]}"
     first = SingleInstance(name)
     assert first.already_running() is False
     hits = []
@@ -25,9 +25,9 @@ def test_makes_room_for_the_next_one(qapp):
     """换成管理员身份重新打开之前先让出位置；玩家没同意就再占回来。"""
     import uuid
 
-    from hexaram.system.single_instance import SingleInstance
+    from grandmaster.system.single_instance import SingleInstance
 
-    name = f"hexaram-test-{uuid.uuid4().hex[:8]}"
+    name = f"grandmaster-test-{uuid.uuid4().hex[:8]}"
     first, second = SingleInstance(name), SingleInstance(name)
     assert first.already_running() is False
     first.release()

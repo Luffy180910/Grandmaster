@@ -1,11 +1,18 @@
 
 import pytest
 
-from hexaram.game.lcu import (
-    LcuAccessDenied, LcuClient, LcuCredentials, SwapReply, is_custom_room, parse_cmdline, parse_lockfile, parse_session,
+from grandmaster.game.lcu import (
+    LcuAccessDenied,
+    LcuClient,
+    LcuCredentials,
+    SwapReply,
+    is_custom_room,
+    parse_cmdline,
+    parse_lockfile,
+    parse_session,
 )
-from hexaram.game.lcu import credentials as cred_mod
-from hexaram.game.live import parse_live
+from grandmaster.game.lcu import credentials as cred_mod
+from grandmaster.game.live import parse_live
 
 
 def test_parse_cmdline_variants():
@@ -178,7 +185,7 @@ def test_accept_only_when_the_player_has_not_answered():
         assert other.session.posts == []
 
 
-# ---------------------------------------------------------------------- 替补席测试
+# ---------------------------------------------------------------------- 换替补席上的英雄
 FLOW = "/lol-gameflow/v1/session"
 CUSTOM = {"phase": "ChampSelect", "gameData": {"isCustomGame": True, "queue": {"id": 3270, "category": "Custom"}}}
 NOT_CUSTOM = {

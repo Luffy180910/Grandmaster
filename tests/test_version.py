@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from hexaram import version
+from grandmaster import version
 
 
 @pytest.mark.parametrize("built, text, trial", [
@@ -14,7 +14,7 @@ from hexaram import version
     (None, "源码运行", False),
 ])
 def test_version_text(monkeypatch, built, text, trial):
-    monkeypatch.setitem(sys.modules, "hexaram._build", SimpleNamespace(BUILD_VERSION=built) if built else None)
+    monkeypatch.setitem(sys.modules, "grandmaster._build", SimpleNamespace(BUILD_VERSION=built) if built else None)
     assert version.version_text() == text and version.is_trial() is trial
 
 

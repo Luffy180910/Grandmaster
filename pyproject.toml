@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hex-aram-assistant"
+name = "grandmaster"
 version = "0.20.0"  # 平时不用改，发布时自动算（packaging/release_plan.py）。只有要跳大版本，例如 1.0 时才改
 description = "海克斯大乱斗（ARAM: Mayhem）国服 Windows 桌面助手：选人、海克斯、出装推荐"
 readme = "README.md"
@@ -44,17 +44,18 @@ dev = [
 ]
 
 [project.scripts]
-hexaram = "hexaram.app.cli:main"
+grandmaster = "grandmaster.app.cli:main"
 
 [project.gui-scripts]
-hexaram-gui = "hexaram.app.gui:main"
+grandmaster-gui = "grandmaster.app.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"hexaram.ui" = ["assets/*"]
+"grandmaster.ui" = ["assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+pythonpath = ["src"]  # 测的一定是这个文件夹里的代码：pip install -e 指着主文件夹，在别的文件夹里跑会测错

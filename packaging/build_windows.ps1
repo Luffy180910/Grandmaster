@@ -11,7 +11,7 @@ pyinstaller --noconfirm --clean --windowed `
     --name HexAram `
     --icon packaging\app.ico `
     --paths src `
-    --add-data "src\hexaram\ui\assets;hexaram\ui\assets" `
+    --add-data "src\grandmaster\ui\assets;grandmaster\ui\assets" `
     --collect-submodules winrt `
     --collect-binaries winrt `
     --hidden-import winrt.windows.media.ocr `
@@ -45,16 +45,16 @@ foreach ($item in $remove) {
 
 Copy-Item README.md, LICENSE dist\HexAram\
 
-# 设置了 HEXARAM_DATA_REPO（aramhex-data 的本地克隆）时，把两个模式的最新数据和图标打进安装包。另外两个可以不设：
-# - HEXARAM_TFTSTATS_REPO：tftstats-site 的本地克隆，不设就不带云顶统计
-# - HEXARAM_PREVIOUS_DATA：上一个版本的 data 目录，这次下不到的从里面拿
-if ($env:HEXARAM_DATA_REPO) {
+# 设置了 GRANDMASTER_DATA_REPO（aramhex-data 的本地克隆）时，把两个模式的最新数据和图标打进安装包。另外两个可以不设：
+# - GRANDMASTER_TFTSTATS_REPO：tftstats-site 的本地克隆，不设就不带云顶统计
+# - GRANDMASTER_PREVIOUS_DATA：上一个版本的 data 目录，这次下不到的从里面拿
+if ($env:GRANDMASTER_DATA_REPO) {
     $data = "dist\HexAram\data"
     $common = @("--notes", "dist\data_notes.md")
-    if ($env:HEXARAM_PREVIOUS_DATA) { $common += @("--previous", $env:HEXARAM_PREVIOUS_DATA) }
-    python packaging\bundle_data.py $env:HEXARAM_DATA_REPO $data @common --icons --strict-icons
+    if ($env:GRANDMASTER_PREVIOUS_DATA) { $common += @("--previous", $env:GRANDMASTER_PREVIOUS_DATA) }
+    python packaging\bundle_data.py $env:GRANDMASTER_DATA_REPO $data @common --icons --strict-icons
     if ($LASTEXITCODE -ne 0) { throw "bundle_data.py failed" }
-    if ($env:HEXARAM_TFTSTATS_REPO) { $common += @("--tftstats", $env:HEXARAM_TFTSTATS_REPO) }
+    if ($env:GRANDMASTER_TFTSTATS_REPO) { $common += @("--tftstats", $env:GRANDMASTER_TFTSTATS_REPO) }
     python packaging\bundle_tft.py $data @common
     if ($LASTEXITCODE -ne 0) { throw "bundle_tft.py failed" }
 }

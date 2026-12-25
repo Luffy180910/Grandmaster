@@ -1,7 +1,7 @@
 """重新生成程序图标 packaging/app.ico。只有改了图标的样子才需要运行，结果要提交到仓库。
 
-打包时不重新画：同样的代码在不同机器上画出来会差十几个像素，图标又会写进两个程序文件，文件一变就要重新下载；
-Velopack 1.2 遇到其中那个中文名的文件变了，还会连增量包都生成不出来（见 AGENTS.md 第 7 节）。
+打包时不重新画：同样的代码在不同机器上画出来可能差几个像素，图标又会写进启动器和主程序文件，文件一变就要重新下载
+（见 docs/dev/release.md）。每个尺寸分别写入 .ico，保证 16/24 像素的小图标也是清晰的半身像。
 """
 
 import os
@@ -11,20 +11,22 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
 def main() -> None:
     from PIL import Image
-    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtGui import QGuiApplication, QImage
 
-    from hexaram.ui.theme import Theme, app_icon
+    from grandmaster.ui.theme.app_icon import SIZES, app_icon
 
     app = QGuiApplication([])  # noqa: F841
-    icon = app_icon(Theme.create())
-    png = ROOT / "packaging" / "app_icon.png"
-    icon.pixmap(256, 256).save(str(png), "PNG")
-    Image.open(png).save(ROOT / "packaging" / "app.ico", sizes=[(s, s) for s in SIZES])
+    icon = app_icon()
+    ordered = sorted(SIZES, reverse=True)
+    frames = []
+    for s in ordered:
+        qimg = icon.pixmap(s, s).toImage().convertToFormat(QImage.Format_RGBA8888)
+        frames.append(Image.frombytes("RGBA", (s, s), bytes(qimg.constBits())).copy())
+    frames[0].save(ROOT / "packaging" / "app.ico", format="ICO", append_images=frames[1:], sizes=[(s, s) for s in ordered])
     print("packaging/app.ico")
 
 

@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from hexaram.system.update_sources import UpdateSource
-from hexaram.system.updater import AppUpdater
+from grandmaster.system.update_sources import UpdateSource
+from grandmaster.system.updater import AppUpdater
 from tests.packaging.fakes import FEED, TRIAL_TAG, delta, feed_entry, full, github_release
 from tests.system.test_updater import MANIFEST, installed_app
 

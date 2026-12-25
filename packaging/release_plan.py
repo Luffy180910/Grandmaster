@@ -26,8 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from hexaram.system.update_sources import GITHUB_RELEASES  # noqa: E402
-from hexaram.version import TRIAL_MARK, version_key  # noqa: E402
+from grandmaster.system.update_sources import GITHUB_RELEASES  # noqa: E402
+from grandmaster.version import TRIAL_MARK, version_key  # noqa: E402
 
 LATEST_DATA = "https://raw.githubusercontent.com/czgreat/aramhex-data/main/latest.json"
 CHANGES = "changes"
@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"版本号 {version}，" + ("要发布" if plan.build else "已经发布过，不会再发") + "\n\n" + plan.notes)
         return 0
     print({"release": "正式发布", "trial": "试用版", "rehearsal": "演练"}[plan.kind], version, "" if plan.build else "，已经发布过，不用再打包")
-    end = "HEXARAM_END_OF_NOTES"
+    end = "GRANDMASTER_END_OF_NOTES"
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write(f"kind={plan.kind}\nbuild={int(plan.build)}\nnumber={plan.number}\nsuffix={plan.suffix}\n"
                 f"follow={int(plan.follow)}\nnotes<<{end}\n{plan.notes}\n{end}\n")

@@ -2,10 +2,10 @@
 
 import pytest
 
-from hexaram.config import Settings
-from hexaram.game.live import LiveState
-from hexaram.game.mode import detect_mode
-from hexaram.services.models import ClientSnapshot
+from grandmaster.config import Settings
+from grandmaster.game.live import LiveState
+from grandmaster.game.mode import detect_mode
+from grandmaster.services.models import ClientSnapshot
 
 
 @pytest.mark.parametrize("game_mode, queue, expected", [

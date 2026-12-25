@@ -1,6 +1,6 @@
-# 协作说明 · hex-aram-assistant（海斗助手）
+# 协作说明 · Grandmaster（原名海斗助手）
 
-给参与开发的 AI 智能体和协作者看：项目是什么、哪些线不能碰、怎么验证和发布、以前试过哪些路走不通。动手前先读这份、`README.md` 和 `docs/ROADMAP.md`。
+给参与开发的 AI 智能体和协作者看：项目是什么、哪些线不能碰、动手前看哪份、怎么验证和发布、几个对话怎么一起改。这份每次都要看；各模块细则在 `docs/dev/` 里，改到哪里看哪份（第 4 节）。
 
 ## 1. 项目概览
 
@@ -11,164 +11,89 @@
 
 ## 2. 分层与模块边界
 
-依赖只能从上往下：`app → ui → services → engine / vision / game / data / system → geometry、config、version`。`tests/test_architecture.py` 会检查引用方向、哪些层不能用 Qt，以及单个文件不超过 450 行。
+依赖只能从上往下：`app → ui → services → engine / vision / game / data / system → geometry、config、version`。
 
-| 目录（`src/hexaram/` 下） | 职责 | 约束 |
+**每一层里都是同一条规矩**：只有大乱斗用的放 `aram/`，只有云顶用的放 `tft/`，两边都用的放在外面。`aram/` 和 `tft/` 互相不引用。`tests/` 和源码同样分。
+
+`tests/test_architecture.py` 会检查引用方向、两个模式有没有互相引用、哪些层不能用 Qt，以及单个文件不超过 450 行。
+
+| 目录（`src/grandmaster/` 下） | 两边共用 | 大乱斗 `aram/` | 云顶 `tft/` | 约束 |
+|---|---|---|---|---|
+| `app/` | `gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | | `cli_tft`、`cli_tft_client` | 只负责启动和拼装 |
+| `ui/` | `window` 拼装；`modes` 两个模式各有哪些页面；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | `pages/aram/` 一页一个文件，`widgets/aram/` 自绘控件 | `pages/tft/`、`widgets/tft/` | 不直接联网、截屏、读客户端，都通过 `services` |
+| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`quick_chat` 快捷发话；`update_service` 程序更新；`workers` 各用各的线程池 | `data_service` 加载和更新数据；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`my_record` 什么时候读自己的战绩；`players` 查这一局的队友和对手；`post_game` 赛后小结；`bench` 自定义房间里换替补席上的英雄 | `service` 加载和更新数据；`recorder` 记自己的对局；`choices` 选了哪张海克斯；`rounds` 每个回合的金币、等级、血量 | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
+| `engine/` | `stats` 收缩与区间 | `augments` 英雄基线 Δ 与卡池过滤、`rounds` 每轮会出哪些卡、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`players` 队友和对手最近打得怎么样、`post_game` 打完谁 C 谁坑、`usual` 平时大家打成什么样（量出来的数） | `comps` 阵容排行、弈子带装、装备强度；`augments` 海克斯按给什么分组；`review` 自己的对局 | 纯 Python |
+| `vision/` | `capture` 截屏、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配 | `cards` 找卡框定位置、`scanner` 串起来、`debug` 存排查截图 | `cards` 选海克斯的界面、`hud` 自己的数字 | `matcher` 保持纯 Python |
+| `data/` | `bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`icon_urls` 图标地址规则 | `source` 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`dataset`、`match_history` 战绩原文怎么读、`my_games` 自己的对局、`players` 别人最近的对局、`post_game` 刚打完的一局（后两样只在内存里） | `source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找，`game_names` 游戏里的名字；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的；`journal` 自己的对局 | 纯 Python + requests |
+
+不分模式的：
+
+| 目录 | 职责 | 约束 |
 |---|---|---|
-| `app/` | 入口：`gui` 桌面程序、`cli` 命令行、`selftest` 打包后的自检 | 只负责启动和拼装 |
-| `ui/` | `window` 拼装；`modes` 两个模式各有哪些页面；`pages/` 一页一个文件，`widgets/` 自绘控件，两处都按模式分成 `aram/`（大乱斗）和 `tft/`（云顶），共用的放在外层；`shell/` 侧栏和英雄页头；`ingame/` 游戏内提示；`theme/` 外观 | 不直接联网、截屏、读客户端，都通过 `services` |
-| `services/` | `controller` 一局游戏的进展；`game_watcher` 轮询，也在这里自动接受对局；`my_record` 什么时候读自己的海斗战绩；`players` 查这一局的队友和对手；`post_game` 赛后小结；`quick_chat` 快捷发话；`bench_test` 替补席测试（只在试用版里）；`scan_service` 识别；`scan_policy` 什么时候看、`card_tracker` 看到之后显示什么、`round_tracker` 现在是第几轮（都是纯规则）；`data_service`、`update_service` | 线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程 |
-| `engine/` | `stats` 收缩与区间、`augments` 英雄基线 Δ 与卡池过滤、`reroll` 重随期望、`champions` 换人与骰子、`items` 完整出装与命运之武器、`bands` 前 5% 与娱乐局对比、`my_record` 自己的胜率、`players` 队友和对手最近打得怎么样、`post_game` 打完谁 C 谁坑、`usual` 平时大家打成什么样（量出来的数）、`tft` 云顶阵容排行、弈子带装、装备强度、`tft_augments` 云顶海克斯按给什么分组 | 纯 Python |
-| `vision/` | `capture` 截屏、`cards` 找卡框定位置、`ink` 处理卡名图像和指纹、`ocr` 识别后端、`reader` 读一张卡名、`matcher` 卡名匹配、`scanner` 串起来、`debug` 存排查截图；`tft`、`tft_hud` 云顶选海克斯的界面和自己的数字 | `matcher` 保持纯 Python |
-| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只读 GET**，只有两个例外：`LcuClient.accept_ready_check` 和 `LcuClient.say_in_champ_select`（第 3 节第 1 条） |
-| `data/` | 下载与校验（多镜像并发、SHA-256、`data-v<seq>`）、`bundled` 安装包自带数据、`freshness` 上次确认数据是最新的是什么时候、`Dataset`、`match_history` 战绩原文怎么读、`my_games` 自己的海斗对局、`players` 别人最近的对局、`post_game` 刚打完的一局（都只在内存里）、图标地址规则 | 纯 Python + requests |
-| `data/tft/` | 云顶：`source` 和 `tencent` 下载、解析国服资料，`model` 数据结构和查找；`stats` 统计数据的结构和解析，`stats_source` 下载和缓存；`local` 在自带的和缓存的里面挑新的 | 同上 |
-| `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey` 对局里的按键（只问按键状态：登记热键在国服的游戏里收不到，也不装键盘钩子，见文件开头）、`chat_keys` 快捷发话的按键、`typist` 替玩家打字（只有这里会模拟按键）、`elevation` 管理员身份、`single_instance`、`updater`（Velopack）、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
-| `geometry`、`config`、`version` | 矩形、设置与默认值迁移、版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移 |
+| `game/` | `lcu/` 客户端、`live` 游戏内（127.0.0.1:2999）、`mode` 分清大乱斗和云顶、`tft_client` 云顶的独立客户端 | **只读 GET**，只有三个例外：`LcuClient.accept_ready_check`、`LcuClient.say_in_champ_select` 和 `LcuClient.swap_in_custom_room`（第 3 节第 1 条） |
+| `system/` | `windows` 找窗口和防截屏、`process` 查进程、`hotkey` 对局里的按键（只问按键状态：登记热键在国服的游戏里收不到，也不装键盘钩子，见文件开头）、`chat_keys` 快捷发话的按键、`typist` 替玩家打字（只有这里会模拟按键）、`elevation` 管理员身份、`single_instance`、`updater`（Velopack）、`update_ask` 几个源同时问、`update_sources` 从哪里更新 | Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级 |
+| `geometry`、`config`、`version` | 矩形、设置与默认值迁移、程序名与版本号 | 改设置默认值要递增 `PROFILE_VERSION` 并写迁移；存设置和更新的旧标识不能改 |
 
-其他目录：`packaging/` 打包和发布说明（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`release_plan.py` 算版本号和更新说明，`check_delta.py` 试装增量包，`trial_line.py` 发试用版，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`changes/` 每个改动一个更新说明；`tools/trial.sh` 把一个分支做成试用版；`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字；`tools/measure_usual.py` 量平时大家打成什么样，给赛后小结用；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ui-preview.yml` 界面预览。
+其他目录：`packaging/` 打包和发布脚本（改资源路径要同步）：`bundle_data.py`、`bundle_tft.py` 把两个模式的数据和图标放进安装包，`constraints.txt` 打包用的依赖版本，`release_plan.py` 算版本号和更新说明，`check_delta.py` 试装增量包，`trial_line.py` 发试用版，`mirror_cnb.py` 把新版本同步到国内，`try_update.py` 真的更新一次；`changes/` 每个改动一个更新说明；`docs/dev/` 各模块的详细约定，`docs/ROADMAP.md` 路线图；`tools/work.sh` 多对话分目录开发与合并，`tools/trial.sh` 把一个分支做成试用版，`tools/render_ui.py` 把每个页面渲染成图片并检查放不下的文字，`tools/measure_usual.py` 量平时大家打成什么样；`tests/` 和源码同样分层；`.github/workflows/`：`ci.yml` 测试，`release.yml` 打包和发布，`ocr-check.yml` 识别检查，`tft-data.yml` 云顶资料检查，`ui-preview.yml` 界面预览。
 
 ## 3. 不能碰的线
 
-1. **只读，只有两个例外：自动接受对局、快捷发话**（试用版里多一个替补席测试）：其余只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不装键盘钩子、不模拟鼠标、不自动选人或选海克斯。模拟键盘只有快捷发话打字这一处。
+1. **只读，只有三个例外：自动接受对局、快捷发话、自定义房间里换替补席上的英雄**：其余只用 LCU 和 Live Client 的只读接口及截屏。不读写游戏内存、不注入、不装键盘钩子、不模拟鼠标、不自动选人或选海克斯。模拟键盘只有快捷发话打字这一处。
    - 自动接受（`services/game_watcher.py`，设置 `auto_accept`）是作者 2026-12 同意加的，国服真机上用过，有效。规则上是灰色的（见 README「合规说明」），所以这几条不要改：默认关闭，升级也不能替人打开；自己点过接受或拒绝的以自己点的为准；开关旁边写明账号风险。
    - 找到对局就直接接受，没有倒数和取消：v0.19 有过一个倒数小窗，作者用过以后觉得挡画面，2026-12-24 要求去掉，不要再加回来。
    - 不要加随机延迟之类装成真人的做法，也不要在它前后接自动排队、自动选人：连起来就是挂机。
    - 快捷发话（`services/quick_chat.py`，设置 `quick_chat`）是作者 2026-12-24 同意加的：对局里替玩家把短语打进聊天框，选人时交给客户端发。没查到有人因此被封，官方也没说过允许，所以这几条不要改：默认关闭，升级也不能替人打开；玩家自己挑好一句、松开键才发，松开一次只发一句；不做连发、定时发、按局势自动发；不加随机停顿之类装成真人的做法；短语里不带队友和对手的战绩；设置里写明账号风险。
    - 会模拟按键的只有 `system/typist.py`，只有 `services/quick_chat.py` 能用它。听按键只问那一个键现在按着没有，只在英雄联盟的窗口在最前面、正在选人或者对局中的时候问；别的键不问、不记。不要打开游戏的进程，也不要往游戏窗口发消息。
-   - 替补席测试（`services/bench_test.py`、`ui/pages/aram/bench_test.py`）是作者 2026-12-24 要的。原来想不等三秒冷却直接换，作者在自定义房间里试过，冷却中的换不到：冷却是服务器在管，提前发过去客户端也回应成功，英雄不动（别的工具在国服也是这样，见 `services/bench_test.py` 开头）。现在是点了先排上，冷却一结束就换。**不要去找绕过服务器的办法**，比如直接给服务器发消息、改客户端。**只在自定义房间里能用**，匹配到的对局里冷却是留给队友的时间，不能这样抢，所以 `LcuClient.swap_in_custom_room` 每次发之前都重新问客户端，明说是自定义房间才发；不要加开关，也不要放宽。一次只排玩家点的那一个，不自己挑；换到、取消、不在了就停，一次最多试 40 次。**`feat/bench-test` 分支只合并到 `trial`，不要合并到 `main`**；`version.for_testing` 再挡一道，正式版里没有这一页，也不会发。作者试完就从 `trial` 里去掉。
-   - 发给客户端的只有这几个请求：`/lol-matchmaking/v1/ready-check/accept`、选人聊天的 `/lol-chat/v1/conversations/<选人的那个>/messages`，和替补席测试的 `/lol-champ-select/v1/session/bench/swap/<英雄>`。这几条 `tests/test_architecture.py` 都会检查。要加别的写操作，先问作者。
-2. **只查这一局里的人，查完就忘**：队友和对手的战绩（`services/players.py`，设置 `lookup_players`）是作者 2026-12-24 同意加的，默认关闭。只在海克斯大乱斗里查正在打的这一局的人，一个人查一次；离开这一局就从内存里清掉，不写文件、不进日志、不上传、不发到聊天里。
+   - 替补席换人（`services/aram/bench.py`、`ui/pages/aram/bench.py`）是作者 2026-12-24 要的，不用等客户端界面上的三秒冷却。先只放在试用版里，作者在国服的自定义房间里试过，几乎马上就换到，同一天决定公开。**只在自定义房间里能用，这条不要改**：那三秒是 Riot 14.13 专门为了不让人抢替补席加的，匹配到的对局里抢走的是队友本来能换的英雄。所以 `LcuClient.swap_in_custom_room` 每次发之前都重新问客户端，明说是自定义房间才发，读不到、说不清的都当作不是；不要加开关，也不要放宽。一次只换玩家点的那一个，不自己挑、不自己换；没换到会接着试几秒，换到、取消、不在替补席上了就停，一次最多试 40 次。页面上写明账号风险，和「房间里有别人的话先说一声」。
+   - 发给客户端的只有这几个请求：`/lol-matchmaking/v1/ready-check/accept`、选人聊天的 `/lol-chat/v1/conversations/<选人的那个>/messages`，和自定义房间里换人的 `/lol-champ-select/v1/session/bench/swap/<英雄>`。这几条 `tests/test_architecture.py` 都会检查。要加别的写操作，先问作者。
+2. **只查这一局里的人，查完就忘**：队友和对手的战绩（`services/aram/players.py`，设置 `lookup_players`）是作者 2026-12-24 同意加的，默认关闭。只在海克斯大乱斗里查正在打的这一局的人，一个人查一次；离开这一局就从内存里清掉，不写文件、不进日志、不上传、不发到聊天里。
    - 名字被游戏藏起来的（`nameVisibilityType` 是 `HIDDEN`）、设成不公开战绩的（`privacy` 是 `PRIVATE`）不查。选人接口里另有一个打乱过的编号 `obfuscatedPuuid`，别的工具会拿它还原出是谁，我们不做：Riot 明确禁止识别被游戏藏起来的玩家。
    - 查来的这些战绩不拿来打分、排高低，也不写「坑」「躺」这类话：只数局数、胜场和杀人数。
-   - 赛后小结（`services/post_game.py`，设置 `hud_post_game`）是作者 2026-12-24 要的，是唯一给人打分的地方。只评刚打完的这一局，只看这一局结算时的数据；只写英雄，玩家的名字和编号读到就丢；只给玩家自己看，不发到聊天里，也不做一键发送、一键复制；只放在内存里，下一局开始就清掉。不要和上面查来的战绩合在一起，也不要攒起来算谁的水平高：Riot 不许第三方另做一套水平分。这几条 `tests/test_architecture.py` 会检查。
+   - 赛后小结（`services/aram/post_game.py`，设置 `hud_post_game`）是作者 2026-12-24 要的，是唯一给人打分的地方。只评刚打完的这一局，只看这一局结算时的数据；只写英雄，玩家的名字和编号读到就丢；只给玩家自己看，不发到聊天里，也不做一键发送、一键复制；只放在内存里，下一局开始就清掉。不要和上面查来的战绩合在一起，也不要攒起来算谁的水平高：Riot 不许第三方另做一套水平分。这几条 `tests/test_architecture.py` 会检查。
    - 不做输入名字查任何人、不存「遇到过谁」，不批量抓取腾讯的非公开接口。要做先问作者。
 3. **数据协议**：aramhex-data 不可商用，分发时保留署名和协议文件（`packaging/bundle_data.py` 已处理）。
 4. **云顶不做局内提示**：Riot 允许开局前就定好的固定推荐，不允许随局内情况变化的建议，也不能追踪对手；它的说法是「先自己打，打完再分析」。所以局中只能读屏记下自己的东西：选过的海克斯，和每个回合的金币、等级、血量（`tft_record`，默认关闭；后三样是作者 2026-12-23 同意加的），打完在「对局」页看。局中不要加悬浮面板、强度提示或「现在该拿什么」，不要读对手的盘面和血量。再要多记别的，先问作者。快捷发话在云顶里也不能用，因为它要弹短语面板。
 5. **仓库是公开的**：不提交版权图片（作者头像只在本机设置里选；英雄头像、海克斯和装备图标只在打包时下载进安装包；带官方图标的截图也不提交）、密钥和个人信息。
 6. **网络**：使用者在国内，GitHub 经常连不上。任何联网都必须在后台线程、有短的连接超时，并且不能阻塞读客户端和截屏识别（`services/workers.py` 里联网、读客户端、截屏识别、发快捷短语各用各的线程池）。
-7. **更新的要求**：每次更新都要是增量的，国内要下得到，数据跟着软件一起下载，平时尽量不联网。具体见第 7 节。
+7. **更新的要求**：每次更新都要是增量的，国内要下得到，数据跟着软件一起下载，平时尽量不联网。具体见第 6 节和 `docs/dev/release.md`。
 
-## 4. 数据与统计口径
+## 4. 动手前看哪份
 
-- **数据目录**：`meta.json`、`augments.json`、`heroes.json`、`hero_augments.json` 必需；`core_builds.json`、`hero_augment_items.json`、`item_metadata.json`、`bands/<casual|mid|high>/` 可选。
-- **海克斯评分**：以英雄胜率为基线，在 logit 空间估计每个海克斯跨英雄的平均效应作为先验，再做 Beta-Binomial 收缩，`Δ = 收缩胜率 − 英雄基线`。卡池阈值以下的稀疏组合不参与排名和重随期望。档位 S ≥ 3.5、A ≥ 1.5、B ≥ 0、C ≥ −3.5（百分点）。
-- **分段对比**（`engine/bands.py`）：`Δ前5% − Δ娱乐局`，只显示两边各 ≥ 300 局、差值 ≥ 随机波动 3 倍、且 ≥ 2 个百分点的组合（16.24 约占 4%）。阈值放松会把大量运气当成规律。
-- **轮次和稀有度**（`engine/rounds.py`、`services/round_tracker.py`）：一局选四次（3、7、11、15 级）。哪几轮会出、各轮稀有度概率、稀有度差距都写在 `rounds.py`，新版本出了新海克斯要重新核对，没列出的当作四轮都会出。正常一轮里十个人稀有度相同，所以**不同稀有度的胜率不能直接比**，几张卡稀有度混着时先折算。现在是第几轮靠数选卡界面，用等级封顶、用屏幕上的卡校正。
-- **识别流程**（`vision/scanner.py`）：
-  - 选卡界面的位置是固定的：1080p 下卡宽 320、中心距 368、顶边 192、卡名中线 445，整排居中，随窗口高度缩放；三张和四张都有可能。平时只截卡名那一条（1440×36），看有没有成对的亮卡框，不到 1 毫秒，没有卡框就不读字。聊天框、商店、技能说明里也有海克斯名字，没有卡框所以不会误认。
-  - 每张卡的名字单独截、单独读。整张画面丢给 Windows OCR 时两个字的名字（大力、捐赠）经常被跳过；单独截出来要放大、去背景（`ink.VARIANTS`），一种读不准换下一种。用指纹判断有没有变，只重读变了的那张。
-  - 什么时候看（`services/scan_policy.py`）：整局都看，阵亡、开局、正在选时每 0.1 秒，其余 0.3 秒。显示什么（`services/card_tracker.py`）：全部认出来才推荐，有一张正在换就等，不拿剩下的凑合。
-  - 同一次的几张卡稀有度可以不同（有的城邦会这样），重随也可能换稀有度，不要按稀有度过滤或纠正识别结果。
-  - 没认出来的截图存在用户目录的 `scan-debug/`，校准位置以真实截图为准。截图里有别的玩家的名字，**不要提交到仓库或发到网上**，测试用 `tests/vision/screens.py` 现画的界面。
-  - 改了 `vision/` 后把分支命名为 `feat/scan…` 推送，`识别检查` 会在 Windows 上用真的 OCR 测一遍 238 个名字。
-- **完整出装**（`engine/items.py`）：`hero_items.json` 是对局结束时持有某件传说装备的局数，胜率只和本英雄其他成装比（向成装平均收缩），候选至少 3% 的对局做过；鞋从 `hero_item_holdings.json` 里挑，按最常做的排。对面伤害类型按对面英雄常做的法强装和物理输出装的局数比例估算，≥ 60% 偏法术、≤ 40% 偏物理时才把本英雄常做的对应防装提前。开局先买什么（`first_buys`）只按第一件装备的合成关系和身上的钱算：统计里没有出门装，不要写成「胜率高」。
-- **全部是相关关系**：海克斯按对局结束时持有统计，任务型和后期海克斯受对局时长影响；装备统计也有同样的偏差。文字里不要编因果解释。
-- **自己的海斗对局**（`data/my_games.py`、`engine/my_record.py`、`services/my_record.py`）：
-  - 用到的接口只有三个，都只查登录的账号自己：`/lol-summoner/v1/current-summoner`、`/lol-match-history/v1/products/lol/<自己的 puuid>/matches`；列表里没带海克斯时，再查 `/lol-match-history/v1/games/<自己打过的那一局>`，里面有十个人，只取自己的，别人的读到就丢。
-  - 国服客户端不管要第几页，给的都是最近一二十局（github.com/Lks7/haikesi 在国服真机上试过，见过 6 局，也见过 21 局），所以攒在本机的 `aram-record.json` 里。刚打完的那一局要过几秒到几十秒才出现。
-  - 连上客户端读一次，每打完一局海斗读一次，没出现就隔一会儿再看，最多四次。不要改成定时读，也不要每次打开页面就读。
-  - 一个人的对局很少，20 局的胜率光靠运气就能上下差 22 个百分点：只列局数和胜率，不评档位、不用红绿色，不到 20 局的写成灰色。海克斯和「同样的英雄拿它」大家的胜率比，不和它的总胜率比。
-  - 海克斯编号和我们的数据是同一套（2026-12-24 和客户端的名单对过，237 个编号、名字都一样）。
-- **队友和对手的战绩**（`game/lcu/seats.py`、`data/players.py`、`engine/players.py`、`services/players.py`）：
-  - 是谁：选人时看选人会话的 `myTeam`（只有队友，看不到对面），进了加载界面看 `/lol-gameflow/v1/session` 的 `teamOne`、`teamTwo`。刚进去时可能还不全，所以加载时每次都读，游戏里的接口有回应以后就不读了。
-  - 每个人两个请求：`/lol-summoner/v2/summoners/puuid/<编号>`（名字、公不公开）、`/lol-match-history/v1/products/lol/<编号>/matches?begIndex=0&endIndex=19`。没查到隔 3 秒、8 秒再试，之后写「没查到」。
-  - 有海斗就只数海斗，一局都没有才数别的模式，并且写明。十几局的胜率光靠运气能差二三十个百分点，页面上写清楚这一点，不用红绿色。
-  - 加载界面的面板只放在十张卡的两边（`ui/ingame/loading.py`）。卡片总宽按窗口高度的 1.2 倍估的，**还没有在真机上核对**。
-- **赛后小结**（`data/post_game.py`、`engine/post_game.py`、`engine/usual.py`、`services/post_game.py`）：
-  - 用到的接口：打的时候从 `/lol-gameflow/v1/session` 记下这一局的编号；打完先看 `/lol-end-of-game/v1/eog-stats-block`（结算画面的数据，几秒就有，离开结算画面就没了），编号对不上的不要；没有的话查 `/lol-match-history/v1/games/<这一局>`。没拿到就隔一会儿再看，两分多钟后停。
-  - 两种原文读出来是一样的，分也一样，所以只有结算画面才有的「给队友的治疗、护盾」没有用。别的工具说结算画面的字段换过名字：读不到的会全是 0，那样就当没读到，改查战绩。**还没有在国服真机上试过。**
-  - 怎么评、为什么这样评写在 `engine/post_game.py` 开头。平时的样子是用 1069 局公开的海斗对局量的（韩服 700 局来自 github.com/proto123-hub/mayhem-tracker，拉美服 369 局来自 github.com/Kytope/YugoTracker），只提交平均数，对局和名字不提交。用一个服量、评另一个服，结果差不多。
-  - 和 WeGame 对过：github.com/sunerpy/winer（MIT）公开了 155 局 WeGame 评过分的国服海斗，里面没有出装和减免，按英雄平时的补上，能评 152 局。赢的一方分最高的，74% 就是 WeGame 的 MVP；只看谁伤害高是 55%，只看 KDA 是 48%。
-  - 改了权重以后跑 `tools/measure_usual.py`（不加 `--write`）：三种出装、各个英雄被评成 C 和坑的比例不要差太多；`STEP`、`ZERO` 按它写出来的波动和平均改，让平均还是 6 分。
-- **快捷发话**（`system/chat_keys.py`、`system/typist.py`）：
-  - 游戏的聊天框不能粘贴，只能用 `SendInput` 送字：回车打开、整句话一次送进去、再回车。中文、标点、表情都试过。
-  - **登记热键在国服的游戏里收不到**：第一版按住 `~` 再按数字，靠 `RegisterHotKey`，作者在真机上按了没有反应。登记时不报错，游戏在最前面时却一次通知都没有。另外两个在国服用的工具也碰到了：github.com/sunerpy/winer 三局里一次都没收到（管理员身份也一样），github.com/chenkaifu3/hexbox-lite 改成了问按键状态。多半是游戏的原始输入带了 `RIDEV_NOHOTKEYS`，`tests/system/test_keys_on_windows.py` 用它重现了同样的现象。`Ctrl+Alt+B`、`Ctrl+Alt+H` 是同一个原因，一起改了。
-  - 所以现在每 0.02 秒问一次按键状态（`GetAsyncKeyState`，OBS 的热键也是这么做的）。这样截不住按键，按的键游戏照样收得到：按住的键要挑游戏里没用到的（F6 到 F8、鼠标侧键），也不能再按数字来挑，按 1 会用掉一号格的装备，改成鼠标指着哪句、松开就发哪句。要截住按键只能装键盘钩子（winer、ZuAnBot、League Akari 是这么做的，能用），和第 3 节第 1 条冲突，要改先问作者。
-  - 打开聊天框以后等 0.15 秒再送字、送完等 0.08 秒再按回车，照 winer 在国服真机上试通的来。第一版只等 0.06 秒。
-  - 两句之间原来至少隔 2 秒，v0.24 里有。作者 2026-12-24 用过以后要求去掉：他打字就是很快。不要再加回来。现在一句接一句，按顺序打，中间只留 0.15 秒等聊天框收起来（winer 留 0.6 秒，League Akari 默认 0.065 秒）：还没收好就按回车，下一句的字会按进游戏里，放出技能。
-  - 游戏是管理员身份、助手不是的时候，问按键一直是「没按」，打的字也被悄悄丢掉（`Ctrl+Alt+B` 这些热键也一样）。所以国服要用管理员身份打开助手，设置里有按钮，刚进游戏时也会在画面上提醒一次。这些是在 Windows 测试机上真的按出来的，见 `tests/system/test_chat_on_windows.py`。
-  - 作者说没反应时，先看设置里「最近一次」那一行，看得出卡在哪一步：没收到按键、没挑、没打进去。
-  - 用管理员身份重新打开时，先让出「只能开一个」的位置，下载好的新版本这次先不装。
-- **云顶资料**（`data/tft/`）：弈子、羁绊、装备、海克斯（强化符文），来自国服官网资料站公开的静态文件，打包时放进安装包，不提交到仓库。
-  - 同一个弈子在不同来源里编号写法不同（`DA_Ahri19` / `DA_19_Ahri`），查找一律用 `Catalog.unit()` 这类方法，不要直接拿编号当字典键。
-  - 海克斯的名字官网有时比游戏慢几天（游戏里已经是「Drop」，官网还写「节拍」），读屏会认不出来，所以再按编号对照 Riot 公开的静态资料（Data Dragon），不一样的记在 `Augment.aka`，识别和搜索两个都认（`data/tft/game_names.py`）。显示只用官网的：2026-12-23 两份差 4 个，哪份对说不准。
-  - 国服官方推荐阵容 v0.15 按作者要求去掉了，不要再加回来。
-  - 官网的胜率阵容用的是没有公开的内部接口（`mlol.qt.qq.com`），按第 3 节第 2 条不用。
-  - 文件格式变了时 `sync` 会报错并保留旧资料；推送到 `feat/tft…` 分支，`云顶资料检查` 会用真实文件测一遍。
-- **云顶统计**（`data/tft/stats*.py`、`engine/tft.py`）：
-  - 只有 tftstats 一个来源，仓库主人和作者沟通过，同意放进软件里（2026-12）。打包时从 `carsonhu/tftstats-site` 仓库取，只带最新版本、三服合计的，大师以上、宗师以上、王者各一份；程序单独更新时读它的网站，先看 `meta.json`，没更新就不下载。不提交到本仓库、不另外转存，测试里用编的数字。界面、安装包里的 `DATA.txt` 和文档都要注明来源。
-  - 用 Riot 接口自己采集的程序写好过，没有放进来：个人密钥不能用于公开发布的程序，要先拿到正式密钥。那个分支已经删了，要用时从历史里取：`git checkout 89a04e0 -- tools/tft_collect tests/tools`。它和 tftstats 是**同一批高分段对局，绝不能相加**。
-  - 阵容按弈子构成分，不看星级、等级、名次，否则「凑成了的」会自成一组，名次虚高。装备只和同一弈子常做的（≥ 5%）同类装备比：少见的装备多半是后期顺手挂的，名次好看不代表强。
-  - 装备强度（`rank_items`）在每个弈子身上比「带这件」和「带其他同类装备」，再按局数加权合起来，减掉运气造成的差异后收缩。不要直接按平均名次排：肉装总是前排带、输出装总是主 C 带。档位 S ≥ +0.15 名、A ≥ +0.07、B ≥ −0.03、C ≥ −0.10。冠冕多一个人口，和纹章放一组。
-  - 海克斯没有强度数据：Riot 接口里没有，tftstats 也没有。页面上的分组（`engine/tft_augments.py`）只看效果文字里先提到什么，会有分得不准的，不要当成资料用。DataTFT 的评级要先谈授权，别的仓库里从它那里抓来的也不能用。MetaBot.gg 允许注明来源后使用它公开接口（metabot.gg/en/ai）返回的数据，但接口里没有海克斯（2026-12-23 试过：云顶只有阵容、弈子、羁绊、装备，按名字查四个海克斯都查不到）；它网页上的评级不能抓，要用得先问。现在只放一个去它那里的链接。
-  - 段位（`stats.RANKS`，侧栏里选）：大师以上含同一局里的全部玩家，平均第 4.49 名；宗师以上、王者只算这些玩家自己的盘面，平均第 4.20、4.05 名（19.2）。所以阵容档位和**同段位的平均**比：S 好 0.20 名以上、A 好 0.05、B 差 0.10 以内、C 差 0.35 以内；不同段位的名次不能直接比，也不能相加（低档包含高档）。
-- **云顶客户端和自己的对局**（`game/tft_client.py`、`services/tft_recorder.py`、`services/tft_choices.py`、`services/tft_rounds.py`、`vision/tft.py`、`vision/tft_hud.py`、`data/tft/journal.py`、`engine/tft_review.py`）：
-  - 国服云顶 2026-11 起是独立客户端，英雄联盟客户端里看不到云顶的房间，游戏内的 2999 接口也没有了。它自己带一份 LCU，端口和令牌在 `TFTTencentClient.exe` 的启动参数里（`LeagueClientPort`、`LeagueClientAuthToken`）。真正的游戏进程 `TFTTencentClient-Win64-Shipping.exe` 受反作弊保护：只看名字，不要打开它；读启动参数用 `system/process.py`，不要换成 psutil 的 `cmdline()`（会先试着读对方内存）。
-  - 用到的接口只有两个，都只查登录的账号自己：`/lol-summoner/v1/current-summoner`、`/lol-match-history/v1/products/tft/<自己的 puuid>/matches`。战绩里有同局其他人，解析时直接丢掉，不存。
-  - 客户端还会写 `%LOCALAPPDATA%\TFT\Saved\Logs\TFTEoGStats.json`，对局中每几十秒更新一次，有八个人的血量和盘面。那是对手的实时信息，不要用；里面的海克斯一直是空的，用了也没好处。
-  - 海克斯在战绩、本地文件、日志里都没有（14.23 起 Riot 去掉了），只能读屏。选了哪张画面上看不出来，按卡消失前鼠标在哪张卡上猜，界面上标「猜的」，可以改。
-  - 名字只差罗马数字的（「盲盒 I / II / III」）必须一字不差才认，少读了数字就当没认出来：记错比没记更糟。「拥抱」和「拥抱 II」这种，数字没读到时会认成前一个（2,160 次里出现过 1 次）。
-  - 选海克斯的位置照国服 S19 真机截图量的（`vision/tft.py` 开头的常量）。黄金的卡框和棱彩一样，只是图标颜色不同，白银的还没见过。改了以后把分支命名为 `feat/tft-screen…` 推送，`识别检查` 会在 Windows 上把全部名字认一遍。
-  - 自己的回合、金币、等级、血量不用文字识别，直接和 `vision/tft_hud.py` 里的标准字形比（Windows OCR 试过：一两位的数字有 5% 读不出来，还会把 7 认成 1）。位置和字形照一整局国服 S19 的录像量的（2-1 到 6-5）：每秒取 4 帧，金币变了 348 次、血量 58 次，逐个和画面对过，没有读错；窗口从 720p 到 4K 结果一样。录像是压缩过的，真机更清楚，所以又把画面变锐、变糊、变暗、加噪点各读了一遍：会漏读一些，没有认错。宁可漏读，不要认错，要放宽 `FAR`、`CLEAR` 先这样试过。游戏换了字体会全都读不出来，但不会读错，那时要重新量：用 `_runs`、`cell` 从新的录像里切出每个数字，同一个数字的取平均，写成 `SHAPES`；`hexaram tft screen 截图.png` 可以看一张图读出了什么。录像和截图里有别的玩家的名字，不要提交。
-  - 自己的血量固定在右上角最上面那一格，不在下面按血量排的列表里，所以不用看别人的。选秀时画面上没有金币和等级，看弈子介绍、选装备时会被挡住，读不到是正常的。不是 16:9 的窗口还没见过真机画面。
-  - 每个回合记一条：金币记回合结束时剩的和这个回合里最多有过的，等级、血量记回合结束时的（`services/tft_rounds.py`）。回合号正在变的时候不记，发下来的钱要算在新的回合里；连着两次读到一样的才算，数字刚变时 0.1 秒后就再看一次，不然连着花钱时会漏掉最多有过多少；往回走的回合号、变低的等级要多看几次。自己出局以后不再记：留下来看别人打时，屏幕上的数字不是自己的。
-  - 先出局的人可以不等这一局打完就开下一局，两局的时间会叠在一起，读屏记下的都算给后开的那局（`engine/tft_review.py` 的 `_playing`）。
-  - `tft-journal.json` 加东西时不要改 `SCHEMA`：装回旧版本时，旧版本会把编号不认识的文件当成空的，再存一次就全没了。
-  - 个人对局太少，海克斯名次按 60 局往自己的平均收缩，不到 20 局的明说看不出好坏，不要给档位。
-- **改算法前**先看 `tests/engine/` 下的测试，保证阈值和不变量不被破坏。
+| 要改什么 | 先看 |
+|---|---|
+| 大乱斗的数据、评分、识别、战绩、赛后小结，快捷发话 | `docs/dev/aram.md` |
+| 云顶的资料、统计、读屏、自己的对局 | `docs/dev/tft.md` |
+| 界面 | `docs/dev/ui.md` |
+| 打包、发布、试用版、程序更新、依赖版本、程序图标 | `docs/dev/release.md` |
+| 新的推荐思路、新的数据来源 | `docs/dev/tried.md`（试过、没合并的），`docs/ROADMAP.md` |
 
-## 5. 以前试过、没有合并的方向
+里面写的是量出来的数、真机上试过的结果和为什么这样做。改了做法，同一次把那一份也改了；新知道的事写进对应的那份，不要塞回这里。
 
-`gemini-test` 分支（2026-12）做过下面几件事，评估后没有进主线，除非数据源变了，不要重复：
-
-- **海克斯 × 装备联动**：`hero_augment_items.json` 只有命运之武器一张海克斯，每个英雄最多三件已经挑过的推荐装；拿它和三件套路线的胜率比较，两组口径不同（出满三件的对局胜率天然偏高），会给出「胜率更高却建议避开」的矛盾结论。
-- **三件套流派重排**：加分规则是手写关键词和拍脑袋的系数，不是从数据里算的；装备名单写死，版本一变就失效。
-- **CommunityDragon 海克斯描述**：`cherry-augments.json` 里海克斯编号和我们的数据对得上（例如 1001 泰坦的坚决），但 `summaryDescription` 全是空的；`cdragon/arena/*.json` 有描述，但只有斗魂竞技场的海克斯。
-
-## 6. 开发与测试
+## 5. 开发与测试
 
 ```bash
 pip install -e ".[gui,dev]"
 QT_QPA_PLATFORM=offscreen pytest -n logical          # 全部测试（界面测试用无窗口模式），几个一起跑
 bash tools/get_data.sh ../aramhex-data               # 下载最新一期真实数据，几秒就好，不用克隆整个仓库
-HEXARAM_REAL_DATA=../aramhex-data pytest             # 加上真实数据的回归检查
+GRANDMASTER_REAL_DATA=../aramhex-data pytest             # 加上真实数据的回归检查
 
-hexaram champs --top 20
-hexaram augments 亚索 --rarity gold                  # 含分段对比
-hexaram pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预
-hexaram ocr-test 截图.png --crop
-hexaram tft update                                   # 云顶资料：下载、查询
-hexaram tft show 阿狸
-hexaram tft comps                                    # 云顶阵容排行；items 全部装备强度，items 阿狸 看他带什么
+grandmaster champs --top 20
+grandmaster augments 亚索 --rarity gold                  # 含分段对比
+grandmaster pick 亚索 鼓声暴起低音轰鸣 暴击律动 神圣干预
+grandmaster ocr-test 截图.png --crop
+grandmaster tft update                                   # 云顶资料：下载、查询
+grandmaster tft show 阿狸
+grandmaster tft comps                                    # 云顶阵容排行；items 全部装备强度，items 阿狸 看他带什么
 ```
 
-- 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，两套外观、最小窗口（`--width 1080 --height 640`）都看一遍，「放不下的文字」要是 0 处。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。
-- `docs/` 里的截图对应 README，用不带 `--icons` 的渲染结果，界面有明显变化时一起更新。
-- 界面测试开的窗口，每个测试结束后由 `tests/ui/conftest.py` 真正删掉。只关不删会越积越多，每次换主题都要把它们全部重画：以前整套测试因此慢了两倍多，加了测试发现越跑越慢时先看这里。
 - 测试不要访问真实网络：控制器测试里关掉 `auto_update_data` 和 `auto_update_app`，或者注入假的 HTTP 会话。
+- 改了界面要运行 `tools/render_ui.py` 渲染检查，改了 `vision/` 要在 Windows 上测识别，具体做法见第 4 节对应的那份。
 
-### 界面约定
-
-- 两个模式同一套版式，新页面照着来（`pages/base.py` 的 `add_head`、`add_note`，云顶的页面继承 `pages/tft/common.py` 的 `TftPage`）：最上面左边一句结论、右边搜索；中间是内容；数据口径和来源放在最后。分组的列表左边留一栏写这一组是什么（英雄墙的胜率段、弈子墙的费用、阵容和装备的档位、设置的组名），右边是内容。
-- 列名只在列表最上面写一次（`widgets/tft/table.py` 的 `Columns` 和 `ColumnNames`），不要每行重复；列名和数字用同一个 `Columns` 算位置，窗口窄时一起省掉标了 `optional` 的列。
-- 装备的一行两边共用 `widgets/gear.py`：左边图标和名字，右边是多少人做、好多少。
-- 云顶每个赛季换皮肤，光看头像认不出来：弈子墙和阵容详情的头像上要写名字，列表里的小头像靠悬停提示。
-- 海克斯图标（两个模式都是）是浅色线条，要放在深色底上（`HexIcon` 的 `rarity:`）。
-- 正在下载、没下载下来、搜不到时，用 `Verdict.set_placeholder` 写清楚现在是什么情况、可以怎么做，不要停在「正在读取」。
-- 颜色只从 `theme.color()` 取，深浅两套配色都在 `theme.py`，正文对比度不低于 4.5（有测试）。麦秆黄只表示「推荐」，绿 / 红只表示胜率变高 / 变低，强调色只用在当前位置和按钮。
-- 叠在客户端和游戏画面上的面板用 `theme.hud()`，始终深色。**不要挡东西**：选人面板放在客户端外面，屏幕上放不下时才往里挪；出装面板只在能买装备的时候（开局、阵亡）出现，选海克斯时让开；加载界面的战绩放在十张卡两边，放不下就不显示，进了游戏马上消失；短语面板按住才出来；赛后小结放在客户端外面，只在结算画面上出现。打别的模式时都不出现（短语面板除外，它不用数据，英雄联盟里别的模式也能用）。
-- 输赢画成小方块，实心是赢、空心是输（`widgets/aram/players.py`），不用红绿色。赛后小结里的「C」「坑」同样道理：好的实心，差的空心。
-- 控件里不要用 `setFont` 配合切换 `role` 再重新应用样式表，字体会被还原；会变字号的文字把字体写进控件自己的样式表（见 `Verdict.recolor`）。
-- 界面文字写给玩家看：不出现公式、E[X]、「阈值」「初始化」这类词。
-
-## 7. 更新与发布
-
-### 更新的要求
+## 6. 更新与发布
 
 改代码、改打包、发布时都要守住这几条。
 
-1. **每次更新都要是增量的**：使用者在国内连 GitHub 很慢，几 MB 和 60 MB 差别很大。最新版里没有 `-delta.nupkg`，又不是特意换了图标或升级了 vpk（见下文），就是出了问题，先查清原因再发下一版。查看：`gh api repos/Luffy180910/hex-aram-assistant/releases/latest --jq '.assets[].name'`。
+1. **每次更新都要是增量的**：使用者在国内连 GitHub 很慢，几 MB 和 60 MB 差别很大。最新版里没有 `-delta.nupkg`，又不是特意换了图标或升级了 vpk（见下文），就是出了问题，先查清原因再发下一版。查看：`gh api repos/Luffy180910/Grandmaster/releases/latest --jq '.assets[].name'`。
 2. **国内要下得到**：软件先从国内的 CNB 更新，连不上再用 GitHub。每次发布后自动同步过去，两边的文件必须一模一样。
 3. **数据跟着软件一起下载**：两个模式的数据、统计和图标都放进安装包，装好不联网就能用。有了新数据就发新版本，不要做成打开软件以后再去下载。新加一种数据或图标时，打包脚本（`bundle_data.py`、`bundle_tft.py`）和打包后的自检（`app/selftest.py`）一起加上。
 4. **平时尽量不联网**：只有每天查一次新版本（`update_service.CHECK_HOURS`）。数据一周没确认过、又没有新版本时才单独去查（`Controller._refresh_data`、`data/freshness.py`），安装包里没有的图标用到才下。不要加每次启动、每次打开某一页就发的请求；设置里的手动更新随时可以。
@@ -179,63 +104,22 @@ hexaram tft comps                                    # 云顶阵容排行；item
    - **不用先问**：改文字、调布局、修小毛病。全部测试通过就合并发布，发完告诉作者改了什么。
    - **要先问**：更新和打包、联网、自动操作、新功能，以及去掉功能、删除发布过的东西、拿不准算不算小改动的。可以先发试用版，作者试过再问。碰到第 3 节规矩的，动手做之前就要问。
 
-### 版本号和发布流程
+### 版本号和更新说明
 
-- 版本号 `主.次.数据期数`，例如 `0.21.30`；tag 为 `v0.21.30`。**不用手动改**：发布时由 `packaging/release_plan.py` 算，`changes/` 里有已经发布的版本没有的说明文件，就把「次」加 1，没有就只换期数。要跳大版本（例如 1.0）时才改 `pyproject.toml`。
-- **使用者看得出来的改动，在 `changes/` 里加一个说明文件**，写法见 `changes/README.md`。没有说明就不单独发新版本，跟着下一期数据一起发出去，只整理代码、改测试时就是这样。
-- 发布页的说明是 `packaging/RELEASE_NOTES.md` 加上这些说明文件，自动填。加了或者去掉了功能，顺手改那里的「功能」和「使用前」。
-- 推送到 `main` 触发发布；每天北京时间 10:23 左右检查新数据，有新一期就自动发 `v主.次.新期数`。同一个分支一次只跑一个，两次合并挨得很近时排队，不会算出同一个号。
-- 发布用 Velopack：CI 先下载上一个版本，生成增量包，用上一版的更新程序试装一遍（`packaging/check_delta.py`），再上传安装版 `Setup.exe`、免安装版 `Portable.zip`、完整包和增量包。增量包只改代码时几百 KB，带新数据一两 MB，换了大批图标时几 MB。
-- 发布以后，`release.yml` 的 `china` 任务把最新版本同步到 CNB。它每次都跑，上次没同步成的第二天会自动补上；没同步成会报错，GitHub 会给作者发邮件。
-- **不要删除最新的几个 Release**，已安装的用户靠它们增量更新。当前会话不能删除 Release 和 tag，需要时请作者在 GitHub 网页上操作。
-- 游戏版本没变时，图标直接用上一个版本安装包里的，不重新下载几百张。版本变了会重新下载，下不到的图标和云顶资料也用上一个版本的；加起来还缺一成以上才中止，多半是 CommunityDragon 或腾讯暂时连不上，重新运行即可。
+- 版本号 `主.次.数据期数` 是发布时由 `packaging/release_plan.py` 按已经发布的标签和 `changes/` 里的说明文件自动算的，**不用手动改**。
+- **使用者看得出来的改动，在 `changes/` 里加一个独立的说明文件**，写法见 `changes/README.md`。没有说明就不单独发新版本，跟着下一期数据一起发出去。
+- **不要删除最新的几个 Release**，已安装的用户靠它们增量更新。
+- 怎么发布、怎么发试用版（`bash tools/trial.sh`）、增量包为什么会断、国内的 CNB，都在 `docs/dev/release.md`。
 
-### 试用版
+## 7. 多智能体协作
 
-给作者在国服真机上先试新功能，好用再发给大家。只有打开了开关的人收得到：在「设置 → 通用 → 更新」里连点五下「当前版本」后面的版本号，开关才会出现，普通使用者看不到。
-
-- **怎么发**：在改动所在的分支上提交好，运行 `bash tools/trial.sh`。它把 `main` 和这个分支合并进 `trial` 再推送，几分钟后作者点「检查更新」就能装上。不用先问作者，发好以后告诉他是「试用」几号（侧栏上显示的就是这个）、要试什么、在哪里看。
-- `trial` 是几个对话共用的：别人正在试的改动要留着，不要强推，也不要直接在上面改代码。不要了的改动用 `git revert` 撤掉再推一次。
-- `feat/bench-test`（替补席测试）是作者 2026-12-24 要的，只给他自己在自定义房间里试，说好了不公开发布：只合并到 `trial`，**不要合并到 `main`**。
-- 版本号是下一个「次」加上 `-trial.<第几次运行>`，例如 `0.22.30-trial.131`：比已经发布的都新，比下一个正式版旧。`trial` 里缺了已经发布的改动时 CI 会拒绝打包，先合并 `main`。
-- **试好了就把改动的分支合并进 `main`**（不是合并 `trial`，里面可能还有别的改动）。试用版里的改动都在正式版里了，CI 会把正式版接在试用版后面，试用的人也是增量更新过去；还有没发布的就先不接，不然正在试的功能会突然不见。
-- 文件放在 GitHub 和 CNB 上标签是 `trial-build` 的那一个 Release 里，每次都换掉旧的（`packaging/trial_line.py`）。它必须一直是「预发布」：所有人的软件都看「最新版本」，试用版要是成了最新版本，所有人都会收到。`mirror_cnb.py` 每次都会检查，发现不对就改回来并且报错。
-- 关掉开关就装回正式版，只能下完整包：增量包是和上一个正式版比着做的，装在试用版上会拼错。下好以后要删掉本机的试用版安装包，不然下次打开软件时 Velopack 会自己把它装回去。
-
-### 增量包为什么会没有
-
-vpk 1.2 自带的 zstd 打不开中文名的文件，这种文件一变，整个增量包就生成不出来，CI 只能退回发完整包，日志里有一条「增量包不能用」的警告。0.15 和 0.16 的几个版本就是这样断的。
-
-- 安装包里的文件名只能用英文，`build_windows.ps1` 会检查。以前的 `数据说明.txt` 每次换数据都变，已改名 `DATA.txt`。
-- 唯一改不掉的是 vpk 用软件名生成的「海斗助手_ExecutionStub.exe」，它跟着程序图标和 vpk 的版本变。所以图标用提交在仓库里的 `packaging/app.ico`，打包时不重新画：同样的代码在不同机器上画出来会差十几个像素。它要和上一个已发布版本的一个字节不差，不一致时从那一版的完整包里取出 `setup.ico` 换上。
-- 换图标（`ICON_PALETTE`、`app_icon`，改完运行 `packaging/make_icon.py`）或者升级 vpk，那一版就没有增量包，要先告诉作者这个代价。上游在 1.2.161 之后修好了（velopack 提交 8d2844f），等有正式版再升。
-- 断一次影响不止一版：没跟上那一版的人，之后第一次更新都要下完整包。
-- 打包用的依赖版本固定在 `packaging/constraints.txt`，隔几个月攒着升一次：Qt 一变，增量包会大十几 MB。
-
-### 国内的 CNB
-
-CNB（cnb.cool）是腾讯的代码托管，不登录就能下载，也能断点续传。`packaging/mirror_cnb.py` 用它的接口（https://api.cnb.cool）把文件传上去。
-
-- 地址是 `system/update_sources.py` 里的 `CNB_REPO`，软件和同步脚本都读它。那个仓库只放安装包和一个下载说明，不放源码。
-- 清单不是照搬 GitHub 的，而是把最近十个版本的合在一起，增量包也都带上：软件只看得到 CNB 上最新的那一个版本，只放一个增量包的话，隔了几个版本没更新的人就要下完整包。
-- 文件全部传好、核对过，才设为最新版本。旧版本只留 5 个：一个版本约 200 MB，免费空间是 100 GB。
-- 令牌存在 GitHub 仓库的 Secret `CNB_TOKEN` 里，要有代码和 Release 的读写权限。日志里出现「CNB 不认这个令牌」就是过期了，请作者重新建一个换上，不要让作者把令牌发到对话里。没有设置时只提醒，不算失败，使用者照常从 GitHub 更新。
-- 不用 Gitee：从 GitHub 的机器往那边传，十几 MB 就会超时（AshSuperHell/LitPeriscope 试过，重试三次共 30 分钟都没传上去），我们一个版本有 200 MB。
-
-### 程序里的更新
-
-- 什么时候查、失败后多久再试在 `services/update_service.py`：查到「已是最新」才记进 `checks.json`；失败后隔 2、10、30 分钟再试，都不行等明天。下好了新版本不算查过，万一退出时没装上，下次打开还能查出来。
-- 怎么下在 `system/updater.py`，依次查 CNB、GitHub 接口、GitHub 的 `releases/latest/download`。打开了试用开关的先查试用版；装着试用版时只跟着试用版走。Velopack 的请求默认没有超时，国内会永远卡在「正在检查」，所以检查和下载都要经过 `run_limited`。
-- CNB 说没有新版本时再问一下 GitHub，每个地址最多等 5 秒：万一哪次没同步成，软件不会一直停在旧版本。GitHub 连不上就以 CNB 的为准，不算失败。
-- Velopack 会先试增量包、装不上再下完整包，`AppUpdater.download` 把后面这步换成断点续传（`prefetch_full_package`），断了可以换另一个地址接着下。免安装版（Portable.zip）里没有完整包，第一次更新只能下完整包；Velopack 看到 packages 目录里已有完整包就直接用。
-- 程序只能开一个（`system/single_instance.py`），退出时 `os._exit`，避免后台线程拖住进程导致 Velopack 迟迟不能安装。
-- `tests/system/test_updater.py` 用真正的 Velopack 库和本机服务器覆盖了连不上、卡住、国内那份落后、增量包坏了这些情况；`tests/packaging/` 用假的 GitHub 和 CNB 覆盖版本号、试用版和同步。排查使用者的更新问题，先让他点设置里的「复制更新日志」，里面有每个地址的结果。
-
-## 8. 多智能体协作
-
-1. **分支隔离**：实验性改动不要直接进 `main`，用 `feat/<主题>`、`fix/<问题>` 或 `<智能体>-test` 分支。
-2. **可能有几个对话同时在改**：动手前和合并前都先 `git fetch`，看 `main` 和别的分支有没有动过。0.16 就撞过一次：两边各做了一份，后合并的要重新整合。版本号和更新说明是自动生成的，不用为它们协调。
-3. **先读后改，改动要小**：先确认现状和设计意图，不重复造轮子，不破坏已有抽象。
+1. **一对话一目录（`tools/work.sh`）**：多个对话同时开发时，不要共用主文件夹（一个对话切分支或改文件会踩到另一个）：
+   - `bash tools/work.sh new feat/<主题>`：从最新 `origin/main` 建分支并创建独立 worktree 文件夹（修复用 `fix/`，动到打包或更新用 `refactor/`），新对话直接开在那个文件夹里；
+   - `bash tools/work.sh list`：动手前看看还有哪些分支在改、落后 `main` 多少、有没有和别的对话改到同一个文件；
+   - `bash tools/work.sh land "一句话说清改了什么"`：拉取最新 `origin/main` 合并、跑完全部测试再推送（期间如果别的对话先合进了 `main`，会自动把新改动合进来重跑一遍测试；动到打包或更新的文件必须先演练过再加 `--rehearsed`）；
+   - `bash tools/work.sh done feat/<主题>`：发布成功后删掉已合并的分支和独立文件夹。
+2. **版本号不会撞**：每个对话各自在 `changes/` 里新建自己的英文名说明文件，不要改同一个文件；CI 的 `release.yml` 按队列串行跑，先后合并会自动递增各自的版本号。发试用版用 `bash tools/trial.sh`，会自动保留其他对话正在试的改动。
+3. **先读后改，改动要小**：先看第 4 节对应的文档确认现状和设计意图，不重复造轮子，不破坏已有抽象。
 4. **每次改动跑测试**：至少跑受影响的模块和全部无界面测试；只能在真实 Windows 客户端验证的部分要写明。
 5. **风格**：注释、文档、提交信息用简体中文，说明为什么改；类型注解完整（`from __future__ import annotations`），不可变数据用 `dataclass(frozen=True)`。
-6. **交接**：注明分支名、改了什么、跑过哪些验证和结果、还剩什么没做。
+6. **交接**：注明分支名（及所在文件夹）、改了什么、跑过哪些验证和结果、还剩什么没做。

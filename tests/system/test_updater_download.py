@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from hexaram.system.updater import AvailableUpdate, prefetch_full_package, update_diagnostics
+from grandmaster.system.updater import AvailableUpdate, prefetch_full_package, update_diagnostics
 
 DATA = bytes(range(256)) * 4000  # 约 1 MB
 

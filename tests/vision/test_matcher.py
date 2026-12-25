@@ -1,5 +1,5 @@
-from hexaram.geometry import Box
-from hexaram.vision.matcher import AugmentMatcher, OcrLine, normalize
+from grandmaster.geometry import Box
+from grandmaster.vision.matcher import AugmentMatcher, OcrLine, normalize
 
 NAMES = {
     1: "泰坦的坚决",

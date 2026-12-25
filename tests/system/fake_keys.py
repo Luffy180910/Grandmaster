@@ -1,4 +1,4 @@
-"""假的键盘和窗口，代替 hexaram.system.hotkey.Keys。"""
+"""假的键盘和窗口，代替 grandmaster.system.hotkey.Keys。"""
 
 from __future__ import annotations
 

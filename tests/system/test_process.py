@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from hexaram.system.process import command_line, process_ids
-from hexaram.system.windows import cursor_position, foreground_window
+from grandmaster.system.process import command_line, process_ids
+from grandmaster.system.windows import cursor_position, foreground_window
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="别的系统上应当安静地返回空")
@@ -18,7 +18,7 @@ def test_other_systems():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="只有 Windows 上有")
 def test_windows():
-    from hexaram.game.tft_client import parse_command_line
+    from grandmaster.game.tft_client import parse_command_line
 
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "-LeagueClientPort=51234", "-LeagueClientAuthToken=测试_ab-1"])
     try:

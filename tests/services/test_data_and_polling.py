@@ -6,12 +6,12 @@ pytest.importorskip("PySide6")
 
 
 def test_controller_uses_bundled_data_first(qapp, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
     from tests.helpers import make_repo
 
     root, _, _ = make_repo(tmp_path, seq=9)
-    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
+    monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(root))
     settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none", auto_update_app=False)
     assert settings.auto_update_data is True
     settings.save = lambda *a, **k: None
@@ -34,15 +34,15 @@ def test_controller_uses_bundled_data_first(qapp, tmp_path, monkeypatch):
 
 
 def test_controller_prefers_newer_manual_update(qapp, tmp_path, monkeypatch):
-    from hexaram.config import Settings
-    from hexaram.data import DataSource
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.data.aram import DataSource
+    from grandmaster.services.controller import Controller
     from tests.helpers import make_repo
 
     bundled, _, _ = make_repo(tmp_path / "b", seq=9)
     newer, _, _ = make_repo(tmp_path / "n", seq=11)
     DataSource(tmp_path / "cache").import_local(newer)  # 模拟手动联网更新过
-    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(bundled))
+    monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(bundled))
     settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none",
                         auto_update_data=False, auto_update_app=False)
     settings.save = lambda *a, **k: None
@@ -58,13 +58,13 @@ def test_controller_online_check_does_not_redownload_bundled_data(qapp, tmp_path
     """自带数据已是最新：联网只读清单，状态显示「已是最新」，缓存目录保持为空。"""
     import time
 
-    from hexaram.config import Settings
-    from hexaram.data import DataSource
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.data.aram import DataSource
+    from grandmaster.services.controller import Controller
     from tests.helpers import M1, FakeHttp, make_repo, serve
 
     root, manifest, files = make_repo(tmp_path, seq=9)
-    monkeypatch.setenv("HEXARAM_BUNDLED_DATA", str(root))
+    monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(root))
     settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none", auto_update_app=False)
     settings.save = lambda *a, **k: None
     c = Controller(settings)
@@ -92,8 +92,8 @@ def test_network_jobs_do_not_block_client_polling(qapp, tmp_path, monkeypatch):
     import threading
     import time
 
-    from hexaram.config import Settings
-    from hexaram.services.controller import Controller
+    from grandmaster.config import Settings
+    from grandmaster.services.controller import Controller
 
     settings = Settings(data_dir=str(tmp_path / "cache"), ocr_backend="none",
                         auto_update_data=False, auto_update_app=False)

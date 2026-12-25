@@ -4,9 +4,9 @@ import threading
 
 import pytest
 
-from hexaram.system.chat_keys import GAME, MOUSE, SELECT, ChatKeys, key_code
-from hexaram.system.hotkey import IDLE_S, WATCH_S
-from hexaram.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS
+from grandmaster.system.chat_keys import GAME, MOUSE, SELECT, ChatKeys, key_code
+from grandmaster.system.hotkey import IDLE_S, WATCH_S
+from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS
 from tests.system.fake_keys import FakeKeys
 
 F6 = 0x75

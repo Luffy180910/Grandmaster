@@ -2,8 +2,8 @@
 
 import json
 
-from hexaram.data.tft.game_names import NAMES_URL
-from hexaram.data.tft.source import CATALOG_URL
+from grandmaster.data.tft.game_names import NAMES_URL
+from grandmaster.data.tft.source import CATALOG_URL
 
 HEADER = {"version": "16.24", "season": "2026.S19", "modeId": "1", "time": "2026-12-15 15:49:23"}
 

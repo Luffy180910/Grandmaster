@@ -30,7 +30,7 @@ jobs:
           python packaging/bundle_data.py "$RUNNER_TEMP/aramhex-data" "$RUNNER_TEMP/data" --icons
           du -sh "$RUNNER_TEMP/data/icons"
           # 云顶的资料和统计。GitHub 的机器在海外，连腾讯偶尔会超时；一直下不到就不画云顶的页面
-          for i in 1 2 3; do hexaram tft --dir "$RUNNER_TEMP/tft" update && break || sleep 20; done
+          for i in 1 2 3; do grandmaster tft --dir "$RUNNER_TEMP/tft" update && break || sleep 20; done
           [ -d "$RUNNER_TEMP/tft/stats" ] || { echo "::warning::云顶资料没下载下来，这次不画云顶的页面"; rm -rf "$RUNNER_TEMP/tft"; }
           ls -la /c/Windows/Fonts | grep -i -E "msyh|bahn" || true
       - name: 渲染

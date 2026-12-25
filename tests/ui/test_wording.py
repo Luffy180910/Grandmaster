@@ -1,6 +1,6 @@
 """写给玩家看的话：不依赖 Qt，单独测。"""
 
-from hexaram.ui.wording import gain_range, gain_text, search_key, tier_range
+from grandmaster.ui.wording import gain_range, gain_text, search_key, tier_range
 
 
 def test_gain_text_never_shows_negative_zero():

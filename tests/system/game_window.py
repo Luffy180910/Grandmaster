@@ -54,7 +54,7 @@ def only_one_at_a_time():
     for name in ("ReleaseMutex", "CloseHandle"):
         getattr(kernel32, name).argtypes = [wintypes.HANDLE]
     kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-    mutex = kernel32.CreateMutexW(None, False, "hexaram-test-keyboard")
+    mutex = kernel32.CreateMutexW(None, False, "grandmaster-test-keyboard")
     kernel32.WaitForSingleObject(mutex, 120_000)
     try:
         yield

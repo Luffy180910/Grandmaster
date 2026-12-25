@@ -7,14 +7,14 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from hexaram.config import CHAT_LINES, Settings  # noqa: E402
-from hexaram.game.lcu import LcuClient, LcuCredentials  # noqa: E402
-from hexaram.game.live import LiveState  # noqa: E402
-from hexaram.services import quick_chat as mod  # noqa: E402
-from hexaram.services.game_watcher import GameWatcher  # noqa: E402
-from hexaram.services.models import ClientSnapshot  # noqa: E402
-from hexaram.services.workers import Workers  # noqa: E402
-from hexaram.system.chat_keys import GAME, SELECT  # noqa: E402
+from grandmaster.config import CHAT_LINES, Settings  # noqa: E402
+from grandmaster.game.lcu import LcuClient, LcuCredentials  # noqa: E402
+from grandmaster.game.live import LiveState  # noqa: E402
+from grandmaster.services import quick_chat as mod  # noqa: E402
+from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.services.workers import Workers  # noqa: E402
+from grandmaster.system.chat_keys import GAME, SELECT  # noqa: E402
 from tests.helpers import FakeClient, wait_for  # noqa: E402
 
 ROOM = "abc-123@champ-select.hn1.pvp.net"
