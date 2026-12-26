@@ -79,8 +79,10 @@ jobs:
           echo "版本号 ${VERSION}"
       - uses: actions/cache@v4
         with:
-          path: ~/.dotnet/tools
-          key: vpk-${{ env.VPK_VERSION }}
+          path: |
+            ~/.dotnet/tools/vpk.exe
+            ~/.dotnet/tools/.store/vpk
+          key: vpk-small-${{ env.VPK_VERSION }}
       - name: 下载上一个版本
         shell: pwsh
         env:
@@ -88,11 +90,13 @@ jobs:
         run: |
           # 两个用处：和它比着生成增量包；这次下载不到的图标和云顶资料从它里面拿
           if (-not (Get-Command vpk -ErrorAction SilentlyContinue)) {
-            dotnet tool install -g vpk --version $env:VPK_VERSION
+            dotnet tool install -g vpk --version $env:VPK_VERSION --framework net10.0
             if ($LASTEXITCODE -ne 0) { throw "vpk 没装上" }
+            # 留着的话有五百多 MB，每次光恢复缓存就要十几秒：安装包原件，还有给别的 .NET 用的两份，都用不上
+            Get-ChildItem "$HOME\.dotnet\tools\.store\vpk" -Recurse -Include "*.nupkg", "net8.0", "net9.0" | Remove-Item -Recurse -Force
           }
           foreach ($wait in 10, 30, 0) {
-            vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN --channel $env:CHANNEL -o releases
+            vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN --channel $env:CHANNEL -o releases --skip-updates
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep $wait
           }
@@ -133,7 +137,7 @@ jobs:
           @($env:NOTES) + (Get-Content dist\data_notes.md) | Set-Content -Encoding utf8 dist\release_notes.md
           $pack = @("pack", "-u", $env:PACK_ID, "-v", $version, "-p", "dist\Grandmaster", "-e", "Grandmaster.exe", "--channel", $env:CHANNEL,
             "--packTitle", "Grandmaster", "--packAuthors", "Luffy180910", "-i", "packaging\app.ico",
-            "--releaseNotes", "dist\release_notes.md", "-o", "releases")
+            "--releaseNotes", "dist\release_notes.md", "-o", "releases", "--skip-updates")
           if ($env:KIND -eq "trial") { $pack += "--noInst" }  # 试用版都是在软件里更新的，用不着安装包
           vpk @pack
           if ($LASTEXITCODE -eq 0) { python packaging\check_delta.py releases }

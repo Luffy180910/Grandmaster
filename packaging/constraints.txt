@@ -1,19 +1,19 @@
-# 打包时用的依赖版本，只给 build_windows.ps1 用；开发和测试还是装最新的。
+# 打包时用的依赖，要用的都写在这里，版本写死：云端（build_windows.ps1）和本机（tools/pack_mac.py）只装这些。
+# 开发和测试还是装最新的。软件多用了一个包，这里也要加上，有测试看着。
 #
 # 定下来有两个原因：每天的自动发布不会突然用上没试过的新版本；依赖一变，几十 MB 的 Qt 文件跟着变，
 # 增量包会从零点几 MB 变成十几二十 MB。所以隔几个月、或者有安全更新时攒着一起升：改这里的版本号，
 # 推送到 refactor/ 开头的分支，看打包、自检和增量包都通过再合并。
+#
+# Qt 只要 Essentials。PySide6 这个名字的包会连网页引擎一起装，有几百 MB，软件用不到。
 Pillow==13.0.0
-PySide6==6.12.1
-PySide6_Addons==6.12.1
 PySide6_Essentials==6.12.1
-PySide6_Pdf==6.12.1.140
-PySide6_WebEngine==6.12.1.140
 altgraph==0.17.5
 certifi==2026.11.20
 charset_normalizer==3.5.3
 idna==3.22
 mss==10.2.0
+packaging==26.4
 pefile==2024.8.26
 psutil==7.2.2
 pyinstaller==6.22.3

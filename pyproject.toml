@@ -17,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 gui = [
-    "PySide6>=6.6",
+    "PySide6_Essentials>=6.6",  # 不写 PySide6：那个会连网页引擎一起装，几百 MB，用不到
     "mss>=9.0",
     "Pillow>=10.0",
     "velopack==1.2.161",  # 自动更新；版本要和 CI 里的 vpk 一致

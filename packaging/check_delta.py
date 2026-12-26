@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import subprocess
 import sys
 import tempfile
@@ -40,7 +41,8 @@ def rebuild(old: Path, delta: Path, out: Path) -> None:
         updater.write_bytes(z.read(UPDATER))
         updater.chmod(0o755)
     log = out.with_name("patch.log")
-    args = [updater, "--silent", "--log", log, "patch", "--old", old, "--delta", delta, "--output", out]
+    wine = os.environ.get("GRANDMASTER_WINE")  # 在 Mac 上打包时（tools/pack_mac.py）用它运行 Windows 程序
+    args = [*([wine] if wine else []), updater, "--silent", "--log", log, "patch", "--old", old, "--delta", delta, "--output", out]
     done = subprocess.run([str(a) for a in args], timeout=600, capture_output=True)
     if done.returncode or not out.exists():
         tail = log.read_text(encoding="utf-8", errors="replace")[-2000:] if log.exists() else ""
