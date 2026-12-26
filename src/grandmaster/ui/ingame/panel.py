@@ -39,8 +39,8 @@ def clear_rect(window: QRect, screen: QRect, size: QSize, side: str, top_frac: f
 class HudPanel(PassthroughWindow):
     WIDTH = 320
 
-    def __init__(self, theme: Theme) -> None:
-        super().__init__()
+    def __init__(self, theme: Theme, interactive: bool = False) -> None:
+        super().__init__(interactive=interactive)
         self.theme = theme  # 由 HudManager 传入，始终是深色
         self._inks: list[tuple[QLabel, str, str]] = []  # 标签、字体样式、颜色名
         self.setFixedWidth(self.WIDTH)

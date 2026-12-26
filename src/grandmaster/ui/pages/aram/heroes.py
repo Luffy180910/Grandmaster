@@ -9,7 +9,7 @@ from grandmaster.data.aram import Dataset
 from grandmaster.engine.aram import ChampSelectAdvice
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.base import Page
-from grandmaster.ui.widgets.aram.champions import ChampionBars
+from grandmaster.ui.widgets.aram.champions import ChampionBars, relevant_swap, swap_note_text
 from grandmaster.ui.widgets.basic import Verdict, label, search_box
 from grandmaster.ui.widgets.wall import Wall, WallChampion
 from grandmaster.ui.wording import games_text, reroll_text
@@ -31,8 +31,12 @@ class HeroesPage(Page):
         box.setContentsMargins(0, 0, 0, 22)
         box.setSpacing(14)
         self.bars = ChampionBars(self.theme, self.icons)
+        self.bars.swapClicked.connect(self.c.bench.swap)
+        self.swap_note = label("", "faint", wrap=True)
+        self.swap_note.hide()
         self.reroll = label("", "muted", wrap=True)
         box.addWidget(self.bars)
+        box.addWidget(self.swap_note)
         box.addWidget(self.reroll)
         self.select_box.hide()
         lay.addWidget(self.select_box)
@@ -65,11 +69,20 @@ class HeroesPage(Page):
             return
         cur = advice.current
         self.bars.set_options(([cur] if cur else []) + list(advice.bench) + list(advice.teammates))
+        self.refresh_bench()
         self.verdict.set_text(
             advice.summary, f"当前英雄「{cur.name}」胜率 {cur.win_rate:.1%}，{games_text(cur.games)}" if cur else "")
         can_reroll = advice.reroll_gain_pp is not None
         self.reroll.setText(reroll_text(advice, bold=True) if can_reroll else "")
         self.reroll.setVisible(can_reroll)
+
+    def refresh_bench(self) -> None:
+        swap = relevant_swap(self.c.bench.latest, self.bars.options)
+        self.bars.set_swap(swap)
+        name = self.c.dataset.champion_name if self.c.dataset else str
+        text = swap_note_text(swap, name)
+        self.swap_note.setText(text)
+        self.swap_note.setVisible(bool(text))
 
     def _show_wall_title(self) -> None:
         n = len(self.wall.champions)

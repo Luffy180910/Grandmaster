@@ -1,7 +1,7 @@
-"""替补席：选人时点一下替补席上的英雄就换，不用等客户端界面上的三秒冷却。
+"""替补席：选人时点一下替补席上的英雄就高频尝试秒换，不用等客户端界面上的三秒冷却。
 
-- 那三秒主要是客户端界面上的：直接请客户端换，冷却中的也几乎马上就换到；若服务器也在等冷却或处于初选阶段，
-  客户端可能回应成功但英雄没变，所以要看选人会话里手上的英雄真的变了才算换到，没换到就接着试几秒。
+- 无论初选阶段（BAN_PICK）还是最后阶段（FINALIZATION），直接请客户端换，冷却中的也几乎马上就换到；
+  若服务器暂时未换，要看选人会话里手上的英雄真的变了才算换到，没换到就高频接着试几秒。
 - 一次只排一个，是玩家自己点的那个；换到、取消、不在替补席上了，或者好几秒还没换到，就停。
 """
 
@@ -18,13 +18,11 @@ from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.workers import Workers
 
 LOOK_MS, WAIT_MS = 100, 40  # 平时选人时、排着英雄的时候，隔多久看一次
-COOLDOWN_S = 3.0  # 客户端界面上的冷却（英雄联盟维基，25.13 版本以后）
-EARLY_S, AFTER_S = 0.3, 1.5  # 点了没换到的话，冷却快结束和刚结束的这一段试得勤一点
-FAST_S, PROBE_S = 0.15, 1.0  # 这一段里、别的时候，隔多久试一次
-GIVE_UP_S = 5.0  # 冷却结束这么久还没换到，就不试了
+COOLDOWN_S = 3.0  # 客户端界面上换下英雄后的三秒冷却
+FAST_S = 0.15  # 没马上换到时，每隔多久高频再试一次
+GIVE_UP_S = 5.0  # 点了以后超过这么久还没换到，就不试了
 MOST = 40  # 排上一次最多试这么多次
 KEEP = 8
-FINAL = "FINALIZATION"  # 选人的最后阶段
 NEVER = float("-inf")
 
 LANDED, CANCELLED, GONE, TOO_LATE, LEFT, OFFLINE = "换到了", "取消", "不在了", "没换到", "选人结束", "没连上"
@@ -36,19 +34,13 @@ class Try:
 
     champion: int
     clock: str
-    early: bool  # 点的时候初选还没结束
-    cooling: float  # 点的时候冷却还剩几秒，0 是已经过了
+    cooling: float  # 点的时候冷却还剩几秒，0 是不在冷却
     at: float
     times: int = 0  # 试了几次
     last: float = NEVER  # 上一次什么时候试的
     reply: SwapReply | None = None  # 客户端上一次怎么回应的
     end: str = ""  # 怎么结束的，还排着是空的
     took: float = 0.0  # 点了以后几秒换到的
-
-
-def due(now: float, last: float, opens: float) -> bool:
-    """冷却估计在 opens 结束，上一次是 last 试的，现在该不该再试一次。刚点的时候马上试。"""
-    return now - last >= (FAST_S if opens - EARLY_S <= now <= opens + AFTER_S else PROBE_S)
 
 
 class Bench(QObject):
@@ -74,7 +66,8 @@ class Bench(QObject):
     def _forget(self) -> None:
         self.session: ChampSelectState | None = None
         self._seen: dict[int, float] = {}  # 替补席上的英雄 → 什么时候看到它放上来的
-        self._final = self._swapped = NEVER  # 什么时候进的最后阶段、自己换的英雄
+        self._swapped = NEVER  # 上一次自己换英雄是什么时候
+        self._since = NEVER  # 这一局选人从什么时候开始的
 
     def stop(self) -> None:
         self._timer.stop()
@@ -85,13 +78,13 @@ class Bench(QObject):
         return self.tries[0] if self.tries and not self.tries[0].end else None
 
     @property
-    def early(self) -> bool:
-        """初选还没结束。"""
-        return self.session is not None and self.session.phase != FINAL
+    def latest(self) -> Try | None:
+        """这一局选人里最近点的那一次（含正在换和刚结束的）。"""
+        return self.tries[0] if self.session is not None and self.tries and self.tries[0].at >= self._since else None
 
     def opens(self, champion: int) -> float:
-        """这个英雄的冷却什么时候结束：刚放上替补席、选人刚进最后阶段、自己刚换过一次，都从那时起算三秒。"""
-        return max(self._seen.get(champion, NEVER), self._final, self._swapped) + COOLDOWN_S
+        """客户端界面上这个英雄的冷却什么时候结束：新放上替补席、自己刚换过一次，都从那时起算三秒。"""
+        return max(self._seen.get(champion, NEVER), self._swapped) + COOLDOWN_S
 
     def cooling(self, champion: int) -> float:
         """冷却还剩几秒。"""
@@ -99,16 +92,20 @@ class Bench(QObject):
 
     def _on_client(self, snap: ClientSnapshot, _prev: ClientSnapshot) -> None:
         selecting = snap.phase == "ChampSelect"
-        if selecting == self._timer.isActive():
-            return
-        if selecting:
+        active = self._timer.isActive()
+        if selecting and not active:
+            self._since = time.monotonic()
             self._timer.start(LOOK_MS)
-            self._look()
-        else:
+            if snap.champ_select is None:
+                self._look()
+        elif not selecting and active:
             self._timer.stop()
             self._finish(LEFT)
             self._forget()
             self.changed.emit()
+            return
+        if selecting and snap.champ_select is not None:
+            self._sync(snap.champ_select, time.monotonic())
 
     # ------------------------------------------------------------------ 看替补席
     def _look(self) -> None:
@@ -136,9 +133,15 @@ class Bench(QObject):
         self._busy = False
         if not self._timer.isActive():  # 选人已经结束
             return
+        self._sync(session, now)
+
+    def _sync(self, session: ChampSelectState | None, now: float) -> None:
+        was_wanting = self.want is not None
         if session is not None:  # 偶尔一次没读到，当作没变
             self._settle(session, now)
             self._note(session, now)
+        if was_wanting and self.want is None and self.tries and self.tries[0].end == LANDED and self.game._timer.isActive():
+            self.game.poll()  # 换到后立刻刷新选人建议，不等下一次轮询
         self._go(now)
         self._timer.setInterval(WAIT_MS if self.want else LOOK_MS)
         self.changed.emit()
@@ -155,26 +158,23 @@ class Bench(QObject):
             self._finish(GONE)
 
     def _note(self, session: ChampSelectState, now: float) -> None:
-        """记下三种冷却各从什么时候开始。"""
+        """记下新放上替补席和自己换英雄的时间；刚进选人时已在替补席上的不计开局冷却。"""
         before, self.session = self.session, session
-        if session.phase == FINAL and (before is None or before.phase != FINAL):
-            self._final = now
-            if self.want is not None:  # 初选时就排上的：现在能换了，马上试
-                self.want.last = NEVER
         if before is not None and before.my_champion_id and session.my_champion_id != before.my_champion_id:
             self._swapped = now
-        self._seen = {c: self._seen.get(c, now) for c in session.bench_champion_ids}
+        born = NEVER if before is None else now
+        self._seen = {c: self._seen.get(c, born) for c in session.bench_champion_ids}
 
     # ------------------------------------------------------------------ 换
     def swap(self, champion: int) -> None:
         """玩家点了替补席上的一个英雄：排上它。排着的就是它的话，再点一次是取消。"""
-        if not self._timer.isActive() or champion not in self._seen:
+        if not self._timer.isActive() or self.session is None or champion not in self.session.bench_champion_ids:
             return
         before = self.want
         self._finish(CANCELLED)
         if before is None or before.champion != champion:
             now = time.monotonic()
-            self.tries = [Try(champion, time.strftime("%H:%M:%S"), self.early, self.cooling(champion), now), *self.tries][:KEEP]
+            self.tries = [Try(champion, time.strftime("%H:%M:%S"), self.cooling(champion), now), *self.tries][:KEEP]
             self._timer.setInterval(WAIT_MS)
             self._go(now)
         self.changed.emit()
@@ -184,15 +184,13 @@ class Bench(QObject):
             t.end = end
 
     def _go(self, now: float) -> None:
-        """排着的英雄，到了该试的时候就试一次。"""
+        """排着的英雄，直接高频尝试，直到换到、取消或超时。"""
         t, creds = self.want, self.game.credentials
         if t is None or self._asking or creds is None:
             return
-        # 初选什么时候结束不知道，先隔一会儿试一次；冷却早就过了的，从点的时候算起
-        opens = float("inf") if self.early else max(self.opens(t.champion), t.at)
-        if t.times >= MOST or now > opens + GIVE_UP_S:
+        if t.times >= MOST or now - t.at > GIVE_UP_S:
             self._finish(TOO_LATE)
-        elif due(now, t.last, opens):
+        elif now - t.last >= FAST_S:
             t.times, t.last, self._asking = t.times + 1, now, True
             self.workers.chat.submit(self._send, creds, t.champion)
 

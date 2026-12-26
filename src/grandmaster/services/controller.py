@@ -11,7 +11,7 @@
 - ``players``  这一局的队友和对手最近的战绩（:class:`~grandmaster.services.aram.players.PlayerLookup`），打开了才查
 - ``post_game``  打完一局谁 C 谁坑（:class:`~grandmaster.services.aram.post_game.PostGame`）
 - ``chat``     快捷发话（:class:`~grandmaster.services.quick_chat.QuickChat`），打开了才占用按键
-- ``bench``    自定义房间里换替补席上的英雄（:class:`~grandmaster.services.aram.bench.Bench`），玩家点了才换
+- ``bench``    选人时秒换替补席上的英雄（:class:`~grandmaster.services.aram.bench.Bench`），玩家点了才换
 - ``journal``  自己的云顶对局（:class:`~grandmaster.services.tft.recorder.TftRecorder`），打开记录才工作
 
 耗时的工作都在后台线程里做，结果经由信号回到主线程；推荐计算很快，直接在主线程做。

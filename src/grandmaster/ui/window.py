@@ -166,6 +166,7 @@ class MainWindow(QMainWindow):
         c.record.changed.connect(self.record.refresh)
         c.players.changed.connect(self.players.refresh)
         c.bench.changed.connect(self.bench.refresh)
+        c.bench.changed.connect(self.heroes.refresh_bench)
         c.post_game.changed.connect(self.post_game.refresh)
         c.data.bandGapsChanged.connect(self._on_band_gaps)
         for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games, self.tft_data):
