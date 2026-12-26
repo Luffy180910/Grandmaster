@@ -3,6 +3,7 @@
 发布时 GitHub Actions 会把当时最新的放进去：
 
 - 大乱斗的对局数据，结构与 aramhex-data 仓库相同（``latest.json`` + ``patches/<版本>/<规则>/...``）；
+- ``augment_texts.json``：大乱斗海克斯的说明；
 - ``tft/``：云顶的资料和统计；
 - ``icons/``：两个模式的图标。
 
@@ -17,6 +18,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+AUGMENT_TEXTS = "augment_texts.json"
 
 
 def bundled_data_root() -> Path | None:
@@ -55,6 +57,15 @@ def bundled_dataset_dir(root: Path) -> Path | None:
         return None
     d = root / path
     return d if (d / "heroes.json").exists() else None
+
+
+def bundled_augment_texts() -> dict:
+    """自带的海克斯说明：``{"patch": 版本, "texts": {编号: 说明}}``，没有时是空的。"""
+    root = bundled_data_root()
+    try:
+        return json.loads((root / AUGMENT_TEXTS).read_text(encoding="utf-8")) if root is not None else {}
+    except (OSError, ValueError):
+        return {}
 
 
 def bundled_icons_dir() -> Path | None:

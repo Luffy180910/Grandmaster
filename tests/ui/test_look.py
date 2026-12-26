@@ -115,6 +115,20 @@ def test_own_fonts_have_the_marks_we_write(qapp):
     assert fm.horizontalAdvance("1111") == fm.horizontalAdvance("8888")  # 数字一样宽，上下才对得齐
 
 
+def test_long_tips_are_folded(qapp):
+    """悬停提示不会自己换行，长句子不折开会横跨整个屏幕。短的一行和空行照原样。"""
+    from PySide6.QtGui import QFontMetrics
+
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.widgets.prose import TIP_WIDTH, fold
+
+    font = Theme.create().font("note")
+    sentence = "每次参与击杀都会获得一层，使你的攻击力和法术强度提升5%，持续15秒。" * 4
+    short, blank, *rest = fold(f"灵巧\n\n{sentence}", font).split("\n")
+    assert (short, blank) == ("灵巧", "") and len(rest) > 2 and "".join(rest) == sentence
+    assert max(QFontMetrics(font).horizontalAdvance(line) for line in rest) <= TIP_WIDTH + 1
+
+
 def test_thin_lines_are_even_at_fractional_scaling(qapp):
     """屏幕缩放 150% 时，一条线不管落在哪儿都是一个像素；方框四条边一样粗，角上正好接住。"""
     from PySide6.QtCore import QRectF

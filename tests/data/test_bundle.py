@@ -1,5 +1,6 @@
 """打包脚本：把数据和图标放进安装包。"""
 
+import gzip
 import io
 import json
 import shutil
@@ -42,6 +43,13 @@ def test_bundle_data_script(tmp_path, monkeypatch):
         {"id": 102, "augmentSmallIconPath": "/lol-game-data/assets/ASSETS/B_small.png"},  # 只有小图
         {"id": 424242, "augmentSmallIconPath": "/lol-game-data/assets/ASSETS/A_small.png"},  # 不在数据里
     ]), encoding="utf-8")
+    # 海克斯说明：游戏文件放在镜像的 game/ 里
+    from grandmaster.data.aram.augment_texts import MODE_FILE, STRINGS_FILE
+
+    augment = {"__type": "AugmentData", "AugmentPlatformId": 101, "RootSpell": "S", "DescriptionTra": "Card", "AugmentTooltipTra": "Card"}
+    for path, content in ((MODE_FILE, {"A": augment, "S": {"mSpell": {}}}), (STRINGS_FILE, {"entries": {"card": "获得<b>护盾</b>。"}})):
+        (cdragon / "game" / path).parent.mkdir(parents=True)
+        (cdragon / "game" / path).write_text(json.dumps(content), encoding="utf-8")
     # 改了文件要同步清单里的 SHA-256
     import hashlib
     latest = json.loads((repo / "latest.json").read_text(encoding="utf-8"))
@@ -56,6 +64,7 @@ def test_bundle_data_script(tmp_path, monkeypatch):
     ).stdout
     assert "TAG_SUFFIX=data12" in out
     assert "装备图标：1/" in out and "英雄头像：1/" in out and "海克斯图标：2/" in out  # 缺失的被跳过
+    assert "海克斯说明：1/" in out and "::warning::这些海克斯的说明拼不出来" in out
     assert len(list((dest / "icons").glob("*.png"))) == 4
     mapping = json.loads((dest / "icons" / "augment_icons.json").read_text(encoding="utf-8"))
     assert mapping["101"].endswith("/assets/a_large.png") and mapping["102"].endswith("/assets/b_small.png")
@@ -72,7 +81,9 @@ def test_bundle_data_script(tmp_path, monkeypatch):
     ds = Dataset.load(dest / manifest["path"], band="high")
     assert ds.band == "high" and ds.champion_by_name("强英雄")
     assert ds.meta.seq == 12  # 数据目录里的 manifest.json
-    from grandmaster.data.bundled import bundled_dataset_dir, bundled_icons_dir, bundled_tft_dir
+    from grandmaster.data.bundled import bundled_augment_texts, bundled_dataset_dir, bundled_icons_dir, bundled_tft_dir
+    words = bundled_augment_texts()
+    assert words == {"patch": manifest["patch"], "texts": {"101": "获得护盾。"}}
     assert bundled_dataset_dir(dest) == dest / manifest["path"]
     assert bundled_icons_dir() == dest / "icons" and bundled_tft_dir() is None
 
@@ -88,6 +99,7 @@ def test_bundle_data_script(tmp_path, monkeypatch):
         ).stdout
         assert "装备图标：1/" in out and "英雄头像：1/" in out and "海克斯图标：2/" in out
         assert json.loads((target / "icons" / "augment_icons.json").read_text(encoding="utf-8")) == mapping
+        assert json.loads((target / "augment_texts.json").read_text(encoding="utf-8")) == words
         return (target / "icons" / face).read_bytes()
 
     Image.new("RGBA", (300, 300), (20, 60, 220, 255)).save(cdragon / "v1" / "champion-icons" / "1.png")
@@ -97,6 +109,41 @@ def test_bundle_data_script(tmp_path, monkeypatch):
     shutil.rmtree(cdragon)
     icon.unlink()
     assert again("offline") == portrait
+
+
+def test_no_augment_texts_from_another_patch(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(ROOT / "packaging"))
+    import bundle_data
+
+    (tmp_path / "augments.json").write_text(json.dumps({"101": {"name": "升级"}}), encoding="utf-8")
+    (tmp_path / "augment_texts.json").write_text(json.dumps({"patch": "16.98", "texts": {"101": "旧的"}}), encoding="utf-8")
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    for answer in (None, b"<html>busy</html>"):
+        monkeypatch.setattr(bundle_data, "fetch", lambda url, answer=answer: answer)
+        bundle_data.bundle_texts(tmp_path / "augments.json", dest, "16.99", tmp_path)
+        assert not (dest / "augment_texts.json").exists() and "不带海克斯说明" in capsys.readouterr().out
+
+
+def test_fetch_unzips_and_retries_a_broken_download(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "packaging"))
+    from http.client import IncompleteRead
+
+    import bundle_data
+
+    class Resp(io.BytesIO):
+        headers = {"Content-Encoding": "gzip"}
+
+        def read(self):
+            broken.append(1)
+            if len(broken) == 1:
+                raise IncompleteRead(b"")
+            return super().read()
+
+    broken = []
+    monkeypatch.setattr(bundle_data.time, "sleep", lambda s: None)
+    monkeypatch.setattr(bundle_data.urllib.request, "urlopen", lambda req, timeout: Resp(gzip.compress(b"text")))
+    assert bundle_data.fetch("https://x.example/a.json") == b"text"
 
 
 # ---------------------------------------------------------------------- 云顶
