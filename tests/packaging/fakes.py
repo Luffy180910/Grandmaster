@@ -15,11 +15,12 @@ TRIAL_TAG = "trial-build"
 
 
 def full(v):
-    return f"App-{v}-full.nupkg"
+    """vpk 真打出来的名字：频道不是默认的 win 时，会写在版本号后面。"""
+    return f"App-{v}-windows-full.nupkg"
 
 
 def delta(v):
-    return f"App-{v}-delta.nupkg"
+    return f"App-{v}-windows-delta.nupkg"
 
 
 def feed_entry(v, name, content):

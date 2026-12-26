@@ -41,7 +41,7 @@ def test_not_installed_raises_friendly_error():
 
 # ---------------------------------------------------------------------- 用真正的 Velopack 库 + 本机服务器
 FEED = {"Assets": [{"PackageId": "Grandmaster", "Version": "0.10.28", "Type": "Full",
-                    "FileName": "Grandmaster-0.10.28-full.nupkg", "SHA1": "A" * 40, "SHA256": "B" * 64,
+                    "FileName": "Grandmaster-0.10.28-windows-full.nupkg", "SHA1": "A" * 40, "SHA256": "B" * 64,
                     "Size": 53587309, "NotesMarkdown": "", "NotesHTML": ""}]}
 
 
@@ -259,7 +259,7 @@ def test_broken_delta_falls_back_to_resumable_full_download(monkeypatch):
     def prefetch(update, progress, folders, directory):
         manager.ready = True
         assert folders == ["https://github/download/v0.16.30", "https://cnb/download/v0.16.30"]  # 先用查到新版本的那个地址
-        return "Grandmaster-0.16.30-full.nupkg"
+        return "Grandmaster-0.16.30-windows-full.nupkg"
 
     manager = Manager()
     u = AppUpdater([source("https://cnb", "国内", True), source("https://github"), source("https://github")])
@@ -290,8 +290,8 @@ def test_stalled_delta_asks_for_a_restart(monkeypatch):
 def feed(*versions):
     """清单里有这几个版本的完整包，最新的那个还有增量包。"""
     full = FEED["Assets"][0]
-    entries = [{**full, "Version": v, "FileName": f"Grandmaster-{v}-full.nupkg"} for v in versions]
-    return {"Assets": [*entries, {**entries[0], "Type": "Delta", "Size": 9, "FileName": f"Grandmaster-{versions[0]}-delta.nupkg"}]}
+    entries = [{**full, "Version": v, "FileName": f"Grandmaster-{v}-windows-full.nupkg"} for v in versions]
+    return {"Assets": [*entries, {**entries[0], "Type": "Delta", "Size": 9, "FileName": f"Grandmaster-{versions[0]}-windows-delta.nupkg"}]}
 
 
 def trial_source(url, name="试用版"):
@@ -329,7 +329,7 @@ def test_back_to_the_stable_version(tmp_path, serve, monkeypatch, stable, downgr
     trial = "0.21.29-trial.131"
     locator = installed_app(tmp_path, trial)
     packages = tmp_path / f"app-{trial}" / "packages"
-    with zipfile.ZipFile(packages / f"Grandmaster-{trial}-full.nupkg", "w") as z:
+    with zipfile.ZipFile(packages / f"Grandmaster-{trial}-windows-full.nupkg", "w") as z:
         z.write(tmp_path / f"app-{trial}" / "current" / "sq.version", "Grandmaster.nuspec")
     url = serve(feed(stable))
     if downgrade:
@@ -341,13 +341,13 @@ def test_back_to_the_stable_version(tmp_path, serve, monkeypatch, stable, downgr
 
     def prefetch(update, progress, folders, directory):
         assert folders == [f"{url}/download/v{stable}"] and directory == packages
-        (directory / f"Grandmaster-{stable}-full.nupkg").write_bytes(b"full package")
+        (directory / f"Grandmaster-{stable}-windows-full.nupkg").write_bytes(b"full package")
 
     monkeypatch.setattr(updater, "prefetch_full_package", prefetch)
     u.download(found)
     # 比正式版新的试用版不能留着，不然下次打开软件时 Velopack 会自己把它装回去；旧的它会自己清理
     left = {p.name for p in packages.glob("*.nupkg")}
-    assert left == {f"Grandmaster-{stable}-full.nupkg"} | (set() if downgrade else {f"Grandmaster-{trial}-full.nupkg"})
+    assert left == {f"Grandmaster-{stable}-windows-full.nupkg"} | (set() if downgrade else {f"Grandmaster-{trial}-windows-full.nupkg"})
 
 
 def test_trial_downloads_come_from_the_trial_release(monkeypatch):

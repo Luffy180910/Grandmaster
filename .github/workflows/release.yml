@@ -155,7 +155,8 @@ jobs:
         run: |
           gh release view "v$env:APP_VERSION" *> $null
           if ($LASTEXITCODE -eq 0) { Write-Host "v$env:APP_VERSION 已经发布过，跳过"; exit 0 }
-          vpk upload github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN -o releases `
+          # 频道每条 vpk 命令都要写，不写就当成默认的 win，找不到打好的包
+          vpk upload github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN --channel $env:CHANNEL -o releases `
             --publish --releaseName "Grandmaster v$env:APP_VERSION（$env:DATA_PATCH 数据第 $env:DATA_SEQ 期）" `
             --tag "v$env:APP_VERSION" --targetCommitish $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw "vpk upload 失败" }
