@@ -48,7 +48,8 @@ class TftGamesPage(TftPage):
         self.body.addWidget(self.btn_back, 0, Qt.AlignLeft)
         self.add_head(self.verdict, self.toggle)
         self.state = label("", "faint")
-        self.btn_reload = link_button("重新读战绩", self.c.journal.read_history)
+        self.btn_reload = link_button("重新读战绩", lambda: self.c.journal.read_history(everything=True))
+        self.btn_reload.setToolTip("从客户端往前翻，把这个赛季没记到的对局补上。\n海克斯和每个回合的数字只有局中读得到，补不了。")
         self.btn_clear = link_button("清空记录", self._clear)
         bar = QHBoxLayout()
         bar.setSpacing(18)
@@ -93,7 +94,7 @@ class TftGamesPage(TftPage):
             return
         if not self.has_catalog():
             return
-        rows = reviews(games, journal.journal.offers, self.c.tft.ratings, catalog, journal.journal.tracks)
+        rows = reviews(games, journal.journal.offers, self.c.tft.ratings, catalog, journal.journal.tracks, journal.details.games)
         if self.only:
             self._show_one(next(r for r in rows if r.game.id == self.only), catalog)
             return

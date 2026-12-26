@@ -42,6 +42,14 @@ def test_on_by_default_and_explains_itself(window):
     page.toggle.click()
 
 
+def test_reload_reads_the_whole_season(window, monkeypatch):
+    asked = []
+    monkeypatch.setattr(window.c.journal, "read_history", lambda everything=False: asked.append(everything))
+    open_tft(window)
+    window.tft_games.btn_reload.click()
+    assert asked == [True]
+
+
 def test_lists_games_and_choices(window):
     w = window
     open_tft(w)

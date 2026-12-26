@@ -57,7 +57,7 @@ def rec(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "cursor_position", lambda: calls.get("cursor"))
     monkeypatch.setattr(mod, "TftScanner", lambda *a, **k: calls["scanner"])
     monkeypatch.setattr(mod, "HudReader", lambda: calls["hud"])
-    monkeypatch.setattr(mod.LcuClient, "my_tft_matches", lambda self: calls.get("matches"))
+    monkeypatch.setattr(mod.LcuClient, "my_tft_matches", lambda self, begin=0: calls.get("matches"))
     calls["scanner"], calls["hud"] = Scanner(), Numbers()
     workers, backend = Workers(), object()
     watcher = type("G", (), {"snapshot": ClientSnapshot(tft_open=True)})()
@@ -180,7 +180,20 @@ def test_keeps_the_other_numbers_too(rec, tmp_path):
     files = {p.name: p.read_text(encoding="utf-8") for p in tmp_path.glob("*.json")}
     assert set(files) == {"j.json", "tft-details.json"} and not any(leaks(text) for text in files.values())
     rec.clear()
-    assert rec.details.games == {} and not list(tmp_path.glob("*.json"))
+    assert rec.details.games == {} and rec.journal.games == [] and [p.name for p in tmp_path.glob("*.json")] == ["j.json"]
+
+
+def test_cleared_games_come_back_only_when_asked(rec):
+    """以前清空以后三分钟内，客户端里还有的又自己冒出来。"""
+    rec.calls["matches"] = ("me", payload(game("A", int(time.time()) - 600)))
+    rec.read_history()
+    assert wait_for(lambda: not rec._reading) and len(rec.journal.games) == 1
+    rec.clear()
+    rec.read_history()
+    assert wait_for(lambda: not rec._reading) and rec.journal.games == []
+    rec.read_history(everything=True)
+    assert "往前翻" in rec.status
+    assert wait_for(lambda: not rec.digging) and len(rec.journal.games) == 1 and rec.status == "正在记录"
 
 
 def test_without_ocr_only_the_choices_are_missing(rec, quick):
