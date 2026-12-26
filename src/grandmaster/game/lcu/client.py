@@ -143,10 +143,11 @@ class LcuClient:
         puuid = (self.current_summoner() or {}).get("puuid")
         return puuid if isinstance(puuid, str) and re.fullmatch(r"[\w-]{1,128}", puuid, re.ASCII) else None
 
-    def my_tft_matches(self) -> tuple[str, dict] | None:
-        """自己的云顶战绩：(自己的编号, 原文)。"""
+    def my_tft_matches(self, begin: int = 0) -> tuple[str, dict] | None:
+        """自己的云顶战绩，一次一页：(自己的编号, 原文)。begin：从第几局开始，0 是最近的一页。"""
         puuid = self.my_puuid()
-        data = self.get(f"/lol-match-history/v1/products/tft/{puuid}/matches") if puuid else None
+        page = f"?begin={begin}&count=20" if begin else ""
+        data = self.get(f"/lol-match-history/v1/products/tft/{puuid}/matches{page}") if puuid else None
         return (puuid, data) if isinstance(data, dict) else None
 
     def my_matches(self, puuid: str, first: int, last: int) -> dict | None:

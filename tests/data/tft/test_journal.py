@@ -44,7 +44,7 @@ def test_old_versions_can_still_read_the_file(tmp_path):
     j = Journal(tmp_path / "j.json")
     j.add_games(parse_history(payload(game("A", 1_000_000)), "me"))
     raw = json.loads((tmp_path / "j.json").read_text(encoding="utf-8"))
-    assert set(raw) == {"schema", "games", "offers", "tracks"} and raw["schema"] == 1
+    assert set(raw) == {"schema", "games", "offers", "tracks", "cleared"} and raw["schema"] == 1
     assert set(raw["games"][0]) == {"id", "start", "end", "queue", "set_no", "place", "level", "pieces"}
     assert set(raw["games"][0]["pieces"][0]) == {"unit", "star", "items"}
 
@@ -58,8 +58,9 @@ def test_rounds_are_kept_and_replaced(tmp_path):
         j.put_track(t)
     again = Journal(tmp_path / "j.json")
     assert [t.at for t in again.tracks] == [10.0, 50.0] and again.tracks[0] == whole
-    again.clear()
-    assert again.tracks == [] and Journal(tmp_path / "j.json").tracks == []
+    again.clear(70.0)
+    empty = Journal(tmp_path / "j.json")
+    assert again.tracks == empty.tracks == [] and empty.cleared == 70.0
 
 
 def test_files_from_before_rounds_were_kept(tmp_path):
@@ -67,7 +68,7 @@ def test_files_from_before_rounds_were_kept(tmp_path):
     j = Journal(p)
     j.add_games(parse_history(payload(game("A", 1_000_000)), "me"))
     old = json.loads(p.read_text(encoding="utf-8"))
-    assert old.pop("tracks") == [] and old["schema"] == 1  # 编号不能变：装回旧版本时，旧版本会把不认识的当成空文件
+    assert old.pop("tracks") == [] and old.pop("cleared") == 0 and old["schema"] == 1  # 编号不能变：装回旧版本时，旧版本会把不认识的当成空文件
     p.write_text(json.dumps(old), encoding="utf-8")
     again = Journal(p)
     assert again.games == j.games and again.tracks == [] and not (tmp_path / "j.bad").exists()
@@ -106,5 +107,5 @@ def test_broken_file_is_kept_aside(tmp_path):
     j = Journal(p)
     assert j.games == [] and (tmp_path / "j.bad").exists()
     j.put_offer(Offer(1.0, 2.0, 19, "", ("a", "", "")))
-    j.clear()
-    assert not p.exists() and j.offers == []
+    j.clear(3.0)
+    assert j.offers == [] and "\"a\"" not in p.read_text(encoding="utf-8")
