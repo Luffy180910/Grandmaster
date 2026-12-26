@@ -49,7 +49,7 @@ class FlakySession:
 
 
 def make_update(sha=None):
-    asset = SimpleNamespace(FileName="Grandmaster-0.9.28-full.nupkg",
+    asset = SimpleNamespace(FileName="Grandmaster-0.9.28-windows-full.nupkg",
                             SHA256=(sha or hashlib.sha256(DATA).hexdigest()).upper(), Size=len(DATA))
     return AvailableUpdate("0.9.28", len(DATA), False, "", SimpleNamespace(TargetFullRelease=asset, DeltasToTarget=[]))
 

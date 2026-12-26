@@ -74,6 +74,46 @@ def test_interrupted_sync_continues(world, capsys):
     assert code == 0 and "App-windows-Setup.exe 上次已经传好" in out and world.latest()["tag_name"] == "v0.18.31"
 
 
+def test_first_version_after_the_rename(world, capsys):
+    """最新的还是改名以前的（清单叫 releases.win.json）：不用同步，也不算失败。新名字的发布以后，只传它自己的文件。"""
+    old = github_release("0.29.29")
+    old["files"]["releases.win.json"] = old["files"].pop(FEED)
+    world.github = [old]
+    code, out = run(capsys)
+    assert code == 0 and "改名以前" in out and not world.cnb
+    world.github.insert(0, github_release("0.30.29", has_delta=False))
+    assert run(capsys)[0] == 0
+    assert names(world.latest()) == sorted([FEED, "App-windows-Setup.exe", "App-windows-Portable.zip", full("0.30.29")])
+
+
+def test_release_without_a_feed_is_an_error(world, capsys):
+    broken = github_release("0.30.29")
+    del broken["files"][FEED]
+    world.github = [broken]
+    code, out = run(capsys)
+    assert code == 1 and "没有完整包" in out and not world.cnb
+
+
+def test_home_page_follows_the_file_names(world, capsys, monkeypatch):
+    """安装包改了名，仓库首页的下载链接也要换，不然点了是 404。新版本能下了才换，没换成不影响更新。"""
+    import mirror_cnb
+
+    def home():
+        return subprocess.run(["git", "--git-dir", str(world.git), "show", "main:README.md"],
+                              capture_output=True, encoding="utf-8").stdout
+
+    for v in ("0.18.29", "0.18.30"):
+        world.github.insert(0, github_release(v))
+        code, out = run(capsys)
+        assert code == 0 and "::warning::" not in out  # 第二次内容没变，不用再提交
+    monkeypatch.setattr(mirror_cnb, "README", "新名字的下载链接\n")
+    world.github.insert(0, github_release("0.18.31"))
+    world.fail = lambda method, path: 500 if method == "PATCH" else None
+    assert run(capsys)[0] == 1 and "国内下载" in home()
+    world.fail = lambda method, path: None
+    assert run(capsys)[0] == 0 and home() == "新名字的下载链接\n"
+
+
 def test_short_outage_is_retried(world, capsys):
     world.github = [github_release("0.18.31")]
     left = [2]

@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from grandmaster.system.update_ask import NoAnswer, Round
-from grandmaster.system.update_sources import SOURCES, UpdateSource
+from grandmaster.system.update_sources import SOURCES, UpdateSource, package_version
 from grandmaster.version import USER_AGENT, app_version, is_trial, version_key
 
 PACK_ID = "Grandmaster"
@@ -304,7 +304,7 @@ class AppUpdater:
         folder = self._packages()
         for path in folder.glob("*-full.nupkg") if folder is not None and folder.exists() else ():
             try:
-                if version_key(path.stem.partition("-")[2].rpartition("-")[0]) > version_key(version):
+                if version_key(package_version(path.name)) > version_key(version):
                     path.unlink()
             except (OSError, ValueError):
                 pass

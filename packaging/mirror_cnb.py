@@ -43,6 +43,7 @@ CNB_GIT = f"https://cnb.cool/{CNB_REPO}.git"
 # 也要同步的旧仓库：（仓库, 下载页, git 地址）
 OLD_TARGETS = tuple((repo, f"https://cnb.cool/{repo}/-/releases", f"https://cnb.cool/{repo}.git") for repo in CNB_OLD_REPOS)
 FEED = f"releases.{CHANNEL}.json"
+OLD_FEED = "releases.win.json"  # 改名以前（0.29 及以前）的频道，软件已经认不出来了。0.30 发布以后用不到
 VERSIONS = 10  # 清单里放最近几个版本的增量包，和软件从 GitHub 查时能看到的一样多
 KEEP = 5  # CNB 上留最近几个版本。一个版本约 200 MB，免费空间是 100 GB
 WAITS = (3, 10, 30)  # 网络出错后等几秒再试
@@ -246,8 +247,8 @@ class Cnb:
             log(f"删掉 CNB 上的旧版本 {old['tag_name']}")
 
 
-def ensure_main(token: str) -> None:
-    """刚建好的空仓库没有 main 分支，建不了 Release：先放一个下载说明进去。"""
+def write_readme(token: str, update: bool = False) -> None:
+    """仓库首页的下载说明。刚建好的空仓库没有 main 分支，建不了 Release，所以先放进去；update 是已经有了也换成现在的。"""
     def git(*args: str, cwd: str | None = None) -> str:
         login = '!f() { echo username=cnb; echo "password=$CNB_TOKEN"; }; f'  # 不把令牌写在地址里，免得出现在日志上
         done = subprocess.run(["git", "-c", "credential.helper=", "-c", f"credential.helper={login}", *args],
@@ -257,16 +258,23 @@ def ensure_main(token: str) -> None:
             raise MirrorError(f"用不了 CNB 上的仓库 {CNB_REPO}：还没建，或者令牌没有代码的读写权限。{done.stderr.strip()[-300:]}")
         return done.stdout
 
-    if git("ls-remote", "--heads", CNB_GIT, "main").strip():
+    empty = not git("ls-remote", "--heads", CNB_GIT, "main").strip()
+    if not empty and not update:
         return
     with tempfile.TemporaryDirectory() as tmp:
-        Path(tmp, "README.md").write_text(README, encoding="utf-8")
-        git("init", "-q", "-b", "main", cwd=tmp)
+        if empty:
+            git("init", "-q", "-b", "main", cwd=tmp)
+        else:
+            git("clone", "-q", "--depth", "1", "-b", "main", CNB_GIT, tmp)
+        page = Path(tmp, "README.md")
+        if page.exists() and page.read_text(encoding="utf-8") == README:
+            return
+        page.write_text(README, encoding="utf-8", newline="\n")
         git("add", "README.md", cwd=tmp)
         git("-c", "user.name=Grandmaster", "-c", "user.email=noreply@github.com",
             "commit", "-q", "-m", "下载说明", cwd=tmp)
         git("push", "-q", CNB_GIT, "main", cwd=tmp)
-    log("CNB 上的仓库是空的，已经放进下载说明")
+    log("CNB 仓库首页的下载说明已经写好")
 
 
 # ---------------------------------------------------------------------- 核对
@@ -302,22 +310,26 @@ def mirror(token: str, dry_run: bool = False) -> str:
     if not releases:
         return "GitHub 上还没有发布过版本"
     tag, title = releases[0]["tag_name"], releases[0].get("name") or releases[0]["tag_name"]
+    if OLD_FEED in {a["name"] for a in releases[0]["assets"]}:
+        return f"最新的 {tag} 还是改名以前的，等下一个版本发布了再同步"
     feed, files = plan(releases)
     if public_feed() == feed:
         return f"CNB 上已经是 {tag}，不用同步"
     summary = f"{len(files)} 个文件，共 {sum(a['size'] for a in files.values()) / 1e6:.0f} MB"
     if dry_run:
         return f"要同步 {tag}：{summary}\n" + "\n".join(files)
-    ensure_main(token)
+    write_readme(token)
     cnb = Cnb(token)
     release_id = cnb.release(tag, title)
     cnb.copy(release_id, files)
     cnb.finish(release_id, feed, files, title, releases[0].get("body") or "", latest=True)
     check_public(feed, files)
-    try:
-        cnb.prune(tag)
-    except (MirrorError, OSError) as exc:  # 已经同步好了，不算失败
-        log(f"::warning::CNB 上的旧版本没删掉：{exc}")
+    # 已经同步好了，后面这些没做成不算失败。首页要等新版本能下了再换：安装包改过名的话，早换了链接就是空的
+    for what, job in (("首页的下载说明没更新", lambda: write_readme(token, update=True)), ("旧版本没删掉", lambda: cnb.prune(tag))):
+        try:
+            job()
+        except (MirrorError, OSError, subprocess.TimeoutExpired) as exc:
+            log(f"::warning::CNB 上{what}：{exc}")
     return f"{tag} 已经同步到 CNB：{summary}"
 
 

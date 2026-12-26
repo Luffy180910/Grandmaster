@@ -197,7 +197,7 @@ def test_trial_switch(qapp, tmp_path, monkeypatch):
     from grandmaster.ui.theme import Theme
     from grandmaster.ui.window import MainWindow
 
-    made, version, waiting = [], ["0.20.29"], tmp_path / "packages" / "Grandmaster-0.21.30-trial.7-full.nupkg"
+    made, version, waiting = [], ["0.20.29"], tmp_path / "packages" / "Grandmaster-0.21.30-trial.7-windows-full.nupkg"
     waiting.parent.mkdir()
 
     class Updater(update_service.AppUpdater):

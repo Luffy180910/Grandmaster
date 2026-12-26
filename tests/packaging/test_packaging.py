@@ -5,6 +5,8 @@ import zipfile
 
 import pytest
 
+from grandmaster.system.update_sources import CHANNEL, package_version
+from grandmaster.system.updater import PACK_ID
 from tests.packaging.fakes import ROOT
 
 NEW = {"Grandmaster.nuspec": "0.2", "lib/app/Grandmaster.exe": "new", "lib/app/data/a.json": "same"}
@@ -32,7 +34,7 @@ def check(tmp_path, monkeypatch, capsys):
     return run
 
 
-OLD_FULL, NEW_FULL, DELTA = "App-0.9.30-full.nupkg", "App-0.10.4-full.nupkg", "App-0.10.4-delta.nupkg"
+OLD_FULL, NEW_FULL, DELTA = (f"App-{name}.nupkg" for name in ("0.9.30-windows-full", "0.10.4-windows-full", "0.10.4-windows-delta"))
 
 
 def test_delta_that_rebuilds_the_full_package(check):
@@ -52,7 +54,7 @@ def test_delta_with_wrong_result(check, rebuilt):
 
 def test_missing_delta(check):
     assert check([OLD_FULL, NEW_FULL])[0] == 1  # 有上一版却没有增量包
-    assert check([OLD_FULL, "App-0.9.30-delta.nupkg", NEW_FULL])[0] == 1  # 是别的版本的
+    assert check([OLD_FULL, "App-0.9.30-windows-delta.nupkg", NEW_FULL])[0] == 1  # 是别的版本的
     assert check([NEW_FULL])[0] == 0  # 第一次发布，本来就没有
 
 
@@ -63,6 +65,25 @@ def test_download_links_match_the_software():
     for name in ("README.md", "packaging/RELEASE_NOTES.md"):
         links = re.findall(r"https://cnb\.cool/[^/\s)]+/[^/\s)]+", (ROOT / name).read_text(encoding="utf-8"))
         assert links and set(links) == {f"https://cnb.cool/{CNB_REPO}"}, name
+
+
+@pytest.mark.parametrize("name, version", [
+    (f"Grandmaster-0.30.29-{CHANNEL}-full.nupkg", "0.30.29"),
+    (f"Grandmaster-0.31.30-trial.131-{CHANNEL}-delta.nupkg", "0.31.30-trial.131"),
+    ("HaidouAssistant-0.29.29-full.nupkg", "0.29.29"),  # 改名以前的，没有频道
+    ("HaidouAssistant-0.29.29-trial.66-delta.nupkg", "0.29.29-trial.66"),
+])
+def test_version_in_a_package_name(name, version):
+    assert package_version(name) == version
+
+
+def test_release_uses_the_channel_the_software_reads():
+    """每条 vpk 命令都要写上频道，漏了就当成默认的 win：0.30 第一次发布就是上传时找不到包。"""
+    workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert re.search(rf"(?m)^  PACK_ID: {PACK_ID}$", workflow) and re.search(rf"(?m)^  CHANNEL: {CHANNEL}\b", workflow)
+    commands = re.findall(r'(?m)^ *(?:vpk (?:download|upload)|\$pack = @\("pack").*$', workflow)
+    assert len(commands) == 3
+    assert not [c for c in commands if not re.search(r'--channel"?,? \$env:CHANNEL', c)]
 
 
 def test_updater_versions_match():
