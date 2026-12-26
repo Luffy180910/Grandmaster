@@ -18,17 +18,14 @@ HOW = "进了带替补席的大乱斗选人界面，替补席上的英雄会列�
 EMPTY = "替补席上还没有英雄"
 EMPTY_SUB = "有人掷骰子或换下英雄后，替补席上的卡就会出现在这里。"
 NO_BENCH = "这一局没有替补席"
-SUB = "点一下就换，冷却中的也能点。没马上换到会接着试几秒，再点一次取消。"
+SUB = "点一下就换，冷却中的也能点。没马上换到会高频接着试几秒，再点一次取消。"
 BLANK = "选人时点一下替补席上的英雄就换。"
-NOTE = "初选还没结束时，别人没选的卡换不了：点了先排着，能换了马上换。"
 NAMES = ("时间", "英雄", "点的时候", "结果")
 ACROSS = 5  # 一排放几个：窗口最窄时也放得下
 SLOT_W = 128
 
 
 def when_text(t: Try) -> str:
-    if t.early:
-        return "初选还没结束"
     return f"冷却还剩 {t.cooling:.1f} 秒" if t.cooling else "不在冷却"
 
 
@@ -62,13 +59,7 @@ class Slot(QWidget):
         bench = self.page.c.bench
         waiting = bench.want is not None and bench.want.champion == self.champion
         left = bench.cooling(self.champion)
-        if waiting:
-            text = "初选完就换" if bench.early else "正在换"
-        elif bench.early:
-            text = "初选中"
-        else:
-            text = f"冷却还剩 {left:.1f} 秒" if left else "可以换"
-        self.state.setText(text)
+        self.state.setText("正在换" if waiting else f"冷却还剩 {left:.1f} 秒" if left else "可以换")
         self.button.setText("取消" if waiting else "换")
 
 
@@ -120,7 +111,6 @@ class BenchPage(Page):
         self.slots: list[Slot] = []
         self.results = Results()
         self.body.addWidget(self.results)
-        self.note = self.add_note(NOTE)
         self.body.addStretch(1)
         self.refresh()
 
@@ -149,4 +139,3 @@ class BenchPage(Page):
         self.results.show_tries(bench.tries, self.champion_name)
         self.results.setVisible(bool(bench.tries))
         self.blank.setVisible(not ids and not bench.tries)
-        self.note.setVisible(bool(ids))

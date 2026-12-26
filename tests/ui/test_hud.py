@@ -296,6 +296,80 @@ def test_panels_let_clicks_through(ingame):
     from PySide6.QtCore import Qt
 
     _c, hud, _play = ingame
-    for w in (hud.champ, hud.build):
+    # 选人面板放开鼠标点击以支持秒换，但必须保持 WindowDoesNotAcceptFocus 不抢客户端焦点
+    assert not (hud.champ.windowFlags() & Qt.WindowTransparentForInput)
+    assert not hud.champ.testAttribute(Qt.WA_TransparentForMouseEvents)
+    assert hud.champ.windowFlags() & Qt.WindowDoesNotAcceptFocus
+    assert hud.champ.testAttribute(Qt.WA_ShowWithoutActivating)
+    assert hud.champ.bars.focusPolicy() == Qt.NoFocus
+    assert hud.champ.windowFlags() & Qt.WindowStaysOnTopHint and hud.champ.windowFlags() & Qt.FramelessWindowHint
+
+    # 其余所有悬浮面板保持点击穿透
+    for w in (hud.build, *hud.loading, hud.post_game, hud.chat):
         assert w.windowFlags() & Qt.WindowTransparentForInput and w.testAttribute(Qt.WA_TransparentForMouseEvents)
+        assert w.windowFlags() & Qt.WindowDoesNotAcceptFocus
         assert w.windowFlags() & Qt.WindowStaysOnTopHint and w.windowFlags() & Qt.FramelessWindowHint
+
+
+def test_champ_hud_bench_click_to_swap_and_cancel(qapp, mini_dir, tmp_path):
+    """客户端旁边的选人悬浮面板可直接点击备战席英雄行秒换、再点取消，并显示换人状态，且面板保持显示。"""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from grandmaster.config import Settings
+    from grandmaster.game.lcu.champ_select import ChampSelectState
+    from grandmaster.services.aram.bench import CANCELLED, LANDED
+    from grandmaster.services.controller import Controller
+    from grandmaster.services.models import ClientSnapshot
+    from grandmaster.ui.ingame.hud import HudManager
+    from grandmaster.ui.theme import Theme
+
+    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
+    settings.save = lambda *a, **k: None
+    c = Controller(settings)
+    windows = {"RCLIENT": WindowInfo(Rect(0, 0, 400, 600), True)}
+    hud = HudManager(c, Theme.create(), None, window_finder=windows.get)
+    try:
+        c.data.load(mini_dir)
+        cs = ChampSelectState(0, 2, (3,), (1,), True, 1, "BAN_PICK")
+        c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
+        assert hud.champ.isVisible()
+        assert not hud.champ.swap_note.isHidden() and "点替补席英雄直接换" in hud.champ.swap_note.text()
+        bars = hud.champ.bars
+
+        def click_row(row: int) -> None:
+            pos = QPointF(40, row * bars.ROW_H + bars.ROW_H / 2)
+            ev = QMouseEvent(QEvent.Type.MouseButtonPress, pos, bars.mapToGlobal(pos), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+            qapp.sendEvent(bars, ev)
+
+        click_row(0)  # 当前英雄行
+        click_row(2)  # 队友行
+        assert c.bench.want is None
+
+        # 第一次点击备战席行：排上换人
+        click_row(1)
+        assert c.bench.want is not None and c.bench.want.champion == 1
+        assert bars.row_caption(bars.options[1])[0] == "正在换"
+        assert bars.row_caption(bars.options[1], hovered=True)[0] == "取消"
+        assert "正在换「强英雄」" in hud.champ.swap_note.text()
+        assert hud.champ.isVisible()
+        hud.champ.grab()
+
+        # 第二次点击同一行：取消
+        click_row(1)
+        assert c.bench.want is None and c.bench.latest.end == CANCELLED
+        assert bars.row_caption(bars.options[1])[0] == "已取消"
+        assert "已取消换「强英雄」" in hud.champ.swap_note.text()
+
+        # 再次点击并完成交换：状态更新为已换到
+        click_row(1)
+        swapped = ChampSelectState(0, 1, (3,), (2,), True, 1, "BAN_PICK")
+        c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=swapped))
+        assert c.bench.want is None and c.bench.latest.end == LANDED
+        assert bars.row_caption(bars.options[0])[0] == "已换到"
+        assert "已换到「强英雄」" in hud.champ.swap_note.text()
+        assert hud.champ.isVisible()
+        hud.champ.grab()
+    finally:
+        hud.close()
+        c.shutdown()
