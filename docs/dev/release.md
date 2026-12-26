@@ -5,6 +5,7 @@
 - 版本号 `主.次.数据期数`，例如 `0.21.30`；tag 为 `v0.21.30`。**不用手动改**：发布时由 `packaging/release_plan.py` 算，`changes/` 里有已经发布的版本没有的说明文件，就把「次」加 1，没有就只换期数。要跳大版本（例如 1.0）时才改 `pyproject.toml`。
 - **使用者看得出来的改动，在 `changes/` 里加一个说明文件**，写法见 `changes/README.md`。没有说明的不会拦住新一期数据自动发布，会跟着它一起发出去，所以只有整理代码、改测试才能不写。
 - 发布页的说明是 `packaging/RELEASE_NOTES.md` 加上这些说明文件，自动填。加了或者去掉了功能，顺手改那里的「功能」和「使用前」。
+- 不用 GitHub Actions、在自己的 Windows 电脑上发布：`tools/release_local.ps1`，用法见 `docs/dev/release-local.md`。
 - **合并到 `main` 不发布，先攒着**（作者 2026-12-24 定的，以前是合并就发）。看攒了哪些：`git fetch --tags && python packaging/release_plan.py --show`。作者说发布时运行 `gh workflow run release.yml --ref main`，攒着的一起发成一个版本。
 - 每天北京时间 10:23 左右检查新数据，有新一期就自动发 `v主.次.新期数`；有攒着的改动时不发，因为打包用的是 `main` 现在的代码，会把它们带出去。这时软件一周没等到新版本会自己联网更新数据。同一个分支一次只跑一个，不会算出同一个号。
 - 发布用 Velopack：CI 先下载上一个版本，生成增量包，用上一版的更新程序试装一遍（`packaging/check_delta.py`），再上传安装版 `Setup.exe`、免安装版 `Portable.zip`、完整包和增量包。增量包只改代码时几百 KB，带新数据一两 MB，换了大批图标时几 MB。

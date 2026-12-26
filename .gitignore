@@ -10,6 +10,7 @@ venv/
 .mypy_cache/
 .ruff_cache/
 *.spec.bak
+/Grandmaster.spec
 .idea/
 .vscode/
 # 本地数据和截图不入库（数据协议 CC BY-NC 4.0，运行时下载）
