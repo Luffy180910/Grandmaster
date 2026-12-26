@@ -204,6 +204,8 @@ GRANDMASTER_REAL_DATA=/path/to/aramhex-data pytest tests/engine/aram/test_real_d
 
 数据来自 [czgreat/aramhex-data](https://github.com/czgreat/aramhex-data)（国服各大区合计，每个版本数千万局）。
 
+海克斯的效果说明取自 [CommunityDragon](https://www.communitydragon.org) 上公开的游戏文件，版权归 Riot Games；鼠标停在海克斯上就能看到。
+
 各轮出现白银、黄金、棱彩的概率引用自 [ARAMKit](https://aramkit.cn/zh-CN/augment-rarity)（数据来源自该站）。每张海克斯在哪几轮出、稀有度之间差多少，是按国服统计自己推算的，写在 `src/grandmaster/engine/aram/rounds.py`。
 
 需要知道的局限：

@@ -185,7 +185,7 @@ class AugmentsPage(Page):
         self.owned_empty.setVisible(not owned)
         for aid in owned:
             aug = ds.augments.get(aid) if ds else None
-            row = OwnedRow(self.theme, self.icons, aid, aug.name if aug else str(aid), aug.rarity_label if aug else "")
+            row = OwnedRow(self.theme, self.icons, aid, aug.name if aug else str(aid), aug.rarity_label if aug else "", aug.text if aug else "")
             row.removed.connect(self._unmark_owned)
             self.owned_box.addWidget(row)
         self.game_box.setVisible(bool(owned) or self.history_box.count() > 0)

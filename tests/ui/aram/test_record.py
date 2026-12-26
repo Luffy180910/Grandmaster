@@ -68,7 +68,7 @@ def test_lists_my_champions_and_augments(window):
 
 def test_long_lists_show_the_most_played_first(window, monkeypatch):
     page = window.record
-    names = {i: type("A", (), {"id": i, "name": f"海克斯{i}", "rarity": "gold"})() for i in range(500, 520)}
+    names = {i: type("A", (), {"id": i, "name": f"海克斯{i}", "rarity": "gold", "text": ""})() for i in range(500, 520)}
     monkeypatch.setattr(window.c.dataset, "augments", names)
     fill(window, [game(k, 1, range(500, 500 + k)) for k in range(1, 21)])
     column = page.augments

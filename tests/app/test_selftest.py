@@ -18,6 +18,7 @@ def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
     (root / "icons").mkdir()
     for unit in catalog.units.values():  # 只有弈子的图标，装备和海克斯的都缺
         (root / "icons" / icon_file_name(unit.icon)).write_bytes(b"x")
+    (root / "augment_texts.json").write_text(json.dumps({"patch": "16.99", "texts": {"101": "说明"}}), encoding="utf-8")
     monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(root))
     log = tmp_path / "selftest.json"
     code = selftest(str(log))
@@ -26,4 +27,5 @@ def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
     assert checks["fonts"] and checks["jpeg_plugin"] and checks["svg"] and checks["luffy"]
     assert all(checks[f"page{i}"] for i in range(6))
     assert checks["tft_catalog"] and checks["tft_stats"] and checks["tft_icons"] is False
+    assert checks["augment_texts"]
     assert checks["dataset"] is False and code == 1  # 夹具英雄不足 100 个，按设计判为失败

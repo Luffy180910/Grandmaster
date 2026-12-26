@@ -31,6 +31,12 @@ def search_key(text: str) -> str:
     return re.sub(r"[\W_]", "", text).lower()
 
 
+def augment_tip(name: str, text: str, *facts: str) -> str:
+    """悬停在一个海克斯上：名字和效果在前，空一行再写数字。没有说明的只写数字；卡片上已经写着名字的不用给。"""
+    head, rest = ("\n".join(filter(None, part)) for part in ((name, text), facts))
+    return (f"{head}\n\n{rest}" if text else f"{head}\n{rest}").strip()
+
+
 def reroll_text(advice, bold: bool = False) -> str:
     """掷骰子的期望，写成一句人话。换得回来和换不回来差不多时只说一个数。"""
     gain, mean = (f"{v:+.1f}%" for v in (advice.reroll_gain_pp, advice.reroll_mean_pp))

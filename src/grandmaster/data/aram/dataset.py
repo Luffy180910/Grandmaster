@@ -54,6 +54,7 @@ class Augment:
     id: int
     name: str
     rarity: str  # silver / gold / prismatic
+    text: str = ""  # 游戏里的说明，可能有好几行；安装包里没有这个版本的就是空的
 
     @property
     def rarity_label(self) -> str:
@@ -215,7 +216,10 @@ class Dataset:
 
     # ------------------------------------------------------------------ 加载
     @classmethod
-    def load(cls, directory: str | Path, band: str = "all", manifest: dict | None = None) -> "Dataset":
+    def load(
+        cls, directory: str | Path, band: str = "all", manifest: dict | None = None, texts: dict | None = None
+    ) -> "Dataset":
+        """texts：安装包自带的海克斯说明（``bundled_augment_texts``）。"""
         directory = Path(directory)
         if not (directory / "heroes.json").exists():
             raise DatasetError(f"{directory} 不是有效的数据目录（缺少 heroes.json）")
@@ -255,8 +259,10 @@ class Dataset:
                 if full and (champ.name == str(cid) or not champ.title):
                     champions[cid] = Champion(cid, full.name, full.title, champ.games, champ.wins)
 
+        # 自己联网更新过数据、换了版本的，自带的说明就不用了：里面的数字可能已经改了
+        words = texts.get("texts", {}) if texts and texts.get("patch") == meta.patch else {}
         augments = {
-            int(aid): Augment(id=int(aid), name=str(v["name"]), rarity=str(v.get("rarity", "")))
+            int(aid): Augment(int(aid), str(v["name"]), str(v.get("rarity", "")), str(words.get(aid, "")))
             for aid, v in _read_json(directory / "augments.json").items()
         }
 
