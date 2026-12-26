@@ -7,10 +7,10 @@
 - Grandmaster-windows-Setup.exe     安装版，拷到 Windows 上装
 - Grandmaster-windows-Portable.zip  免安装版
 
-只给自己试，正式版还是云端发。版本号比已经发布的新、比下一个正式版旧（0.30.29 之后是 0.31.0），所以装了它，
-以后发了正式版照样会自动更新过去。
+只给自己试，正式版还是云端发。版本号是下一个「次」、最后一位写 0（0.31.29 之后是 0.32.0）：以后发了带新功能的
+正式版，照样会自动更新过去；只换数据的（0.31.30）不会把它换掉。
 
-数据默认用上一个正式版里的，不用下；``--fresh-data`` 重新下载两个模式的最新数据和图标，要几分钟，网不好会更久。
+数据默认用上一个正式版里的，不用下；``--fresh-data`` 重新下载两个模式的最新数据和图标，网顺的时候一共不到 3 分钟。
 有两样在 Mac 上测不了，要到 Windows 上看：屏幕识别（Wine 里没有 Windows 的文字识别），窗口显示出来的样子（自检只画在内存里）。
 """
 
@@ -92,7 +92,7 @@ def data_of(package: Path) -> Path:
 
 
 def next_version(released: str) -> str:
-    """0.30.29 → 0.31.0。最后一位平时是数据的期数，写成 0 就比 0.31.x 都旧。"""
+    """0.31.29 → 0.32.0。最后一位平时是数据的期数，写成 0 就比 0.31.x 都旧。"""
     major, minor = version_key(released)[:2]
     return f"{major}.{minor + 1}.0"
 
@@ -168,6 +168,9 @@ def main() -> int:
     args = ap.parse_args()
     if sys.platform != "darwin":
         print("这个只能在 Mac 上用。在 Windows 上打包运行 packaging\\build_windows.ps1")
+        return 1
+    if sys.version_info < (3, 11):  # Mac 自带的 python3 是 3.9
+        print(f"要用 Python 3.11 以上，这个是 {sys.version.split()[0]}。先进入项目的虚拟环境")
         return 1
     started = time.monotonic()
     DIST.mkdir(exist_ok=True)

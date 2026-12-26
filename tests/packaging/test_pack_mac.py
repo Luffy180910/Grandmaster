@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -68,6 +69,20 @@ def test_picks_the_wheel_for_windows(tools, monkeypatch, tmp_path, names, best):
     else:
         found = box.wheel("a==1", tmp_path)
         assert found.name == best and found.urls[-1].startswith("https://files.pythonhosted.org/")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="在 Windows 上建链接要管理员")
+def test_wine_cannot_reach_my_own_files(tools, tmp_path):
+    """Wine 里的桌面原来就是 Mac 的桌面：在里面试装安装包，快捷方式建到了真的桌面上。断开时也不能动到真的文件。"""
+    box, _ = tools
+    mine, inside = tmp_path / "Desktop", tmp_path / "prefix" / "drive_c" / "users" / "me"
+    mine.mkdir()
+    (mine / "照片.jpg").touch()
+    (inside / "AppData").mkdir(parents=True)
+    (inside / "Desktop").symlink_to(mine)
+    box.cut_off(tmp_path / "prefix")
+    (inside / "Desktop" / "Grandmaster.lnk").touch()
+    assert [p.name for p in mine.iterdir()] == ["照片.jpg"] and (inside / "AppData").is_dir()
 
 
 def test_version_is_between_the_released_one_and_the_next(tools):

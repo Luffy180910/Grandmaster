@@ -201,6 +201,15 @@ def imported_from(library: Path, dll: str, site: Path) -> list[str]:
     return [i.name.decode() for entry in pe.DIRECTORY_ENTRY_IMPORT if entry.dll.decode().lower() == dll for i in entry.imports]
 
 
+def cut_off(prefix: Path) -> None:
+    """Wine 会把里面的桌面、文稿、下载这些连到 Mac 上真正的文件夹，换成普通的空文件夹：里面的程序不该碰到自己的文件。"""
+    for link in (prefix / "drive_c" / "users").glob("*/*"):
+        if link.is_symlink():
+            link.unlink()
+            link.mkdir()
+    (prefix / ".update-timestamp").write_text("disable\n", encoding="utf-8")  # 不让 Wine 以后自己再连上
+
+
 class Toolbox:
     """都准备好以后，``bin`` 里有 wine、pyinstaller、vpk 三个命令，用法和 Windows 上的一样。"""
 
@@ -239,6 +248,10 @@ class Toolbox:
                 items += [PYTHON, *pool.map(lambda pin: wheel(pin, self.downloads), pins())]
         got = {item: path for item, path in zip(items, fetch_all(items, self.downloads))}
         for item, folder in missing:
+            for before in self.home.glob(re.match("[a-z-]+", folder.name)[0] + "*"):  # 换了版本，以前的用不着了
+                shutil.rmtree(before)
+            if item is WINE:
+                shutil.rmtree(self.prefix, ignore_errors=True)  # C 盘是照着那一版 Wine 建的，跟着重做
             with fresh(folder) as draft:
                 if item is VPK:  # 里面还有给别的 .NET 和别的系统用的，不要
                     unzip(got[item], draft, ("tools/net10.0/", "vendor/"))
@@ -249,6 +262,7 @@ class Toolbox:
         self._write_commands()
         if not self.prefix.exists():
             self._make_prefix()
+        cut_off(self.prefix)
         shutil.copy2(self.windows / STUB, self.prefix / "drive_c" / "windows" / "system32" / STUB)
         shutil.rmtree(self.downloads, ignore_errors=True)
 

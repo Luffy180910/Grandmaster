@@ -188,7 +188,7 @@ src/grandmaster/
   system/     找窗口、对局按键状态、快捷发话打字、管理员身份、单实例锁、Velopack 多源并发自动更新
 docs/dev/     各模块详细开发约定（大乱斗、云顶、界面、发布与试过的方向）
 tests/        按上面的层和模式同样分目录
-tools/        render_ui.py（渲染界面检查排版）、work.sh（多对话独立目录协同）、trial.sh（发试用版）
+tools/        render_ui.py（渲染界面检查排版）、work.sh（多对话独立目录协同）、trial.sh（发试用版）、pack_mac.py（在 Mac 上打 Windows 安装包）
 packaging/    Windows 打包、内置数据和图标、增量包校验、CNB 同步与真机模拟更新
 ```
 
