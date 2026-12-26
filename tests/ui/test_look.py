@@ -352,3 +352,29 @@ def test_blank_luffy_idle_actions_and_reset(qapp, monkeypatch):
     assert not blank._idle.isActive() and not blank._step.isActive()
     assert blank.frame == REST
 
+
+def test_blank_luffy_is_outlined_only_in_dark(qapp):
+    """深色外观下黑头发外面描一格浅色的边，人本身不变；换回浅色就没有。"""
+    from PySide6.QtCore import QPoint
+
+    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.theme.pixels import LUFFY_H, LUFFY_W, luffy_sprite
+    from grandmaster.ui.widgets.blank import PIXEL, Blank, X
+
+    theme = Theme.create(mode="dark")
+    blank = Blank(theme, "暂时还没有内容")
+    blank.resize(520, 168)
+    art = luffy_sprite()
+    x = LUFFY_W // 2
+    top = next(y for y in range(LUFFY_H) if art.pixelColor(x, y).alpha())  # 这一列头发的最高处
+    hair = QPoint(X + x * PIXEL, (168 - LUFFY_H * PIXEL) // 2 + top * PIXEL)
+    above = hair - QPoint(0, 1)
+
+    dark = blank.grab().toImage()
+    assert dark.pixelColor(above) == theme.color("ink-3")
+    assert dark.pixelColor(hair) == art.pixelColor(x, top)
+
+    theme.set_look(theme.accent_setting, "light")
+    light = blank.grab().toImage()
+    assert light.pixelColor(above) != theme.color("ink-3")
+    assert light.pixelColor(hair) == art.pixelColor(x, top)
