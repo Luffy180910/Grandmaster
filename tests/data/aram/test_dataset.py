@@ -42,6 +42,13 @@ def test_invalid_dir(tmp_path):
         Dataset.load(tmp_path)
 
 
+def test_augment_texts_need_the_same_patch(mini_dir):
+    texts = {"patch": "16.99", "texts": {"101": "获得20%攻击力。"}}
+    ds = Dataset.load(mini_dir, texts=texts)
+    assert ds.augments[101].text == "获得20%攻击力。" and ds.augments[102].text == ""
+    assert Dataset.load(mini_dir, texts={**texts, "patch": "16.98"}).augments[101].text == ""  # 数字可能已经改了
+
+
 def test_champion_from_live_title(mini_dir):
     from grandmaster.data.aram import Dataset
 

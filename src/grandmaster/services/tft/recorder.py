@@ -15,8 +15,9 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from grandmaster.config import Settings, app_data_dir
 from grandmaster.data.tft import Catalog
-from grandmaster.data.tft.details import Details, DetailStore, parse_details
-from grandmaster.data.tft.journal import Game, Journal, Track, parse_history
+from grandmaster.data.tft.details import DetailStore
+from grandmaster.data.tft.history import Found, read_history
+from grandmaster.data.tft.journal import Journal, Track
 from grandmaster.game.lcu import LcuClient
 from grandmaster.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
 from grandmaster.services.game_watcher import GameWatcher
@@ -41,7 +42,7 @@ class TftRecorder(QObject):
     changed = Signal()  # 多了对局或选择，或者状态变了
 
     _looked = Signal(object, object, object)  # Choice | None、鼠标位置、Hud | None
-    _history = Signal(object, object, str)  # list[Game] | None、{对局编号: Details}、出了什么问题
+    _history = Signal(object, str, bool)  # Found | None、出了什么问题、是不是玩家自己点的
 
     def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, ocr: Callable[[], object | None], tft: TftService,
                  parent: QObject | None = None, path: Path | None = None) -> None:
@@ -50,13 +51,14 @@ class TftRecorder(QObject):
         self.journal = Journal(path or app_data_dir() / "tft-journal.json")
         self.details = DetailStore(self.journal.path.with_name("tft-details.json"))  # 伤害、羁绊这些，按对局编号找
         self.problem = ""  # 战绩读不到的原因，正常时为空
+        self.digging = False  # 玩家点了重新读，正在往前翻
         self.tracker = ChoiceTracker()
         self.rounds = RoundLog()
         self._scanner: TftScanner | None = None  # 没有识别组件或海克斯名单时没有，只记数字
         self._hud = HudReader()
         self._ids: list[str] = []  # 识别用的编号 → 海克斯编号
         self._made_for: tuple | None = None
-        self._busy = self._reading = False
+        self._busy = self._reading = self._stopped = False
         self._last_look = self._last_history = 0.0
         self._game_pids: tuple[float, list[int]] = (0.0, [])
         self._timer = QTimer(self)
@@ -70,6 +72,7 @@ class TftRecorder(QObject):
 
     def stop(self) -> None:
         self._timer.stop()
+        self._stopped = True
         self._keep(self.rounds.miss(math.inf))  # 一局没打完就关程序，记到哪算哪
 
     def set_enabled(self, on: bool) -> None:
@@ -90,6 +93,8 @@ class TftRecorder(QObject):
             return "没有打开记录"
         if not self.game.snapshot.tft_open:
             return "打开云顶客户端后开始记录"
+        if self.digging:
+            return "正在读战绩，往前翻到这个赛季开头"
         if self.ocr() is None:
             return "文字识别不可用，记不了海克斯；金币、等级、血量照常记录"
         return self.problem or "正在记录"
@@ -161,33 +166,46 @@ class TftRecorder(QObject):
         return track is not None
 
     # ------------------------------------------------------------------ 自己的战绩
-    def read_history(self) -> None:
+    def read_history(self, everything: bool = False) -> None:
+        """everything：玩家自己点的，一直翻到这个赛季开头；平时翻到上次记到的那一局就停。"""
+        if self.digging or self._reading and not everything:
+            return
         self._reading, self._last_history = True, time.time()
-        self.workers.poll.submit(self._read_history)
+        if everything:
+            self.digging = True
+            self.changed.emit()
+        last = self.journal.games[0].end if self.journal.games else 0.0
+        # 客户端要去它的服务器上取，有时要等几秒，所以不占读客户端的那个线程
+        self.workers.net.submit(self._read_history, last, self.journal.cleared, everything)
 
-    def _read_history(self) -> None:
+    def _read_history(self, last: float, cleared: float, everything: bool) -> None:
         """后台线程。"""
+        found, problem = None, ""
         try:
             creds = next((c for pid in process_ids(LAUNCHER_EXE) if (c := parse_command_line(command_line(pid)))), None)
             if creds is None:
-                self._history.emit(None, {}, "没有读到云顶客户端的连接信息，试试用管理员身份运行本程序")
-                return
-            found = LcuClient(creds, timeout=8.0).my_tft_matches()
-            if found is None:
-                self._history.emit(None, {}, "云顶客户端没有返回战绩，登录后过一会儿再试")
-                return
-            puuid, payload = found
-            self._history.emit(parse_history(payload, puuid), parse_details(payload, puuid), "")
+                problem = "没有读到云顶客户端的连接信息，试试用管理员身份运行本程序"
+            else:
+                found = read_history(LcuClient(creds, timeout=8.0), last, cleared, everything, lambda: not self._stopped)
+                if found is None:
+                    problem = "云顶客户端没有返回战绩，登录后过一会儿再试"
+                elif found.cut:
+                    problem = "更早的对局没有读完，过一会儿点「重新读战绩」再读一次"
         except Exception as exc:  # noqa: BLE001
-            self._history.emit(None, {}, f"读战绩出错：{exc.__class__.__name__}")
+            problem = f"读战绩出错：{exc.__class__.__name__}"
+        self._history.emit(found, problem, everything)
 
-    def _on_history(self, games: list[Game] | None, details: dict[str, Details], problem: str) -> None:
+    def _on_history(self, found: Found | None, problem: str, asked: bool) -> None:
         """以前记过的对局，只要客户端里还翻得到，伤害、羁绊这些也会补上。"""
         self._reading = False
         before, self.problem = self.problem, problem
-        new = bool(games) and self.journal.add_games(games)
-        more = bool(details) and self.details.put(details, {g.id for g in self.journal.games})
-        if new or more or before != problem:
+        new = more = False
+        if found is not None:
+            new = self.journal.add_games(found.games)
+            more = self.details.put(found.details, {g.id for g in self.journal.games})
+        if asked:
+            self.digging = False
+        if new or more or asked or before != problem:
             self.changed.emit()
 
     # ------------------------------------------------------------------ 玩家的操作
@@ -196,7 +214,7 @@ class TftRecorder(QObject):
         self.changed.emit()
 
     def clear(self) -> None:
-        self.journal.clear()
+        self.journal.clear(time.time())
         self.details.clear()
         self.rounds = RoundLog()
         self.changed.emit()

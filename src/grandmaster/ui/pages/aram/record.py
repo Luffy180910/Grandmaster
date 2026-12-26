@@ -70,7 +70,7 @@ class RecordPage(Page):
             return
         self.heroes.set_lines([RecordLine(t, ds.champion_name(t.id), champion_icon_url(t.id))
                                for t in by_champion(games, model)])
-        self.augments.set_lines([RecordLine(t, a.name, self.icons.augment_url(a.id), a.rarity)
+        self.augments.set_lines([RecordLine(t, a.name, self.icons.augment_url(a.id), a.rarity, a.text)
                                  for t in by_augment(games, model) if (a := ds.augments.get(t.id)) is not None])
 
     def show_client(self) -> None:

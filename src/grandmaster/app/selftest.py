@@ -33,7 +33,7 @@ def _run(checks: dict[str, object]) -> None:
     from PySide6.QtWidgets import QApplication
 
     from grandmaster.config import Settings
-    from grandmaster.data.bundled import bundled_icons_dir
+    from grandmaster.data.bundled import bundled_augment_texts, bundled_icons_dir
     from grandmaster.services.controller import Controller
     from grandmaster.ui.ingame.overlay import AugmentOverlay
     from grandmaster.ui.theme import Theme
@@ -54,6 +54,8 @@ def _run(checks: dict[str, object]) -> None:
     controller.start()
     ds = controller.dataset
     checks["dataset"] = ds is not None and len(ds.champions) > 100
+    if bundled_augment_texts():  # 新版本的说明拼不出来时，打包脚本不带这份
+        checks["augment_texts"] = ds is not None and any(a.text for a in ds.augments.values())
     # 分段对比在后台读取，等它一会儿
     deadline = time.time() + 10
     while controller.data.band_gaps is None and time.time() < deadline:

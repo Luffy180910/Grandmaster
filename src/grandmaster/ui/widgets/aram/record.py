@@ -15,6 +15,8 @@ from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.shapes import fill
 from grandmaster.ui.widgets.basic import link_button
 from grandmaster.ui.widgets.icons import IconWidget, paint_augment, paint_icon
+from grandmaster.ui.widgets.prose import fold
+from grandmaster.ui.wording import augment_tip
 
 TOP = 12  # 默认只列打得最多的几个，其余点「显示全部」
 
@@ -25,14 +27,15 @@ class RecordLine:
     name: str
     icon: str
     rarity: str = ""  # 海克斯的稀有度；英雄没有
+    effect: str = ""  # 海克斯的说明
 
     @property
     def tip(self) -> str:
         t = self.tally
-        lines = [self.name, f"{t.wins} 胜 {t.games - t.wins} 负，{t.games} 局光靠运气就能上下差 {t.swing:.0%}"]
+        lines = [f"{t.wins} 胜 {t.games - t.wins} 负，{t.games} 局光靠运气就能上下差 {t.swing:.0%}"]
         if t.usual is not None:
             lines.append(("用同样的英雄拿它" if self.rarity else "用这个英雄") + f"，大家的胜率是 {t.usual:.1%}")
-        return "\n".join(lines)
+        return augment_tip(self.name, self.effect, *lines)
 
 
 class RecordList(IconWidget):
@@ -68,7 +71,7 @@ class RecordList(IconWidget):
         i = int((event.position().y() - self.HEAD_H) // self.ROW_H)
         if 0 <= i < len(self.lines):
             self._point(i)
-            QToolTip.showText(event.globalPosition().toPoint(), self.lines[i].tip, self)
+            QToolTip.showText(event.globalPosition().toPoint(), fold(self.lines[i].tip, self.theme.font("note")), self)
         else:
             self._point(-1)
             QToolTip.hideText()
