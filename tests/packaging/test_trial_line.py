@@ -25,7 +25,7 @@ def pack(folder, version, has_delta=True):
     package(folder / full(version), version)
     if has_delta:
         (folder / delta(version)).write_bytes(f"delta to {version}".encode() * 20)
-    found = [(p.name.removeprefix("App-").rsplit("-", 1)[0], p) for p in folder.glob("*.nupkg")]
+    found = [(p.name.removeprefix("App-").partition("-windows-")[0], p) for p in folder.glob("*.nupkg")]
     entries = [feed_entry(v, p.name, p.read_bytes()) for v, p in found]
     (folder / FEED).write_text(json.dumps({"Assets": entries}), encoding="utf-8")
 

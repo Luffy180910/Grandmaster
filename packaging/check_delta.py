@@ -18,14 +18,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from grandmaster.system.update_sources import package_version  # noqa: E402
 from grandmaster.version import version_key  # noqa: E402
 
 UPDATER = "lib/app/Squirrel.exe"  # 装好以后叫 Update.exe
 
 
 def version(package: Path) -> str:
-    """Grandmaster-0.22.30-trial.131-full.nupkg → 0.22.30-trial.131"""
-    return package.stem.partition("-")[2].rpartition("-")[0]
+    return package_version(package.name)
 
 
 def contents(package: Path) -> dict[str, str]:

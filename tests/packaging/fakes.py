@@ -15,11 +15,12 @@ TRIAL_TAG = "trial-build"
 
 
 def full(v):
-    return f"App-{v}-full.nupkg"
+    """vpk 真打出来的名字：频道不是默认的 win 时，会写在版本号后面。"""
+    return f"App-{v}-windows-full.nupkg"
 
 
 def delta(v):
-    return f"App-{v}-delta.nupkg"
+    return f"App-{v}-windows-delta.nupkg"
 
 
 def feed_entry(v, name, content):
@@ -32,7 +33,7 @@ def github_release(v, has_delta=True, **more):
     names = [full(v), *([delta(v)] if has_delta else [])]
     files = {n: (n * 50).encode() for n in names}
     files[FEED] = b"\xef\xbb\xbf" + json.dumps({"Assets": [feed_entry(v, n, files[n]) for n in names]}).encode()
-    files.update({"App-windows-Setup.exe": f"setup {v}".encode() * 9, "App-windows-Portable.zip": f"zip {v}".encode() * 9, "RELEASES": b"old"})
+    files.update({"App-windows-Setup.exe": f"setup {v}".encode() * 9, "App-windows-Portable.zip": f"zip {v}".encode() * 9, "RELEASES-windows": b"old"})
     return {"tag_name": f"v{v}", "name": f"Grandmaster v{v}", "body": "更新说明", "draft": False, "prerelease": False, "files": files, **more}
 
 

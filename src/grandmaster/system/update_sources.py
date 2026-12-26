@@ -1,14 +1,17 @@
 """更新从哪里下：先查国内的 CNB（腾讯的代码托管），不行再查 GitHub。
 
-两边的文件一模一样：新版本先发到 GitHub，再由 ``packaging/mirror_cnb.py`` 同步到 CNB。这里只有地址，打包的脚本也从这里读。
+两边的文件一模一样：新版本先发到 GitHub，再由 ``packaging/mirror_cnb.py`` 同步到 CNB。这里只有地址和文件名，打包的脚本也从这里读。
 
 试用版另外放在一个标成「预发布」的 Release 里（``packaging/trial_line.py``），只有打开了开关的人才会去那里查。
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Callable
+
+from grandmaster.version import TRIAL_MARK
 
 GITHUB_REPO = "Luffy180910/Grandmaster"
 CNB_REPO = "Luffy180910/Grandmaster"  # CNB 上的「组织/仓库」，名字取得和 GitHub 一样
@@ -17,10 +20,20 @@ CNB_REPO = "Luffy180910/Grandmaster"  # CNB 上的「组织/仓库」，名字�
 CNB_OLD_REPOS: tuple[str, ...] = ()
 GITHUB_RELEASES = f"https://github.com/{GITHUB_REPO}/releases"
 CNB_RELEASES = f"https://cnb.cool/{CNB_REPO}/-/releases"
-# 安装包的「频道」，安装包、清单的文件名里都带着它（Grandmaster-windows-Setup.exe、releases.windows.json）。
+# 安装包的「频道」，发布的每个文件名里都带着它（Grandmaster-windows-Setup.exe、releases.windows.json）。
 # 改名前用的是默认的 win：旧版软件（程序 ID HaidouAssistant）只认 releases.win.json，换一个就不会把新程序 ID 的包错装到旧版上
 CHANNEL = "windows"
 TRIAL_TAG = "trial-build"  # 试用版的 Release 用的标签，每次都放在同一个里面
+# 更新包的文件名：版本号后面是频道。改名以前的没有这一段，因为默认的 win 不写进更新包的名字
+PACKAGE_NAME = re.compile(rf"-(\d+(?:\.\d+)+(?:{re.escape(TRIAL_MARK)}\d+)?)(?:-[a-z]+)?-(?:full|delta)\.nupkg$")
+
+
+def package_version(name: str) -> str:
+    """更新包是哪个版本的：Grandmaster-0.30.30-trial.131-windows-full.nupkg → 0.30.30-trial.131。看不出来时抛 ``ValueError``。"""
+    found = PACKAGE_NAME.search(name)
+    if not found:
+        raise ValueError(f"看不出是哪个版本的更新包：{name}")
+    return found[1]
 
 
 @dataclass(frozen=True)
