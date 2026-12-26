@@ -77,12 +77,13 @@ jobs:
           echo "DATA_PATCH=${PATCH}" >> "$GITHUB_ENV"
           printf 'BUILD_VERSION = "%s"\nDATA_SEQ = %s\nBUILT_AT = %s\n' "${VERSION}" "${SEQ}" "$(date +%s)" > src/grandmaster/_build.py
           echo "版本号 ${VERSION}"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v4 # 打包用的工具和依赖，版本没变就不用重新下
         with:
           path: |
             ~/.dotnet/tools/vpk.exe
             ~/.dotnet/tools/.store/vpk
-          key: vpk-small-${{ env.VPK_VERSION }}
+            build/deps-*
+          key: pack-tools-${{ env.VPK_VERSION }}-${{ hashFiles('packaging/constraints.txt') }}
       - name: 下载上一个版本
         shell: pwsh
         env:

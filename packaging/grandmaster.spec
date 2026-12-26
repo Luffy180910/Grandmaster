@@ -3,6 +3,7 @@
 import sys
 from pathlib import Path
 
+import PyInstaller
 from PyInstaller.depend import bindepend
 from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
@@ -26,20 +27,17 @@ UNUSED = ("opengl32sw.dll", "Qt6OpenGL.dll", "Qt6Quick", "Qt6Qml", "Qt6Pdf", "Qt
           "plugins/imageformats/qicns.dll", "plugins/imageformats/qtga.dll", "plugins/imageformats/qwbmp.dll",
           "plugins/tls/qopensslbackend.dll")
 
-# DLL 只收 Python 和固定了版本的依赖里的。打包的机器上碰巧装着的不要（GitHub 的机器会多带进来 OpenSSL 和系统自己就有的
-# ucrtbase.dll）：没人用得到，那台机器一更新，增量包还会跟着变大
-HOMES = [Path(folder).resolve() for folder in {sys.prefix, sys.base_prefix}]
+# DLL 只收 Python 和固定了版本的依赖里的，打包的机器上碰巧装着的不要。GitHub 的机器会多带进来 MySQL 的 OpenSSL、Java 的
+# ucrtbase.dll，共 10 MB：没人用得到，那台机器一更新，增量包还会跟着变大
+HOMES = [Path(folder).resolve() for folder in (sys.prefix, sys.base_prefix, Path(PyInstaller.__file__).parents[1])]
 
 
 def unused(name):
     return name.replace("\\", "/").removeprefix("PySide6/").startswith(UNUSED)
 
 
-def stray(name, source):
-    if any(Path(source).resolve().is_relative_to(home) for home in HOMES):
-        return False
-    print("left out, not from Python or a pinned package:", name, source)
-    return True
+def ours(source):
+    return any(Path(source).resolve().is_relative_to(home) for home in HOMES)
 
 
 a = Analysis(
@@ -50,7 +48,8 @@ a = Analysis(
     hiddenimports=[f"winrt.windows.{name}" for name in WINRT] + collect_submodules("winrt"),
     excludes=EXCLUDES,
 )
-a.binaries = [entry for entry in a.binaries if not unused(entry[0]) and not stray(*entry[:2])]
+print("left out, not from Python or a pinned package:", sorted(source for _, source, _ in a.binaries if not ours(source)))
+a.binaries = [entry for entry in a.binaries if not unused(entry[0]) and ours(entry[1])]
 a.datas = [entry for entry in a.datas if not unused(entry[0])]
 exe = EXE(PYZ(a.pure), a.scripts, [], exclude_binaries=True, name="Grandmaster", console=False,
           icon=str(ROOT / "packaging" / "app.ico"))

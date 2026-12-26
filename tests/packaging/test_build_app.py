@@ -19,9 +19,9 @@ def build(tmp_path, monkeypatch, capsys):
     (tmp_path / "README.md").write_text("说明", encoding="utf-8")
 
     def run(*args, quiet=False):
-        name = Path(str(args[0 if args[0] == "pyinstaller" else 1])).name
+        name = next(Path(a).name for a in map(str, args[1:]) if a.endswith((".py", ".spec")))
         ran.append(name)
-        if name == "pyinstaller":
+        if name == "grandmaster.spec":
             b.APP.mkdir(parents=True, exist_ok=True)
             (b.APP / "Grandmaster.exe").write_text("exe")
         elif name == "bundle_data.py":
@@ -47,7 +47,7 @@ def build(tmp_path, monkeypatch, capsys):
 
 def test_new_data_goes_into_the_app(build):
     code, out, ran = build(DATA_REPO="仓库")
-    assert (code, ran) == (0, ["bundle_data.py", "bundle_tft.py", "pyinstaller"])
+    assert (code, ran) == (0, ["bundle_data.py", "bundle_tft.py", "grandmaster.spec"])
     assert "bundle_tft.py 说的话" in out  # 警告要打印出来，GitHub 才看得到
     assert {p.name for p in build.app.iterdir()} == {"Grandmaster.exe", "README.md", "data"}
     assert (build.app / "data" / "latest.json").read_text(encoding="utf-8") == "新数据"
@@ -57,7 +57,7 @@ def test_only_previous_data_is_copied_as_it_is(build, tmp_path):
     previous = tmp_path / "previous"
     previous.mkdir()
     (previous / "latest.json").write_text("旧数据", encoding="utf-8")
-    assert build(PREVIOUS_DATA=previous)[::2] == (0, ["pyinstaller"])
+    assert build(PREVIOUS_DATA=previous)[::2] == (0, ["grandmaster.spec"])
     assert (build.app / "data" / "latest.json").read_text(encoding="utf-8") == "旧数据" and previous.exists()
 
 

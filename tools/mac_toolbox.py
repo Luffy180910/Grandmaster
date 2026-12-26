@@ -293,4 +293,5 @@ class Toolbox:
 
     def env(self) -> dict[str, str]:
         """运行打包脚本用的环境变量。"""
-        return {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "GRANDMASTER_WINE": str(self.bin / "wine")}
+        return {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+                "GRANDMASTER_WINE": str(self.bin / "wine"), "GRANDMASTER_PYINSTALLER": str(self.bin / "pyinstaller")}
