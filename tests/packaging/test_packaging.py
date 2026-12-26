@@ -24,11 +24,11 @@ def check(tmp_path, monkeypatch, capsys):
             for path, text in files.items():
                 z.writestr(path, text)
 
-    def run(names, rebuilt=NEW):
+    def run(names, rebuilt=NEW, before=NEW):
         for old in tmp_path.glob("*.nupkg"):
             old.unlink()
         for name in names:
-            write(name, NEW)
+            write(name, before if name == OLD_FULL else NEW)
         monkeypatch.setattr(check_delta, "rebuild", lambda old, delta, out: write(out, rebuilt))
         return check_delta.main([str(tmp_path)]), capsys.readouterr().out
 
@@ -57,6 +57,17 @@ def test_missing_delta(check):
     assert check([OLD_FULL, NEW_FULL])[0] == 1  # 有上一版却没有增量包
     assert check([OLD_FULL, "App-0.9.30-windows-delta.nupkg", NEW_FULL])[0] == 1  # 是别的版本的
     assert check([NEW_FULL])[0] == 0  # 第一次发布，本来就没有
+
+
+def test_big_delta_says_which_files(check, monkeypatch):
+    """依赖换了个装法，Qt 的 DLL 全挪了地方：增量包照样拼得起来，却从 0.6 MB 变成 13.9 MB，只有看数字才发现。"""
+    import check_delta
+
+    packages, before = [OLD_FULL, NEW_FULL, DELTA], {k: v for k, v in NEW.items() if "data" not in k}
+    assert "::warning::" not in check(packages, before=before)[1]
+    monkeypatch.setattr(check_delta, "USUAL", 0)
+    code, out = check(packages, before=before)
+    assert code == 0 and "::warning::" in out and "data/a.json" in out and "Grandmaster.exe" not in out
 
 
 def test_download_links_match_the_software():

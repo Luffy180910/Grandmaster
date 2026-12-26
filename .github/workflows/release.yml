@@ -59,6 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        id: python
         with:
           python-version: "3.12"
       - name: 获取最新对局数据，确定版本号
@@ -82,8 +83,8 @@ jobs:
           path: |
             ~/.dotnet/tools/vpk.exe
             ~/.dotnet/tools/.store/vpk
-            build/deps-*
-          key: pack-tools-${{ env.VPK_VERSION }}-${{ hashFiles('packaging/constraints.txt') }}
+            build/venv-*
+          key: pack-tools-${{ env.VPK_VERSION }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('packaging/constraints.txt', 'packaging/build_windows.ps1') }}
       - name: 下载上一个版本
         shell: pwsh
         env:

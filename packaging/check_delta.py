@@ -23,6 +23,7 @@ from grandmaster.system.update_sources import package_version  # noqa: E402
 from grandmaster.version import version_key  # noqa: E402
 
 UPDATER = "lib/app/Squirrel.exe"  # 装好以后叫 Update.exe
+USUAL = 5.0  # MB。平时只改代码几百 KB，带新数据一两 MB；超过这么多就说出来是哪些文件，免得白白让人多下
 
 
 def version(package: Path) -> str:
@@ -49,6 +50,14 @@ def rebuild(old: Path, delta: Path, out: Path) -> None:
         raise RuntimeError(f"更新程序返回 {done.returncode}\n{tail}")
 
 
+def biggest_changes(old: Path, new: Path, count: int = 8) -> str:
+    """新版本里和上一版不一样的文件，压缩以后大的在前。"""
+    before, after = contents(old), contents(new)
+    with zipfile.ZipFile(new) as z:
+        changed = sorted((i.compress_size / 1e6, i.filename) for i in z.infolist() if after.get(i.filename) != before.get(i.filename))
+    return "、".join(f"{name.removeprefix('lib/app/')}（{size:.1f} MB）" for size, name in changed[:-count - 1:-1])
+
+
 def compare(old: Path, delta: Path, new: Path) -> str:
     """把增量包装到 old 上，和 new 比。返回一句说明，有问题时抛 ``RuntimeError``。"""
     with tempfile.TemporaryDirectory() as tmp:
@@ -59,7 +68,10 @@ def compare(old: Path, delta: Path, new: Path) -> str:
     if wrong:
         raise RuntimeError(f"拼出来有 {len(wrong)} 个文件不对：" + "、".join(wrong[:10]))
     size = [p.stat().st_size / 1e6 for p in (delta, new)]
-    return f"增量包可以用：{size[0]:.1f} MB（完整包 {size[1]:.1f} MB），从 {old.name} 拼回去的 {len(want)} 个文件全部一致"
+    said = f"增量包可以用：{size[0]:.1f} MB（完整包 {size[1]:.1f} MB），从 {old.name} 拼回去的 {len(want)} 个文件全部一致"
+    if size[0] > USUAL:
+        said += f"\n::warning::增量包有 {size[0]:.1f} MB，比平时大。变了的文件里最大的：{biggest_changes(old, new)}"
+    return said
 
 
 def check(releases: Path) -> str:
