@@ -1,39 +1,123 @@
-"""像素图形：吉祥物墨点、三星标记、对勾，和背景的点阵。画在格子里，只按整数倍放大。"""
+"""像素图形：像素路飞吉祥物与表情、小道具、三星标记、对勾，和背景的点阵。画在格子里，只按整数倍放大。"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter
+from functools import lru_cache
 
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QImage, QPainter
+
+from grandmaster.ui.theme.assets import ASSETS
 from grandmaster.ui.theme.shapes import block
 from grandmaster.ui.theme.theme import Theme
 
-# 墨点，一只专吃 bug 的小貘。20×15 格，颜色固定，不翻转、不描边，一屏只出现一次
-MODIAN = (
-    ".....sb....sb.......",
-    ".....bb....bb.......",
-    "....llllllllbb......",
-    "...lbbbbbbbbbbb.....",
-    "..bbbbbbbbbbbbbccc..",
-    "..bbbbbbbbbbbbbcccc.",
-    "..bbwebbbbbbbbbccccc",
-    "..bbeebbbbbbbbbccccc",
-    ".bbbbbbbppbbbbbccccb",
-    "bbbbbbbbbbbbbbcccccb",
-    "bbbbbbbbbbbbbbccccbb",
-    "bb..bbbbbbbbbbssssbb",
-    "dd...bbbbbbbbbbbbbbb",
-    ".....bbb.dd..bbb.dd.",
-    ".....bbb.dd..bbb.dd.",
-)
-SHUT = (6, "..bbbbbbbbbbbbbccccc")  # 眨眼时换掉这一行
-MODIAN_COLORS = {"b": "#4d74a8", "l": "#7198ca", "d": "#35527c", "c": "#f3e8d3", "s": "#d9c8a8", "p": "#e59a86",
-                 "e": "#141413", "w": "#fbf7ee"}
-MODIAN_W, MODIAN_H = len(MODIAN[0]), len(MODIAN)
+# 像素路飞：直接从 assets/luffy.png（32×46，透明底）派生各表情帧，保持与程序图标同一张原图
+LUFFY_W, LUFFY_H = 32, 46
+LUFFY_FACES = ("normal", "blink", "happy", "wink", "look_left", "look_right", "starry")
+
+_SKIN = QColor("#fac89c")
+_INK = QColor("#0a0a0a")
+_WHITE = QColor("#ffffff")
+_BLUSH = QColor("#f09086")
+_STAR_GOLD = QColor("#ffe066")
+
+# 待机小动作附带的像素小道具（1 格 = 1 像素，按整数倍放大）
+PROPS: dict[str, tuple[str, ...]] = {
+    "sparkle": (
+        "..#..",
+        "..#..",
+        "#####",
+        "..#..",
+        "..#..",
+    ),
+    "note": (
+        "..###",
+        "..#.#",
+        "..#..",
+        "###..",
+        "###..",
+        ".#...",
+    ),
+    "heart": (
+        ".#.#.",
+        "#####",
+        ".###.",
+        "..#..",
+    ),
+}
 
 STAR = ("..#..", "#####", ".###.", ".#.#.")
 CHECK = (".....#", "....##", "#..##.", "####..", ".##...")
 DOT_PITCH = 9  # 点阵的点落在多大的格子上
+
+
+def _clear_eye(img: QImage, x0: int) -> None:
+    """用肤色抹掉单只眼眶（x0 为左眼 8 或右眼 19），方便重画闭眼或笑眼。"""
+    for x in range(x0 + 1, x0 + 4):
+        img.setPixelColor(x, 17, _SKIN)
+    for y in range(18, 22):
+        for x in range(x0, x0 + 5):
+            if y == 21 and x in (x0, x0 + 4):
+                continue
+            img.setPixelColor(x, y, _SKIN)
+
+
+def _add_blush(img: QImage) -> None:
+    for x in (8, 9, 22, 23):
+        img.setPixelColor(x, 22, _BLUSH)
+
+
+@lru_cache(maxsize=len(LUFFY_FACES))
+def luffy_sprite(face: str = "normal") -> QImage:
+    """返回 32×46 的像素路飞透明底原图，按 face 派生对应表情。"""
+    art = QImage(str(ASSETS / "luffy.png")).convertToFormat(QImage.Format_ARGB32_Premultiplied)
+    if face == "normal":
+        return art
+    if face == "blink":
+        for x0 in (8, 19):
+            _clear_eye(art, x0)
+        for x in (9, 10, 11, 12, 19, 20, 21, 22):
+            art.setPixelColor(x, 20, _INK)
+    elif face == "happy":
+        for x0 in (8, 19):
+            _clear_eye(art, x0)
+        for x in (10, 11, 20, 21):
+            art.setPixelColor(x, 19, _INK)
+        for x in (9, 12, 19, 22):
+            art.setPixelColor(x, 20, _INK)
+        _add_blush(art)
+    elif face == "wink":
+        _clear_eye(art, 19)
+        for x in (20, 21):
+            art.setPixelColor(x, 19, _INK)
+        for x in (19, 22):
+            art.setPixelColor(x, 20, _INK)
+        _add_blush(art)
+    elif face == "look_left":
+        for y in (19, 20):
+            for x in range(9, 13):
+                art.setPixelColor(x, y, _INK if x in (9, 10) else _WHITE)
+            for x in range(19, 23):
+                art.setPixelColor(x, y, _INK if x in (19, 20) else _WHITE)
+    elif face == "look_right":
+        for y in (19, 20):
+            for x in range(9, 13):
+                art.setPixelColor(x, y, _INK if x in (11, 12) else _WHITE)
+            for x in range(19, 23):
+                art.setPixelColor(x, y, _INK if x in (21, 22) else _WHITE)
+    elif face == "starry":
+        art.setPixelColor(10, 19, _STAR_GOLD)
+        art.setPixelColor(20, 19, _STAR_GOLD)
+        _add_blush(art)
+    return art
+
+
+def paint_luffy(p: QPainter, x: float, y: float, size: int, face: str = "normal") -> None:
+    """按整数像素倍放大绘制路飞，关闭平滑插值让每一格都利落。"""
+    p.save()
+    p.setRenderHint(QPainter.SmoothPixmapTransform, False)
+    p.drawImage(QRect(round(x), round(y), LUFFY_W * size, LUFFY_H * size), luffy_sprite(face))
+    p.restore()
 
 
 def paint_pixels(p: QPainter, x: float, y: float, size: int, rows: tuple[str, ...], colors: dict[str, QColor]) -> None:
@@ -47,9 +131,11 @@ def paint_pixels(p: QPainter, x: float, y: float, size: int, rows: tuple[str, ..
             i += n
 
 
-def paint_modian(p: QPainter, x: float, y: float, size: int, shut: bool = False) -> None:
-    rows = tuple(SHUT[1] if shut and j == SHUT[0] else row for j, row in enumerate(MODIAN))
-    paint_pixels(p, x, y, size, rows, {k: QColor(v) for k, v in MODIAN_COLORS.items()})
+def paint_prop(p: QPainter, x: float, y: float, size: int, kind: str, color: QColor) -> None:
+    """绘制路飞身边的像素小道具（星花、音符、爱心）。"""
+    rows = PROPS.get(kind)
+    if rows:
+        paint_pixels(p, x, y, size, rows, {"#": color})
 
 
 def paint_stars(p: QPainter, theme: Theme, center: QPointF, n: int = 3) -> None:

@@ -298,3 +298,43 @@ def test_app_icon_is_sharp(qapp):
     original = colors(QImage(str(ASSETS / "luffy.png")))
     for size in (32, 48, 256):
         assert colors(app_icon().pixmap(size, size).toImage()) <= original, size
+
+
+def test_luffy_sprites_have_distinct_expressions(qapp):
+    """空白页路飞的每种表情都从原图 32×46 派生，背景保持透明，且彼此有像素差异。"""
+    from grandmaster.ui.theme.pixels import LUFFY_FACES, LUFFY_H, LUFFY_W, luffy_sprite
+
+    normal = luffy_sprite("normal")
+    assert (normal.width(), normal.height()) == (LUFFY_W, LUFFY_H)
+    assert normal.pixelColor(0, 0).alpha() == 0
+    for face in LUFFY_FACES:
+        img = luffy_sprite(face)
+        assert (img.width(), img.height()) == (LUFFY_W, LUFFY_H)
+        assert img.pixelColor(0, 0).alpha() == 0
+        if face != "normal":
+            assert img != normal, face
+
+
+def test_blank_luffy_idle_actions_and_reset(qapp, monkeypatch):
+    """空白页路飞在允许动效时会播放随机待机动作，隐藏后停止并回到静止姿态；禁止动效时不动。"""
+    from grandmaster.ui.theme import Theme, motion
+    from grandmaster.ui.widgets.blank import ACTIONS, REST, Blank
+
+    blank = Blank(Theme.create(), "暂时还没有内容")
+    blank.resize(520, 168)
+    blank.show()
+    assert not blank._idle.isActive() and blank.frame == REST  # offscreen 默认不动
+
+    monkeypatch.setattr(motion, "allowed", lambda: True)
+    blank.hide()
+    blank.show()
+    assert blank._idle.isActive()
+
+    blank._pick_action()
+    assert blank._action_name in ACTIONS
+    assert blank.frame != REST
+
+    blank.hide()
+    assert not blank._idle.isActive() and not blank._step.isActive()
+    assert blank.frame == REST
+
