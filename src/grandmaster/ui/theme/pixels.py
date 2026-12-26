@@ -112,11 +112,26 @@ def luffy_sprite(face: str = "normal") -> QImage:
     return art
 
 
-def paint_luffy(p: QPainter, x: float, y: float, size: int, face: str = "normal") -> None:
-    """按整数像素倍放大绘制路飞，关闭平滑插值让每一格都利落。"""
+@lru_cache(maxsize=4)
+def _silhouette(rgb: int) -> QImage:
+    """整个人涂成一种颜色的剪影，垫在下面当描边。各种表情的外形都一样，只要一张。"""
+    art = luffy_sprite().copy()
+    p = QPainter(art)
+    p.setCompositionMode(QPainter.CompositionMode_SourceIn)
+    p.fillRect(art.rect(), QColor(rgb))
+    p.end()
+    return art
+
+
+def paint_luffy(p: QPainter, x: float, y: float, size: int, face: str = "normal", outline: QColor | None = None) -> None:
+    """按整数像素倍放大绘制路飞，关闭平滑插值让每一格都利落。outline：在外面描一格宽的边，深色底上黑头发才看得清。"""
+    box = QRect(round(x), round(y), LUFFY_W * size, LUFFY_H * size)
     p.save()
     p.setRenderHint(QPainter.SmoothPixmapTransform, False)
-    p.drawImage(QRect(round(x), round(y), LUFFY_W * size, LUFFY_H * size), luffy_sprite(face))
+    if outline is not None:
+        for dx, dy in ((-size, 0), (size, 0), (0, -size), (0, size)):
+            p.drawImage(box.translated(dx, dy), _silhouette(outline.rgb()))
+    p.drawImage(box, luffy_sprite(face))
     p.restore()
 
 

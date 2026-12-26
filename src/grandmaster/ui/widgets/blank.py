@@ -210,7 +210,8 @@ class Blank(QWidget):
         shadow_x = base_x + (sprite_w - shadow_w) // 2
         block(p, shadow_x, base_y + sprite_h - 1, shadow_w, 2, t.color("line-soft"))
 
-        paint_luffy(p, base_x, base_y + self.frame.dy, PIXEL, self.frame.face)
+        outline = t.color("ink-3") if t.mode == "dark" else None  # 头发是黑的，深色外观下不描边就和底色混在一起
+        paint_luffy(p, base_x, base_y + self.frame.dy, PIXEL, self.frame.face, outline)
 
         if self.frame.prop:
             color = QColor(PROP_COLORS.get(self.frame.prop, t.color("accent").name()))
