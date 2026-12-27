@@ -2,12 +2,20 @@
 
 import sys
 
+
+def before_uninstall(_version: str) -> None:
+    """卸载时 Velopack 会先运行一次程序，玩家选了连设置和记录一起删，就在这时删。"""
+    from grandmaster.system.uninstall import clean_up
+
+    clean_up()
+
+
 if __name__ == "__main__":
     # Velopack 的安装 / 更新钩子必须最先运行（它可能会直接退出或重启进程）
     try:
         import velopack
 
-        velopack.App().run()
+        velopack.App().on_before_uninstall_fast_callback(before_uninstall).run()
     except Exception:
         pass
 
