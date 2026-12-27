@@ -5,7 +5,7 @@
 - 版本号 `主.次.数据期数`，例如 `0.21.30`；tag 为 `v0.21.30`。**不用手动改**：发布时由 `packaging/release_plan.py` 算，`changes/` 里有已经发布的版本没有的说明文件，就把「次」加 1，没有就只换期数。要跳大版本（例如 1.0）时才改 `pyproject.toml`。
 - **使用者看得出来的改动，在 `changes/` 里加一个说明文件**，写法见 `changes/README.md`。没有说明的不会拦住新一期数据自动发布，会跟着它一起发出去，所以只有整理代码、改测试才能不写。
 - 发布页的说明是 `packaging/RELEASE_NOTES.md` 加上这些说明文件，自动填。加了或者去掉了功能，顺手改那里的「功能」和「使用前」。
-- **合并到 `main` 不发布，先攒着**（作者 2026-12-24 定的，以前是合并就发）。看攒了哪些：`git fetch --tags && python packaging/release_plan.py --show`。作者说发布时运行 `gh workflow run release.yml --ref main`，攒着的一起发成一个版本。
+- **合并到 `main` 不发布，先攒着**（作者 2026-12-24 定的，以前是合并就发）。看攒了哪些：`git fetch --tags && python packaging/release_plan.py --show`。作者说发布时运行 `gh workflow run release.yml --ref main`，或者作者在自己的 Mac 上运行 `python tools/release_mac.py`（见「在 Mac 上发正式版」），攒着的一起发成一个版本。
 - 每天北京时间 10:23 左右检查新数据，有新一期就自动发 `v主.次.新期数`；有攒着的改动时不发，因为打包用的是 `main` 现在的代码，会把它们带出去。这时软件一周没等到新版本会自己联网更新数据。同一个分支一次只跑一个，不会算出同一个号。
 - 发布用 Velopack：CI 先下载上一个版本，生成增量包，用上一版的更新程序试装一遍（`packaging/check_delta.py`），再上传安装版 `Setup.exe`、免安装版 `Portable.zip`、完整包和增量包。增量包只改代码时几百 KB，带新数据一两 MB，换了大批图标时几 MB。
 - 发布以后，`release.yml` 的 `china` 任务把最新版本同步到 CNB。它每次都跑，上次没同步成的第二天会自动补上；没同步成会报错，GitHub 会给作者发邮件。
@@ -33,7 +33,7 @@
 python tools/pack_mac.py        # 45 秒左右。打好的在 dist/releases，全部输出在 dist/pack.log
 ```
 
-步骤和云端一样：打包、自检、做安装包和增量包、试装增量包。把 `Grandmaster-windows-Setup.exe` 拷到 Windows 上就能装。只给自己试，正式版还是云端发；改了打包或更新，先在这里打通了再推去演练。
+步骤和云端一样：打包、自检、做安装包和增量包、试装增量包。把 `Grandmaster-windows-Setup.exe` 拷到 Windows 上就能装。只给自己试；发正式版用下一节的 `release_mac.py`。改了打包或更新，先在这里打通了再推去演练。
 
 - **怎么做到的**：PyInstaller 只能打它所在系统的包，所以下载一份 Windows 版的 Python，用 Wine 运行；做安装包的 vpk 有 Mac 能用的。不用装虚拟机，也不往系统里装东西，见 `tools/mac_toolbox.py`。
 - **工具放在哪**：`~/Library/Caches/grandmaster-pack`，约 1.6 GB，几个工作目录共用，不要了整个删掉就行。第一次要下载约 480 MB，断了再运行一次会接着下；`constraints.txt` 变了只重新下依赖。Wine 原来会把里面的桌面、文稿、下载连到 Mac 上真正的文件夹，已经断开，里面的程序碰不到自己的文件。
@@ -42,6 +42,21 @@ python tools/pack_mac.py        # 45 秒左右。打好的在 dist/releases，�
 - **测不了的**：屏幕识别（Wine 里没有 Windows 的文字识别，自检里 `winocr` 开头的几项在 Mac 上不算），窗口真正显示出来的样子。这两样要到 Windows 上看，识别也可以跑云端的 `ocr-check.yml`。Mac 上打的安装包，作者 2026-12-26 在自己的 Windows 上装过，能用。
 - **能用到什么时候**：Wine 靠苹果的 Rosetta 运行，苹果说 [macOS 27 是最后一个支持的版本](https://developer.apple.com/news/?id=w5ngl9k2)，以后只留给老游戏。升到 macOS 28 以前先看看 Wine 跟上没有，没有就只能在云端打。macOS 26.4 以后系统可能弹一条提醒，不用管。
 - 换 Python 或 vpk 的版本，`mac_toolbox.py` 开头的地址和校验值要一起换；只换了一边测试会报。
+
+### 在 Mac 上发正式版
+
+```bash
+python tools/release_mac.py --dry-run   # 先试一次：下最新数据、算版本号、打包、试装增量包，什么都不传
+python tools/release_mac.py             # 正式发布，上传前会再问一次
+```
+
+打包那几步和 `pack_mac.py` 是同一套（`build`），版本号和更新说明照云端算（`release_plan.py`，等于手动运行 `release.yml`），数据一定下最新的。打好以后和云端一样：`vpk upload github` 传到 GitHub Releases、改发布页的说明、给源码打 `v版本号` 标签、有试用版就接上（`trial_line.py follow`）、同步到 CNB（`mirror_cnb.py`）。
+
+- **会停下**：不在 `main` 上（`--any-branch` 放过）、有没提交的改动、本机和 GitHub 上的不一致、这个版本已经发过、发布仓库看不到或是私有的（使用者的软件不登录下不到更新）。
+- **增量包不能用时停下**，不像云端那样退回只发完整包：先查清原因（`AGENTS.md` 第 6 节第 1 条）。真要发加 `--allow-no-delta`。
+- **令牌**：GitHub 的读 `GH_TOKEN`，没有就用 `gh auth token`，再没有当场输入；CNB 的读 `CNB_TOKEN`，没有就当场输入，回车这次不同步国内。都不写进文件。CNB 没同步成，补一次：`python tools/release_mac.py --mirror-only`，上次没传完的接着传。
+- **传到别的仓库**：`--github 组织/仓库`、`--cnb 组织/仓库`，默认是 `update_sources.py` 里软件更新用的。只换这里，装好的软件收不到，要先改 `update_sources.py` 发一版（动到更新代码，照第 6 节演练）。单独的发行版仓库里要先有一个提交，GitHub 才能在上面建 Release；标签还是推回源码仓库，下次的版本号看它算。发到别的仓库时不接试用版：`trial_line.py` 只认软件里写的仓库。CNB 首页的下载说明写着「源码见 GitHub」，闭源以后要改 `mirror_cnb.README`。
+- 上传这几步在 Linux 上只拿假的 GitHub 测过判断（`tests/packaging/test_release_mac.py`）；`vpk [win] upload github` 认得这些参数，但还没真的从 Mac 传过。第一次发先跑 `--dry-run`。
 
 ### 哪些不要改回去
 
