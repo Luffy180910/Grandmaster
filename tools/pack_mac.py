@@ -7,7 +7,7 @@
 - Grandmaster-windows-Setup.exe     安装版，拷到 Windows 上装
 - Grandmaster-windows-Portable.zip  免安装版
 
-只给自己试，正式版还是云端发。版本号是下一个「次」、最后一位写 0（0.31.29 之后是 0.32.0）：以后发了带新功能的
+只给自己试；要发正式版用 release_mac.py，打包这几步是同一套。版本号是下一个「次」、最后一位写 0（0.31.29 之后是 0.32.0）：以后发了带新功能的
 正式版，照样会自动更新过去；只换数据的（0.31.30）不会把它换掉。
 
 数据默认用上一个正式版里的，不用下；``--fresh-data`` 重新下载两个模式的最新数据和图标，网顺的时候一共不到 3 分钟。
@@ -138,27 +138,44 @@ def selftest(env: dict[str, str]) -> None:
         raise PackError("自检没通过：\n" + "\n".join(f"{k}：{v}" for k, v in bad.items()))
 
 
-def pack(box: Toolbox, fresh_data: bool) -> str:
-    """返回打好的版本号。"""
+def build(env: dict[str, str], package: Path, version: str, seq: int, built_at: int, notes: str = "") -> None:
+    """打包、自检、做安装包、试装增量包，云端也是这几步。notes 是发布说明的开头，正式发布（release_mac.py）才有。"""
+    with stamped(version, seq, built_at):
+        run("打包程序", sys.executable, "packaging/build_app.py", env=env)
+    shutil.rmtree(RELEASES, ignore_errors=True)
+    RELEASES.mkdir()
+    shutil.copy2(package, RELEASES)  # vpk 会和目录里的上一个版本比着做增量包
+    extra: tuple[str, ...] = ()
+    if notes:  # 和云端一样：这一版的变化，后面接上数据的说明
+        data_notes = DIST / "data_notes.md"
+        tail = data_notes.read_text(encoding="utf-8") if data_notes.exists() else ""
+        (DIST / "release_notes.md").write_text(notes.rstrip("\n") + "\n" + tail, encoding="utf-8")
+        extra = ("--releaseNotes", "dist/release_notes.md")
+    with ThreadPoolExecutor(2) as pool:  # 两样都只读打好的程序，同时做
+        jobs = [pool.submit(selftest, env),
+                pool.submit(run, "做安装包", "vpk", *PACK, "-v", version, *extra, "-o", "dist/releases", env=env)]
+        for job in jobs:
+            job.result()
+    print(run("试装增量包", sys.executable, "packaging/check_delta.py", RELEASES, env=env).strip())
+
+
+def inputs(box: Toolbox, fresh_data: bool) -> tuple[Path, dict[str, str], Path]:
+    """（上一个正式版的完整包，打包用的环境变量，这次用的数据目录）。"""
     package = last_release(box.home / "releases")
     data = data_of(package)
     env = {**box.env(), "GRANDMASTER_PREVIOUS_DATA": str(data)}
     if fresh_data:
         env.update(download_data(box.home / "data", env))
-    seq = json.loads(((Path(env["GRANDMASTER_DATA_REPO"]) if fresh_data else data) / "latest.json").read_text(encoding="utf-8-sig"))["seq"]
-    version = next_version(package_version(package.name))
+    return package, env, Path(env["GRANDMASTER_DATA_REPO"]) if fresh_data else data
 
+
+def pack(box: Toolbox, fresh_data: bool) -> str:
+    """返回打好的版本号。"""
+    package, env, data = inputs(box, fresh_data)
+    seq = json.loads((data / "latest.json").read_text(encoding="utf-8-sig"))["seq"]
+    version = next_version(package_version(package.name))
     # 数据是照搬的就把打包时间写成 0：不知道是哪天下的，软件会自己去查有没有新的
-    with stamped(version, seq, int(time.time()) if fresh_data else 0):
-        run("打包程序", sys.executable, "packaging/build_app.py", env=env)
-    shutil.rmtree(RELEASES, ignore_errors=True)
-    RELEASES.mkdir()
-    shutil.copy2(package, RELEASES)  # vpk 会和目录里的上一个版本比着做增量包
-    with ThreadPoolExecutor(2) as pool:  # 两样都只读打好的程序，同时做
-        jobs = [pool.submit(selftest, env), pool.submit(run, "做安装包", "vpk", *PACK, "-v", version, "-o", "dist/releases", env=env)]
-        for job in jobs:
-            job.result()
-    print(run("试装增量包", sys.executable, "packaging/check_delta.py", RELEASES, env=env).strip())
+    build(env, package, version, seq, int(time.time()) if fresh_data else 0)
     return version
 
 
