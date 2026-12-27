@@ -163,6 +163,19 @@ def made_up_swaps(bench, ds) -> None:
         bt.Try(a, "20:04:40", 0.0, now, 1, now, SwapReply(False, message="ConnectionError"), bt.OFFLINE)]
 
 
+def made_up_reports(folder: Path) -> None:
+    """编几个记下的问题：写了说明的、没写的、传过的。"""
+    from grandmaster.data.feedback.reports import Report, Reports
+
+    store = Reports(folder)
+    for i, (where, note, sent) in enumerate((
+            ("大乱斗游戏中", "第二张卡认成了别的，画面上是尖端发明家", 0.0), ("大乱斗选人中", "", 0.0),
+            ("开着云顶", "桌宠走到商店上面以后不动了", 1.0))):
+        name = f"20261226-19{30 - i * 7}00"
+        store.path(name).mkdir(parents=True)
+        store.put(Report(name, time.mktime(time.strptime(name, "%Y%m%d-%H%M%S")), where, note, sent))
+
+
 def made_up_games(ds, n: int = 96) -> list:
     """编一份自己的战绩：常玩十几个英雄，每局四个海克斯，胜负随便给。"""
     import random
@@ -330,12 +343,14 @@ def main() -> int:
     from grandmaster.game.lcu import ChampSelectState
     from grandmaster.game.live import LiveState
     from grandmaster.geometry import Box, Rect
+    from grandmaster.services import feedback
     from grandmaster.services.controller import Controller
     from grandmaster.services.models import ClientSnapshot
     from grandmaster.services.quick_chat import NOT_ADMIN
     from grandmaster.system.windows import WindowInfo
     from grandmaster.ui import window as mw
     from grandmaster.ui.icons import IconCache
+    from grandmaster.ui.ingame.feedback import FeedbackHud
     from grandmaster.ui.ingame.hud import HudManager
     from grandmaster.ui.ingame.overlay import AugmentOverlay
     from grandmaster.ui.theme import Theme
@@ -345,7 +360,8 @@ def main() -> int:
     IconCache._request = lambda self, url: None  # 不联网
     app = QApplication([])
     tmp = Path(tempfile.mkdtemp())
-    mw.app_data_dir = lambda: tmp
+    mw.app_data_dir = feedback.app_data_dir = feedback.app_config_dir = lambda: tmp
+    made_up_reports(tmp / "feedback")
     mw.bundled_icons_dir = lambda: args.icons
     if args.tft:
         shutil.copytree(args.tft, tmp / "d" / "tft")
@@ -510,6 +526,8 @@ def main() -> int:
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
             pet_shot(theme, args.out / "hud-pet.png")
+            note = FeedbackHud(c.feedback, theme)
+            note.said.setText("记下来了")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
             hud.chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
             hud.chat.phrases.mark(2)
@@ -518,7 +536,7 @@ def main() -> int:
                                 ("hud-build", hud.build), ("hud-build-start", hud.build),
                                 ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
                                 ("hud-loading-narrow", hud.loading[1]), ("hud-post-game", hud.post_game),
-                                ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
+                                ("hud-chat", hud.chat), ("hud-chat-note", hud.chat), ("hud-feedback", note)):
                 if name.startswith("hud-champ"):  # 没打开「查战绩」和打开了的
                     hud.champ.set_mates(mates if name.endswith("mates") else [])
                 if name == "hud-chat-note":

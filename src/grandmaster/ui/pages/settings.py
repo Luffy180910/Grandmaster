@@ -1,4 +1,4 @@
-"""设置页，分成通用、大乱斗、云顶三组。改动立即保存；影响其他部分的改动通过信号告诉主窗口。"""
+"""设置页，分成通用、大乱斗、云顶、反馈四组。改动立即保存；影响其他部分的改动通过信号告诉主窗口。"""
 
 from __future__ import annotations
 
@@ -26,13 +26,14 @@ from grandmaster.ui.context import UiContext
 from grandmaster.ui.modes import ARAM, MODE_NAMES, TFT
 from grandmaster.ui.pages.base import Page
 from grandmaster.ui.pages.settings_chat import ChatSettings
+from grandmaster.ui.pages.settings_feedback import FeedbackSettings
 from grandmaster.ui.pages.settings_uninstall import UninstallSettings
 from grandmaster.ui.theme import ACCENTS, MODES
 from grandmaster.ui.widgets.basic import TEXT_WIDTH, Segmented, SwatchButton, Toggle, button, combo_box, label, rule
 from grandmaster.version import app_version, is_trial, version_text
 
-COMMON = "common"
-GROUPS = [(COMMON, "通用"), (ARAM, MODE_NAMES[ARAM]), (TFT, MODE_NAMES[TFT])]
+COMMON, FEEDBACK = "common", "feedback"
+GROUPS = [(COMMON, "通用"), (ARAM, MODE_NAMES[ARAM]), (TFT, MODE_NAMES[TFT]), (FEEDBACK, "反馈")]
 OCR_BACKENDS = {"auto": "自动选择", "windows": "Windows OCR", "rapidocr": "RapidOCR", "none": "关闭"}
 HUD_SIDES = {"right": "客户端右侧", "left": "客户端左侧"}
 HUD_BUILD_MODES = {"dead": "开局和阵亡时显示", "always": "一直显示", "off": "关闭"}
@@ -86,7 +87,8 @@ class SettingsPage(Page):
         builders = {COMMON: (self._build_look, self._build_profile, self._build_mode, self._build_accept,
                              self._build_chat, self._build_update, self._build_uninstall),
                     ARAM: (self._build_data, self._build_recognition, self._build_ingame),
-                    TFT: (self._build_tft,)}
+                    TFT: (self._build_tft,),
+                    FEEDBACK: (self._build_feedback,)}
         for key, _name in GROUPS:
             box = QWidget()
             self._target = QVBoxLayout(box)  # 下面几个 _build 往这里加
@@ -409,6 +411,9 @@ class SettingsPage(Page):
 
     def _build_uninstall(self) -> None:
         self.uninstall = UninstallSettings(self)
+
+    def _build_feedback(self) -> None:
+        self.feedback = FeedbackSettings(self)
 
 
 def _open_folder(path) -> None:

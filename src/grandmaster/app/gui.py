@@ -27,15 +27,20 @@ def main(argv: list[str] | None = None) -> int:
 
     from grandmaster.config import Settings
     from grandmaster.services.controller import Controller
-    from grandmaster.system import uninstall
+    from grandmaster.services.feedback import log_dir
+    from grandmaster.services.feedback_state import follow
+    from grandmaster.system import log, uninstall
     from grandmaster.system.elevation import is_admin
     from grandmaster.system.hotkey import GameHotkeys
     from grandmaster.system.single_instance import SingleInstance
+    from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, TFT_WINDOW_CLASS
+    from grandmaster.ui.ingame.feedback import FeedbackHud
     from grandmaster.ui.ingame.hud import HudManager
     from grandmaster.ui.ingame.overlay import AugmentOverlay
     from grandmaster.ui.ingame.tft.pet import PetHud
     from grandmaster.ui.theme import Theme
     from grandmaster.ui.window import MainWindow
+    from grandmaster.version import version_text
 
     app = QApplication(sys.argv if argv is None else argv)
     app.setApplicationName("Grandmaster")
@@ -48,9 +53,12 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.load()
     if settings.run_as_admin and sys.platform == "win32" and not is_admin() and reopen_as_admin(single):
         return 0
+    log.start(log_dir())  # 确定只有这一个在跑以后才开始写，免得两个写同一个文件
+    log.log.info("打开了 %s", version_text())
     theme = Theme.create(settings.accent, settings.appearance)
     theme.apply(app)
     controller = Controller(settings)
+    follow(controller)
     overlay = AugmentOverlay(settings.overlay_offset_y, theme)
     window = MainWindow(controller, overlay, theme)
     hud = HudManager(controller, theme, window.icons)
@@ -59,10 +67,15 @@ def main(argv: list[str] | None = None) -> int:
     window.settings_page.petChanged.connect(pet.apply)
     window.settings_page.petTried.connect(pet.demo)
 
-    hotkeys = GameHotkeys()
-    for spec, action in ((settings.hotkey, controller.hotkeyPressed.emit), (settings.hud_build_hotkey, hud.toggleRequested.emit)):
+    note = FeedbackHud(controller.feedback, theme)
+
+    hotkeys, in_game = GameHotkeys(), (GAME_WINDOW_CLASS,)
+    for spec, action, windows in (
+            (settings.hotkey, controller.hotkeyPressed.emit, in_game),
+            (settings.hud_build_hotkey, hud.toggleRequested.emit, in_game),
+            (settings.feedback_hotkey, controller.feedback.hotkeyPressed.emit, (GAME_WINDOW_CLASS, CLIENT_WINDOW_CLASS, TFT_WINDOW_CLASS))):
         try:
-            hotkeys.add(spec, action)
+            hotkeys.add(spec, action, windows)
         except ValueError as exc:
             QMessageBox.warning(window, "热键设置有误", str(exc))
     hotkeys.start()
@@ -100,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
     hotkeys.stop()
     hud.close()
     pet.close()
+    note.close()
+    log.log.info("关掉了")
     controller.shutdown(install)  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
     if removing is not None and not uninstall.start(removing):
         QMessageBox.warning(None, "没有卸载成", "卸载程序打不开。可以在 Windows 设置的「应用」里找到 Grandmaster 再卸载")
