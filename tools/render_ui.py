@@ -45,23 +45,20 @@ def main() -> int:
     show_latest_version()  # 要在引入界面之前
 
     from PySide6.QtWidgets import QApplication
-    from ui_shots import aram, ingame, tft
+    from ui_shots import aram, ingame, settings, tft
     from ui_shots.compare import compare
     from ui_shots.stage import Stage, prepare
 
+    from grandmaster.config import app_data_dir
+
     app, home = QApplication([]), Path(tempfile.mkdtemp())
     prepare(home, args.icons, args.tft)
+    settings.made_up_reports(app_data_dir() / "feedback")
     problems: list[str] = []
     for look in ("dark", "light"):
         stage = Stage(app, home, args, look)
         aram.shoot(stage)
-        settings = stage.window.settings_page
-        settings.chat.enabled.setChecked(True)
-        stage.shot("6-settings-chat", settings)
-        settings.chat.enabled.setChecked(False)
-        for key in settings.groups:
-            settings.show_group(key)
-            stage.shot(f"6-settings-{key}", settings)
+        settings.shoot(stage)
         if args.tft:
             tft.shoot(stage)
         if look == "light":

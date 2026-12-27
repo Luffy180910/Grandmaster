@@ -34,7 +34,7 @@ def data_dir_of(path: Path) -> Path:
 
 def prepare(home: Path, icons: Path | None, tft: Path | None) -> None:
     """程序的数据都指到 home 里。要在开第一个窗口之前叫。"""
-    for name in ("LOCALAPPDATA", "XDG_DATA_HOME"):  # Windows 和别的系统各看一个
+    for name in ("LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):  # Windows 和别的系统各看各的
         os.environ[name] = str(home)
     IconCache._request = lambda self, url: None  # 没有的图标不去下载
     mw.bundled_icons_dir = lambda: icons

@@ -3,6 +3,7 @@
 - ``game``     读客户端和游戏（:class:`~grandmaster.services.game_watcher.GameWatcher`）
 - ``updates``  程序更新（:class:`~grandmaster.services.update_service.UpdateService`）
 - ``chat``     快捷发话（:class:`~grandmaster.services.quick_chat.QuickChat`），打开了才占用按键
+- ``feedback``  自己碰到的问题（:class:`~grandmaster.services.feedback.Feedback`），按了热键或点了才记
 
 大乱斗（``services/aram/``）：
 
@@ -29,6 +30,8 @@ from PySide6.QtCore import QObject, Signal
 from grandmaster.config import Settings
 from grandmaster.data.aram import Dataset
 from grandmaster.data.freshness import CheckLog
+from grandmaster.services import feedback_state
+from grandmaster.services.aram import feedback_state as aram_state
 from grandmaster.services.aram.bench import Bench
 from grandmaster.services.aram.coach import Coach
 from grandmaster.services.aram.data_service import DataService
@@ -36,9 +39,11 @@ from grandmaster.services.aram.my_record import MyRecord
 from grandmaster.services.aram.players import PlayerLookup
 from grandmaster.services.aram.post_game import PostGame
 from grandmaster.services.aram.scan_service import ScanService
+from grandmaster.services.feedback import Feedback
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.quick_chat import QuickChat
+from grandmaster.services.tft import feedback_state as tft_state
 from grandmaster.services.tft.recorder import TftRecorder
 from grandmaster.services.tft.service import TftService
 from grandmaster.services.update_service import UpdateService
@@ -71,6 +76,8 @@ class Controller(QObject):
 
         self.tft = TftService(settings, self.workers, self.checks, self)
         self.journal = TftRecorder(settings, self.workers, self.game, self.scan.backend, self.tft, self)
+
+        self.feedback = Feedback(settings, self.workers, self.game, self._describe, self.scan.debug_dir, self)
 
         self.data.status.connect(lambda message: self.statusChanged.emit("data", message))
         self.data.changed.connect(self._on_dataset)
@@ -113,6 +120,15 @@ class Controller(QObject):
         if not self.updates.busy:
             self.data.refresh()
             self.tft.refresh()
+
+    # ================================================================== 记问题时要的状态，和运行日志
+    def _describe(self) -> dict:
+        return feedback_state.read({**feedback_state.parts(self), **aram_state.parts(self), **tft_state.parts(self)})
+
+    def keep_log(self) -> None:
+        """从现在起，把各项服务的变化写进运行日志。"""
+        feedback_state.follow(self)
+        aram_state.follow(self)
 
     # ================================================================== 界面先换好，再重算建议
     def _on_dataset(self, ds: Dataset) -> None:

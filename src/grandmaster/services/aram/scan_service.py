@@ -34,6 +34,7 @@ class ScanService(QObject):
         self.scanner: CardScanner | None = None
         self.tracker = CardTracker()
         self.ocr_error = ""
+        self.latest: ScanResult | None = None  # 上一次看到的，记问题时用
         self._names: dict[int, str] = {}
 
         self._busy = False
@@ -159,7 +160,7 @@ class ScanService(QObject):
             if manual:
                 self.status.emit("scan", "没有找到游戏窗口")
             return
-        self._last_ms = result.elapsed_ms
+        self.latest, self._last_ms = result, result.elapsed_ms
         event = self.tracker.update(result.slots, time.time())
         if isinstance(event, Show):
             missing = f"，还有 {event.missing} 张没认出来" if event.missing else ""

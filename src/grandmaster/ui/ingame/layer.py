@@ -1,4 +1,4 @@
-"""叠在客户端和游戏上的全部东西：大乱斗的几块面板、快捷发话、云顶的桌宠。不用切到助手窗口也能看到。"""
+"""叠在客户端和游戏上的全部东西：大乱斗的几块面板、快捷发话、记下问题时说的那一声、云顶的桌宠。不用切到助手窗口也能看到。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from grandmaster.system.windows import window_info
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.ingame.aram.hud import AramHud
 from grandmaster.ui.ingame.chat import ChatHud
+from grandmaster.ui.ingame.feedback import FeedbackHud
 from grandmaster.ui.ingame.tft.pet import PetHud
 from grandmaster.ui.theme import Theme
 
@@ -18,8 +19,9 @@ class InGameLayer:
         self.theme = theme.hud()  # 始终是深色，不跟着浅色外观变
         self.aram = AramHud(controller, self.theme, icons, window_finder)
         self.chat = ChatHud(controller, self.theme, window_finder, self._build_panel)
+        self.feedback = FeedbackHud(controller.feedback, self.theme)
         self.pet = PetHud(controller, self.theme)
-        self.parts = (self.aram, self.chat, self.pet)
+        self.parts = (self.aram, self.chat, self.feedback, self.pet)
         self.aram.refreshed.connect(self.chat.refresh)
 
     def _build_panel(self) -> QRect | None:

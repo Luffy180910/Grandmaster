@@ -1,4 +1,4 @@
-"""设置页：上面选通用、大乱斗、云顶，下面是那一边的设置。"""
+"""设置页：上面选通用、大乱斗、云顶、反馈，下面是那一边的设置。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from grandmaster.config import MODE_NAMES
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.base import Page
 from grandmaster.ui.pages.settings.chat import ChatSettings
+from grandmaster.ui.pages.settings.feedback import FeedbackSettings
 from grandmaster.ui.pages.settings.group import SettingsGroup, in_row
 from grandmaster.ui.pages.settings.look import LookSettings
 from grandmaster.ui.pages.settings.matches import MatchSettings
@@ -16,7 +17,7 @@ from grandmaster.ui.pages.settings.uninstall import UninstallSettings
 from grandmaster.ui.pages.settings.updates import UpdateSettings
 from grandmaster.ui.widgets.basic import Segmented
 
-COMMON = "common"
+COMMON, FEEDBACK = "common", "feedback"
 
 
 class SettingsPage(Page):
@@ -26,10 +27,11 @@ class SettingsPage(Page):
         self.look, self.profile = LookSettings(ctx), ProfileSettings(ctx)
         self.chat, self.updates, self.uninstall = ChatSettings(ctx), UpdateSettings(ctx), UninstallSettings(ctx)
         common = (self.look, self.profile, MatchSettings(ctx), self.chat, self.updates, self.uninstall)
-        self.groups: dict[str, QWidget] = {COMMON: _stacked(common), **modes}
+        self.feedback = FeedbackSettings(ctx)
+        self.groups: dict[str, QWidget] = {COMMON: _stacked(common), **modes, FEEDBACK: self.feedback}
 
         self.body.setSpacing(0)
-        self.tabs = Segmented([(COMMON, "通用"), *((mode, MODE_NAMES[mode]) for mode in modes)], COMMON)
+        self.tabs = Segmented([(COMMON, "通用"), *((mode, MODE_NAMES[mode]) for mode in modes), (FEEDBACK, "反馈")], COMMON)
         self.tabs.changed.connect(self.show_group)
         self.body.addLayout(in_row(self.tabs))
         self.body.addSpacing(12)

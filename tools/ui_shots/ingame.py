@@ -1,4 +1,4 @@
-"""叠在客户端和游戏上的：三张卡的提示、几块面板、快捷发话、桌宠。
+"""叠在客户端和游戏上的：三张卡的提示、几块面板、快捷发话、记下了问题、桌宠。
 
 始终是深色的，所以只出一份；在浅色外观下出，字的颜色跟错了看得出来。
 """
@@ -23,6 +23,8 @@ def shoot(stage: Stage) -> None:
     _client_side(stage, hud)
     _in_game(stage, hud)
     _chat(stage)
+    stage.ingame.feedback.said.setText("记下来了")
+    stage.shot_panel("hud-feedback", stage.ingame.feedback)
     pet_shot(stage)
 
 

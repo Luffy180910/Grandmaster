@@ -16,6 +16,7 @@ from grandmaster.services.controller import Controller
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.ingame.layer import InGameLayer
+from grandmaster.ui.own_windows import own_windows
 from grandmaster.ui.pages.aram.augments import AugmentsPage
 from grandmaster.ui.pages.aram.bench import BenchPage
 from grandmaster.ui.pages.aram.builds import BuildsPage
@@ -123,6 +124,7 @@ class MainWindow(QMainWindow):
             QShortcut(QKeySequence(key), self).activated.connect(lambda k=key: self._open_by_key(k))
         self.settings_page.look.changed.connect(self.apply_look)
         self.settings_page.profile.changed.connect(self.apply_profile)
+        self.c.feedback.own_windows = own_windows  # 记问题时，自己开着的窗口由界面来画
         # 几页之间的跳转
         self.heroes.picked.connect(self._open_champion)
         self.tft_comps.unitPicked.connect(lambda unit: self._open_unit(unit, self.tft_comps))

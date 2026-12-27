@@ -198,14 +198,14 @@ def qapp():
 # ---------------------------------------------------------------------- 整个程序：设置、控制器、主窗口
 @pytest.fixture()
 def settings(tmp_path: Path, monkeypatch):
-    """不联网、不识别屏幕；数据、战绩、对局记录和图标都放在临时文件夹，不碰本机真的那一份。
+    """不联网、不识别屏幕；数据、战绩、对局记录、图标和令牌都放在临时文件夹，不碰本机真的那一份。
 
     不写设置文件，每存一次在 ``settings.saved`` 里记一份。要改别的项，就在测试文件里再写一个同名的夹具。
     """
     from grandmaster.config import Settings
 
-    for name in ("LOCALAPPDATA", "XDG_DATA_HOME"):  # Windows 和别的系统各看一个
-        monkeypatch.setenv(name, str(tmp_path / "home"))
+    for name, folder in (("LOCALAPPDATA", "home"), ("XDG_DATA_HOME", "home"), ("APPDATA", "config"), ("XDG_CONFIG_HOME", "config")):
+        monkeypatch.setenv(name, str(tmp_path / folder))  # Windows 和别的系统各看各的
     s = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
     s.saved = []
     s.save = lambda *a, **k: s.saved.append(asdict(s))
@@ -262,7 +262,7 @@ def _wait_for_the_background(monkeypatch):
 
     def stop_and_wait(self: Workers) -> None:
         stop(self)
-        for pool in (self.net, self.poll, self.ocr, self.chat):
+        for pool in self.pools:
             pool.shutdown(wait=True)
 
     monkeypatch.setattr(Workers, "shutdown", stop_and_wait)

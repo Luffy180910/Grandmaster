@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import sys
 import threading
-from typing import Callable
+from typing import Callable, Collection
 
 from grandmaster.system.windows import GAME_WINDOW_CLASS
 
@@ -97,28 +97,30 @@ class KeyWatch:
 
 
 class GameHotkeys(KeyWatch):
-    """对局里的组合键，按一次叫一次。回调在这个线程里调用。"""
+    """对局里的组合键，按一次叫一次。回调在这个线程里调用。有的在客户端里也算数，加的时候写明是哪些窗口。"""
 
     def __init__(self, make_keys: Callable[[], Keys] = Keys) -> None:
         super().__init__(make_keys)
-        self._combos: list[tuple[frozenset[str], int, Callable[[], None]]] = []
+        self._combos: list[tuple[frozenset[str], int, Callable[[], None], Collection[str]]] = []
         self._held: set[int] = set()  # 按着还没松开的是第几组
 
-    def add(self, spec: str, action: Callable[[], None]) -> None:
-        """写法不对时报 ValueError。要在 start 之前加。"""
-        self._combos.append((*parse_hotkey(spec), action))
+    def add(self, spec: str, action: Callable[[], None], windows: Collection[str] = (GAME_WINDOW_CLASS,)) -> None:
+        """windows：这些窗口在最前面时才算数，写窗口的类名。写法不对时报 ValueError。要在 start 之前加。"""
+        self._combos.append((*parse_hotkey(spec), action, windows))
 
     def look(self) -> float:
-        if self.keys.front_class() != GAME_WINDOW_CLASS:
-            self._held = set(range(len(self._combos)))  # 按着切进游戏的不算，要在游戏里重新按
-            return IDLE_S
-        for k, (mods, vk, action) in enumerate(self._combos):
+        front, wait = self.keys.front_class(), IDLE_S
+        for k, (mods, vk, action, windows) in enumerate(self._combos):
+            if front not in windows:
+                self._held.add(k)  # 按着切进游戏的不算，要在游戏里重新按
+                continue
+            wait = WATCH_S
             if not self._pressed(mods, vk):
                 self._held.discard(k)
             elif k not in self._held:
                 self._held.add(k)
                 action()
-        return WATCH_S
+        return wait
 
     def _pressed(self, mods: frozenset[str], vk: int) -> bool:
         """正好是这几个键：多按了 Shift 之类的不算，那可能是别的组合键。"""
