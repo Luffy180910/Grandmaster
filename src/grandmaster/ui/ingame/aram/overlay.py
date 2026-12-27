@@ -16,7 +16,7 @@ from grandmaster.geometry import Box, Rect
 from grandmaster.ui.ingame.passthrough import PassthroughWindow
 from grandmaster.ui.theme import Theme, paint_avatar
 from grandmaster.ui.theme.shapes import fill, frame, paint_tier
-from grandmaster.ui.wording import edge_text
+from grandmaster.ui.widgets.aram.wording import edge_text
 
 
 @dataclass(frozen=True)
@@ -57,10 +57,11 @@ def _fmt_games(n: int) -> str:
 
 
 class AugmentOverlay(PassthroughWindow):
-    def __init__(self, offset_y: int = 36, theme: Theme | None = None) -> None:
+    def __init__(self, offset_y: int, theme: Theme) -> None:
+        """theme：叠在画面上用的那份，始终是深色。"""
         super().__init__()
         self.offset_y = offset_y
-        self.theme = (theme or Theme.create()).hud()  # 叠在游戏画面上，始终用深色
+        self.theme = theme
         self._badges: list[Badge] = []
         self._summary = ""
         self._window: Rect | None = None
@@ -95,10 +96,6 @@ class AugmentOverlay(PassthroughWindow):
 
     def set_profile(self, nickname: str, avatar_path: str) -> None:
         self._nickname, self._avatar = nickname, avatar_path
-        self.update()
-
-    def set_accent(self, accent: str) -> None:
-        self.theme.set_look(accent, "dark")
         self.update()
 
     def clear(self) -> None:

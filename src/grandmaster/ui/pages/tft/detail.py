@@ -10,8 +10,8 @@ from grandmaster.data.tft.stats import CompUnit
 from grandmaster.engine.tft.comps import CompRating
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.widgets.basic import COLUMN_GAP, label, rule
-from grandmaster.ui.widgets.fade import Fader
 from grandmaster.ui.widgets.tft.comps import FlexRow, HolderRow, MemberStrip, UnitRow
+from grandmaster.ui.widgets.tft.fade import Fader
 from grandmaster.ui.widgets.tft.units import UnitCell
 from grandmaster.ui.wording import games_text
 

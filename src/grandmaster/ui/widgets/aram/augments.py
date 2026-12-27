@@ -10,12 +10,13 @@ from grandmaster.engine.aram import CardAdvice
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.shapes import fill, paint_tier
+from grandmaster.ui.widgets.aram.tags import Tag, TierMark
+from grandmaster.ui.widgets.aram.wording import augment_tip, band_text, edge_text
 from grandmaster.ui.widgets.bars import delta_axis, paint_delta_bar
 from grandmaster.ui.widgets.basic import label, link_button
 from grandmaster.ui.widgets.icons import IconWidget, Portrait, paint_augment
 from grandmaster.ui.widgets.prose import fold
-from grandmaster.ui.widgets.tags import Tag, TierMark
-from grandmaster.ui.wording import augment_tip, band_text, edge_text, games_text
+from grandmaster.ui.wording import games_text
 
 
 class AugmentCardView(QWidget):

@@ -25,7 +25,8 @@ def test_selftest_passes_offscreen(qapp, tmp_path, monkeypatch):
     checks = json.loads(log.read_text(encoding="utf-8"))
     assert "error" not in checks, checks.get("error")
     assert checks["fonts"] and checks["jpeg_plugin"] and checks["svg"] and checks["luffy"] and checks["pet"]
-    assert all(checks[f"page{i}"] for i in range(6))
+    pages = [ok for name, ok in checks.items() if name.startswith("page")]
+    assert len(pages) == 14 and all(pages)  # 每一页都打开画过
     assert checks["tft_catalog"] and checks["tft_stats"] and checks["tft_icons"] is False
     assert checks["augment_texts"]
     assert checks["dataset"] is False and code == 1  # 夹具英雄不足 100 个，按设计判为失败

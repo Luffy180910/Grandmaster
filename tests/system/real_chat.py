@@ -20,7 +20,7 @@ from grandmaster.config import Settings  # noqa: E402
 from grandmaster.services.controller import Controller  # noqa: E402
 from grandmaster.services.models import ClientSnapshot  # noqa: E402
 from grandmaster.system.windows import GAME_WINDOW_CLASS  # noqa: E402
-from grandmaster.ui.ingame.hud import HudManager  # noqa: E402
+from grandmaster.ui.ingame.layer import InGameLayer  # noqa: E402
 from grandmaster.ui.theme import Theme  # noqa: E402
 from tests.system.game_window import FakeGame, Hand  # noqa: E402
 
@@ -32,7 +32,7 @@ def main() -> int:
     settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, auto_update_app=False, ocr_backend="none", quick_chat=True)
     settings.save = lambda *a, **k: None
     controller = Controller(settings)
-    hud = HudManager(controller, Theme.create(), None)
+    ingame = InGameLayer(controller, Theme.create())
     hand, set_mouse, got = Hand(), ctypes.windll.user32.SetCursorPos, {}
     with FakeGame(GAME_WINDOW_CLASS) as game:
         def until(condition, seconds: float = 3.0) -> bool:
@@ -43,7 +43,7 @@ def main() -> int:
         set_mouse(500, 250)
         until(lambda: False, 0.5)
         hand.press(*F6)
-        panel = hud.chat
+        panel = ingame.chat.panel
         got["opened"] = until(panel.isVisible)
         until(lambda: False, 0.2)
         got["starts_on"] = controller.chat.pointed

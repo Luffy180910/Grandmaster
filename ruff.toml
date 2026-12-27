@@ -1,0 +1,7 @@
+# 写法检查。只开能查出真问题、或者能让 import 顺序一致的，不管排版
+line-length = 160
+target-version = "py311"
+src = ["src", "."]
+
+[lint]
+select = ["I"]

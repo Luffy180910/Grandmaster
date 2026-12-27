@@ -9,8 +9,6 @@ import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from grandmaster import MAYHEM_QUEUE_IDS, TFT_QUEUE_IDS
-
 # 存东西的文件夹。本地数据不能叫 Grandmaster：%LOCALAPPDATA%\Grandmaster 是安装目录，卸载时整个删掉
 CONFIG_DIR_NAME = "Grandmaster"  # %APPDATA% 下：设置
 DATA_DIR_NAME = "GrandmasterData"  # %LOCALAPPDATA% 下：数据、图标、战绩和对局记录
@@ -43,6 +41,15 @@ CHAT_LINES = (
     "打得好",
     "谢谢",
 )
+
+# 两个模式：程序里用的代号、显示的名字，和客户端里的编号
+ARAM, TFT = "aram", "tft"
+MODE_NAMES = {ARAM: "大乱斗", TFT: "云顶"}
+MAYHEM_QUEUE_IDS = (2400,)
+MAYHEM_GAME_MODE = "KIWI"
+# 云顶的匹配、排位、狂暴模式、双人作战。这是外服的编号，国服还没在真实客户端上核对过：
+# 用 `grandmaster lcu` 能看到当前队列编号和判断结果，不一样时改设置文件里的 tft_queue_ids
+TFT_QUEUE_IDS = (1090, 1100, 1130, 1160)
 
 BANDS = {
     "all": "全体",

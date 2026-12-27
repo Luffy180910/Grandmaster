@@ -66,6 +66,7 @@ class BuildsPage(Page):
         for w in (self.strip, self.routes_title, self.next_title, self.boots_title, self.destiny_title,
                   self.enemy_label, self.hints_label, self.note):
             w.hide()
+        self.c.coach.buildChanged.connect(self.show_advice)
 
     def show_advice(self, advice: BuildAdvice | None) -> None:
         for box in (self.routes_box, self.destiny_box, self.next_box, self.boots_box):

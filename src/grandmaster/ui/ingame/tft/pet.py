@@ -117,7 +117,7 @@ class Bubble(PassthroughWindow):
 
     def __init__(self, theme: Theme) -> None:
         super().__init__()
-        self.theme = theme  # 始终是深色的
+        self.theme = theme  # 叠在画面上用的那份，始终是深色
         self.lines: list[str] = []
         self.faint = False
         self._font = theme.font("note")
@@ -156,7 +156,7 @@ class PetHud(QObject):
         super().__init__()
         self.s, self.recorder = controller.settings, controller.journal
         self.clock, self.mouse = clock, mouse
-        self.pet, self.bubble = PetWindow(Art()), Bubble(theme.hud())
+        self.pet, self.bubble = PetWindow(Art()), Bubble(theme)
         self.walker, self.chatter = Walker(), Chatter(self.s.tft_pet_talk)
         self._window = QRect()  # 游戏窗口在哪，界面坐标
         self._scale = 1.0  # 1920×1080 里的 1 像素，在界面坐标里多长
@@ -345,8 +345,11 @@ class PetHud(QObject):
         self._began = 0.0  # 演示完再看到对局，重新出来
         self._demo.stop()
 
+    def windows(self) -> tuple[PassthroughWindow, ...]:
+        return (self.pet, self.bubble)
+
     def close(self) -> None:
         self._timer.stop()
         self._demo.stop()
-        self.pet.close()
-        self.bubble.close()
+        for w in self.windows():
+            w.close()

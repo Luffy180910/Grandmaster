@@ -17,11 +17,13 @@ PAGE_LEFT = 36
 class Page(QWidget):
     """每一页都是：最上面一句结论，右边放搜索之类的工具；中间是内容；数据口径和来源放最后。
 
-    左边导航已经写了是哪一页，所以页面里不再重复标题。
+    左边导航已经写了是哪一页，所以页面里不再重复标题。要显示的数据变了，由页面自己接上服务的信号，主窗口不管。
     """
 
     def __init__(self, ctx: UiContext, name: str, top: int = 30, max_width: int = PAGE_MAX_WIDTH) -> None:
+        """name：侧栏里写的名字。"""
         super().__init__()
+        self.name = name
         self.ctx, self.c, self.theme, self.icons = ctx, ctx.controller, ctx.theme, ctx.icons
         self.setObjectName("page")
         self.setAttribute(Qt.WA_StyledBackground, True)

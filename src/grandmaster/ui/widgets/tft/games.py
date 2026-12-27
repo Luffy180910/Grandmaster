@@ -22,7 +22,7 @@ from grandmaster.ui.widgets.prose import fold
 from grandmaster.ui.widgets.tft.rounds import RoundChart
 from grandmaster.ui.widgets.tft.table import CHEVRON
 from grandmaster.ui.widgets.tft.units import UnitCell, paint_unit, unit_tip
-from grandmaster.ui.wording import gain_text
+from grandmaster.ui.widgets.tft.wording import gain_text
 
 
 def unit_cells(review: Review, catalog: Catalog) -> list[UnitCell]:

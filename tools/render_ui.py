@@ -37,13 +37,13 @@ def cramped(root, theme, where: str) -> list[str]:
     from grandmaster.ui.widgets.aram.players import PlayerList, PlayerTable
     from grandmaster.ui.widgets.aram.post_game import GradeList, GradeTable
     from grandmaster.ui.widgets.aram.record import RecordList
+    from grandmaster.ui.widgets.aram.wording import champion_record_text, kda_text, reasons_text, record_text
     from grandmaster.ui.widgets.basic import ElidedLabel
     from grandmaster.ui.widgets.gear import GearRow
     from grandmaster.ui.widgets.tft.comps import CompRow
     from grandmaster.ui.widgets.tft.data import AUGMENTS, DataRow, cells
     from grandmaster.ui.widgets.tft.items import StrengthRow
     from grandmaster.ui.widgets.tft.table import GroupLabel
-    from grandmaster.ui.wording import champion_record_text, kda_text, reasons_text, record_text
 
     out = []
     for area in root.findChildren(QScrollArea):
@@ -336,8 +336,7 @@ def main() -> int:
     from grandmaster.system.windows import WindowInfo
     from grandmaster.ui import window as mw
     from grandmaster.ui.icons import IconCache
-    from grandmaster.ui.ingame.hud import HudManager
-    from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.ingame.layer import InGameLayer
     from grandmaster.ui.theme import Theme
     from grandmaster.vision.aram.cards import standard_layouts
     from grandmaster.vision.matcher import DetectedCard
@@ -365,8 +364,10 @@ def main() -> int:
         theme = Theme.create(s.accent, mode)
         theme.apply(app)
         c = Controller(s)
-        overlay = AugmentOverlay(theme=theme)
-        w = mw.MainWindow(c, overlay, theme)
+        w = mw.MainWindow(c, theme)
+        ingame = InGameLayer(c, theme, w.icons, window_finder=lambda _c: WindowInfo(Rect(0, 0, 1600, 900), True))
+        w.attach(ingame)
+        hud, overlay, chat = ingame.aram, ingame.aram.overlay, ingame.chat.panel
         c.data.load(data_dir_of(args.data))
         end = time.time() + 15
         while c.data.band_gaps is None and time.time() < end:
@@ -376,153 +377,152 @@ def main() -> int:
         def cid(name: str, ds=ds) -> int:
             return ds.champion_by_name(name).id
 
-        def shot(name: str, page: int, w=w, mode=mode) -> None:
+        def shot(name: str, page, w=w, mode=mode) -> None:
             w.show_page(page)
             settle()
             w.grab().save(str(args.out / f"{mode}-{name}.png"))
             if mode == "dark":
                 problems.extend(cramped(w, theme, name))
             if args.full:
-                w.stack.widget(page).widget().grab().save(str(args.out / f"{mode}-{name}-full.png"))
+                page.grab().save(str(args.out / f"{mode}-{name}-full.png"))
 
         w.resize(args.width, args.height)
         w.show()
-        shot("1-heroes", 0)
-        shot("2-augments-empty", 1)
+        shot("1-heroes", w.heroes)
+        shot("2-augments-empty", w.augments)
         # 选人
         cs = ChampSelectState(0, cid("盖伦"), (cid("金克丝"), cid("拉克丝"), cid("锤石")),
                               (cid("墨菲特"), cid("亚索")), True, 1)
         c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
-        shot("3-champ-select", 0)
-        hud = HudManager(c, theme, w.icons, window_finder=lambda _c: WindowInfo(Rect(0, 0, 1600, 900), True))
+        shot("3-champ-select", w.heroes)
         hud.champ.set_advice(c.data.advisor.advise(cs.my_champion_id, cs.bench_champion_ids, cs.teammate_champion_ids,
                                               rerolls_remaining=1))
         # 游戏中
         live = LiveState("KIWI", 600.0, "盖伦", "", 11, (), False, ("拉克丝", "安妮", "辛德拉", "金克丝", "墨菲特"))
         c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400, live=live))
-        c.set_champion(cid("盖伦"))
+        c.coach.set_champion(cid("盖伦"))
         ids = [ds.augment_by_name(n).id for n in ("装甲冲击", "高压锅", "尖端发明家")]
         window = Rect(0, 0, 1920, 1080)
         layouts = {lay.count: lay for lay in standard_layouts(window)}
 
         def offer(ids: list[int], missing: int = 0, c=c, layouts=layouts, window=window) -> None:
             lay = layouts[len(ids) + missing]
-            c.handle_cards([DetectedCard(a, "", 100, Box(lay.name(window, k).left, 429, 260, 32), "", lay.card(window, k))
+            c.coach.handle_cards([DetectedCard(a, "", 100, Box(lay.name(window, k).left, 429, 260, 32), "", lay.card(window, k))
                             for k, a in enumerate(ids)], window, missing)
 
         four = [*ids, ds.augment_by_name("水果化").id]  # 四选一，稀有度混着
         offer(four)
-        shot("4-augments-four", 1)
+        shot("4-augments-four", w.augments)
         if mode == "dark":
             overlay_shot(overlay, layouts[4], window, args.out / "hud-overlay-four.png")
         c.scan.cardsChanging.emit(tuple(four[:2] + four[3:]))
-        shot("4-augments-waiting", 1)
+        shot("4-augments-waiting", w.augments)
         if mode == "dark":
             overlay_shot(overlay, layouts[4], window, args.out / "hud-overlay-waiting.png")
         offer(ids[:2], 1)
-        shot("4-augments-missing", 1)
-        c.history.clear()
-        c._mixed_rarity = False
+        shot("4-augments-missing", w.augments)
+        c.coach.history.clear()
+        c.coach._mixed_rarity = False
         offer(ids)
-        c.mark_owned(ids[0])
+        c.coach.mark_owned(ids[0])
         w.augments.refresh_owned()
-        shot("4-augments", 1)
-        shot("5-build", 2)
+        shot("4-augments", w.augments)
+        shot("5-build", w.builds)
         w.players.toggle.setChecked(False)
-        shot("5-players-off", mw.PLAYERS)
+        shot("5-players-off", w.players)
         w.players.toggle.setChecked(True)
-        shot("5-players-waiting", mw.PLAYERS)
+        shot("5-players-waiting", w.players)
         seats, c.players._found = made_up_players(ds)
         c.players.seats = seats[:4]
         c.players.changed.emit()
-        shot("5-players-select", mw.PLAYERS)
+        shot("5-players-select", w.players)
         c.players.seats = seats
         c.players.changed.emit()
-        shot("5-players", mw.PLAYERS)
-        shot("5-post-game-empty", mw.POST_GAME)
+        shot("5-players", w.players)
+        shot("5-post-game-empty", w.post_game)
         c.post_game.state, c.post_game.review = "done", review(made_up_battle(ds), ds.items)
         c.post_game.changed.emit()
-        shot("5-post-game", mw.POST_GAME)
-        shot("5-record-empty", mw.RECORD)
+        shot("5-post-game", w.post_game)
+        shot("5-record-empty", w.record)
         c.record.store.games = made_up_games(ds)
         c.record.changed.emit()
-        shot("5-record", mw.RECORD)
-        shot("5-bench-waiting", mw.BENCH)
+        shot("5-record", w.record)
+        shot("5-bench-waiting", w.bench)
         made_up_swaps(c.bench, ds)
         c.bench.changed.emit()
-        shot("5-bench", mw.BENCH)
+        shot("5-bench", w.bench)
         w.settings_page.quick_chat.toggle.setChecked(True)
         w.settings_page.show_group("common")
-        shot("6-settings-chat", mw.SETTINGS)
+        shot("6-settings-chat", w.settings_page)
         w.settings_page.quick_chat.toggle.setChecked(False)
         for key in w.settings_page.groups:
             w.settings_page.show_group(key)
-            shot(f"6-settings-{key}", mw.SETTINGS)
+            shot(f"6-settings-{key}", w.settings_page)
         if args.tft:
             w.set_game_mode("tft")
             end = time.time() + 15
             while c.tft.stats is None and time.time() < end:
                 settle(0.02)
-            shot("7-tft-comps", mw.TFT_COMPS)
+            shot("7-tft-comps", w.tft_comps)
             w.tft_comps.entries[0].toggle()
-            shot("7-tft-comps-open", mw.TFT_COMPS)
+            shot("7-tft-comps-open", w.tft_comps)
             w.tft_comps.entries[0].toggle()
             next(e for e in w.tft_comps.entries if len(e.rating.comp.flex) > 2).toggle()
-            shot("7-tft-comps-flex", mw.TFT_COMPS)
+            shot("7-tft-comps-flex", w.tft_comps)
             w.tft_comps.search.setText("阿狸")
-            shot("7-tft-comps-search", mw.TFT_COMPS)
+            shot("7-tft-comps-search", w.tft_comps)
             w.tft_comps.search.setText("")
             c.tft.set_rank("chal")
-            shot("7-tft-comps-rank", mw.TFT_COMPS)
+            shot("7-tft-comps-rank", w.tft_comps)
             c.tft.set_rank("master")
-            shot("8-tft-units", mw.TFT_UNITS)
+            shot("8-tft-units", w.tft_units)
             w.tft_units.open_unit(c.tft.catalog.units_named("阿狸")[0].id)
-            shot("8-tft-unit", mw.TFT_UNITS)
-            shot("9-tft-items", mw.TFT_ITEMS)
+            shot("8-tft-unit", w.tft_units)
+            shot("9-tft-items", w.tft_items)
             w.tft_items.show_kind("artifact")
-            shot("9-tft-artifacts", mw.TFT_ITEMS)
+            shot("9-tft-artifacts", w.tft_items)
             w.tft_items.search.setText("反曲之弓")
-            shot("9-tft-items-search", mw.TFT_ITEMS)
-            shot("9-tft-augments", mw.TFT_AUGMENTS)
+            shot("9-tft-items-search", w.tft_items)
+            shot("9-tft-augments", w.tft_augments)
             w.tft_augments.search.setText("金币")
-            shot("9-tft-augments-search", mw.TFT_AUGMENTS)
+            shot("9-tft-augments-search", w.tft_augments)
             c.journal.journal = Journal(tmp / "没有的.json")
             c.journal.changed.emit()
-            shot("9-tft-games-empty", mw.TFT_GAMES)
-            shot("9-tft-data-empty", mw.TFT_DATA)
+            shot("9-tft-games-empty", w.tft_games)
+            shot("9-tft-data-empty", w.tft_data)
             c.journal.journal, c.journal.details = made_up_tft(c.tft.catalog, tmp)
             c.journal.changed.emit()
-            shot("9-tft-games", mw.TFT_GAMES)
+            shot("9-tft-games", w.tft_games)
             c.journal.journal, c.journal.details = made_up_tft(c.tft.catalog, tmp, 60, c.tft.ratings)
             c.journal.changed.emit()
-            shot("9-tft-data", mw.TFT_DATA)
+            shot("9-tft-data", w.tft_data)
             w.tft_data.head.buttons[2].click()  # 按名次排
             w.tft_data.tabs.buttons["ranked"].click()
-            shot("9-tft-data-place", mw.TFT_DATA)
+            shot("9-tft-data-place", w.tft_data)
             w.tft_data.tabs.buttons["other"].click()
-            shot("9-tft-data-other", mw.TFT_DATA)
+            shot("9-tft-data-other", w.tft_data)
             w.tft_data.tabs.buttons["all"].click()
             w.tft_data.rows[0].clicked.emit()
-            shot("9-tft-data-game", mw.TFT_GAMES)
+            shot("9-tft-data-game", w.tft_games)
             w.set_game_mode("aram")
 
         if mode == "light":  # 游戏内的提示始终是深色，只出一份；在浅色外观下出，字的颜色跟错了看得出来
-            hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
+            hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.coach.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
             pet_shot(theme, args.out / "hud-pet.png")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
-            hud.chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
-            hud.chat.phrases.mark(2)
+            chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
+            chat.phrases.mark(2)
             mates = hud.champ.mates.lines
             for name, panel in (("hud-champ", hud.champ), ("hud-champ-mates", hud.champ),
                                 ("hud-build", hud.build), ("hud-build-start", hud.build),
                                 ("hud-loading-left", hud.loading[0]), ("hud-loading-right", hud.loading[1]),
                                 ("hud-loading-narrow", hud.loading[1]), ("hud-post-game", hud.post_game),
-                                ("hud-chat", hud.chat), ("hud-chat-note", hud.chat)):
+                                ("hud-chat", chat), ("hud-chat-note", chat)):
                 if name.startswith("hud-champ"):  # 没打开「查战绩」和打开了的
                     hud.champ.set_mates(mates if name.endswith("mates") else [])
                 if name == "hud-chat-note":
-                    hud.chat.show_note(NOT_ADMIN, QRect(0, 0, 1600, 900), None)
+                    chat.show_note(NOT_ADMIN, QRect(0, 0, 1600, 900), None)
                 if name.startswith("hud-loading"):  # 最宽的样子，和小窗口里最窄的样子
                     panel.WIDTH = 200 if name.endswith("narrow") else 300
                     panel.setFixedWidth(panel.WIDTH)

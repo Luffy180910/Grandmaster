@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import Iterable
 
-from grandmaster import MAYHEM_GAME_MODE, MAYHEM_QUEUE_IDS, TFT_QUEUE_IDS
+from grandmaster.config import ARAM, MAYHEM_GAME_MODE, MAYHEM_QUEUE_IDS, MODE_NAMES, TFT, TFT_QUEUE_IDS
 
-ARAM, TFT, OTHER = "aram", "tft", "other"
-MODE_LABELS = {ARAM: "大乱斗", TFT: "云顶", OTHER: "其他模式"}
+OTHER = "other"
+MODE_LABELS = {**MODE_NAMES, OTHER: "其他模式"}
 TFT_GAME_MODE = "TFT"
 
 

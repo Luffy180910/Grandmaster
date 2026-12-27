@@ -9,9 +9,9 @@ from grandmaster.services.aram.post_game import FAILED, READING, SKIPPED
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.base import Page
 from grandmaster.ui.widgets.aram.post_game import GradeLine, GradeTable
+from grandmaster.ui.widgets.aram.wording import average_text, review_text, standing_text
 from grandmaster.ui.widgets.basic import COLUMN_GAP, Verdict
 from grandmaster.ui.widgets.blank import Blank
-from grandmaster.ui.wording import average_text, review_text, standing_text
 
 WAITING = "打完一局海斗，这里写谁 C、谁坑"
 WAITING_SUB = "看的是这一局结算时的数据，打完几秒就出来，客户端旁边也会显示（设置里可以关掉）。"
@@ -45,6 +45,8 @@ class PostGamePage(Page):
         self.note = self.add_note(NOTE)
         self.add_note(LIMITS)
         self.body.addStretch(1)
+        self.c.post_game.changed.connect(self.refresh)
+        self.c.datasetChanged.connect(self.refresh)
         self.refresh()
 
     def refresh(self) -> None:

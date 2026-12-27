@@ -21,9 +21,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from grandmaster.config import BANDS
+from grandmaster.config import ARAM, BANDS, MODE_NAMES, TFT
 from grandmaster.ui.context import UiContext
-from grandmaster.ui.modes import ARAM, MODE_NAMES, TFT
 from grandmaster.ui.pages.base import Page
 from grandmaster.ui.pages.settings_chat import ChatSettings
 from grandmaster.ui.pages.settings_uninstall import UninstallSettings
@@ -68,8 +67,7 @@ def _in_row(*widgets: QWidget) -> QHBoxLayout:
 class SettingsPage(Page):
     lookChanged = Signal()  # 深浅或强调色
     profileChanged = Signal()  # 昵称、签名、主页、头像
-    hudChanged = Signal()  # 叠在客户端和游戏上的几块面板
-    overlayToggled = Signal(bool)  # 三张卡下面的提示
+    hudChanged = Signal()  # 大乱斗叠在客户端和游戏上的几块：开关、放哪边
     adminRequested = Signal()  # 用管理员身份重新打开
     petChanged = Signal()  # 云顶的桌宠：开关、走哪里、话多少
     petTried = Signal()  # 放出来看看
@@ -98,6 +96,9 @@ class SettingsPage(Page):
             self.groups[key] = box
         self.body.addStretch(1)
         self.show_group(COMMON)
+        self.c.statusChanged.connect(self.show_status)
+        self.c.scan.ocrErrorChanged.connect(self.show_ocr_error)
+        self.c.updates.changed.connect(self.show_update)
 
     def show_group(self, key: str) -> None:
         self.tabs.set_current(key)
@@ -336,9 +337,7 @@ class SettingsPage(Page):
     # ================================================================== 大乱斗：游戏内显示
     def _build_ingame(self) -> None:
         form = self._section("游戏内显示")
-        self.chk_overlay = self._toggle("在每张卡上显示海克斯建议", "overlay_enabled",
-                                        lambda: self.overlayToggled.emit(self.s.overlay_enabled))
-        self._row(form, "海克斯建议", self.chk_overlay)
+        self._row(form, "海克斯建议", self._toggle("在每张卡上显示海克斯建议", "overlay_enabled", self.hudChanged.emit))
         self._row(form, "选人面板", _in_row(self._toggle("选人时在客户端旁边显示胜率", "hud_champ_select", self.hudChanged.emit),
                                         self._choice(HUD_SIDES, "hud_champ_side", self.hudChanged.emit)), spacing=16)
         self._row(form, "出装面板", _in_row(self._choice(HUD_BUILD_MODES, "hud_build", self.hudChanged.emit),

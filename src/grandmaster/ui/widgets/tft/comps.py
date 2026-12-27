@@ -59,7 +59,7 @@ class CompRow(IconWidget):
     H, NAME_W, TOP = 84, 152, 12
     LEAD, LEAD_W = 40, 60  # 主 C 的头像多大，占多宽
     UNIT, UNIT_W, UNIT_MIN = 32, 40, 35
-    level = 1.0  # 旁边的行被指着时退后，见 widgets/fade.py
+    level = 1.0  # 旁边的行被指着时退后，见 widgets/tft/fade.py
 
     def __init__(self, theme: Theme, icons: IconCache | None, catalog: Catalog, info: CompInfo, show_badge: bool = False,
                  best: bool = False) -> None:

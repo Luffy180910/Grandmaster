@@ -5,13 +5,13 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from grandmaster.services.models import SelectionView
+from grandmaster.services.aram.coach import SelectionView
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.base import Page
 from grandmaster.ui.widgets.aram.augments import AugmentCardView, CardGrid, OwnedRow, RankList
+from grandmaster.ui.widgets.aram.wording import mixed_text, round_text
 from grandmaster.ui.widgets.basic import COLUMN_GAP, Segmented, Verdict, clear_layout, label, link_button, rule, search_box
 from grandmaster.ui.widgets.blank import Blank
-from grandmaster.ui.wording import mixed_text, round_text
 
 RARITIES = [("prismatic", "棱彩"), ("gold", "黄金"), ("silver", "白银")]
 MAX_CARDS = 4  # 有的城邦会给四张
@@ -23,7 +23,8 @@ class AugmentsPage(Page):
     def __init__(self, ctx: UiContext) -> None:
         super().__init__(ctx, "海克斯", top=24)
         lay = self.body
-        self._shown: tuple[SelectionView, list] | None = None  # 最后一次比较
+        self.coach = self.c.coach
+        self._shown: SelectionView | None = None  # 最后一次比较
         self.verdict = Verdict(self.theme, "")
         self.sim_input = search_box("自己比：输入 2 到 4 个名字")
         self.sim_input.setToolTip("海克斯的名字，用空格分开，按回车")
@@ -51,6 +52,13 @@ class AugmentsPage(Page):
         lower.addWidget(self._build_game_box(), 0, Qt.AlignTop)
         lay.addLayout(lower)
         lay.addStretch(1)
+        self.coach.selectionChanged.connect(self.show_selection)
+        self.coach.selectionWaiting.connect(self.show_waiting)
+        self.coach.historyChanged.connect(self.show_history)
+        self.coach.championChanged.connect(self.refresh_ranking)
+        self.c.data.bandGapsChanged.connect(self.refresh_ranking)  # 分段对比在后台算，数据出来以后稍晚才好
+        self.c.datasetChanged.connect(self._on_dataset)
+        self.c.statusChanged.connect(self._on_status)
 
     def _build_ranking(self) -> QVBoxLayout:
         col = QVBoxLayout()
@@ -98,10 +106,21 @@ class AugmentsPage(Page):
         self.game_box.hide()
         return self.game_box
 
+    def _on_dataset(self) -> None:
+        self.refresh_ranking()
+        self.refresh_owned()
+
+    def _on_status(self, key: str, message: str) -> None:
+        if key == "scan":
+            self.scan_status.setText(message)
+            self.scan_status.setVisible(bool(message))
+
     # ------------------------------------------------------------------ 选海克斯
-    def show_selection(self, view: SelectionView, gaps: list) -> None:
-        """gaps：每张卡的分段对比（:class:`~grandmaster.engine.aram.BandGap` 或 None）。"""
-        self._shown = (view, gaps)
+    def show_selection(self, view: SelectionView | None) -> None:
+        """这一次的几张卡。None：已经选完（或界面关掉了），留着最后一次的比较，方便回头看。"""
+        view = self._shown = view or self._shown
+        if view is None:
+            return
         advice = view.advice
         head, _, rest = advice.summary.partition("；")
         notes = [f"还有 {view.missing} 张没认出来，下面只比较认出来的"] if view.missing else []
@@ -114,7 +133,7 @@ class AugmentsPage(Page):
         for i, v in enumerate(self.cards):
             self._card_grid.addWidget(v, i // columns, i % columns)
             if i < len(advice.cards):
-                v.set_card(advice.cards[i], gaps[i])
+                v.set_card(advice.cards[i], view.gaps[i])
             v.setVisible(i < len(advice.cards))
         self._cards_changed()
 
@@ -132,22 +151,13 @@ class AugmentsPage(Page):
             v.setVisible(v.augment_id in valid)
         self._cards_changed()
 
-    def end_waiting(self) -> None:
-        """已经选完（或界面关掉了）：留着最后一次的比较，方便回头看。"""
-        if self._shown is not None:
-            self.show_selection(*self._shown)
-
     def visible_cards(self) -> list[AugmentCardView]:
         return [v for v in self.cards if not v.isHidden()]
 
     def simulate(self) -> None:
-        problem = self.c.simulate(self.sim_input.text())
+        problem = self.coach.simulate(self.sim_input.text())
         if problem:
             self.verdict.set_placeholder(problem)
-
-    def show_scan_status(self, message: str) -> None:
-        self.scan_status.setText(message)
-        self.scan_status.setVisible(bool(message))
 
     # ------------------------------------------------------------------ 排行
     def _on_rarity(self, _key: str) -> None:
@@ -159,7 +169,7 @@ class AugmentsPage(Page):
         self.refresh_ranking()
 
     def refresh_ranking(self) -> None:
-        data, cid = self.c.data, self.c.champion_id
+        data, cid = self.c.data, self.coach.champion_id
         ready = data.model is not None and cid is not None
         rows = [(s, data.band_gap(cid, s.augment.id))
                 for s in data.model.ranking(cid, self.rarity_seg.current)] if ready else []
@@ -172,16 +182,16 @@ class AugmentsPage(Page):
 
     # ------------------------------------------------------------------ 本局记录
     def _mark_owned(self, augment_id: int) -> None:
-        self.c.mark_owned(augment_id)
+        self.coach.mark_owned(augment_id)
         self.refresh_owned()
 
     def _unmark_owned(self, augment_id: int) -> None:
-        self.c.unmark_owned(augment_id)
+        self.coach.unmark_owned(augment_id)
         self.refresh_owned()
 
     def refresh_owned(self) -> None:
         clear_layout(self.owned_box, keep=1)
-        ds, owned = self.c.dataset, self.c.owned_augments
+        ds, owned = self.c.dataset, self.coach.owned_augments
         self.owned_empty.setVisible(not owned)
         for aid in owned:
             aug = ds.augments.get(aid) if ds else None

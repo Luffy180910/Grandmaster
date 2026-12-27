@@ -53,17 +53,6 @@ def posterior_interval(
     return (max(0.0, mean - z * sd), min(1.0, mean + z * sd))
 
 
-def wilson_lower(wins: float, games: float, z: float = 1.96) -> float:
-    """Wilson 置信下界，便于和其他数据站的排序对照。"""
-    if games <= 0:
-        return 0.0
-    p = wins / games
-    denom = 1.0 + z * z / games
-    centre = p + z * z / (2.0 * games)
-    margin = z * math.sqrt(p * (1.0 - p) / games + z * z / (4.0 * games * games))
-    return (centre - margin) / denom
-
-
 def expected_max(threshold: float, values: list[float]) -> float:
     """E[max(threshold, X)]，X 在 values 中均匀抽取。values 为空时返回 threshold。"""
     if not values:

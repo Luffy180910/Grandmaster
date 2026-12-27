@@ -31,9 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     from grandmaster.system.elevation import is_admin
     from grandmaster.system.hotkey import GameHotkeys
     from grandmaster.system.single_instance import SingleInstance
-    from grandmaster.ui.ingame.hud import HudManager
-    from grandmaster.ui.ingame.overlay import AugmentOverlay
-    from grandmaster.ui.ingame.tft.pet import PetHud
+    from grandmaster.ui.ingame.layer import InGameLayer
     from grandmaster.ui.theme import Theme
     from grandmaster.ui.window import MainWindow
 
@@ -51,16 +49,13 @@ def main(argv: list[str] | None = None) -> int:
     theme = Theme.create(settings.accent, settings.appearance)
     theme.apply(app)
     controller = Controller(settings)
-    overlay = AugmentOverlay(settings.overlay_offset_y, theme)
-    window = MainWindow(controller, overlay, theme)
-    hud = HudManager(controller, theme, window.icons)
-    window.hud = hud
-    pet = PetHud(controller, theme)
-    window.settings_page.petChanged.connect(pet.apply)
-    window.settings_page.petTried.connect(pet.demo)
+    window = MainWindow(controller, theme)
+    ingame = InGameLayer(controller, theme, window.icons)
+    window.attach(ingame)
 
     hotkeys = GameHotkeys()
-    for spec, action in ((settings.hotkey, controller.hotkeyPressed.emit), (settings.hud_build_hotkey, hud.toggleRequested.emit)):
+    for spec, action in ((settings.hotkey, controller.hotkeyPressed.emit),
+                         (settings.hud_build_hotkey, ingame.aram.toggleRequested.emit)):
         try:
             hotkeys.add(spec, action)
         except ValueError as exc:
@@ -98,8 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     QTimer.singleShot(0, controller.start)
     code = app.exec()
     hotkeys.stop()
-    hud.close()
-    pet.close()
+    ingame.close()
     controller.shutdown(install)  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
     if removing is not None and not uninstall.start(removing):
         QMessageBox.warning(None, "没有卸载成", "卸载程序打不开。可以在 Windows 设置的「应用」里找到 Grandmaster 再卸载")

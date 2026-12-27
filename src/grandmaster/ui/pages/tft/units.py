@@ -9,7 +9,7 @@ from grandmaster.data.tft import Catalog, Unit
 from grandmaster.data.tft.stats import UnitRecord
 from grandmaster.engine.tft.comps import ItemRating, rate_builds, rate_items
 from grandmaster.ui.context import UiContext
-from grandmaster.ui.modes import TFT_COMPS, TFT_ITEMS
+from grandmaster.ui.pages.base import Page
 from grandmaster.ui.pages.tft.common import CREDIT, RANKED, TftPage
 from grandmaster.ui.widgets.basic import (
     COLUMN_GAP,
@@ -22,19 +22,19 @@ from grandmaster.ui.widgets.basic import (
     rule,
     search_box,
 )
-from grandmaster.ui.widgets.fade import Fader
 from grandmaster.ui.widgets.gear import Gear, GearRow, GearSetRow
 from grandmaster.ui.widgets.icons import Portrait
 from grandmaster.ui.widgets.tft.comps import COMP_COLUMNS, CompRow, comp_info
+from grandmaster.ui.widgets.tft.fade import Fader
 from grandmaster.ui.widgets.tft.table import ColumnNames, Columns
 from grandmaster.ui.widgets.tft.units import UnitWall, WallUnit
-from grandmaster.ui.wording import gain_text, games_text
+from grandmaster.ui.widgets.tft.wording import gain_text
+from grandmaster.ui.wording import games_text
 
 ARTIFACT, RADIANT = 6, 3
 STARS = {1: "一星", 2: "二星", 3: "三星"}
 MIN_STAR_GAMES = 100
 TOP_COMPS = 4  # 详情里只列几套，其余去阵容页看
-BACK = {TFT_COMPS: "← 回到阵容", TFT_ITEMS: "← 回到装备"}  # 从别的页点过来的，返回时回那边
 NOTE = ("“+0.20 名”是说，和这个弈子常带的同类装备相比，平均名次高 0.20 名。只列常做的："
         "少见的装备往往是后期顺手挂上去的，名次好看不代表它强。" + RANKED)
 
@@ -42,12 +42,12 @@ NOTE = ("“+0.20 名”是说，和这个弈子常带的同类装备相比，�
 class TftUnitsPage(TftPage):
     compPicked = Signal(str)  # 点了一套用到这个弈子的阵容
     compsSearched = Signal(str)  # 去阵容页看用到他的全部阵容
-    backTo = Signal(int)  # 回到点过来的那一页
+    backTo = Signal(object)  # 回到点过来的那一页（Page）
 
     def __init__(self, ctx: UiContext) -> None:
         super().__init__(ctx, "弈子", max_width=1280)
         self.current: str | None = None
-        self._origin: int | None = None  # 从哪一页点过来的
+        self._origin: Page | None = None  # 从哪一页点过来的
         self._wall_scroll = 0
         lay = self.body
         self.wall_box = QWidget()
@@ -116,7 +116,7 @@ class TftUnitsPage(TftPage):
             self.backTo.emit(origin)
 
     # ------------------------------------------------------------------ 详情
-    def open_unit(self, unit_id: str, origin: int | None = None) -> None:
+    def open_unit(self, unit_id: str, origin: Page | None = None) -> None:
         """origin：从哪一页点过来的，返回时回那边。"""
         catalog, stats = self.c.tft.catalog, self.c.tft.stats
         unit = catalog.units.get(unit_id) if catalog else None
@@ -130,7 +130,8 @@ class TftUnitsPage(TftPage):
             self.scroll_to(lambda: 0)
         self.current, self._origin = unit_id, origin
         clear_layout(self.detail)
-        self.detail.addWidget(link_button(BACK.get(origin, "← 全部弈子"), self._go_back), 0, Qt.AlignLeft)
+        back = f"← 回到{origin.name}" if origin is not None else "← 全部弈子"
+        self.detail.addWidget(link_button(back, self._go_back), 0, Qt.AlignLeft)
         record = stats.units.get(unit_id) if stats else None
         self.detail.addWidget(self._header(catalog, unit, record))
         if record is None:

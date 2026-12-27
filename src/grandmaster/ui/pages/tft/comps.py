@@ -13,10 +13,11 @@ from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.tft.common import CREDIT, RANKED, TftPage
 from grandmaster.ui.pages.tft.detail import CompDetail
 from grandmaster.ui.widgets.basic import Segmented, clear_layout, link_button, search_box
-from grandmaster.ui.widgets.fade import Fader
 from grandmaster.ui.widgets.tft.comps import COMP_COLUMNS, CompInfo, CompRow, comp_info
+from grandmaster.ui.widgets.tft.fade import Fader
 from grandmaster.ui.widgets.tft.table import CHEVRON, ColumnNames, Columns, GroupLabel
-from grandmaster.ui.wording import search_key, tier_range
+from grandmaster.ui.widgets.tft.wording import tier_range
+from grandmaster.ui.wording import search_key
 
 STYLES = [("all", "全部"), ("reroll", "赌三星"), ("level", "运营")]
 LOW_TIERS = ("C", "D")  # 平均名次在后半的，默认收起来

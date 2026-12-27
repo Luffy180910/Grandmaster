@@ -10,8 +10,8 @@ from grandmaster.engine.aram.post_game import review  # noqa: E402
 from grandmaster.geometry import Rect  # noqa: E402
 from grandmaster.services.aram import post_game as service  # noqa: E402
 from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.system.windows import WindowInfo  # noqa: E402
-from grandmaster.ui.wording import average_text, reasons_text, review_text, standing_text  # noqa: E402
+from grandmaster.system.windows import CLIENT_WINDOW_CLASS, WindowInfo  # noqa: E402
+from grandmaster.ui.widgets.aram.wording import average_text, reasons_text, review_text, standing_text  # noqa: E402
 from tests.data.aram.post_game_raw import screen, ten  # noqa: E402
 
 STAR, POOR = dict(damage=95_000, kda=(28, 6, 20)), dict(damage=9_000, kda=(2, 18, 8))
@@ -19,20 +19,10 @@ CLIENT = WindowInfo(Rect(0, 0, 400, 600), True)
 
 
 @pytest.fixture()
-def app(qapp, mini_dir, tmp_path):
-    """主窗口加悬浮面板；``finish`` 直接放上评好的一局，``go`` 换客户端的阶段。"""
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui.ingame.hud import HudManager
-    from grandmaster.ui.theme import Theme
-    from grandmaster.ui.window import MainWindow
-
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    theme = Theme.create()
-    c = Controller(settings)
-    w = MainWindow(c, theme=theme)
-    windows = {"RCLIENT": CLIENT}
-    hud = HudManager(c, theme, None, window_finder=windows.get)
+def app(window, ingame, mini_dir):
+    """控制器；``finish`` 直接放上评好的一局，``go`` 换客户端的阶段。"""
+    c = window.c
+    ingame.found[CLIENT_WINDOW_CLASS] = CLIENT
     c.data.load(mini_dir)
 
     def finish(won: bool = True, **changes) -> None:
@@ -47,11 +37,8 @@ def app(qapp, mini_dir, tmp_path):
         c.game.snapshot = ClientSnapshot(lcu_connected=True, phase=phase)
         c.clientChanged.emit(c.game.snapshot)
 
-    c.window, c.hud, c.windows, c.finish, c.go = w, hud, windows, finish, go
-    yield c
-    hud.close()
-    c.shutdown()
-    w.close()
+    c.window, c.hud, c.windows, c.finish, c.go = window, ingame.aram, ingame.found, finish, go
+    return c
 
 
 def name(champion: int) -> str:
@@ -106,13 +93,6 @@ def test_long_reasons_drop_the_extras():
 
 
 # ---------------------------------------------------------------------- 单独一页
-def test_page_is_in_the_sidebar_before_my_own_record():
-    from grandmaster.ui.modes import ARAM, MODE_PAGES, POST_GAME, RECORD, SETTINGS
-
-    pages = MODE_PAGES[ARAM]
-    assert pages.index(POST_GAME) == pages.index(RECORD) - 1 and SETTINGS > POST_GAME
-
-
 def test_page_says_what_is_going_on(app):
     from grandmaster.ui.pages.aram import post_game as mod
 
@@ -178,13 +158,12 @@ def test_panel_needs_a_result_the_switch_and_the_client_in_front(app):
     assert not app.hud.post_game.isVisible()  # 还没评好
     app.finish()
     assert app.hud.post_game.isVisible()
-    app.windows["RCLIENT"] = WindowInfo(CLIENT.rect, False)  # 切到别的程序
+    app.windows[CLIENT_WINDOW_CLASS] = WindowInfo(CLIENT.rect, False)  # 切到别的程序
     app.hud.refresh()
     assert not app.hud.post_game.isVisible()
-    app.windows["RCLIENT"] = CLIENT
+    app.windows[CLIENT_WINDOW_CLASS] = CLIENT
     app.settings.hud_post_game = False
     app.window.settings_page.hudChanged.emit()
-    app.hud.refresh()
     assert not app.hud.post_game.isVisible()
     app.settings.hud_post_game = True
     app.hud.refresh()
@@ -231,6 +210,5 @@ def test_switch_is_on_by_default_and_in_the_settings(app):
     app.go("EndOfGame")
     app.finish()
     assert toggle.isChecked() and app.hud.post_game.isVisible()
-    app.window.hud = app.hud  # 平时由 app/gui.py 挂上
     toggle.click()
     assert app.settings.hud_post_game is False and not app.hud.post_game.isVisible()

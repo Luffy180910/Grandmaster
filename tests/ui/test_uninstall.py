@@ -6,24 +6,17 @@ pytest.importorskip("PySide6")
 
 
 @pytest.fixture
-def section(qapp, tmp_path, monkeypatch):
+def section(controller, monkeypatch):
     """按安装方式开一个设置页，返回「卸载」那一组。"""
-    from grandmaster.config import Settings
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui import window as mw
     from grandmaster.ui.pages import settings_uninstall
-    from grandmaster.ui.theme import Theme
+    from grandmaster.ui.window import MainWindow
 
-    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
+    windows = []  # 留着，不然窗口马上被回收
 
     def build(kind):
         monkeypatch.setattr(settings_uninstall, "how_installed", lambda: kind)
-        s = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-        s.save = lambda *a, **k: None
-        window = mw.MainWindow(Controller(s), None, Theme.create())
-        part = window.settings_page.uninstall
-        part.window = window  # 留着，不然窗口马上被回收
-        return part
+        windows.append(MainWindow(controller))
+        return windows[-1].settings_page.uninstall
 
     return build
 

@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Collection, Iterable
 
-from grandmaster import MAYHEM_QUEUE_IDS
+from grandmaster.config import MAYHEM_QUEUE_IDS
 from grandmaster.data.aram.match_history import finished, history_rows, is_mayhem, started, whole
 
 SCHEMA = 1

@@ -1,4 +1,8 @@
-"""主窗口：左侧侧栏 + 右侧的页面，分大乱斗和云顶两个模式。这里只负责拼装，以及把服务的变化分发给各个页面。"""
+"""主窗口：左边侧栏，右边页面，分大乱斗和云顶两个模式。这里只管拼装、翻页、几页之间的跳转，和外观。
+
+加一页：写一个 :class:`~grandmaster.ui.pages.base.Page` 的子类，要显示的数据由它自己接上服务的信号，再在下面造出来、
+放进 ``pages``，侧栏和快捷键会自己带上。
+"""
 
 from __future__ import annotations
 
@@ -6,37 +10,16 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
-from grandmaster.config import app_data_dir
-from grandmaster.data.aram import Dataset
+from grandmaster.config import ARAM, TFT, app_data_dir
 from grandmaster.data.bundled import bundled_icons_dir
-from grandmaster.engine.aram import ChampSelectAdvice
 from grandmaster.services.controller import Controller
-from grandmaster.services.models import ClientSnapshot, SelectionView
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.icons import IconCache
-from grandmaster.ui.ingame.overlay import AugmentOverlay
-from grandmaster.ui.modes import (
-    ARAM,
-    AUGMENTS,
-    BENCH,
-    BUILDS,
-    HEROES,
-    MODE_PAGES,
-    PLAYERS,
-    POST_GAME,
-    RECORD,
-    SETTINGS,
-    TFT,
-    TFT_AUGMENTS,
-    TFT_COMPS,
-    TFT_DATA,
-    TFT_GAMES,
-    TFT_ITEMS,
-    TFT_UNITS,
-)
+from grandmaster.ui.ingame.layer import InGameLayer
 from grandmaster.ui.pages.aram.augments import AugmentsPage
 from grandmaster.ui.pages.aram.bench import BenchPage
 from grandmaster.ui.pages.aram.builds import BuildsPage
+from grandmaster.ui.pages.aram.champion_bar import ChampionBar
 from grandmaster.ui.pages.aram.heroes import HeroesPage
 from grandmaster.ui.pages.aram.players import PlayersPage
 from grandmaster.ui.pages.aram.post_game import PostGamePage
@@ -49,7 +32,6 @@ from grandmaster.ui.pages.tft.data import TftDataPage
 from grandmaster.ui.pages.tft.games import TftGamesPage
 from grandmaster.ui.pages.tft.items import TftItemsPage
 from grandmaster.ui.pages.tft.units import TftUnitsPage
-from grandmaster.ui.shell.champion_bar import ChampionBar
 from grandmaster.ui.shell.look_fade import LookFade
 from grandmaster.ui.shell.sidebar import Sidebar
 from grandmaster.ui.theme import Theme, app_icon, motion, resolve_avatar, style_titlebar
@@ -65,14 +47,13 @@ def _scrollable(page: Page) -> QScrollArea:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, controller: Controller, overlay: AugmentOverlay | None = None, theme: Theme | None = None) -> None:
+    def __init__(self, controller: Controller, theme: Theme | None = None) -> None:
         super().__init__()
         self.c = controller
         self.s = controller.settings
-        self.overlay = overlay
-        self.hud = None  # HudManager，由 app/gui.py 创建后挂上
         self.theme = theme or Theme.create(self.s.accent, self.s.appearance)
         self.icons = IconCache(app_data_dir() / "icons", self, bundled_dir=bundled_icons_dir())
+        self.ingame: InGameLayer | None = None  # 叠在客户端和游戏上的那一层，见 attach
         ctx = UiContext(controller, self.theme, self.icons)
         self.resize(1180, 800)
         self.setMinimumSize(1080, 640)
@@ -83,109 +64,88 @@ class MainWindow(QMainWindow):
         self.players = PlayersPage(ctx)
         self.post_game = PostGamePage(ctx)
         self.record = RecordPage(ctx)
+        self.bench = BenchPage(ctx)
         self.tft_comps = TftCompsPage(ctx)
         self.tft_units = TftUnitsPage(ctx)
         self.tft_items = TftItemsPage(ctx)
-        self.bench = BenchPage(ctx)
         self.tft_augments = TftAugmentsPage(ctx)
         self.tft_games = TftGamesPage(ctx)
         self.tft_data = TftDataPage(ctx)
         self.settings_page = SettingsPage(ctx)
-        by_index = {HEROES: self.heroes, AUGMENTS: self.augments, BUILDS: self.builds, PLAYERS: self.players,
-                    POST_GAME: self.post_game, RECORD: self.record, TFT_COMPS: self.tft_comps, TFT_UNITS: self.tft_units,
-                    TFT_ITEMS: self.tft_items, TFT_AUGMENTS: self.tft_augments, TFT_GAMES: self.tft_games,
-                    SETTINGS: self.settings_page, BENCH: self.bench, TFT_DATA: self.tft_data}
-        pages: list[Page] = [by_index[i] for i in sorted(by_index)]
-        self.sidebar = Sidebar(ctx, [p.accessibleName() for p in pages])
+        self.pages: dict[str, tuple[Page, ...]] = {  # 按侧栏里的先后；第一个是切过来时打开的
+            ARAM: (self.heroes, self.augments, self.builds, self.players, self.post_game, self.record, self.bench),
+            TFT: (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games, self.tft_data),
+        }
+        self.sidebar = Sidebar(ctx, self.pages, self.settings_page)
+        self.champion_bar = ChampionBar(ctx)
+        self.stack = QStackedWidget()
+        self._lay_out()
+
         self.game_mode = ""
         self._client_mode: str | None = None  # 客户端里上一次看到的模式
-        self.champion_bar = ChampionBar(ctx)
+        self._connect()
+        self.set_game_mode(self.s.mode)
+        self.apply_profile()
+        self.apply_look()
 
-        root = QWidget()
+    def _lay_out(self) -> None:
+        root, stage = QWidget(), QWidget()
         h = QHBoxLayout(root)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(0)
         h.addWidget(self.sidebar)
-        stage = QWidget()
+        h.addWidget(stage, 1)
         stage.setObjectName("stage")
         stage.setAttribute(Qt.WA_StyledBackground, True)
         v = QVBoxLayout(stage)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
         v.addWidget(self.champion_bar)
-        self.stack = QStackedWidget()
         v.addWidget(self.stack, 1)
-        h.addWidget(stage, 1)
-        self.setCentralWidget(root)
-        root.setFocusPolicy(Qt.ClickFocus)  # 点空白处取消输入框焦点；打开时焦点也放在这里
-        root.setFocus()
-        for page in pages:
+        for page in self.all_pages():
             area = _scrollable(page)
             area.verticalScrollBar().rangeChanged.connect(lambda *_: self._align_header())
             self.stack.addWidget(area)
+        self.setCentralWidget(root)
+        root.setFocusPolicy(Qt.ClickFocus)  # 点空白处取消输入框焦点；打开时焦点也放在这里
+        root.setFocus()
 
-        self._connect_pages()
-        self._connect_services()
-        for key in {b.key for b in self.sidebar.nav_buttons}:
-            QShortcut(QKeySequence(key), self).activated.connect(lambda k=key: self._open_by_key(k))
-        self.set_game_mode(self.s.mode)
-        self.apply_profile()
-        self.apply_look()
-        if controller.dataset:
-            self._on_dataset(controller.dataset)
-
-    def _connect_pages(self) -> None:
+    def _connect(self) -> None:
+        self.c.clientChanged.connect(lambda snap: self._follow_client(snap.mode))
         self.sidebar.pageClicked.connect(self._on_nav)
         self.sidebar.gameModeClicked.connect(self._pick_game_mode)
         self.sidebar.modeClicked.connect(
             lambda: self.settings_page.set_appearance("light" if self.theme.mode == "dark" else "dark"))
+        for key in {b.key for b in self.sidebar.buttons.values()}:
+            QShortcut(QKeySequence(key), self).activated.connect(lambda k=key: self._open_by_key(k))
+        self.settings_page.lookChanged.connect(self.apply_look)
+        self.settings_page.profileChanged.connect(self.apply_profile)
+        # 几页之间的跳转
         self.heroes.picked.connect(self._open_champion)
-        self.tft_comps.unitPicked.connect(lambda unit: self._open_unit(unit, TFT_COMPS))
-        self.tft_items.unitPicked.connect(lambda unit: self._open_unit(unit, TFT_ITEMS))
+        self.tft_comps.unitPicked.connect(lambda unit: self._open_unit(unit, self.tft_comps))
+        self.tft_items.unitPicked.connect(lambda unit: self._open_unit(unit, self.tft_items))
         self.tft_units.compPicked.connect(self._open_comp)
         self.tft_units.compsSearched.connect(self._search_comps)
         self.tft_units.backTo.connect(self.show_page)
         self.tft_data.gamePicked.connect(self._open_game)
-        self.tft_games.backToTable.connect(lambda: self.show_page(TFT_DATA))
-        self.champion_bar.picked.connect(self.select_champion)
-        self.settings_page.lookChanged.connect(self.apply_look)
-        self.settings_page.profileChanged.connect(self.apply_profile)
-        self.settings_page.hudChanged.connect(lambda: self.hud is not None and self.hud.refresh())
-        self.settings_page.overlayToggled.connect(self._on_overlay_toggled)
+        self.tft_games.backToTable.connect(lambda: self.show_page(self.tft_data))
 
-    def _connect_services(self) -> None:
-        c = self.c
-        c.statusChanged.connect(self._on_status)
-        c.datasetChanged.connect(self._on_dataset)
-        c.clientChanged.connect(self._on_client)
-        c.champSelectChanged.connect(self._on_champ_select)
-        c.selectionChanged.connect(self._on_selection)
-        c.selectionWaiting.connect(self._on_waiting)
-        c.historyChanged.connect(self.augments.show_history)
-        c.buildChanged.connect(self.builds.show_advice)
-        c.record.changed.connect(self.record.refresh)
-        c.players.changed.connect(self.players.refresh)
-        c.bench.changed.connect(self.bench.refresh)
-        c.bench.changed.connect(self.heroes.refresh_bench)
-        c.post_game.changed.connect(self.post_game.refresh)
-        c.data.bandGapsChanged.connect(self._on_band_gaps)
-        for page in (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games, self.tft_data):
-            c.tft.changed.connect(page.refresh)
-        c.tft.changed.connect(self.sidebar.show_ranks)
-        for page in (self.tft_games, self.tft_data):
-            c.journal.changed.connect(page.refresh)
-        c.scan.ocrErrorChanged.connect(self.settings_page.show_ocr_error)
-        c.updates.changed.connect(self.sidebar.show_update)
-        c.updates.changed.connect(self.settings_page.show_update)
+    def attach(self, ingame: InGameLayer) -> None:
+        """接上叠在客户端和游戏上的那一层：外观、昵称和开关跟着设置走，关窗口时一起关。"""
+        self.ingame = ingame
+        self.settings_page.hudChanged.connect(ingame.aram.apply)
+        self.settings_page.petChanged.connect(ingame.pet.apply)
+        self.settings_page.petTried.connect(ingame.pet.demo)
+        self.apply_profile()
 
     # ================================================================== 模式
     def set_game_mode(self, mode: str) -> None:
-        mode = mode if mode in MODE_PAGES else ARAM
+        mode = mode if mode in self.pages else ARAM
         if mode == self.game_mode:
             return
         self.game_mode = mode
         self.sidebar.set_game_mode(mode)
-        self.show_page(MODE_PAGES[mode][0])
+        self.show_page(self.pages[mode][0])
         if mode == TFT:
             self.c.tft.start()
 
@@ -198,29 +158,37 @@ class MainWindow(QMainWindow):
         """客户端进了另一个模式的房间就跟过去。只在变化的那一下切，之后自己点回来不会又被切走。"""
         if mode != self._client_mode:
             self._client_mode = mode
-            if self.s.follow_client and mode in MODE_PAGES:
+            if self.s.follow_client and mode in self.pages:
                 self.set_game_mode(mode)
 
-    # ================================================================== 翻页和外观
-    def _on_nav(self, index: int) -> None:
-        if index == TFT_UNITS == self.stack.currentIndex():  # 正在看一个弈子时再点一次「弈子」，回到全部弈子
+    # ================================================================== 翻页
+    def all_pages(self) -> list[Page]:
+        return [*(page for pages in self.pages.values() for page in pages), self.settings_page]
+
+    @property
+    def page(self) -> Page:
+        """正在看的那一页。"""
+        return self.stack.currentWidget().widget()
+
+    def show_page(self, page: Page) -> None:
+        self.stack.setCurrentWidget(page.scroll_area())
+        self.champion_bar.setVisible(page in (self.augments, self.builds))
+        self.champion_bar.btn_scan.setVisible(page is self.augments)
+        self._align_header()
+        self.sidebar.set_page(page)
+
+    def _on_nav(self, page: Page) -> None:
+        if page is self.tft_units and page is self.page:  # 正在看一个弈子时再点一次「弈子」，回到全部弈子
             self.tft_units.show_wall()
-        if index == TFT_GAMES:  # 从「数据」页点进来时只看那一局，自己点「对局」就是要看全部
+        if page is self.tft_games:  # 从「数据」页点进来时只看那一局，自己点「对局」就是要看全部
             self.tft_games.show_all()
-        self.show_page(index)
+        self.show_page(page)
 
     def _open_by_key(self, key: str) -> None:
         """按侧栏里写着的键打开那一页。在输入框里打字时不会触发：Qt 先把键给输入框。"""
-        for b in self.sidebar.nav_buttons:
+        for b in self.sidebar.buttons.values():
             if b.key == key and not b.isHidden():
                 b.click()
-
-    def show_page(self, index: int) -> None:
-        self.stack.setCurrentIndex(index)
-        self.champion_bar.setVisible(index in (AUGMENTS, BUILDS))
-        self.champion_bar.btn_scan.setVisible(index == AUGMENTS)
-        self._align_header()
-        self.sidebar.set_page(index)
 
     def _align_header(self) -> None:
         area = self.stack.currentWidget()
@@ -229,6 +197,28 @@ class MainWindow(QMainWindow):
         # 页面没有占满时不受滚动条影响
         self.champion_bar.align_right(max(0, extra - max(0, self.stack.width() - PAGE_MAX_WIDTH)))
 
+    # ================================================================== 几页之间的跳转
+    def _open_champion(self, champion_id: int) -> None:
+        self.c.coach.set_champion(champion_id)
+        self.show_page(self.augments)
+
+    def _open_unit(self, unit_id: str, origin: Page) -> None:
+        self.tft_units.open_unit(unit_id, origin)
+        self.show_page(self.tft_units)
+
+    def _open_comp(self, key: str) -> None:
+        self.show_page(self.tft_comps)
+        self.tft_comps.open_comp(key)
+
+    def _search_comps(self, name: str) -> None:
+        self.show_page(self.tft_comps)
+        self.tft_comps.search_unit(name)
+
+    def _open_game(self, game_id: str) -> None:
+        self.tft_games.show_only(game_id)
+        self.show_page(self.tft_games)
+
+    # ================================================================== 外观
     def apply_look(self) -> None:
         """强调色或深浅模式变了：换调色板、样式表、标题栏，再让所有自绘控件重画。"""
         t = self.theme
@@ -243,9 +233,8 @@ class MainWindow(QMainWindow):
             if hasattr(w, "recolor"):  # 颜色写在控件自己的样式里，要重新写一遍
                 w.recolor()
             w.update()
-        for ingame in (self.overlay, self.hud):
-            if ingame is not None:
-                ingame.set_accent(self.s.accent)
+        if self.ingame is not None:
+            self.ingame.set_accent(self.s.accent)
         if fade is not None:
             fade.start()
 
@@ -254,97 +243,8 @@ class MainWindow(QMainWindow):
         avatar = resolve_avatar(self.s.avatar_path)
         self.setWindowTitle(f"{nickname} 的 Grandmaster")
         self.sidebar.show_profile(nickname, avatar)
-        if self.overlay is not None:
-            self.overlay.set_profile(nickname, avatar)
-
-    # ================================================================== 英雄
-    def select_champion(self, champion_id: int) -> None:
-        self.c.set_champion(champion_id)
-        self._champion_changed()
-
-    def _open_champion(self, champion_id: int) -> None:
-        self.select_champion(champion_id)
-        self.show_page(AUGMENTS)
-
-    def _champion_changed(self) -> None:
-        cid, ds = self.c.champion_id, self.c.dataset
-        self.champion_bar.show_champion(ds.champions.get(cid) if ds and cid is not None else None)
-        self.heroes.wall.set_selected(cid)
-        self.augments.refresh_ranking()
-
-    # ================================================================== 云顶：几页之间互相跳转
-    def _open_unit(self, unit_id: str, origin: int) -> None:
-        self.tft_units.open_unit(unit_id, origin)
-        self.show_page(TFT_UNITS)
-
-    def _open_comp(self, key: str) -> None:
-        self.show_page(TFT_COMPS)
-        self.tft_comps.open_comp(key)
-
-    def _search_comps(self, name: str) -> None:
-        self.show_page(TFT_COMPS)
-        self.tft_comps.search_unit(name)
-
-    def _open_game(self, game_id: str) -> None:
-        self.tft_games.show_only(game_id)
-        self.show_page(TFT_GAMES)
-
-    # ================================================================== 服务的变化
-    def _on_status(self, key: str, message: str) -> None:
-        if key == "scan":
-            self.augments.show_scan_status(message)
-        else:
-            self.sidebar.show_status(key, message)
-            self.settings_page.show_status(key, message)
-
-    def _on_dataset(self, ds: Dataset) -> None:
-        self.champion_bar.set_dataset(ds, self.c.champion_id)
-        self.heroes.set_dataset(ds)
-        self._champion_changed()
-        self.augments.refresh_owned()
-        self.record.refresh()
-        self.players.refresh()
-        self.post_game.refresh()
-
-    def _on_client(self, snap: ClientSnapshot) -> None:
-        self._follow_client(snap.mode)
-        self.record.show_client()
-        self.players.show_client(snap)
-        self.tft_games.show_client()
-        combo, cid = self.champion_bar.combo, self.c.champion_id
-        if cid is not None and combo.currentData() != cid and combo.findData(cid) >= 0:
-            self._champion_changed()
-
-    def _on_champ_select(self, advice: ChampSelectAdvice | None) -> None:
-        self.heroes.show_advice(advice)
-        if advice is not None and advice.current and self.c.champion_id != advice.current.champion_id:
-            self.select_champion(advice.current.champion_id)
-
-    def _on_selection(self, view: SelectionView | None) -> None:
-        if view is None:
-            self.augments.end_waiting()
-            if self.overlay is not None:
-                self.overlay.clear()
-            return
-        gaps = [self.c.data.band_gap(card.score.champion_id, card.score.augment.id) for card in view.advice.cards]
-        self.augments.show_selection(view, gaps)
-        if self.overlay is not None and self.s.overlay_enabled and view.window is not None:
-            self.overlay.show_advice(view.window, view.advice, view.cards, gaps, view.missing)
-
-    def _on_waiting(self, valid: tuple[int, ...]) -> None:
-        self.augments.show_waiting(valid)
-        if self.overlay is not None:
-            self.overlay.show_waiting(valid)
-
-    def _on_band_gaps(self) -> None:
-        """分段对比在后台算好后补上（启动时数据先出来，这一列稍后出现）。"""
-        self.augments.refresh_ranking()
-        if self.c.selection is not None:
-            self._on_selection(self.c.selection)
-
-    def _on_overlay_toggled(self, on: bool) -> None:
-        if not on and self.overlay is not None:
-            self.overlay.clear()
+        if self.ingame is not None:
+            self.ingame.set_profile(nickname, avatar)
 
     # ================================================================== 窗口事件
     def resizeEvent(self, event) -> None:  # noqa: N802
@@ -356,6 +256,6 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, lambda: style_titlebar(self, self.theme))  # 窗口句柄创建后才能改标题栏颜色
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        if self.overlay is not None:
-            self.overlay.close()
+        if self.ingame is not None:
+            self.ingame.close()
         super().closeEvent(event)

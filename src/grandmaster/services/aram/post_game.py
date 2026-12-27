@@ -6,12 +6,11 @@ from typing import Iterable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from grandmaster.config import Settings
+from grandmaster.config import ARAM, Settings
 from grandmaster.data.aram.match_history import is_mayhem, whole
 from grandmaster.data.aram.post_game import Battle, NotPlayedOut, from_history, from_screen
 from grandmaster.engine.aram.post_game import Review, review
 from grandmaster.game.lcu import LcuClient
-from grandmaster.game.mode import ARAM
 from grandmaster.services.aram.data_service import DataService
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot

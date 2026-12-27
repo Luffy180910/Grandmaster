@@ -17,8 +17,8 @@ from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.tft.common import TftPage
 from grandmaster.ui.widgets.basic import Segmented, button, clear_layout, label, link_button, rule
 from grandmaster.ui.widgets.blank import Blank
-from grandmaster.ui.widgets.fade import Fader
 from grandmaster.ui.widgets.tft.data import DataRow, SortHeader
+from grandmaster.ui.widgets.tft.fade import Fader
 
 PAGE = 50
 OFF = "先在「对局」页打开「记录我的云顶对局」。"
@@ -71,6 +71,7 @@ class TftDataPage(TftPage):
         self.notes = [self.add_note(NOTE), self.add_note(SHEETS)]
         self.body.addStretch(1)
         self._say("")
+        self.c.journal.changed.connect(self.refresh)
         self.refresh()
 
     # ------------------------------------------------------------------ 内容
