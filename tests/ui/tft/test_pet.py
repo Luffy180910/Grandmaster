@@ -12,7 +12,7 @@ from grandmaster.data.tft.journal import Round  # noqa: E402
 from grandmaster.geometry import Rect  # noqa: E402
 from grandmaster.ui.ingame.tft.pet_walk import SHOP_LEFT, SHOP_RIGHT, SHOP_TOP, Walker, ground  # noqa: E402
 
-BODY = (72.0, 84.0)  # 1080 高的画面上，满满多宽多高
+BODY = (64.0, 96.0)  # 1080 高的画面上，路飞多宽多高
 
 
 # ---------------------------------------------------------------------- 图
