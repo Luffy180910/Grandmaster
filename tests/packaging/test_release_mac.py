@@ -7,7 +7,8 @@ from tests.packaging.fakes import ROOT
 
 @pytest.fixture
 def mac(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    for folder in ("tools", "packaging"):
+        monkeypatch.syspath_prepend(str(ROOT / folder))
     import mirror_cnb
     import release_mac
 
