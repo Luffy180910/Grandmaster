@@ -24,13 +24,15 @@ from grandmaster.ui.pages.aram.heroes import HeroesPage
 from grandmaster.ui.pages.aram.players import PlayersPage
 from grandmaster.ui.pages.aram.post_game import PostGamePage
 from grandmaster.ui.pages.aram.record import RecordPage
+from grandmaster.ui.pages.aram.settings import AramSettings
 from grandmaster.ui.pages.base import PAGE_MAX_WIDTH, Page
-from grandmaster.ui.pages.settings import SettingsPage
+from grandmaster.ui.pages.settings.page import SettingsPage
 from grandmaster.ui.pages.tft.augments import TftAugmentsPage
 from grandmaster.ui.pages.tft.comps import TftCompsPage
 from grandmaster.ui.pages.tft.data import TftDataPage
 from grandmaster.ui.pages.tft.games import TftGamesPage
 from grandmaster.ui.pages.tft.items import TftItemsPage
+from grandmaster.ui.pages.tft.settings import TftSettings
 from grandmaster.ui.pages.tft.units import TftUnitsPage
 from grandmaster.ui.shell.look_fade import LookFade
 from grandmaster.ui.shell.sidebar import Sidebar
@@ -71,7 +73,8 @@ class MainWindow(QMainWindow):
         self.tft_augments = TftAugmentsPage(ctx)
         self.tft_games = TftGamesPage(ctx)
         self.tft_data = TftDataPage(ctx)
-        self.settings_page = SettingsPage(ctx)
+        self.aram_settings, self.tft_settings = AramSettings(ctx), TftSettings(ctx)
+        self.settings_page = SettingsPage(ctx, {ARAM: self.aram_settings, TFT: self.tft_settings})
         self.pages: dict[str, tuple[Page, ...]] = {  # 按侧栏里的先后；第一个是切过来时打开的
             ARAM: (self.heroes, self.augments, self.builds, self.players, self.post_game, self.record, self.bench),
             TFT: (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games, self.tft_data),
@@ -115,11 +118,11 @@ class MainWindow(QMainWindow):
         self.sidebar.pageClicked.connect(self._on_nav)
         self.sidebar.gameModeClicked.connect(self._pick_game_mode)
         self.sidebar.modeClicked.connect(
-            lambda: self.settings_page.set_appearance("light" if self.theme.mode == "dark" else "dark"))
+            lambda: self.settings_page.look.set_appearance("light" if self.theme.mode == "dark" else "dark"))
         for key in {b.key for b in self.sidebar.buttons.values()}:
             QShortcut(QKeySequence(key), self).activated.connect(lambda k=key: self._open_by_key(k))
-        self.settings_page.lookChanged.connect(self.apply_look)
-        self.settings_page.profileChanged.connect(self.apply_profile)
+        self.settings_page.look.changed.connect(self.apply_look)
+        self.settings_page.profile.changed.connect(self.apply_profile)
         # 几页之间的跳转
         self.heroes.picked.connect(self._open_champion)
         self.tft_comps.unitPicked.connect(lambda unit: self._open_unit(unit, self.tft_comps))
@@ -133,9 +136,9 @@ class MainWindow(QMainWindow):
     def attach(self, ingame: InGameLayer) -> None:
         """接上叠在客户端和游戏上的那一层：外观、昵称和开关跟着设置走，关窗口时一起关。"""
         self.ingame = ingame
-        self.settings_page.hudChanged.connect(ingame.aram.apply)
-        self.settings_page.petChanged.connect(ingame.pet.apply)
-        self.settings_page.petTried.connect(ingame.pet.demo)
+        self.aram_settings.hudChanged.connect(ingame.aram.apply)
+        self.tft_settings.petChanged.connect(ingame.pet.apply)
+        self.tft_settings.petTried.connect(ingame.pet.demo)
         self.apply_profile()
 
     # ================================================================== 模式

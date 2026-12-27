@@ -451,10 +451,10 @@ def main() -> int:
         made_up_swaps(c.bench, ds)
         c.bench.changed.emit()
         shot("5-bench", w.bench)
-        w.settings_page.quick_chat.toggle.setChecked(True)
+        w.settings_page.chat.enabled.setChecked(True)
         w.settings_page.show_group("common")
         shot("6-settings-chat", w.settings_page)
-        w.settings_page.quick_chat.toggle.setChecked(False)
+        w.settings_page.chat.enabled.setChecked(False)
         for key in w.settings_page.groups:
             w.settings_page.show_group(key)
             shot(f"6-settings-{key}", w.settings_page)

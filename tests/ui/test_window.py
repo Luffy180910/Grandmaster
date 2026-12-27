@@ -63,27 +63,27 @@ def test_main_window_flow(qapp, window, ingame, mini_dir, tmp_path):
     assert w.builds.route_count == 2 and w.champion_bar.header.name.text() == "强英雄"
 
     # QQ 粉丝群
-    assert w.settings_page.fan_group_label.text() == "1012710508"
-    w.settings_page.btn_copy_group.click()
+    assert w.settings_page.profile.fan_group_label.text() == "1012710508"
+    w.settings_page.profile.btn_copy_group.click()
     assert qapp.clipboard().text() == "1012710508"
-    assert w.settings_page.btn_copy_group.text() == "已复制"
+    assert w.settings_page.profile.btn_copy_group.text() == "已复制"
 
     # 个人设置：昵称、主题色
-    w.settings_page.ed_nick.setText("测试玩家")
-    w.settings_page.set_profile("nickname", w.settings_page.ed_nick.text())
+    w.settings_page.profile.ed_nick.setText("测试玩家")
+    w.settings_page.profile.set_profile("nickname", w.settings_page.profile.ed_nick.text())
     assert w.windowTitle() == "测试玩家 的 Grandmaster"
     from PySide6.QtGui import QImage
     pic = tmp_path / "me.jpg"
     img = QImage(32, 32, QImage.Format_RGB32)
     img.fill(0xFF8800)
     img.save(str(pic))
-    w.settings_page.set_profile("avatar_path", str(pic))
+    w.settings_page.profile.set_profile("avatar_path", str(pic))
     assert w.sidebar.avatar.image_path == str(pic) and overlay._avatar == str(pic)
-    w.settings_page.set_profile("avatar_path", "monogram")
+    w.settings_page.profile.set_profile("avatar_path", "monogram")
     assert w.sidebar.avatar.image_path == "monogram"
-    w.settings_page.set_profile("avatar_path", "")
+    w.settings_page.profile.set_profile("avatar_path", "")
     assert w.sidebar.avatar.image_path == ""
-    w.settings_page.set_accent("#D4A35E")
+    w.settings_page.look.set_accent("#D4A35E")
     assert theme.accent_setting == "#D4A35E" and theme.color("accent") == theme.swatch("#D4A35E")
     assert overlay.theme.color("accent").name() == "#d4a35e"  # 游戏画面上的始终是深色外观的那个
     for page in w.pages["aram"][:4]:
@@ -126,7 +126,7 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, window, ingame, mini_di
     from grandmaster.ui.theme.fonts import SANS
 
     w, c, theme, overlay = window, window.c, window.theme, ingame.aram.overlay
-    w.settings_page.set_appearance("dark")
+    w.settings_page.look.set_appearance("dark")
     c.data.load(mini_dir)
     w.resize(1000, 700)
     w.show()
@@ -159,12 +159,12 @@ def test_hero_wall_opens_champion_and_theme_switch(qapp, window, ingame, mini_di
     assert fonts() == before  # 换主题会重新应用样式表，字体不能被还原
     assert w.s.appearance == w.s.saved[-1]["appearance"] == "light"
     assert theme.color("bg").lightness() > 200 > dark
-    assert w.settings_page.mode_seg.current == "light" and w.settings_page.mode_seg.buttons["light"].isChecked()
+    assert w.settings_page.look.mode_seg.current == "light" and w.settings_page.look.mode_seg.buttons["light"].isChecked()
     assert overlay.theme.mode == "dark" and overlay.theme.color("bg").lightness() < 60
     for page in w.pages["aram"][:4]:
         w.show_page(page)
         w.grab()
-    w.settings_page.set_appearance("dark")
+    w.settings_page.look.set_appearance("dark")
     assert theme.color("bg").lightness() == dark
 
 
@@ -237,7 +237,7 @@ def test_settings_are_grouped_by_mode(window):
     assert len(toggles["tft"]) == 1 and "走来走去" in toggles["tft"][0]  # 云顶局中不给建议，只有桌宠一个开关
     window.c.statusChanged.emit("data", "16.99 版本")
     window.c.statusChanged.emit("tft", "云顶 19.2")
-    assert page.data_text.text() == "16.99 版本" and page.tft_text.text() == "云顶 19.2"
+    assert window.aram_settings.data_text.text() == "16.99 版本" and window.tft_settings.data_text.text() == "云顶 19.2"
 
 
 def test_manual_compare_sits_next_to_the_verdict(qapp, window):

@@ -8,13 +8,13 @@ pytest.importorskip("PySide6")
 @pytest.fixture
 def section(controller, monkeypatch):
     """按安装方式开一个设置页，返回「卸载」那一组。"""
-    from grandmaster.ui.pages import settings_uninstall
+    from grandmaster.ui.pages.settings import uninstall
     from grandmaster.ui.window import MainWindow
 
     windows = []  # 留着，不然窗口马上被回收
 
     def build(kind):
-        monkeypatch.setattr(settings_uninstall, "how_installed", lambda: kind)
+        monkeypatch.setattr(uninstall, "how_installed", lambda: kind)
         windows.append(MainWindow(controller))
         return windows[-1].settings_page.uninstall
 

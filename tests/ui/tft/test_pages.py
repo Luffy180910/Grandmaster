@@ -295,7 +295,7 @@ def test_without_stats(window):
         assert "外服统计没有下载下来" in page.verdict.text() and not page.retry.isHidden()
         assert page.groups.count() == 0 and page.names.isHidden() and page.note.isHidden()
     assert w.tft_augments.cells and w.tft_units.wall.champions  # 只靠国服资料的不受影响
-    assert "失败" in w.sidebar.st_tft.text.text() and "失败" in w.settings_page.tft_text.text()
+    assert "失败" in w.sidebar.st_tft.text.text() and "失败" in w.tft_settings.data_text.text()
     w.grab()
 
 

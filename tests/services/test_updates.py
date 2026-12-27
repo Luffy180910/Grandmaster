@@ -67,7 +67,7 @@ def test_update_flow_in_ui(reopen):
     assert wait_for(lambda: c.updates.state["state"] == "ready")
     assert fake.calls == ["check", "download"]
     assert w.sidebar.btn_update.isVisibleTo(w) and "0.5.29" in w.sidebar.btn_update.text()
-    assert not w.settings_page.btn_apply_update.isHidden()
+    assert not w.settings_page.updates.btn_apply.isHidden()
 
     c.updates.apply()
     assert fake.calls[-1] == "restart"
@@ -79,8 +79,8 @@ def test_update_flow_in_ui(reopen):
     w = MainWindow(c)
     c.updates.check(auto=False)
     assert wait_for(lambda: c.updates.state["state"] == "available")
-    assert "增量更新 293 KB" in w.settings_page.update_text.text()
-    assert not w.settings_page.btn_download_update.isHidden()
+    assert "增量更新 293 KB" in w.settings_page.updates.status.text()
+    assert not w.settings_page.updates.btn_download.isHidden()
     c.updates.download()
     assert wait_for(lambda: c.updates.state["state"] == "ready")
 
@@ -97,7 +97,7 @@ def test_check_repeats_while_running(window):
     c.updates.updater = fake
     c.updates.check(auto=True)
     assert wait_for(lambda: c.updates.state["state"] == "none")
-    assert "已是最新" in w.sidebar.version_btn.text() and "检查" in w.settings_page.update_text.text()
+    assert "已是最新" in w.sidebar.version_btn.text() and "检查" in w.settings_page.updates.status.text()
     assert c.updates._timer.isActive() and c.updates._timer.interval() == 20 * 60 * 60_000  # 一天查一次
 
     def boom(patient):
@@ -112,7 +112,7 @@ def test_check_repeats_while_running(window):
         c.updates.state = {"state": "idle"}
     assert waits == [2, 10, 30, 20 * 60]  # 连着三次不行就等明天，不一直去连
     assert "没成功" in w.sidebar.version_btn.text()
-    shown = w.settings_page.update_text.text()  # 具体原因只放在更新日志里
+    shown = w.settings_page.updates.status.text()  # 具体原因只放在更新日志里
     assert "国内和 GitHub 的下载地址都没连上" in shown and "os error" not in shown
 
     c.game.snapshot = ClientSnapshot(phase="InProgress")
@@ -200,8 +200,8 @@ def test_trial_switch(reopen, tmp_path, monkeypatch):
             version[0] if name == "app_version" else real(v or version[0])))
     c = reopen(None)
     w = MainWindow(c)
-    page = w.settings_page
-    text = page.update_text.text
+    page = w.settings_page.updates
+    text = page.status.text
     assert page.trial_toggle.isHidden() and page.trial_note.isHidden()
     for _ in range(5):
         QTest.mouseClick(page.version_label, Qt.LeftButton)
@@ -225,7 +225,7 @@ def test_trial_switch(reopen, tmp_path, monkeypatch):
 
     c.settings.trial_builds = True  # 打开过的一直显示
     w = MainWindow(reopen(FakeUpdater(None)))
-    assert not w.settings_page.trial_toggle.isHidden()
+    assert not w.settings_page.updates.trial_toggle.isHidden()
 
 
 def test_recent_data_is_not_checked(reopen, monkeypatch):

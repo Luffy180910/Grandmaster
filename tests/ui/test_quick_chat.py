@@ -26,7 +26,7 @@ def app(window, ingame):
     ingame.found.update({CLIENT_WINDOW_CLASS: WindowInfo(Rect(100, 100, 600, 500), True),
                          GAME_WINDOW_CLASS: WindowInfo(Rect(0, 0, 1600, 900), True)})
     c.window, c.windows, c.ingame = window, ingame.found, ingame
-    c.panel, c.build, c.group = ingame.chat.panel, ingame.aram.build, window.settings_page.quick_chat
+    c.panel, c.build, c.group = ingame.chat.panel, ingame.aram.build, window.settings_page.chat
     return c
 
 
@@ -196,14 +196,14 @@ def rows(app) -> list[bool]:
 
 
 def test_settings_start_enabled_and_hide_details_when_off(app, monkeypatch):
-    from grandmaster.ui.pages import settings_chat
+    from grandmaster.ui.pages.settings import chat as settings_chat
 
     monkeypatch.setattr(settings_chat, "is_admin", lambda: False)
     app.group.refresh()  # 页面建好时已经按真的身份排过一次，GitHub 的 Windows 机器是管理员
     assert app.settings.quick_chat is True and rows(app) == [True] * 6
-    app.group.toggle.setChecked(False)
+    app.group.enabled.setChecked(False)
     assert app.settings.quick_chat is False and app.chat._keys is None and rows(app) == [False] * 6
-    app.group.toggle.setChecked(True)
+    app.group.enabled.setChecked(True)
     assert app.settings.quick_chat is True and app.chat._keys is not None
     assert rows(app) == [True] * 6
     assert app.group.admin.text() == settings_chat.NOT_ADMIN and app.group.last.text() == settings_chat.NEVER
@@ -212,7 +212,7 @@ def test_settings_start_enabled_and_hide_details_when_off(app, monkeypatch):
     app.chat._released.emit()
     assert rows(app) == [True, False, True, True, True, True] and app.group.admin.text() == settings_chat.IS_ADMIN
     assert "收到了按键" in app.group.last.text()
-    app.group.toggle.setChecked(False)
+    app.group.enabled.setChecked(False)
     assert app.chat._keys is None and rows(app) == [False] * 6
     app.group.always.setChecked(True)  # 选过「以后都用管理员身份」：关掉发话以后，也要找得到地方关它
     assert rows(app) == [True, False, True, False, False, False]
@@ -231,14 +231,14 @@ def test_editing_phrases(app):
 
 def test_choosing_another_key(app):
     group = app.group
-    group.toggle.setChecked(True)
+    group.enabled.setChecked(True)
     group.key.setCurrentIndex(group.key.findData("mouse4"))
     assert app.settings.chat_key == "mouse4" and app.chat._keys.key == "mouse4"
 
 
 def test_asking_for_admin(app):
     asked = []
-    app.window.settings_page.adminRequested.connect(lambda: asked.append(1))
+    app.group.adminRequested.connect(lambda: asked.append(1))
     app.group.btn_admin.click()
     assert asked == [1]
     app.group.always.setChecked(True)
@@ -248,7 +248,7 @@ def test_asking_for_admin(app):
 def test_keys_can_be_read_by_the_listener():
     """设置里能选的键都要认得，一个键一个编号；默认的那个要在里面。"""
     from grandmaster.system.chat_keys import key_code
-    from grandmaster.ui.pages.settings_chat import KEYS
+    from grandmaster.ui.pages.settings.chat import KEYS
     from tests.system.fake_keys import FakeKeys
 
     assert Settings().chat_key in KEYS

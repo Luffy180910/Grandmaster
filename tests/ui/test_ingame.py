@@ -63,7 +63,7 @@ def test_windows_are_located_on_their_own_screen(qapp, monkeypatch):
 
 def test_panels_stay_dark_in_light_mode(qapp, window, ingame):
     """面板始终是深色的，字不能跟着浅色外观变成深色。"""
-    window.settings_page.set_appearance("light")
+    window.settings_page.look.set_appearance("light")
     champ, build = ingame.aram.champ, ingame.aram.build
     for panel, text in ((champ, champ.verdict), (build, build.extra)):
         text.setText("HHHHHH")  # 测试机上可能没有中文字体

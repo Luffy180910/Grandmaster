@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             window.statusBar().showMessage("没有换成管理员身份", 5000)
 
-    window.settings_page.adminRequested.connect(switch_to_admin)
+    window.settings_page.chat.adminRequested.connect(switch_to_admin)
     removing: bool | None = None  # 要卸载时，连设置和记录一起删吗
 
     def leave_for_good(remove_data: bool) -> None:

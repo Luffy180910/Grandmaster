@@ -163,7 +163,7 @@ def test_panel_needs_a_result_the_switch_and_the_client_in_front(app):
     assert not app.hud.post_game.isVisible()
     app.windows[CLIENT_WINDOW_CLASS] = CLIENT
     app.settings.hud_post_game = False
-    app.window.settings_page.hudChanged.emit()
+    app.window.aram_settings.hudChanged.emit()
     assert not app.hud.post_game.isVisible()
     app.settings.hud_post_game = True
     app.hud.refresh()
