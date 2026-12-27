@@ -12,6 +12,7 @@ from grandmaster.geometry import Rect
 
 GAME_WINDOW_CLASS = "RiotWindowClass"
 CLIENT_WINDOW_CLASS = "RCLIENT"  # 英雄联盟客户端（LeagueClientUx）的主窗口
+TFT_WINDOW_CLASS = "UnrealWindow"  # 云顶的独立客户端。照虚幻引擎的默认名字写的，还没在国服真机上核对；别的虚幻游戏也叫这个
 
 
 def _user32():

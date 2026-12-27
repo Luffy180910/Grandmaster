@@ -13,6 +13,7 @@
 - ``chat``     快捷发话（:class:`~grandmaster.services.quick_chat.QuickChat`），打开了才占用按键
 - ``bench``    选人时秒换替补席上的英雄（:class:`~grandmaster.services.aram.bench.Bench`），玩家点了才换
 - ``journal``  自己的云顶对局（:class:`~grandmaster.services.tft.recorder.TftRecorder`），打开记录才工作
+- ``feedback``  自己碰到的问题（:class:`~grandmaster.services.feedback.Feedback`），按了热键或点了才记
 
 耗时的工作都在后台线程里做，结果经由信号回到主线程；推荐计算很快，直接在主线程做。
 """
@@ -34,6 +35,7 @@ from grandmaster.services.aram.players import PlayerLookup
 from grandmaster.services.aram.post_game import PostGame
 from grandmaster.services.aram.round_tracker import RoundTracker
 from grandmaster.services.aram.scan_service import ScanService
+from grandmaster.services.feedback import Feedback
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import IN_GAME_PHASES, POST_GAME_PHASES, ClientSnapshot, SelectionView
 from grandmaster.services.quick_chat import QuickChat
@@ -96,6 +98,7 @@ class Controller(QObject):
         self.scan.cardsChanging.connect(self._on_cards_changing)
         self.scan.cardsGone.connect(lambda: self._set_selection(None))
         self.hotkeyPressed.connect(lambda: self.scan.scan())
+        self.feedback = Feedback(self)
 
     @property
     def dataset(self) -> Dataset | None:

@@ -75,6 +75,18 @@ def test_only_while_the_game_is_in_front(rig):
     assert rig.seen == ["scan"]
 
 
+def test_some_work_in_other_windows_too(rig):
+    rig.add("ctrl+alt+j", lambda: rig.seen.append("note"), (GAME_WINDOW_CLASS, "RCLIENT"))
+    for front in ("RCLIENT", GAME_WINDOW_CLASS):
+        rig.keys.front = front
+        rig.look()
+        rig.keys.press(CTRL, ALT, H, ord("J"))
+        assert rig.look() == WATCH_S
+        rig.keys.down.clear()
+        rig.look()
+    assert sorted(rig.seen) == ["note", "note", "scan"]  # 识别那个在客户端里不算数
+
+
 def test_asks_only_about_its_own_keys(rig):
     rig.keys.press(CTRL, ALT, H, B, ord("Q"))
     rig.look()

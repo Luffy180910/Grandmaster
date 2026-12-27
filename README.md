@@ -43,6 +43,8 @@
 
 （截图里的对局是编的。）
 
+**记问题**（设置 → 反馈）：用着哪里不对，在游戏或客户端里按 `Ctrl+Alt+J`，当时的画面、状态和最近的运行日志就存下来了，打完再补一句说明；也可以在「反馈」里直接写。先只存在本机，点了上传才传到自己在 CNB 的私有仓库，公开的仓库不会传。
+
 **云顶之弈**是单独的一个模式，在侧栏切换，局中不在游戏画面上给建议：
 
 - **阵容**：外服高分段各套阵容的名次，可以选大师以上、宗师以上或王者，按档位分组，可以搜弈子和羁绊。点开一套，看固定成员、谁带什么装备、可以换谁。
@@ -177,7 +179,7 @@ src/grandmaster/
     ingame/      叠在客户端和游戏上的提示；tft/ 是云顶的桌宠
     theme/       外观，照 Paper Terminal 设计系统：颜色、字体、样式表、细线和像素图形、动效、程序图标
   services/   后台服务：线程、定时器和信号都在这里
-    controller.py / game_watcher.py / quick_chat.py / update_service.py / workers.py（两边共用）
+    controller.py / game_watcher.py / quick_chat.py / feedback.py（记问题）/ update_service.py / workers.py（两边共用）
     aram/        数据加载与更新、选卡截屏识别与轮次跟踪、自己的海斗战绩、队友和对手战绩、赛后小结、替补席换人
     tft/         云顶资料与统计加载、记录自己的云顶对局（选过的海克斯，每个回合的金币、等级、血量）、导出成 CSV
   engine/     纯 Python 推荐计算：stats（收缩和区间）
@@ -185,11 +187,11 @@ src/grandmaster/
     tft/         阵容排行、弈子带装与装备强度、海克斯分组、自己的对局复盘与表格、桌宠什么时候说哪句话
   vision/     截屏、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配；aram/ 与 tft/ 各自的界面定位与读屏
   game/       lcu（客户端）、live（游戏内 127.0.0.1:2999）、mode（分清大乱斗和云顶）、tft_client（云顶独立客户端）
-  data/       安装包内置数据、更新时间和图标地址；aram/（多镜像 + SHA-256 校验与战绩解析）、tft/（国服资料、tftstats 统计与本地对局记录）
-  system/     找窗口、对局按键状态、快捷发话打字、管理员身份、单实例锁、Velopack 多源并发自动更新
+  data/       安装包内置数据、更新时间和图标地址；aram/（多镜像 + SHA-256 校验与战绩解析）、tft/（国服资料、tftstats 统计与本地对局记录）；feedback/（记下的问题，存在本机和上传）
+  system/     找窗口、对局按键状态、快捷发话打字、运行日志、管理员身份、单实例锁、Velopack 多源并发自动更新
 docs/dev/     各模块详细开发约定（大乱斗、云顶、界面、发布与试过的方向）
 tests/        按上面的层和模式同样分目录
-tools/        render_ui.py（渲染界面检查排版）、work.sh（多对话独立目录协同）、trial.sh（发试用版）、pack_mac.py（在 Mac 上打 Windows 安装包）
+tools/        render_ui.py（渲染界面检查排版）、get_feedback.py（取回记下的问题）、work.sh（多对话独立目录协同）、trial.sh（发试用版）、pack_mac.py（在 Mac 上打 Windows 安装包）
 packaging/    Windows 打包、内置数据和图标、增量包校验、CNB 同步与真机模拟更新
 ```
 
