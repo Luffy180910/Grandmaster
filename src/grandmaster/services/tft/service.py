@@ -13,6 +13,7 @@ from grandmaster.data.tft.stats import RANKS, StatsFormatError, TftStats
 from grandmaster.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
 from grandmaster.engine.tft.comps import AVG_PLACE, CompRating, average_place, rate_comps
 from grandmaster.services.workers import Workers
+from grandmaster.system.log import log
 
 CHECK_KEY, CHECK_HOURS = "tft", 7 * 24  # 平时跟着新版本一起更新，隔这么久没确认过才单独联网
 
@@ -113,7 +114,10 @@ class TftService(QObject):
             stats = {}  # 换赛季了，旧的不能用
         try:
             stats = self.stats_source.sync(catalog, stats)
-        except (StatsUnavailable, StatsFormatError, OSError):
+        except StatsFormatError as exc:  # 网站换了写法，要改程序
+            log.error("云顶统计读不懂了：%s", exc)
+            ok = False
+        except (StatsUnavailable, OSError):
             ok = False
         self._fetched.emit(catalog, stats, "" if stats else "统计数据下载失败", ok)
 

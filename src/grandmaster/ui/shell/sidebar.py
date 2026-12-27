@@ -86,7 +86,8 @@ class Sidebar(QWidget):
         self.st_tft = StatusRow(t, "云顶数据")
         self.st_lcu = StatusRow(t, "客户端")
         self.st_ocr = StatusRow(t, "截屏识别")
-        for row in (self.st_data, self.st_tft, self.st_lcu, self.st_ocr):
+        self.st_reports = StatusRow(t, "出错记录")  # 有才出现，不然存了也不知道
+        for row in (self.st_data, self.st_tft, self.st_lcu, self.st_ocr, self.st_reports):
             lay.addWidget(row)
         lay.addSpacing(10)
         lay.addWidget(rule())
@@ -110,6 +111,8 @@ class Sidebar(QWidget):
         self.c.statusChanged.connect(self.show_status)
         self.c.updates.changed.connect(self.show_update)
         self.c.tft.changed.connect(self.show_ranks)
+        self.c.feedback.changed.connect(self.show_reports)
+        self.show_reports()
         self.recolor()
 
     def _nav_button(self, page: Page, key: str) -> NavButton:
@@ -182,6 +185,11 @@ class Sidebar(QWidget):
             else:
                 state = "off" if "关闭" in message else "error"
             self.st_ocr.set_status(message.replace("OCR：", ""), state)
+
+    def show_reports(self) -> None:
+        count = len(self.c.feedback.reports.items)
+        self.st_reports.setVisible(count > 0)
+        self.st_reports.set_status(f"出错记录 {count} 份", "warn", f"{count} 份，在「设置 → 出错记录」里打包")
 
     def show_update(self, state: dict) -> None:
         st, pct, update = state.get("state"), state.get("percent"), state.get("update")

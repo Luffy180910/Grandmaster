@@ -33,7 +33,7 @@ class SelectionView:
     window: Rect | None  # 游戏窗口的位置；手动模拟时为空
     missing: int = 0  # 有几张没认出来
     gaps: tuple[BandGap | None, ...] = ()  # 每张卡的分段对比，和 advice.cards 一样的顺序；还没读好时都是空的
-    timestamp: float = field(default_factory=time.time)  # 什么时候认出来的，记问题时用
+    timestamp: float = field(default_factory=time.time)  # 什么时候认出来的，出错记录里用
 
 
 class Coach(QObject):

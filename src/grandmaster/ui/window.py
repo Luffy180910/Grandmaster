@@ -124,7 +124,7 @@ class MainWindow(QMainWindow):
             QShortcut(QKeySequence(key), self).activated.connect(lambda k=key: self._open_by_key(k))
         self.settings_page.look.changed.connect(self.apply_look)
         self.settings_page.profile.changed.connect(self.apply_profile)
-        self.c.feedback.own_windows = own_windows  # 记问题时，自己开着的窗口由界面来画
+        self.c.feedback.own_windows = own_windows  # 出错时，自己开着的窗口由界面来画
         # 几页之间的跳转
         self.heroes.picked.connect(self._open_champion)
         self.tft_comps.unitPicked.connect(lambda unit: self._open_unit(unit, self.tft_comps))

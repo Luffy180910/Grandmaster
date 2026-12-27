@@ -142,9 +142,9 @@ class Settings:
     chat_lines: list[str] = field(default_factory=lambda: list(CHAT_LINES))  # 最多九句
     run_as_admin: bool = False  # 打开程序时换成管理员身份（Windows 每次都会问），快捷发话要用
 
-    # 记问题
-    feedback_hotkey: str = "ctrl+alt+j"  # 在游戏或客户端里按，连画面一起记下来。J 在游戏里没有用处
-    feedback_repo: str = "Luffy180910/Grandmaster-feedback"  # 传到 CNB 的哪个仓库，要是私有的。令牌另外放，不在这里
+    # 出错记录
+    error_reports: bool = True  # 程序发现自己出错时截图存一份，只在本机（最多 30 份）
+    feedback_hotkey: str = "ctrl+alt+j"  # 程序看不出来的问题，在游戏或客户端里按这个也存一份。J 在游戏里没有用处
 
     # 云顶
     mode: str = "aram"  # 打开时显示哪个模式：aram | tft

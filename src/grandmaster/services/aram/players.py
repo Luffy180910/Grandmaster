@@ -13,6 +13,7 @@ from grandmaster.game.lcu import LcuClient, Seat
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import IN_GAME_PHASES, ClientSnapshot
 from grandmaster.services.workers import Workers
+from grandmaster.system.log import log, unexpected
 
 READING, DONE, PRIVATE, FAILED = "reading", "done", "private", "failed"
 HIDDEN, NOBODY = "hidden", "nobody"  # 名字被游戏藏起来了；没有编号，多半是电脑玩家
@@ -123,6 +124,7 @@ class PlayerLookup(QObject):
             try:
                 found = look_up(LcuClient(creds, timeout=10.0), puuid, self.settings.queue_ids)
             except Exception as exc:  # noqa: BLE001  客户端刚好关了、太久没回应
+                unexpected("查队友对手", exc)
                 found = Found(FAILED, why=f"客户端没有回应（{exc.__class__.__name__}）")
         self._done.emit(number, puuid, found, waits)
 
@@ -132,6 +134,8 @@ class PlayerLookup(QObject):
         if found.state == FAILED and waits:
             QTimer.singleShot(int(waits[0] * 1000), self, lambda: self._retry(number, puuid, waits[1:]))
             return
+        if found.state == FAILED and self.game.credentials is not None:
+            log.error("队友对手没查到：%s", found.why)
         self._found[puuid] = found
         self.changed.emit()
 

@@ -16,6 +16,7 @@ from grandmaster.game.lcu import ChampSelectState, LcuClient, LcuCredentials, Sw
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.workers import Workers
+from grandmaster.system.log import unexpected
 
 LOOK_MS, WAIT_MS = 100, 40  # 平时选人时、排着英雄的时候，隔多久看一次
 COOLDOWN_S = 3.0  # 客户端界面上换下英雄后的三秒冷却
@@ -120,7 +121,8 @@ class Bench(QObject):
         session = None
         try:
             session = self._client(creds).champ_select()
-        except Exception:  # noqa: BLE001  客户端刚好关了
+        except Exception as exc:  # noqa: BLE001  多半是客户端刚好关了
+            unexpected("看替补席", exc)
             self._lcu = None
         self._looked.emit(session, time.monotonic())
 
@@ -199,6 +201,7 @@ class Bench(QObject):
         try:
             reply = self._client(creds).swap_bench(champion)
         except Exception as exc:  # noqa: BLE001
+            unexpected("换替补席", exc)
             reply, self._lcu = SwapReply(False, message=exc.__class__.__name__), None
         self._answered.emit(champion, reply)
 

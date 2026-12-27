@@ -23,7 +23,7 @@ def shoot(stage: Stage) -> None:
     _client_side(stage, hud)
     _in_game(stage, hud)
     _chat(stage)
-    stage.ingame.feedback.said.setText("记下来了")
+    stage.ingame.feedback.said.setText("画面和状态存好了")
     stage.shot_panel("hud-feedback", stage.ingame.feedback)
     pet_shot(stage)
 
