@@ -42,8 +42,8 @@ def test_keeps_errors_nobody_caught(started):
 
 def test_recent_starts_on_a_whole_line(tmp_path):
     assert mod.recent(tmp_path, 100) == ""
-    (tmp_path / mod.OLD).write_text("第一行\n第二行\n", encoding="utf-8")
-    (tmp_path / mod.LOG).write_text("第三行\n", encoding="utf-8")
+    (tmp_path / mod.OLD).write_bytes("第一行\r\n第二行\r\n".encode())  # Windows 上写出来的是这样
+    (tmp_path / mod.LOG).write_bytes("第三行\r\n".encode())
     assert mod.recent(tmp_path, 1000) == "第一行\n第二行\n第三行\n"
     assert mod.recent(tmp_path, 25) == "第二行\n第三行\n"
 
