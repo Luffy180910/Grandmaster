@@ -27,6 +27,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from grandmaster.config import Settings
     from grandmaster.services.controller import Controller
+    from grandmaster.system import uninstall
     from grandmaster.system.elevation import is_admin
     from grandmaster.system.hotkey import GameHotkeys
     from grandmaster.system.single_instance import SingleInstance
@@ -83,6 +84,14 @@ def main(argv: list[str] | None = None) -> int:
             window.statusBar().showMessage("没有换成管理员身份", 5000)
 
     window.settings_page.adminRequested.connect(switch_to_admin)
+    removing: bool | None = None  # 要卸载时，连设置和记录一起删吗
+
+    def leave_for_good(remove_data: bool) -> None:
+        nonlocal install, removing
+        install, removing = False, remove_data  # 下载好的新版本也不装了，一边装一边卸会撞上
+        app.quit()
+
+    window.settings_page.uninstall.requested.connect(leave_for_good)
 
     # 先把窗口显示出来，再读数据、连客户端，打开程序时不会干等
     window.show()
@@ -92,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     hud.close()
     pet.close()
     controller.shutdown(install)  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
+    if removing is not None and not uninstall.start(removing):
+        QMessageBox.warning(None, "没有卸载成", "卸载程序打不开。可以在 Windows 设置的「应用」里找到 Grandmaster 再卸载")
     # 不等后台线程（例如卡在联网上的请求）结束，立刻退出。Velopack 要等本进程退出才开始安装，
     # 进程拖着不退的话，再次打开程序会和正在进行的安装撞在一起
     for stream in (sys.stdout, sys.stderr):

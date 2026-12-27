@@ -26,6 +26,7 @@ from grandmaster.ui.context import UiContext
 from grandmaster.ui.modes import ARAM, MODE_NAMES, TFT
 from grandmaster.ui.pages.base import Page
 from grandmaster.ui.pages.settings_chat import ChatSettings
+from grandmaster.ui.pages.settings_uninstall import UninstallSettings
 from grandmaster.ui.theme import ACCENTS, MODES
 from grandmaster.ui.widgets.basic import TEXT_WIDTH, Segmented, SwatchButton, Toggle, button, combo_box, label, rule
 from grandmaster.version import app_version, is_trial, version_text
@@ -83,7 +84,7 @@ class SettingsPage(Page):
         self.body.addSpacing(12)
         self.groups: dict[str, QWidget] = {}
         builders = {COMMON: (self._build_look, self._build_profile, self._build_mode, self._build_accept,
-                             self._build_chat, self._build_update),
+                             self._build_chat, self._build_update, self._build_uninstall),
                     ARAM: (self._build_data, self._build_recognition, self._build_ingame),
                     TFT: (self._build_tft,)}
         for key, _name in GROUPS:
@@ -405,6 +406,9 @@ class SettingsPage(Page):
     def _copy_update_log(self) -> None:
         QApplication.clipboard().setText(self.c.updates.diagnostics())
         self.btn_update_log.setText("已复制")
+
+    def _build_uninstall(self) -> None:
+        self.uninstall = UninstallSettings(self)
 
 
 def _open_folder(path) -> None:

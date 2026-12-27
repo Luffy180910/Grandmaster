@@ -82,8 +82,8 @@
 
 二选一：
 
-- `Grandmaster-windows-Setup.exe`：安装版，装在当前用户目录下，不需要管理员权限，会建开始菜单和桌面快捷方式。
-- `Grandmaster-windows-Portable.zip`：免安装版，解压后运行 `Grandmaster.exe`。
+- `Grandmaster-windows-Setup.exe`：安装版，装在当前用户目录下，不需要管理员权限，会建开始菜单和桌面快捷方式。卸载在「设置 → 通用」最下面，或者 Windows 设置的「应用」里，设置和战绩默认留着。
+- `Grandmaster-windows-Portable.zip`：免安装版，解压后运行 `Grandmaster.exe`，不要了直接删掉文件夹。
 
 两种都会**自动更新**：每天检查一次新版本，先走国内的地址，连不上再走 GitHub，在后台只下载变化的部分（增量包，通常几百 KB 到两三 MB），关闭程序时自动装好，也可以点侧栏的「重启更新」立即生效。
 
