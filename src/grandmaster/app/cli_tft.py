@@ -8,7 +8,7 @@ from pathlib import Path
 from grandmaster.app.cli_tft_client import cmd_client, cmd_screen
 from grandmaster.config import Settings
 from grandmaster.data.bundled import bundled_tft_dir
-from grandmaster.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, TftDataError, TftSource, Unit
+from grandmaster.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, Item, TftDataError, TftSource, Trait, Unit
 from grandmaster.data.tft.local import load_local
 from grandmaster.data.tft.source import ATTRIBUTION
 from grandmaster.data.tft.stats import RANKS, StatsFormatError, TftStats
@@ -88,13 +88,30 @@ def cmd_units(args, settings: Settings) -> int:
     return 0
 
 
+def _indented(text: str, spaces: int = 2) -> str:
+    return text.replace("\n", "\n" + " " * spaces)
+
+
 def _show_unit(c: Catalog, u: Unit) -> None:
     s = u.stats
-    stars = lambda values: " / ".join(f"{v:g}" for v in values)  # noqa: E731
+    health, attack = (" / ".join(f"{v:g}" for v in values) for values in (s.health, s.attack))  # 一到三星
     print(f"{u.name}（{u.cost} 费，{u.role}）  {_names(c, u.traits)}")
-    print(f"  生命 {stars(s.health)}  攻击 {stars(s.attack)}  攻速 {s.attack_speed:g}  射程 {s.attack_range}"
+    print(f"  生命 {health}  攻击 {attack}  攻速 {s.attack_speed:g}  射程 {s.attack_range}"
           f"  护甲 {s.armor:g}  魔抗 {s.magic_resist:g}  法力 {s.mana_start:g} / {s.mana_max:g}")
-    print(f"  {u.skill}：" + u.skill_text.replace("\n", "\n    "))
+    print(f"  {u.skill}：" + _indented(u.skill_text, 4))
+
+
+def _show_trait(c: Catalog, t: Trait) -> None:
+    print(f"{t.name}（{'单人羁绊' if t.unique else '羁绊'}）\n  " + _indented(t.text))
+    for lv in t.levels:
+        print(f"  {lv.count} 人：{lv.text}")
+    members = sorted((u for u in c.units.values() if t.id in u.traits), key=lambda u: u.cost)
+    print("  弈子：" + "、".join(f"{u.name}({u.cost})" for u in members))
+
+
+def _show_item(c: Catalog, i: Item) -> None:
+    recipe = " + ".join(p.name for r in i.recipe if (p := c.item(r)))
+    print(f"{i.name}（{i.kind_label}）" + (f"  {recipe}" if recipe else "") + "\n  " + _indented(i.text))
 
 
 def cmd_show(args, settings: Settings) -> int:
@@ -104,21 +121,16 @@ def cmd_show(args, settings: Settings) -> int:
     traits = [t for t in c.traits.values() if t.name == args.name]
     items = [i for i in c.items.values() if i.name == args.name]
     augments = [a for a in c.augments.values() if args.name in (a.name, a.aka)]
+    if not (units or traits or items or augments):
+        raise SystemExit(f"云顶资料里没有「{args.name}」")
     for u in units:
         _show_unit(c, u)
     for t in traits:
-        print(f"{t.name}（{'单人羁绊' if t.unique else '羁绊'}）\n  " + t.text.replace("\n", "\n  "))
-        for lv in t.levels:
-            print(f"  {lv.count} 人：{lv.text}")
-        members = sorted((u for u in c.units.values() if t.id in u.traits), key=lambda u: u.cost)
-        print("  弈子：" + "、".join(f"{u.name}({u.cost})" for u in members))
+        _show_trait(c, t)
     for i in items:
-        recipe = " + ".join(p.name for r in i.recipe if (p := c.item(r)))
-        print(f"{i.name}（{i.kind_label}）" + (f"  {recipe}" if recipe else "") + "\n  " + i.text.replace("\n", "\n  "))
+        _show_item(c, i)
     for a in augments:
-        print(f"{a.name}（{a.tier_label}强化符文）\n  " + a.text.replace("\n", "\n  "))
-    if not (units or traits or items or augments):
-        raise SystemExit(f"云顶资料里没有「{args.name}」")
+        print(f"{a.name}（{a.tier_label}强化符文）\n  " + _indented(a.text))
     return 0
 
 

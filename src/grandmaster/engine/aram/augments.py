@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
-from grandmaster.data.aram.dataset import Augment, Dataset
+from grandmaster.data.aram import Augment, Dataset
 from grandmaster.engine.aram.stats import expit, logit, posterior_interval, shrink
 
 # Δ 胜率（百分点）分档阈值，按 16.24 国服数据的分布校准，见 tests/test_real_data.py

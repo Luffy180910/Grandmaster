@@ -19,6 +19,18 @@ from grandmaster.ui.widgets.basic import label
 from grandmaster.ui.widgets.icons import IconWidget, Portrait, paint_icon
 from grandmaster.ui.wording import games_text
 
+# 每一行下面写什么：宽的页面里写长的，窄的面板里写短的
+SOURCE = {"current": ("你现在的英雄", "当前"), "teammate": ("队友", "队友")}
+# 换完以后：自己那一行、队友那一行
+SETTLED = {("current", LANDED): ("你现在的英雄，已换到", "已换到", "ink-2"), ("teammate", GONE): ("队友，已被拿走", "被拿了", "fig-cap-ink")}
+# 替补席那一行，点过以后怎么样了：长的、短的、短的里鼠标指着时、墨色。"" 是还在换
+BENCH = {
+    "": ("正在换，再点取消", "正在换", "取消", "ink"),
+    CANCELLED: ("已取消，点一下换", "已取消", "点此换", "ink-2"),
+    TOO_LATE: ("没换到，点一下再试", "没换到", "再试", "ink-2"),
+    OFFLINE: ("没连上客户端", "没连上", "没连上", "ink-2"),
+}
+
 
 def relevant_swap(swap: Try | None, options: Sequence[ChampionOption]) -> Try | None:
     """这次换人结果和当前这一组选人行还对不对得上（自己后来又掷骰子换走后，不再挂着旧提示）。"""
@@ -97,9 +109,6 @@ class ChampionBars(IconWidget):
 
     swapClicked = Signal(int)
 
-    SOURCE = {"current": "你现在的英雄", "bench": "替补席", "teammate": "队友"}
-    SHORT = {"current": "当前", "bench": "替补席", "teammate": "队友"}
-
     def __init__(self, theme: Theme, icons: IconCache | None = None, compact: bool = False) -> None:
         super().__init__(theme, icons)
         self.compact = compact
@@ -146,32 +155,27 @@ class ChampionBars(IconWidget):
             self.swapClicked.emit(self.options[i].champion_id)
 
     def row_caption(self, o: ChampionOption, hovered: bool = False) -> tuple[str, str]:
-        """这一行的副标题（或紧凑标签）和墨色。"""
-        s = self.swap
-        same = s is not None and s.champion == o.champion_id
+        """这一行的副标题（窄的面板里是名字后面的短标签）和墨色。"""
+        swap = self.swap if self.swap is not None and self.swap.champion == o.champion_id else None
         if o.source == "bench":
-            if same and not s.end:
-                return ("取消", "ink") if self.compact and hovered else ("正在换", "ink") if self.compact else (
-                    "正在换，再点取消", "accent" if o.recommended else "ink")
-            if same and s.end == CANCELLED:
-                return ("点此换" if hovered else "已取消", "ink-2") if self.compact else (
-                    "已取消，点一下换", "accent" if o.recommended else "ink-2")
-            if same and s.end == TOO_LATE:
-                return ("再试" if hovered else "没换到", "ink-2") if self.compact else (
-                    "没换到，点一下再试", "accent" if o.recommended else "ink-2")
-            if same and s.end == OFFLINE:
-                return ("没连上", "ink-2") if self.compact else ("没连上客户端", "accent" if o.recommended else "ink-2")
-            if self.compact:
-                return ("点此换" if hovered else "替补席", "ink-2" if hovered else "fig-cap-ink")
-            if o.recommended:
-                return ("建议换成他，点一下换", "accent")
-            return ("替补席，点一下换", "ink-2" if hovered else "fig-cap-ink")
-        if o.source == "current" and same and s.end == LANDED:
-            return ("已换到", "ink-2") if self.compact else ("你现在的英雄，已换到", "ink-2")
-        if o.source == "teammate" and same and s.end == GONE:
-            return ("被拿了", "fig-cap-ink") if self.compact else ("队友，已被拿走", "fig-cap-ink")
-        text = (self.SHORT if self.compact else self.SOURCE).get(o.source, o.source)
-        return (text, "fig-cap-ink")
+            return self._bench_caption(o, BENCH.get(swap.end) if swap is not None else None, hovered)
+        wide, short = SOURCE.get(o.source, (o.source, o.source))
+        color = "fig-cap-ink"
+        if swap is not None and (o.source, swap.end) in SETTLED:
+            wide, short, color = SETTLED[o.source, swap.end]
+        return short if self.compact else wide, color
+
+    def _bench_caption(self, o: ChampionOption, said: tuple[str, str, str, str] | None, hovered: bool) -> tuple[str, str]:
+        """替补席的点一下就换。said：点过以后怎么样了，没点过是空的。"""
+        if self.compact:
+            if said is not None:
+                return said[2] if hovered else said[1], said[3]
+            return ("点此换", "ink-2") if hovered else ("替补席", "fig-cap-ink")
+        if said is not None:
+            return said[0], "accent" if o.recommended else said[3]
+        if o.recommended:
+            return "建议换成他，点一下换", "accent"
+        return "替补席，点一下换", "ink-2" if hovered else "fig-cap-ink"
 
     def paintEvent(self, event) -> None:  # noqa: N802
         if not self.options:

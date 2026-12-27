@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-from grandmaster.data.aram.dataset import Champion, Record, read_band_records
+from grandmaster.data.aram import Champion, Record, read_band_records
 
 HIGH_BAND = "high"
 CASUAL_BAND = "casual"
