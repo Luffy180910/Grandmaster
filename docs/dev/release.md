@@ -23,11 +23,41 @@
 - 文件放在 GitHub 和 CNB 上标签是 `trial-build` 的那一个 Release 里，每次都换掉旧的（`packaging/trial_line.py`）。它必须一直是「预发布」：所有人的软件都看「最新版本」，试用版要是成了最新版本，所有人都会收到。`mirror_cnb.py` 每次都会检查，发现不对就改回来并且报错。
 - 关掉开关就装回正式版，只能下完整包：增量包是和上一个正式版比着做的，装在试用版上会拼错。下好以后要删掉本机的试用版安装包，不然下次打开软件时 Velopack 会自己把它装回去。
 
+## 打包
+
+包里放什么写在 `packaging/grandmaster.spec`，先后步骤写在 `packaging/build_app.py`。云端（`build_windows.ps1`）和 Mac 上（`tools/pack_mac.py`）用的是同一份，打出来的文件位置和个数都一样。依赖全部固定在 `packaging/constraints.txt`，软件多用一个包就要加进去，漏了测试会报。
+
+### 在 Mac 上打包
+
+```bash
+python tools/pack_mac.py        # 45 秒左右。打好的在 dist/releases，全部输出在 dist/pack.log
+```
+
+步骤和云端一样：打包、自检、做安装包和增量包、试装增量包。把 `Grandmaster-windows-Setup.exe` 拷到 Windows 上就能装。只给自己试，正式版还是云端发；改了打包或更新，先在这里打通了再推去演练。
+
+- **怎么做到的**：PyInstaller 只能打它所在系统的包，所以下载一份 Windows 版的 Python，用 Wine 运行；做安装包的 vpk 有 Mac 能用的。不用装虚拟机，也不往系统里装东西，见 `tools/mac_toolbox.py`。
+- **工具放在哪**：`~/Library/Caches/grandmaster-pack`，约 1.6 GB，几个工作目录共用，不要了整个删掉就行。第一次要下载约 480 MB，断了再运行一次会接着下；`constraints.txt` 变了只重新下依赖。Wine 原来会把里面的桌面、文稿、下载连到 Mac 上真正的文件夹，已经断开，里面的程序碰不到自己的文件。
+- **版本号**是「次」加 1、最后一位写 0，例如 0.31.29 之后是 0.32.0：以后发了带新功能的正式版，照样会自动更新过去；只换数据的（0.31.30）不会把它换掉。
+- **数据**照搬上一个正式版里的，不用下载。加 `--fresh-data` 才重新下载最新的，网顺的时候一共不到 3 分钟。
+- **测不了的**：屏幕识别（Wine 里没有 Windows 的文字识别，自检里 `winocr` 开头的几项在 Mac 上不算），窗口真正显示出来的样子。这两样要到 Windows 上看，识别也可以跑云端的 `ocr-check.yml`。安装包在 Wine 里装过，装好的程序能通过自检；在真的 Windows 上还没装过。
+- **能用到什么时候**：Wine 靠苹果的 Rosetta 运行，苹果说 [macOS 27 是最后一个支持的版本](https://developer.apple.com/news/?id=w5ngl9k2)，以后只留给老游戏。升到 macOS 28 以前先看看 Wine 跟上没有，没有就只能在云端打。macOS 26.4 以后系统可能弹一条提醒，不用管。
+- 换 Python 或 vpk 的版本，`mac_toolbox.py` 开头的地址和校验值要一起换；只换了一边测试会报。
+
+### 哪些不要改回去
+
+2026-12-26 量过：不算上传，云端 Windows 那一段从 158 秒降到 87 秒，其中打包那一步从 81 秒降到 20 秒；没有缓存时整段 125 秒。完整包从 58.9 MB 降到 53.1 MB。
+
+- `pefile` 每读一个 DLL 就清理一次内存，在 Mac 上 34 秒里占了 9 秒。`grandmaster.spec` 开头那一行提前把它关掉，升级 PyInstaller 以后看看还要不要。
+- 云端把 vpk 和装好依赖的虚拟环境缓存起来，vpk、Python、`constraints.txt` 或 `build_windows.ps1` 变了会自动重做。
+- **依赖要装进虚拟环境**，不能用 `--target` 装进普通文件夹。PyInstaller 只认 `site-packages`，别处的 Qt DLL 会从 `PySide6` 里挪到外层：软件照样能用，但那一版的增量包从 0.6 MB 变成 13.9 MB，演练时遇到过。现在增量包超过 5 MB，试装那一步会给一条警告，列出最大的几个文件。
+- **DLL 只收 Python 和依赖自带的**。以前会把打包那台机器上装着的也收进来：MySQL 的 OpenSSL、Java 的 `ucrtbase.dll`，共 10 MB，没人用得到，那台机器一更新，增量包还会跟着变大。没收的写在日志里 `left out` 那一行。
+- 所以 Qt 下载图标改用 Windows 自带的加密（Schannel）。在 Windows Server 2025 上从 ddragon、CommunityDragon 和腾讯下过 29 张，都成；Windows 10 还没试过。自检里的 `https` 一项看加密能不能用。`requests` 用的还是 Python 自带的 OpenSSL，没有变。
+
 ## 增量包为什么会没有
 
 vpk 1.2 自带的 zstd 打不开中文名的文件，这种文件一变，整个增量包就生成不出来，CI 只能退回发完整包，日志里有一条「增量包不能用」的警告。0.15 和 0.16 的几个版本就是这样断的。
 
-- 安装包里的文件名只能用英文，`build_windows.ps1` 会检查。以前的 `数据说明.txt` 每次换数据都变，已改名 `DATA.txt`。
+- 安装包里的文件名只能用英文，`build_app.py` 会检查。以前的 `数据说明.txt` 每次换数据都变，已改名 `DATA.txt`。
 - 软件显示名改成英文 `Grandmaster` 以后，包里的启动器是 `Grandmaster_ExecutionStub.exe`（早期旧版包里是中文名的启动器），它跟着软件显示名、程序图标和 vpk 的版本变。所以图标用提交在仓库里的 `packaging/app.ico`，打包时不重新画：同样的代码在不同机器上画出来会差十几个像素。它要和上一个已发布版本的一个字节不差，不一致时从那一版的完整包里取出 `setup.ico` 换上。
 - 换图标：换掉 `ui/assets/luffy.png`，运行 `packaging/make_icon.py`，推到 `refactor/` 分支演练。启动器改成英文名以后，换图标不会再断增量包：2026-12-24 在 0.29.29 上换图标演练过，增量包 0.7 MB，拼回去 1379 个文件全部一致。
 - 升级 vpk 还没这样试过，先当作那一版没有增量包，要先告诉作者这个代价。上游在 1.2.161 之后修好了（velopack 提交 8d2844f），等有正式版再升。

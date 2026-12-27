@@ -32,7 +32,7 @@ from grandmaster.data.tft.stats import SOURCE_LABEL, StatsFormatError  # noqa: E
 from grandmaster.data.tft.stats_source import BASE_URL, ByRank, StatsSource, StatsUnavailable  # noqa: E402
 
 UNIT_PX, ITEM_PX, AUGMENT_PX = 128, 72, 80  # 界面里最大画到 68、36、46 逻辑像素，留出高分屏的余量
-WAITS = (10, 30, 60)  # 没下载下来，隔几秒再试
+WAITS = (1, 3, 10)  # 没下载下来，隔几秒再试。多半是超时，已经等了十几秒，不用再等很久
 
 
 class RepoFiles:

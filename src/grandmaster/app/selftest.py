@@ -30,6 +30,7 @@ def selftest(log_path: str | None = None) -> int:
 
 def _run(checks: dict[str, object]) -> None:
     from PySide6.QtGui import QPixmap
+    from PySide6.QtNetwork import QSslSocket
     from PySide6.QtWidgets import QApplication
 
     from grandmaster.config import Settings
@@ -46,6 +47,7 @@ def _run(checks: dict[str, object]) -> None:
     checks["platform"] = app.platformName()
     checks["fonts"] = (theme.fonts.sans, theme.fonts.mono) == (SANS, MONO)
     _check_image_plugins(checks)
+    checks["https"] = QSslSocket.supportsSsl()  # 安装包里没有的图标要现下
 
     settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, auto_update_app=False, ocr_backend="none")
     settings.save = lambda *a, **k: None
