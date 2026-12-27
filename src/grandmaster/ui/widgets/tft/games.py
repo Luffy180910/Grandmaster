@@ -68,27 +68,27 @@ class GameLine(IconWidget):
         self.opened = on
         self.update()
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton and self.review.rounds:
             self.clicked.emit()
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
+    def keyPressEvent(self, event) -> None:
         if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space) and self.review.rounds:
             self.clicked.emit()
         else:
             super().keyPressEvent(event)
 
-    def enterEvent(self, event) -> None:  # noqa: N802
+    def enterEvent(self, event) -> None:
         self.update()
 
-    def leaveEvent(self, event) -> None:  # noqa: N802
+    def leaveEvent(self, event) -> None:
         self.update()
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         hit = next((cell for cell, box in self._spots() if box.contains(event.position())), None)
         self.setToolTip(unit_tip(self.catalog, hit) if hit else "")
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, room = self.theme, self.NAME_W - 14
         p = QPainter(self)
         p.setFont(t.font("row-title", 16))
@@ -123,10 +123,10 @@ class Choice(QPushButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.TabFocus)
 
-    def sizeHint(self) -> QSize:  # noqa: N802
+    def sizeHint(self) -> QSize:
         return QSize(self.MARK_W + QFontMetrics(self.theme.font("note")).horizontalAdvance(self.text()) + 4, 24)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, h = self.theme, self.height()
         name = "ink-4" if not self.isEnabled() else "ink" if self.isChecked() else "ink-2" if self.underMouse() else "fig-cap-ink"
         p = QPainter(self)

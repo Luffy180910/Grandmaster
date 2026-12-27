@@ -121,7 +121,7 @@ class Bench(QObject):
         session = None
         try:
             session = self._client(creds).champ_select()
-        except Exception as exc:  # noqa: BLE001  多半是客户端刚好关了
+        except Exception as exc:  # 多半是客户端刚好关了
             unexpected("看替补席", exc)
             self._lcu = None
         self._looked.emit(session, time.monotonic())
@@ -200,7 +200,7 @@ class Bench(QObject):
         """后台线程。"""
         try:
             reply = self._client(creds).swap_bench(champion)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             unexpected("换替补席", exc)
             reply, self._lcu = SwapReply(False, message=exc.__class__.__name__), None
         self._answered.emit(champion, reply)

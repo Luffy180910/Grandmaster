@@ -63,7 +63,7 @@ class Stage:
         self.window.show()
 
     # ------------------------------------------------------------------ 等
-    def settle(self, sec: float = 0.05) -> None:
+    def settle(self, sec: float = 0.01) -> None:
         """等版面排好。正在淡入淡出的直接到最后的样子，不然每次截到的深浅不一样。"""
         end = time.time() + sec
         while time.time() < end:
@@ -107,7 +107,7 @@ class Stage:
         self.problems += [f"{name}：{line}" for line in cramped(root, self.theme)]
 
     def save(self, picture, name: str) -> None:
-        picture.save(str(self.args.out / f"{name}.png"))
+        picture.save(str(self.args.out / f"{name}.png"), "PNG", 88)
 
     def close(self) -> None:
         self.ingame.close()

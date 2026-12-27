@@ -54,7 +54,7 @@ class PhraseList(QWidget):
         row = y // self.ROW_H
         return row if 0 <= row < len(self.phrases) else -1
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         for i, phrase in enumerate(self.phrases):
@@ -132,7 +132,7 @@ class ChatPanel(HudPanel):
             self.phrases.mark(row)
             self.on_point(row)
 
-    def hideEvent(self, event) -> None:  # noqa: N802
+    def hideEvent(self, event) -> None:
         super().hideEvent(event)
         self._timer.stop()
 

@@ -66,7 +66,7 @@ class HudPanel(PassthroughWindow):
         self.lay.activate()
         return QSize(self.WIDTH, max(self.lay.totalHeightForWidth(self.WIDTH), self.lay.totalMinimumSize().height()))
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         p = QPainter(self)
         box = QRectF(self.rect())
         p.fillRect(box, self.theme.color("bg", 242))

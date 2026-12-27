@@ -49,7 +49,7 @@ def read(parts: Parts) -> dict:
     for name, look in parts.items():
         try:
             out[name] = look()
-        except Exception:  # noqa: BLE001
+        except Exception:
             out[name] = {"error": traceback.format_exc(limit=4)}
     return out
 
@@ -83,7 +83,7 @@ def when_changed(name: str, text: Callable[..., str]) -> Callable[..., None]:
         nonlocal last
         try:
             line = text(*args)
-        except Exception as exc:  # noqa: BLE001  记日志不能影响正事
+        except Exception as exc:  # 记日志不能影响正事
             line = f"写不出来：{exc!r}"
         if line != last:
             last = line

@@ -7,15 +7,15 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from tests.data.tft import stats_raw  # noqa: E402
-from tests.helpers import FakeHttp, wait_for  # noqa: E402
-from tests.ui.tft.helpers import open_tft, tags, texts  # noqa: E402
+from tests.data.tft import stats_raw
+from tests.helpers import FakeHttp, wait_for
+from tests.ui.tft.helpers import open_tft, tags, texts
 
 
 # ---------------------------------------------------------------------- 模式
 def test_modes_show_their_own_pages(window):
     w = window
-    names = lambda: [b.text() for b in w.sidebar.buttons.values() if not b.isHidden()]  # noqa: E731  从上到下
+    names = lambda: [b.text() for b in w.sidebar.buttons.values() if not b.isHidden()]  # 从上到下
     assert names() == ["英雄", "海克斯", "出装", "队友对手", "赛后小结", "战绩", "替补席", "设置"]
     assert w.c.tft.catalog is None  # 没切过去就不读云顶数据
     open_tft(w)
@@ -63,7 +63,7 @@ def test_follow_client_only_on_change(window):
     from grandmaster.services.models import ClientSnapshot
 
     w = window
-    lobby = lambda q: ClientSnapshot(lcu_connected=True, phase="Lobby", queue_id=q)  # noqa: E731
+    lobby = lambda q: ClientSnapshot(lcu_connected=True, phase="Lobby", queue_id=q)
     w.c.game.apply(lobby(1100))
     assert w.game_mode == "tft" and w.s.saved == []  # 跟着切过去的不改设置
     w.set_game_mode("aram")
@@ -81,7 +81,7 @@ def test_comps_grouped_by_tier_with_low_tiers_folded(window):
     w = window
     open_tft(w)
     page = w.tft_comps
-    listed = lambda: [(e.info.badge, e.info.title, e.info.sub) for e in page.entries]  # noqa: E731
+    listed = lambda: [(e.info.badge, e.info.title, e.info.sub) for e in page.entries]
     assert "K/DA 阿狸" in page.verdict.text() and "4.20" in page.verdict.text()
     assert listed() == [("S", "K/DA", "阿狸")]  # C、D 档先收起来
     assert "1 套" in page.more.text() and not page.more.isHidden()
@@ -192,7 +192,7 @@ def test_items_page(window):
     open_tft(w)
     page = w.tft_items
     w.show_page(page)
-    listed = lambda: [(r.item.name, r.strength.tier) for r in page.rows]  # noqa: E731
+    listed = lambda: [(r.item.name, r.strength.tier) for r in page.rows]
     assert listed() == [("成装1", "S"), ("无尽之刃", "D")] and "成装1" in page.verdict.text()
     assert tags(page) == [("S", "+0.15 以上", "1 件"), ("D", "不到 -0.10", "1 件")]
     w.grab()
@@ -218,7 +218,7 @@ def test_augments_page(window, monkeypatch):
     open_tft(w)
     page = w.tft_augments
     w.show_page(page)
-    names = lambda: [a.name for c in page.cells for a in c.augments]  # noqa: E731
+    names = lambda: [a.name for c in page.cells for a in c.augments]
     assert names() == ["升级咯！"] and tags(page) == [("金币和经验", "1 个")]  # 和大乱斗一样，先看棱彩
     page.tabs.buttons["1"].click()
     assert len(names()) == 80 and {a.tier for c in page.cells for a in c.augments} == {1}
@@ -343,7 +343,7 @@ def test_pick_rank(window):
     assert side.rank_wrap.isHidden()
     open_tft(w)
     assert not side.rank_wrap.isHidden() and [side.rank_box.itemText(i) for i in range(side.rank_box.count())] == ["大师以上", "宗师以上", "王者"]
-    ranked = lambda text: all(text in page.verdict.sub.text() for page in (w.tft_comps, w.tft_items))  # noqa: E731
+    ranked = lambda text: all(text in page.verdict.sub.text() for page in (w.tft_comps, w.tft_items))
     assert ranked("大师以上，19.2 版本")
     before = tags(w.tft_comps)
 

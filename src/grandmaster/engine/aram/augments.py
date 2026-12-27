@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
-from grandmaster.data.aram.dataset import Augment, Dataset
+from grandmaster.data.aram import Augment, Dataset
 from grandmaster.engine.aram.stats import expit, logit, posterior_interval, shrink
 
 # Δ 胜率（百分点）分档阈值，按 16.24 国服数据的分布校准，见 tests/test_real_data.py
@@ -43,7 +43,6 @@ class AugmentScore:
     baseline: float  # 本英雄总体胜率（收缩后）
     prior: float  # 先验：本英雄基线 + 全英雄平均效应
     games: int
-    raw_win_rate: float | None
     interval: tuple[float, float]
     tier: str
     rank: int = 0  # 本英雄同稀有度内的名次（1 = 最好）
@@ -59,10 +58,6 @@ class AugmentScore:
     @property
     def delta_pp(self) -> float:
         return self.delta * 100.0
-
-    @property
-    def effect_pp(self) -> float:
-        return (self.prior - self.baseline) * 100.0
 
 
 class AugmentModel:
@@ -97,7 +92,7 @@ class AugmentModel:
         self.baselines = {
             cid: shrink(c.wins, c.games, self.global_rate, champion_strength) for cid, c in dataset.champions.items()
         }
-        self.effects, self.effect_games = self._augment_effects(effect_smoothing, effect_strength)
+        self.effects = self._augment_effects(effect_smoothing, effect_strength)
         # 数据太稀疏的英雄（可用组合很少）不做卡池过滤，避免把所有海克斯都判成「不在卡池」
         self._filter_pool: set[int] = {
             cid for cid in dataset.overall_champions if self._count_available(cid) >= pool_filter_min
@@ -105,7 +100,8 @@ class AugmentModel:
         self._ranking_cache: dict[tuple[int, str], list[AugmentScore]] = {}
 
     # ------------------------------------------------------------------ 模型
-    def _augment_effects(self, smoothing: float, strength: float) -> tuple[dict[int, float], dict[int, int]]:
+    def _augment_effects(self, smoothing: float, strength: float) -> dict[int, float]:
+        """每个海克斯的全英雄平均效应：各英雄的提升按局数平均，局数少的往 0 收缩。"""
         num: dict[int, float] = {}
         den: dict[int, int] = {}
         for cid, row in self.ds.champion_augments.items():
@@ -117,8 +113,7 @@ class AugmentModel:
                 p = shrink(rec.wins, rec.games, base, smoothing)
                 num[aid] = num.get(aid, 0.0) + rec.games * (logit(p) - lb)
                 den[aid] = den.get(aid, 0) + rec.games
-        effects = {aid: (num[aid] / den[aid]) * den[aid] / (den[aid] + strength) for aid in num}
-        return effects, den
+        return {aid: total / (den[aid] + strength) for aid, total in num.items()}
 
     def baseline(self, champion_id: int) -> float:
         return self.baselines.get(int(champion_id), self.global_rate)
@@ -182,7 +177,6 @@ class AugmentModel:
             baseline=base,
             prior=prior,
             games=games,
-            raw_win_rate=(wins / games) if games else None,
             interval=interval,
             tier=tier_for(delta_pp),
             unreliable=self.ds.meta.excluded_augments.get(aug.id, ""),

@@ -7,15 +7,15 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import CHAT_LINES, Settings  # noqa: E402
-from grandmaster.game.lcu import LcuClient, LcuCredentials  # noqa: E402
-from grandmaster.game.live import LiveState  # noqa: E402
-from grandmaster.services import quick_chat as mod  # noqa: E402
-from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.services.workers import Workers  # noqa: E402
-from grandmaster.system.chat_keys import GAME, SELECT  # noqa: E402
-from tests.helpers import FakeClient, wait_for  # noqa: E402
+from grandmaster.config import CHAT_LINES, Settings
+from grandmaster.game.lcu import LcuClient, LcuCredentials
+from grandmaster.game.live import LiveState
+from grandmaster.services import quick_chat as mod
+from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.services.workers import Workers
+from grandmaster.system.chat_keys import GAME, SELECT
+from tests.helpers import FakeClient, wait_for
 
 ROOM = "abc-123@champ-select.hn1.pvp.net"
 
@@ -222,7 +222,7 @@ def test_the_last_try_is_written_down(rig, monkeypatch):
 
 # ---------------------------------------------------------------------- 管理员身份
 def begin(rig, seconds: float = 5.0) -> None:
-    live = LiveState("KIWI", seconds, "", "", 3, (), False)
+    live = LiveState("KIWI", seconds, "", 3, (), False)
     rig.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", live=live))
 
 
@@ -259,7 +259,7 @@ def test_does_not_remind_when_there_is_no_need(rig, monkeypatch):
 
 def test_only_listens_in_champ_select_and_in_game(rig):
     keys = FakeKeys.made[-1]
-    live = LiveState("CLASSIC", 5.0, "", "", 3, (), False)
+    live = LiveState("CLASSIC", 5.0, "", 3, (), False)
     for phase, places in (("Lobby", set()), ("Matchmaking", set()), ("ReadyCheck", set()), ("ChampSelect", {SELECT}),
                           ("GameStart", {GAME}), ("InProgress", {GAME}), ("EndOfGame", set()), ("None", set())):
         rig.game.apply(ClientSnapshot(lcu_connected=True, phase=phase))

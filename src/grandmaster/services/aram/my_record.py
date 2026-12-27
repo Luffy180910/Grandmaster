@@ -99,7 +99,7 @@ class MyRecord(QObject):
         try:
             found = read_history(LcuClient(creds, timeout=10.0), self.settings.queue_ids, since, known)
             self._done.emit(found, "" if found else "客户端没有给战绩，登录后过一会儿再试")
-        except Exception as exc:  # noqa: BLE001  客户端刚好关了、太久没回应
+        except Exception as exc:  # 客户端刚好关了、太久没回应
             unexpected("读战绩", exc)
             self._done.emit(None, f"读战绩出错：{exc.__class__.__name__}")
 

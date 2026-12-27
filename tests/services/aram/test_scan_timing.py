@@ -6,11 +6,11 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.services.aram import scan_policy as policy  # noqa: E402
-from grandmaster.services.aram.card_tracker import CardTracker, Gone, Show, Waiting  # noqa: E402
-from grandmaster.vision.aram.scanner import Slot  # noqa: E402
-from grandmaster.vision.matcher import AugmentMatcher, DetectedCard  # noqa: E402
-from tests.vision.screens import Screen, make_scanner  # noqa: E402
+from grandmaster.services.aram import scan_policy as policy
+from grandmaster.services.aram.card_tracker import CardTracker, Gone, Show, Waiting
+from grandmaster.vision.aram.scanner import Slot
+from grandmaster.vision.matcher import AugmentMatcher, DetectedCard
+from tests.vision.screens import Screen, make_scanner
 
 FLIP_S = 0.6  # 重随翻牌动画大约多久
 
@@ -59,7 +59,7 @@ def game(controller, tmp_path, mini_dir, monkeypatch):
 def live(dead=False, t=600.0, mode="KIWI"):
     from grandmaster.game.live import LiveState
 
-    return LiveState(mode, t, "盖伦", "", 9, (), dead)
+    return LiveState(mode, t, "盖伦", 9, (), dead)
 
 
 def snap(live_state, phase="InProgress", queue=2400):

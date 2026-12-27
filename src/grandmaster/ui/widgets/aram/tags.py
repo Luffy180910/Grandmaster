@@ -25,10 +25,10 @@ class Tag(QWidget):
         self.updateGeometry()
         self.update()
 
-    def sizeHint(self) -> QSize:  # noqa: N802
+    def sizeHint(self) -> QSize:
         return QSize(QFontMetrics(self.theme.font("fig-meta")).horizontalAdvance(self.text) + 2 * self.PAD, self.H)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, box = self.theme, QRectF(self.rect())
         p = QPainter(self)
         if self.solid:
@@ -54,7 +54,7 @@ class TierMark(QWidget):
         self.setAccessibleName(f"{tier} 档")
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         if self.tier:
             p = QPainter(self)
             paint_tier(p, self.theme, QRectF(self.rect()), self.tier)

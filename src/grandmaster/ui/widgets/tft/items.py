@@ -58,12 +58,12 @@ class StrengthRow(IconWidget):
     def _hit(self, pos: QPointF) -> Unit | None:
         return next((u for i, u in enumerate(self.holders) if self._face(i).contains(pos)), None)
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         unit = self._hit(event.position())
         self.setCursor(Qt.PointingHandCursor if unit else Qt.ArrowCursor)
         self.setToolTip(f"{unit.name}（{unit.cost} 费）\n点一下看他带什么装备" if unit else self._tip())
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         unit = self._hit(event.position())
         if event.button() == Qt.LeftButton and unit is not None:
             self.unitClicked.emit(unit.id)
@@ -81,7 +81,7 @@ class StrengthRow(IconWidget):
         """名字和配方最多写多宽。"""
         return int(ITEM_COLUMNS.place(self.width())[0][1].x()) - self._name_x() - 8
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, r, h = self.theme, self.strength, self.H
         p = QPainter(self)
         _, bar, gain, avg, share = (rect for _, rect in ITEM_COLUMNS.place(self.width()))

@@ -30,7 +30,7 @@ class LookFade(QWidget):
         """换好了，开始淡掉。"""
         self.tween.go(1.0, 0.0)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setOpacity(self.left)
         p.drawPixmap(0, 0, self.picture)

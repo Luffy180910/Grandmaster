@@ -1,7 +1,11 @@
-# 写法检查。只开能查出真问题、或者能让 import 顺序一致的，不管排版
+# 写法检查：只开能查出真问题的（没用到的引用和变量、语法、常见的坑），和让 import 顺序一致的。不管排版。
 line-length = 160
 target-version = "py311"
-src = ["src", "."]
+src = ["src", ".", "tools"]
 
 [lint]
-select = ["I"]
+select = ["E7", "E9", "F", "B", "I", "RUF100"]
+ignore = [
+    "B905",  # zip 要写 strict：几列本来就一样长，写了更难读
+    "E731",  # 一行的小函数写成 lambda，测试里常用
+]

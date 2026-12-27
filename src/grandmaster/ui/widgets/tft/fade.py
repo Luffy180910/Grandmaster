@@ -30,7 +30,7 @@ class Fader(QObject):
             row.level = 1.0
             row.installEventFilter(self)
 
-    def eventFilter(self, row: QObject, event: QEvent) -> bool:  # noqa: N802
+    def eventFilter(self, row: QObject, event: QEvent) -> bool:
         if event.type() in (QEvent.Type.Enter, QEvent.Type.FocusIn):
             self._point(row)
         elif event.type() in (QEvent.Type.Leave, QEvent.Type.FocusOut) and row is self._hot:

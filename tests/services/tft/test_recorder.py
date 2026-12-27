@@ -6,13 +6,13 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.tft.journal import Round, parse_history  # noqa: E402
-from grandmaster.geometry import Rect  # noqa: E402
-from grandmaster.vision.tft.cards import Choice, card_area  # noqa: E402
-from grandmaster.vision.tft.hud import Hud  # noqa: E402
-from tests.data.tft import stats_raw  # noqa: E402
-from tests.data.tft.history_raw import game, leaks, payload  # noqa: E402
-from tests.helpers import wait_for  # noqa: E402
+from grandmaster.data.tft.journal import Round, parse_history
+from grandmaster.geometry import Rect
+from grandmaster.vision.tft.cards import Choice, card_area
+from grandmaster.vision.tft.hud import Hud
+from tests.data.tft import stats_raw
+from tests.data.tft.history_raw import game, leaks, payload
+from tests.helpers import wait_for
 
 WINDOW = Rect(0, 0, 1920, 1080)
 
@@ -73,7 +73,7 @@ def run(rec, seconds=0.0, until=lambda: False):
     while time.time() < end and not until():
         rec.tick()
         wait_for(lambda: not rec._busy and not rec._reading, timeout=1)
-        time.sleep(0.02)
+        time.sleep(0.005)
 
 
 def test_does_nothing_until_turned_on(rec):

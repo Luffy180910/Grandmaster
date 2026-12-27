@@ -82,17 +82,17 @@ class CompRow(IconWidget):
         self.update()
 
     # ------------------------------------------------------------------ 交互
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
             self.clicked.emit()
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
+    def keyPressEvent(self, event) -> None:
         if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
             self.clicked.emit()
         else:
             super().keyPressEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         hit = next((cell for cell, box in self._spots() if box.contains(event.position())), None)
         self.setToolTip(unit_tip(self.catalog, hit) if hit is not None else "")
 
@@ -117,7 +117,7 @@ class CompRow(IconWidget):
             x += w
         return out
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, info, w = self.theme, self.info, self.width()
         p = QPainter(self)
         p.setOpacity(self.level)
@@ -174,17 +174,17 @@ class MemberStrip(IconWidget):
     def _hit(self, pos: QPointF) -> UnitCell | None:
         return next((c for i, c in enumerate(self.cells) if self.box(i).adjusted(0, 0, 0, 34).contains(pos)), None)
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         cell = self._hit(event.position())
         self.setCursor(Qt.PointingHandCursor if cell else Qt.ArrowCursor)
         self.setToolTip(unit_tip(self.catalog, cell) if cell else "")
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         cell = self._hit(event.position())
         if event.button() == Qt.LeftButton and cell is not None:
             self.unitClicked.emit(cell.unit.id)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         for i, cell in enumerate(self.cells):
@@ -214,11 +214,11 @@ class UnitRow(IconWidget):
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip(unit_tip(catalog, cell))
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
             self.clicked.emit(self.cell.unit.id)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, u = self.theme, self.cell.unit
         p = QPainter(self)
         p.setOpacity(self.level)

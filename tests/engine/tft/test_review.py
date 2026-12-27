@@ -70,7 +70,7 @@ def test_level_ups():
 
 def test_closest_comp(tft):
     catalog, ratings = tft
-    of = lambda units, **k: reviews([game(1, 3, units, **k)], [], ratings, catalog)[0].comp  # noqa: E731
+    of = lambda units, **k: reviews([game(1, 3, units, **k)], [], ratings, catalog)[0].comp
     assert of(("DA_19_Ahri", "DA_Seraphine19_Indie")).comp.carries == ("DA_Ahri19",)
     assert of(("DA_19_Ahri", "DA_Leona19")) is None  # 固定成员只上了一半
     assert of(("DA_Leona19",)) is None and of(()) is None

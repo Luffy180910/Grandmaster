@@ -6,10 +6,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.tft.details import parse_details  # noqa: E402
-from grandmaster.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
-from tests.data.tft.history_raw import game, payload  # noqa: E402
-from tests.ui.tft.helpers import open_tft, tags  # noqa: E402
+from grandmaster.data.tft.details import parse_details
+from grandmaster.data.tft.journal import Offer, Round, Track, parse_history
+from tests.data.tft.history_raw import game, payload
+from tests.ui.tft.helpers import open_tft, tags
 
 QUEUES = (1100, 1100, 1090, 1160)
 
@@ -116,7 +116,7 @@ def test_narrow_windows_drop_the_less_important_columns(window):
 
     page = open_data(window)
     fill(window)
-    shown = lambda width: [FIELDS[i].column.caption for i, _ in cells(width, 38)]  # noqa: E731
+    shown = lambda width: [FIELDS[i].column.caption for i, _ in cells(width, 38)]
     assert len(shown(890)) == len(FIELDS) and [f.column.caption for f in FIELDS if f.column.caption not in shown(790)] == ["模式", "淘汰", "剩金币"]
     page.head.resize(790, page.head.H)
     page.head.resizeEvent(None)  # 窗口没显示出来时，Qt 不会自己叫
@@ -149,7 +149,7 @@ def test_open_a_game_and_come_back(window):
     assert w.page is games and [c.review.game.id for c in games.cards] == ["G0"]
     assert games.verdict.text() == "第 1 名，K/DA 阿狸" and "造成" not in games.verdict.sub.text()  # 没记到的不写
     assert not games.cards[0].chart.isHidden() and [t[0] for t in tags(games)] == ["这一局"]
-    assert games.toggle.isHidden() and games.btn_clear.isHidden() and not games.btn_back.isHidden()
+    assert games.toggle.isHidden() and games.bar.btn_clear.isHidden() and not games.btn_back.isHidden()
     w.grab()
     (line,) = games.cards[0].offers  # 在这里改了选的哪张，还是只看这一局，表格也跟着变
     line.buttons[0].click()

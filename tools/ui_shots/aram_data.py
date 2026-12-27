@@ -43,7 +43,7 @@ def swaps(bench: bt.Bench, ds: Dataset) -> None:
     a, b, c, *others = (ds.champion_by_name(name).id for name in ("墨菲特", "亚索", "金克丝", "拉克丝", "锤石", "盖伦"))
     now, ok = time.monotonic(), SwapReply(True, 204)
     refused = SwapReply(True, 500, "Champion is on cooldown and cannot be swapped from the bench right now")
-    bench.session = ChampSelectState(0, c, (), (a, longest, b, *others), True, 0)
+    bench.session = ChampSelectState(c, (), (a, longest, b, *others), True, 0)
     bench._seen = {a: now - 1.2, longest: now - 0.3, b: now - 60}
     bench.tries = [
         bt.Try(longest, "20:05:31", 2.8, now, 1, now, ok),

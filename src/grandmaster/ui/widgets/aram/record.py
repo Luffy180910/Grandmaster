@@ -64,10 +64,10 @@ class RecordList(IconWidget):
             self._hover = i
             self.update()
 
-    def leaveEvent(self, event) -> None:  # noqa: N802
+    def leaveEvent(self, event) -> None:
         self._point(-1)
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         i = int((event.position().y() - self.HEAD_H) // self.ROW_H)
         if 0 <= i < len(self.lines):
             self._point(i)
@@ -76,7 +76,7 @@ class RecordList(IconWidget):
             self._point(-1)
             QToolTip.hideText()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         right = self.width() - sum(w for _, w in self.COLS)

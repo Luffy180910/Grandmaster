@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.game.lcu import ChampSelectState, SwapReply  # noqa: E402
-from grandmaster.services.aram.bench import (  # noqa: E402
+from grandmaster.game.lcu import ChampSelectState, SwapReply
+from grandmaster.services.aram.bench import (
     CANCELLED,
     GONE,
     KEEP,
@@ -17,8 +17,8 @@ from grandmaster.services.aram.bench import (  # noqa: E402
     TOO_LATE,
     Try,
 )
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from tests.helpers import click_row, point_at_row  # noqa: E402
+from grandmaster.services.models import ClientSnapshot
+from tests.helpers import click_row, point_at_row
 
 
 @pytest.fixture()
@@ -30,7 +30,7 @@ def app(window, mini_dir):
     c.bench.swap = clicked.append
 
     def room(present: bool | None, bench=(), enabled: bool = True, phase: str = "FINALIZATION") -> None:
-        c.bench.session = ChampSelectState(0, 9, (), tuple(bench), enabled, 0, phase) if present else None
+        c.bench.session = ChampSelectState(9, (), tuple(bench), enabled, 0, phase) if present else None
         c.bench.changed.emit()
 
     c.window, c.page, c.clicked, c.room = window, window.bench, clicked, room
@@ -98,7 +98,7 @@ def test_waiting_shows_on_the_button_without_early_lock_state(app):
 def test_results(app):
     from grandmaster.ui.pages.aram.bench import result_text, when_text
 
-    t = lambda end="", reply=None, **k: Try(1, "20:05:01", k.pop("cooling", 0.0), 0.0, 3, 0.0, reply, end, **k)  # noqa: E731
+    t = lambda end="", reply=None, **k: Try(1, "20:05:01", k.pop("cooling", 0.0), 0.0, 3, 0.0, reply, end, **k)
     ok = SwapReply(True, 204)
     for one, text in (
             (t(), "等着换"), (t(reply=ok), "等着换"), (t(LANDED, ok, took=0.061), "换到了，0.06 秒"),
@@ -129,7 +129,7 @@ def test_heroes_page_bench_rows_click_to_swap_and_cancel(qapp, window, mini_dir)
     qapp.processEvents()
 
     def select(mine: int, bench: int) -> None:
-        cs = ChampSelectState(0, mine, (3,), (bench,), True, 1, "BAN_PICK")
+        cs = ChampSelectState(mine, (3,), (bench,), True, 1, "BAN_PICK")
         c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
 
     select(2, bench=1)

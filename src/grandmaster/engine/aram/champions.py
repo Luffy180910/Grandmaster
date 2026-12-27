@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Iterable
 
-from grandmaster.data.aram.dataset import Dataset
+from grandmaster.data.aram import Dataset
 from grandmaster.engine.aram.stats import expected_max, posterior_interval, shrink
 
 
@@ -21,7 +21,6 @@ class ChampionOption:
     name: str
     source: str  # current | bench | teammate
     win_rate: float  # 收缩后
-    raw_win_rate: float | None
     games: int
     delta_pp: float  # 相对当前英雄
     interval: tuple[float, float]
@@ -66,7 +65,6 @@ class ChampionAdvisor:
             name=self.ds.champion_name(cid),
             source=source,
             win_rate=wr,
-            raw_win_rate=(wins / games) if games else None,
             games=games,
             delta_pp=(wr - ref) * 100.0,
             interval=posterior_interval(wins, games, self.global_rate, self.strength),
@@ -86,9 +84,8 @@ class ChampionAdvisor:
         ref = self.rate(current_id) if current_id else self.global_rate
 
         current = self._option(int(current_id), "current", ref) if current_id else None
-        bench = sorted((self._option(c, "bench", ref) for c in bench_ids), key=lambda o: o.win_rate, reverse=True)
-        mates = tuple(sorted((self._option(c, "teammate", ref) for c in teammate_ids), key=lambda o: o.win_rate, reverse=True))
-
+        bench, mates = (sorted((self._option(c, source, ref) for c in ids), key=lambda o: o.win_rate, reverse=True)
+                        for ids, source in ((bench_ids, "bench"), (teammate_ids, "teammate")))
         best_swap = None
         if bench and current and bench[0].delta_pp >= threshold_pp:
             best_swap = bench[0]
@@ -96,12 +93,7 @@ class ChampionAdvisor:
 
         reroll_gain = reroll_mean = None
         if current and (rerolls_remaining is None or rerolls_remaining > 0):
-            in_game = {int(current_id), *bench_ids, *teammate_ids}
-            pool_ids = list(reroll_pool_ids) if reroll_pool_ids is not None else list(self.ds.champions)
-            pool = [self.rate(c) for c in pool_ids if int(c) not in in_game and int(c) in self.ds.champions]
-            if pool:
-                reroll_gain = (expected_max(ref, pool) - ref) * 100.0
-                reroll_mean = (sum(pool) / len(pool) - ref) * 100.0
+            reroll_gain, reroll_mean = self._reroll(ref, {int(current_id), *bench_ids, *teammate_ids}, reroll_pool_ids)
 
         if current is None:
             summary = "等待分配英雄"
@@ -111,4 +103,12 @@ class ChampionAdvisor:
             summary = f"当前英雄偏弱，可以掷骰子（平均 {reroll_mean:+.1f}%）"
         else:
             summary = f"保持「{current.name}」"
-        return ChampSelectAdvice(current, tuple(bench), mates, best_swap, reroll_gain, reroll_mean, summary)
+        return ChampSelectAdvice(current, tuple(bench), tuple(mates), best_swap, reroll_gain, reroll_mean, summary)
+
+    def _reroll(self, ref: float, in_game: set[int], pool_ids: Iterable[int] | None) -> tuple[float | None, float | None]:
+        """掷一次骰子比现在的英雄好多少：还能换回来的话、换不回来的话。in_game：这一局已经有人用的，掷不到。"""
+        ids = self.ds.champions if pool_ids is None else pool_ids
+        pool = [self.rate(c) for c in ids if int(c) not in in_game and int(c) in self.ds.champions]
+        if not pool:
+            return None, None
+        return (expected_max(ref, pool) - ref) * 100.0, (sum(pool) / len(pool) - ref) * 100.0

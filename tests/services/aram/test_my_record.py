@@ -6,14 +6,14 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import Settings  # noqa: E402
-from grandmaster.game.lcu import LcuClient, LcuCredentials  # noqa: E402
-from grandmaster.services.aram import my_record as mod  # noqa: E402
-from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.services.workers import Workers  # noqa: E402
-from tests.data.aram.match_raw import ME, match, payload  # noqa: E402
-from tests.helpers import FakeClient, wait_for  # noqa: E402
+from grandmaster.config import Settings
+from grandmaster.game.lcu import LcuClient, LcuCredentials
+from grandmaster.services.aram import my_record as mod
+from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.services.workers import Workers
+from tests.data.aram.match_raw import ME, match, payload
+from tests.helpers import FakeClient, wait_for
 
 DAY = 86_400.0
 SUMMONER, MATCHES = "/lol-summoner/v1/current-summoner", f"/lol-match-history/v1/products/lol/{ME}/matches"
@@ -23,7 +23,7 @@ SUMMONER, MATCHES = "/lol-summoner/v1/current-summoner", f"/lol-match-history/v1
 def rig(qapp, tmp_path, monkeypatch):
     """假的客户端开着真的端口；客户端状态直接喂。等的时间都缩短。"""
     monkeypatch.setattr(mod, "AFTER_CONNECT_S", (0.02, 0.5))
-    monkeypatch.setattr(mod, "AFTER_GAME_S", (0.02, 0.05, 0.5, 0.5))
+    monkeypatch.setattr(mod, "AFTER_GAME_S", (0.02, 0.05, 0.2, 0.2))
     client = FakeClient(tmp_path)
     client.routes[SUMMONER] = {"puuid": ME, "gameName": "我"}
     client.routes[MATCHES] = payload(match(1, 1), match(2, 2))

@@ -95,7 +95,7 @@ class GradeList(_Grades):
         self.setFixedHeight(sum(self.heights()))
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, w, y = self.theme, self.width(), 0
         p = QPainter(self)
         for line, h in zip(self.lines, self.heights()):
@@ -136,7 +136,7 @@ class GradeTable(_Grades):
     def fight_room(self) -> int:
         return self.width() - self.LEFT - self.SCORE_W - self.BARS_W - 10
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         i = int((event.position().y() - self.TOP) // self.ROW_H)
         if 0 <= i < len(self.lines):
             line = self.lines[i]
@@ -154,7 +154,7 @@ class GradeTable(_Grades):
         paint_text(p, t, QRectF(x + self.LABEL_W + METER_W, middle - 9, self.PERCENT_W, 18), f"{value:.0%}", "fig-meta",
                    "ink" if best else "ink-2", right=True)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, w = self.theme, self.width()
         p = QPainter(self)
         paint_text(p, t, QRectF(0, 0, w / 2, self.TOP - 10), self.title, "section-label", "ink")

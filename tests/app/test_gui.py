@@ -9,8 +9,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.app.gui import reopen_as_admin  # noqa: E402
-from grandmaster.system import elevation  # noqa: E402
+from grandmaster.app.gui import reopen_as_admin
+from grandmaster.system import elevation
 
 
 class Single:

@@ -21,7 +21,7 @@ def selftest(log_path: str | None = None) -> int:
     try:
         _run(checks)
         code = 0 if all(v for k, v in checks.items() if k not in INFO_ONLY) else 1
-    except Exception:  # noqa: BLE001
+    except Exception:
         checks["error"] = traceback.format_exc()
     if log_path:
         Path(log_path).write_text(json.dumps(checks, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -160,13 +160,13 @@ def _check_windows_ocr(checks: dict[str, object]) -> None:
             backend = pool.submit(WindowsOcrBackend, "en-US").result(timeout=30)
             lines = pool.submit(backend.recognize, img).result(timeout=30)
         checks["winocr_thread"] = any("hello" in ln.text.lower() for ln in lines)
-    except Exception:  # noqa: BLE001
+    except Exception:
         checks["winocr"] = False
         checks["winocr_error"] = traceback.format_exc()
         return
     try:
         checks["ocr_ms"] = _measure_ocr()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         checks["ocr_ms"] = {"error": f"{exc.__class__.__name__}: {exc}"}
 
 

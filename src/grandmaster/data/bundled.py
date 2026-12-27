@@ -42,14 +42,6 @@ def bundled_manifest(root: Path) -> dict:
         return {}
 
 
-def bundled_seq(root: Path) -> int | None:
-    seq = bundled_manifest(root).get("seq")
-    try:
-        return int(seq) if seq is not None else None
-    except (TypeError, ValueError):
-        return None
-
-
 def bundled_dataset_dir(root: Path) -> Path | None:
     """自带数据里最新一期的数据目录（直接读取，不复制）。"""
     path = bundled_manifest(root).get("path")

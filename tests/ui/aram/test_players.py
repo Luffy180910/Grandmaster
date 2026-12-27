@@ -4,15 +4,15 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.aram.players import Played  # noqa: E402
-from grandmaster.game.lcu import ChampSelectState, Seat  # noqa: E402
-from grandmaster.game.live import LiveState  # noqa: E402
-from grandmaster.geometry import Rect  # noqa: E402
-from grandmaster.services.aram.players import DONE, FAILED, PRIVATE, READING, Found  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo  # noqa: E402
+from grandmaster.data.aram.players import Played
+from grandmaster.game.lcu import ChampSelectState, Seat
+from grandmaster.game.live import LiveState
+from grandmaster.geometry import Rect
+from grandmaster.services.aram.players import DONE, FAILED, PRIVATE, READING, Found
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo
 
-LIVE = LiveState("KIWI", 5.0, "强英雄", "", 3, (), False)
+LIVE = LiveState("KIWI", 5.0, "强英雄", 3, (), False)
 SEATS = tuple(Seat(f"p{i}", 1 + i % 3, i < 4) for i in range(9))
 
 
@@ -38,7 +38,7 @@ def app(window, ingame, mini_dir):
         c.players.changed.emit()
 
     def go(phase: str, live=None, queue: int = 2400, connected: bool = True) -> None:
-        cs = ChampSelectState(0, 2, (), (1,), True, 1) if phase == "ChampSelect" else None
+        cs = ChampSelectState(2, (), (1,), True, 1) if phase == "ChampSelect" else None
         c.game.apply(ClientSnapshot(lcu_connected=connected, phase=phase, queue_id=queue, champ_select=cs, live=live))
 
     c.window, c.hud, c.windows, c.sit, c.go = window, ingame.aram, ingame.found, sit, go

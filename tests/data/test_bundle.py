@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from grandmaster.data.aram import Dataset
-from grandmaster.data.bundled import bundled_data_root, bundled_seq
+from grandmaster.data.bundled import bundled_data_root, bundled_manifest
 from tests.data.tft import raw, stats_raw
 from tests.helpers import FakeHttp, make_repo
 
@@ -76,7 +76,7 @@ def test_bundle_data_script(tmp_path, monkeypatch):
     assert "CC BY-NC 4.0" in notes.read_text(encoding="utf-8")
     monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(dest))
     assert bundled_data_root() == dest
-    assert bundled_seq(dest) == 12
+    assert bundled_manifest(dest)["seq"] == 12
     manifest = json.loads((dest / "latest.json").read_text(encoding="utf-8"))
     ds = Dataset.load(dest / manifest["path"], band="high")
     assert ds.band == "high" and ds.champion_by_name("强英雄")

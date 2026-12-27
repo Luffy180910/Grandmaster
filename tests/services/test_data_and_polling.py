@@ -7,8 +7,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.aram import DataSource  # noqa: E402
-from tests.helpers import M1, FakeHttp, make_repo, serve, wait_for  # noqa: E402
+from grandmaster.data.aram import DataSource
+from tests.helpers import M1, FakeHttp, make_repo, serve, wait_for
 
 
 @pytest.fixture()

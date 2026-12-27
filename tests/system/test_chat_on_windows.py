@@ -17,17 +17,17 @@ if sys.platform != "win32":
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import CHAT_LINES, Settings  # noqa: E402
-from grandmaster.services import quick_chat as mod  # noqa: E402
-from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.services.workers import Workers  # noqa: E402
-from grandmaster.system import typist  # noqa: E402
-from grandmaster.system.elevation import is_admin  # noqa: E402
-from grandmaster.system.windows import GAME_WINDOW_CLASS  # noqa: E402
-from tests.helpers import wait_for  # noqa: E402
-from tests.system.game_window import FakeGame, Hand, only_one_at_a_time  # noqa: E402
-from tests.system.windows_rights import plain_user  # noqa: E402
+from grandmaster.config import CHAT_LINES, Settings
+from grandmaster.services import quick_chat as mod
+from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.services.workers import Workers
+from grandmaster.system import typist
+from grandmaster.system.elevation import is_admin
+from grandmaster.system.windows import GAME_WINDOW_CLASS
+from tests.helpers import wait_for
+from tests.system.game_window import FakeGame, Hand, only_one_at_a_time
+from tests.system.windows_rights import plain_user
 
 HERE = Path(__file__).parent
 F6, SCAN = 0x75, 0x40

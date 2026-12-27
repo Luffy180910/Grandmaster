@@ -8,18 +8,12 @@ from typing import Any
 
 @dataclass(frozen=True)
 class ChampSelectState:
-    local_cell_id: int | None
     my_champion_id: int | None
     teammate_champion_ids: tuple[int, ...]  # 不含自己
     bench_champion_ids: tuple[int, ...]
     bench_enabled: bool
     rerolls_remaining: int | None
     phase: str = ""  # timer.phase，例如 BAN_PICK / FINALIZATION
-
-    @property
-    def all_team_ids(self) -> tuple[int, ...]:
-        mine = (self.my_champion_id,) if self.my_champion_id else ()
-        return mine + self.teammate_champion_ids
 
 
 def _int(v: Any) -> int | None:
@@ -56,7 +50,6 @@ def parse_session(data: dict | None) -> ChampSelectState | None:
     rerolls = data.get("rerollsRemaining")
     timer = data.get("timer") or {}
     return ChampSelectState(
-        local_cell_id=local,
         my_champion_id=mine,
         teammate_champion_ids=tuple(mates),
         bench_champion_ids=tuple(bench),

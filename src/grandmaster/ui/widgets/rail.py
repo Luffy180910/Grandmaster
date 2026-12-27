@@ -35,10 +35,10 @@ class NavButton(QAbstractButton):
         self.setToolTip(f"按 {key} 打开" if key else "")
         self.update()
 
-    def sizeHint(self) -> QSize:  # noqa: N802
+    def sizeHint(self) -> QSize:
         return QSize(180, self.H)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, h, active = self.theme, self.height(), self.isChecked()
         p = QPainter(self)
         paint_elbow(p, t.color("ink" if active else "ink-4"), RAIL_PAD + 1, h // 2)
@@ -54,10 +54,10 @@ class NavButton(QAbstractButton):
             paint_focus(p, t, QRectF(self.KEY_X, 6, self.NAME_X - self.KEY_X + room, h - 12))
         p.end()
 
-    def enterEvent(self, event) -> None:  # noqa: N802
+    def enterEvent(self, event) -> None:
         self.update()
 
-    def leaveEvent(self, event) -> None:  # noqa: N802
+    def leaveEvent(self, event) -> None:
         self.update()
 
 
@@ -85,7 +85,7 @@ class StatusRow(QWidget):
         self.setToolTip(f"{self.name}：{detail or text}")
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         if self.state == "ok":

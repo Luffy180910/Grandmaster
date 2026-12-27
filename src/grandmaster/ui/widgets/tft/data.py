@@ -83,10 +83,10 @@ class HeadButton(QPushButton):
     def _text_width(self) -> int:
         return QFontMetrics(self.theme.font("fig-meta")).horizontalAdvance(self.text())
 
-    def sizeHint(self) -> QSize:  # noqa: N802
+    def sizeHint(self) -> QSize:
         return QSize(self._text_width() + (self.ARROW if self.field.sort else 0), SortHeader.H)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, w, h = self.theme, self._text_width(), self.height()
         left = self.field.column.kind == "text"
         x = 0 if left else self.width() - w  # 数字的列靠右，箭头放在左边，列名才和下面的数字对齐
@@ -128,7 +128,7 @@ class SortHeader(QWidget):
         for b in self.buttons:
             b.set_order(self.descending if b.field.sort == self.key else None)
 
-    def resizeEvent(self, event) -> None:  # noqa: N802
+    def resizeEvent(self, event) -> None:
         shown = dict(cells(self.width(), self.H))
         for i, b in enumerate(self.buttons):
             b.setVisible(i in shown)
@@ -168,17 +168,17 @@ class DataRow(QWidget):
         self.setAccessibleName("，".join(f"{f.column.caption} {text}" for f, text in zip(FIELDS, self.texts) if text != NONE))
 
     # ------------------------------------------------------------------ 交互
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
             self.clicked.emit()
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
+    def keyPressEvent(self, event) -> None:
         if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
             self.clicked.emit()
         else:
             super().keyPressEvent(event)
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         self.setToolTip(self.tip(next((i for i, r in cells(self.width(), self.H) if r.contains(event.position())), -1)))
 
     def tip(self, column: int) -> str:
@@ -204,7 +204,7 @@ class DataRow(QWidget):
             return "ink" if self.row.game.place <= 4 else "fig-cap-ink"
         return "ink" if i == COMP else "ink-2"
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setOpacity(self.level)
         for i, box in cells(self.width(), self.H):

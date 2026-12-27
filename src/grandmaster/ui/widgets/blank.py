@@ -114,7 +114,6 @@ class Blank(QWidget):
         super().__init__()
         self.theme, self.lines = theme, lines
         self.frame: Frame = REST
-        self._action_name = ""
         self._queue: list[Frame] = []
         self._last_action = ""
         self.setMinimumHeight(H)
@@ -148,7 +147,6 @@ class Blank(QWidget):
             return
         self._idle.stop()
         self._step.stop()
-        self._action_name = name
         self._last_action = name
         self._queue = list(frames)
         self._next_frame()
@@ -156,7 +154,6 @@ class Blank(QWidget):
     def _next_frame(self) -> None:
         if not self._queue:
             self.frame = REST
-            self._action_name = ""
             self.update()
             self._schedule_idle()
             return
@@ -169,7 +166,6 @@ class Blank(QWidget):
         self._idle.stop()
         self._step.stop()
         self._queue.clear()
-        self._action_name = ""
         self.frame = REST
         self.update()
 
@@ -177,23 +173,23 @@ class Blank(QWidget):
         w, h = LUFFY_W * PIXEL, LUFFY_H * PIXEL
         return QRectF(X + self.frame.dx, (self.height() - h) // 2 + self.frame.dy, w, h)
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton and motion.allowed() and self._luffy_box().contains(event.position()):
             self.play("double_hop")
             event.accept()
             return
         super().mousePressEvent(event)
 
-    def showEvent(self, event) -> None:  # noqa: N802
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         if motion.allowed():
             self._schedule_idle()
 
-    def hideEvent(self, event) -> None:  # noqa: N802
+    def hideEvent(self, event) -> None:
         super().hideEvent(event)
         self._reset()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, w, h = self.theme, self.width(), self.height()
         p = QPainter(self)
         paint_dots(p, t, QRectF(0, 0, w, h))

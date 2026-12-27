@@ -148,7 +148,7 @@ class TftRecorder(QObject):
                 cursor = cursor_position()
                 choice = scanner.look(window.rect) if scanner else None
                 numbers = None if choice else hud.look(window.rect)
-        except Exception as exc:  # noqa: BLE001  截屏偶尔会失败，下次再看
+        except Exception as exc:  # 截屏偶尔会失败，下次再看
             unexpected("看云顶的画面", exc)
         self._looked.emit(choice, cursor, numbers, rect)
 
@@ -217,7 +217,7 @@ class TftRecorder(QObject):
                     problem = "云顶客户端没有返回战绩，登录后过一会儿再试"
                 elif found.cut:
                     problem = "更早的对局没有读完，过一会儿点「重新读战绩」再读一次"
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             unexpected("读云顶的战绩", exc)
             problem = f"读战绩出错：{exc.__class__.__name__}"
         self._history.emit(found, problem, everything)

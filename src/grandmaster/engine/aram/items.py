@@ -14,10 +14,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable
 
-from grandmaster.data.aram.dataset import DESTINY_AUGMENT_ID, Dataset, Record
+from grandmaster.data.aram import DESTINY_AUGMENT_ID, Dataset, Record
 from grandmaster.engine.aram.augments import AugmentModel
 from grandmaster.engine.aram.stats import shrink
 
@@ -108,10 +108,6 @@ class BuildAdvice:
     full_build: tuple[BuildItem, ...] = field(default=())  # 推荐的完整六件：三件套 + 鞋 + 后两件
     route_index: int = 0  # 完整六件用的是第几条三件套
 
-    @property
-    def has_routes(self) -> bool:
-        return bool(self.routes)
-
 
 def _base_item_id(item_id: int) -> int:
     """局内升级过的装备 ID（6 位）尽量还原成基础装备 ID。"""
@@ -173,14 +169,16 @@ def _options(
     return out
 
 
-def _promote(options: list[ItemOption], wanted_type: str, dataset: Dataset, reason: str) -> list[ItemOption]:
-    """把本英雄常做的、带某种防御属性的装备里最好的一件提到最前面。"""
-    fits = [o for o in options if (it := dataset.items.get(o.item_id)) is not None and wanted_type in it.types]
+def _against(options: list[ItemOption], enemy: EnemyProfile | None, dataset: Dataset) -> list[ItemOption]:
+    """对面的伤害明显偏一边时，把本英雄常做的、带对应防御属性的装备里最好的一件提到最前面。"""
+    if enemy is None or enemy.lean == "mixed":
+        return options
+    wanted = "SpellBlock" if enemy.lean == "magic" else "Armor"
+    fits = [o for o in options if (it := dataset.items.get(o.item_id)) is not None and wanted in it.types]
     if not fits:
         return options
     best = max(fits, key=lambda o: o.delta_pp)
-    promoted = ItemOption(**{**best.__dict__, "reason": reason})
-    return [promoted] + [o for o in options if o.item_id != best.item_id]
+    return [replace(best, reason=enemy.label), *(o for o in options if o is not best)]
 
 
 def first_buys(dataset: Dataset, item_id: int, gold: float, owned: Iterable[int] = ()) -> list[int]:
@@ -202,6 +200,60 @@ def first_buys(dataset: Dataset, item_id: int, gold: float, owned: Iterable[int]
     return out
 
 
+def _routes(dataset: Dataset, champion_id: int, owned: set[int]) -> tuple[BuildRoute, ...]:
+    """数据里给的几条三件套，第一条最好。"""
+    def item(i: int) -> BuildItem:
+        known = dataset.items.get(i)
+        return BuildItem(i, dataset.item_name(i), known.icon if known else "", i in owned)
+
+    return tuple(BuildRoute(tuple(item(i) for i in r.items), r.win_rate, r.games, r.pick) for r in dataset.core_builds.get(champion_id, []))
+
+
+def _next_items(dataset: Dataset, champion_id: int, owned: set[int], core: set[int]) -> list[ItemOption]:
+    """第四到六件：本英雄常做的、不在三件套里的传说装备，好的在前。"""
+    stats = {iid: r for iid, r in dataset.item_stats.get(champion_id, {}).items()
+             if (it := dataset.items.get(iid)) is not None and "Boots" not in it.types}
+    options = _options(dataset, stats, dataset.item_games.get(champion_id), owned)
+    return sorted((o for o in options if o.item_id not in core and o.share >= MIN_SHARE), key=lambda o: o.delta_pp, reverse=True)
+
+
+def _boots(dataset: Dataset, champion_id: int, owned: set[int]) -> list[ItemOption]:
+    """最常做的在前：鞋更看个人习惯和对面阵容，不按胜率排。"""
+    options = _options(dataset, dataset.boot_stats.get(champion_id, {}), dataset.boot_games.get(champion_id), owned)
+    return sorted((o for o in options if o.share >= MIN_SHARE), key=lambda o: o.share, reverse=True)
+
+
+def _full_build(core: tuple[BuildItem, ...], boots: list[ItemOption], next_items: list[ItemOption]) -> tuple[BuildItem, ...]:
+    """三件套 + 鞋 + 后面几件，凑满六件。"""
+    full = [*core, *(o.as_build_item() for o in boots[:1])]
+    have = {i.item_id for i in full}
+    return tuple([*full, *(o.as_build_item() for o in next_items if o.item_id not in have)][:6])
+
+
+def _destiny(dataset: Dataset, champion_id: int) -> tuple[DestinyOption, ...]:
+    """拿了「命运之武器」：首件传说装备各自比本英雄总体好多少。"""
+    advice = dataset.destiny.get(champion_id)
+    if advice is None:
+        return ()
+    base = advice.baseline.win_rate
+    return tuple(
+        DestinyOption(it.item_id, it.name, it.win_rate,
+                      (it.win_rate - base) * 100.0 if it.win_rate is not None and base is not None else None, it.games, it.low_sample)
+        for it in advice.items
+    )
+
+
+def _hints(dataset: Dataset, owned_augments: set[int], destiny: tuple[DestinyOption, ...], model: AugmentModel | None) -> tuple[str, ...]:
+    hints = []
+    if destiny:
+        hints.append("已拿「命运之武器」：首件传说装备参考 " + "、".join(d.name for d in destiny))
+    for augment_id in sorted(owned_augments) if model is not None else ():
+        augment = dataset.augments.get(augment_id)
+        if augment is not None and (item := model.upgrade_item_name(augment)):
+            hints.append(f"已拿「{augment.name}」→ 优先做「{item}」")
+    return tuple(hints)
+
+
 def build_advice(
     dataset: Dataset,
     champion_id: int,
@@ -212,105 +264,23 @@ def build_advice(
 ) -> BuildAdvice:
     champion_id = int(champion_id)
     owned_augments = {int(a) for a in owned_augment_ids}
-    owned_items = {_base_item_id(i) for i in owned_item_ids} | {int(i) for i in owned_item_ids}
-
-    routes = []
-    for r in dataset.core_builds.get(champion_id, []):
-        items = tuple(
-            BuildItem(
-                item_id=i,
-                name=dataset.item_name(i),
-                icon=(dataset.items.get(i).icon if dataset.items.get(i) else ""),
-                owned=i in owned_items,
-            )
-            for i in r.items
-        )
-        routes.append(BuildRoute(items, r.win_rate, r.games, r.pick))
-
-    # 完整六件用哪条三件套：和已经做出来的装备重合最多的，一样多时用数据给的顺序（第一条最好）
-    route_index = 0
-    if routes:
-        route_index = max(range(len(routes)), key=lambda k: (sum(i.owned for i in routes[k].items), -k))
-    route_ids = {i.item_id for i in routes[route_index].items} if routes else set()
-
+    owned = {_base_item_id(i) for i in owned_item_ids} | {int(i) for i in owned_item_ids}
     enemy = enemy_profile(dataset, enemy_ids)
-
-    # 第四到六件：本英雄常做的其他传说装备，按 Δ 排；对面明显偏一边时先放对应的防装
-    legendary_stats = {
-        iid: r
-        for iid, r in dataset.item_stats.get(champion_id, {}).items()
-        if (it := dataset.items.get(iid)) is not None and "Boots" not in it.types
-    }
-    options = _options(dataset, legendary_stats, dataset.item_games.get(champion_id), owned_items)
-    next_items = sorted(
-        (o for o in options if o.item_id not in route_ids and o.share >= MIN_SHARE),
-        key=lambda o: o.delta_pp,
-        reverse=True,
-    )
-    if enemy is not None and enemy.lean != "mixed":
-        want = "SpellBlock" if enemy.lean == "magic" else "Armor"
-        next_items = _promote(next_items, want, dataset, enemy.label)
-
-    # 鞋：最常做的在前（鞋更看个人习惯和对面阵容），对面明显偏一边时先放水银之靴或铁板靴
-    boots = sorted(
-        (
-            o
-            for o in _options(dataset, dataset.boot_stats.get(champion_id, {}), dataset.boot_games.get(champion_id), owned_items)
-            if o.share >= MIN_SHARE
-        ),
-        key=lambda o: o.share,
-        reverse=True,
-    )
-    if enemy is not None and enemy.lean != "mixed":
-        want = "SpellBlock" if enemy.lean == "magic" else "Armor"
-        boots = _promote(boots, want, dataset, enemy.label)
-
-    full: list[BuildItem] = list(routes[route_index].items) if routes else []
-    if boots:
-        full.append(boots[0].as_build_item())
-    for o in next_items:
-        if len(full) >= 6:
-            break
-        if o.item_id not in {i.item_id for i in full}:
-            full.append(o.as_build_item())
-
-    destiny: list[DestinyOption] = []
-    hints: list[str] = []
-    adv = dataset.destiny.get(champion_id)
-    if DESTINY_AUGMENT_ID in owned_augments and adv:
-        base = adv.baseline.win_rate
-        for it in adv.items:
-            wr = it.win_rate
-            destiny.append(
-                DestinyOption(
-                    item_id=it.item_id,
-                    name=it.name,
-                    win_rate=wr,
-                    delta_pp=(wr - base) * 100.0 if (wr is not None and base is not None) else None,
-                    games=it.games,
-                    low_sample=it.low_sample,
-                )
-            )
-        if destiny:
-            hints.append("已拿「命运之武器」：首件传说装备参考 " + "、".join(d.name for d in destiny))
-
-    if model is not None:
-        for aid in sorted(owned_augments):
-            aug = dataset.augments.get(aid)
-            if aug is None:
-                continue
-            item_name = model.upgrade_item_name(aug)
-            if item_name:
-                hints.append(f"已拿「{aug.name}」→ 优先做「{item_name}」")
-
+    routes = _routes(dataset, champion_id, owned)
+    # 完整六件用哪条三件套：和已经做出来的装备重合最多的，一样多时用数据给的顺序
+    route_index = max(range(len(routes)), key=lambda k: (sum(i.owned for i in routes[k].items), -k), default=0)
+    core = routes[route_index].items if routes else ()
+    next_items = _against(_next_items(dataset, champion_id, owned, {i.item_id for i in core}), enemy, dataset)
+    boots = _against(_boots(dataset, champion_id, owned), enemy, dataset)
+    destiny = _destiny(dataset, champion_id) if DESTINY_AUGMENT_ID in owned_augments else ()
     return BuildAdvice(
         champion_id,
-        tuple(routes),
-        tuple(destiny),
-        tuple(hints),
+        routes,
+        destiny,
+        _hints(dataset, owned_augments, destiny, model),
         next_items=tuple(next_items[:5]),
         boots=tuple(boots[:3]),
         enemy=enemy,
-        full_build=tuple(full),
+        full_build=_full_build(core, boots, next_items),
         route_index=route_index,
     )

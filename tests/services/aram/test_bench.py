@@ -7,13 +7,13 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import Settings  # noqa: E402
-from grandmaster.game.lcu import ChampSelectState, LcuClient, LcuCredentials, SwapReply  # noqa: E402
-from grandmaster.services.aram import bench as mod  # noqa: E402
-from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.services.workers import Workers  # noqa: E402
-from tests.helpers import FakeClient  # noqa: E402
+from grandmaster.config import Settings
+from grandmaster.game.lcu import ChampSelectState, LcuClient, LcuCredentials, SwapReply
+from grandmaster.services.aram import bench as mod
+from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.services.workers import Workers
+from tests.helpers import FakeClient
 
 SESSION, SWAP = "/lol-champ-select/v1/session", "/lol-champ-select/v1/session/bench/swap/"
 SELECTING = ClientSnapshot(lcu_connected=True, phase="ChampSelect")
@@ -183,7 +183,7 @@ def test_newly_dropped_champion_tracks_its_own_cooldown_without_slowing_retries(
 
 def test_syncs_immediately_from_client_snapshot(rig):
     """GameWatcher 已经读到选人快照时，不等 Bench 自己的第一次轮询就能直接点换。"""
-    cs = ChampSelectState(0, 1, (), (22, 99), True, 1, FIRST)
+    cs = ChampSelectState(1, (), (22, 99), True, 1, FIRST)
     rig.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
     assert rig.session == cs and rig.cooling(99) == 0
     click(rig, 99)

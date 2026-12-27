@@ -24,7 +24,7 @@ class Chat:
         return done.stdout.strip()
 
     def work(self, *args, code=0, test="true"):
-        env = {**os.environ, "WORK_TEST": test, "WORK_WAIT": "0"}
+        env = {**os.environ, "WORK_TEST": test, "WORK_WAIT": "0", "PYTHON": ""}
         done = subprocess.run(["bash", SCRIPT, *args], cwd=self.folder, capture_output=True, encoding="utf-8", env=env)
         assert done.returncode == code, done.stdout + done.stderr
         return done.stdout + done.stderr
@@ -77,6 +77,24 @@ def test_list_shows_who_touches_the_same_files(home):
     assert "（有没提交的改动）" in shown and "feat/three 都改了" not in shown
     one.work("land", "改了 a")
     assert "main 后来也改了：a.txt" in home.work("list")
+
+
+def test_list_stays_short_when_many_files_moved(home):
+    for name in ("feat/one", "feat/two"):
+        folder = home.new(name).folder
+        for n in range(8):
+            (folder / f"{n}.txt").write_text(name, encoding="utf-8")
+    assert "和 feat/two 都改了：0.txt、1.txt、2.txt、3.txt、4.txt 等 8 个" in home.work("list")
+
+
+def test_tests_use_the_python_of_the_main_folder(home):
+    """单独的文件夹里没有 .venv。"""
+    python = home.folder / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/bash\necho "跑了 $*"\n', encoding="utf-8")
+    python.chmod(0o755)
+    said = home.new("feat/one").work("test", "tests/ui", "-x")
+    assert said.startswith("跑了 -m pytest") and said.endswith("tests/ui -x\n")
 
 
 def test_lands_as_one_merge_with_what_was_tested(home):
@@ -147,6 +165,21 @@ def test_only_prose_skips_the_tests(home):
     two.save("docs/dev/ui.md", "y")
     two.save("src/a.py", "x")
     assert "测试没过" in two.work("land", "也改了代码", code=1, test="false")
+
+
+def test_a_published_note_cannot_be_used_again(home):
+    """接着改以前发布过的说明，发布页上不会写：换成路飞的桌宠就这样漏过一次。"""
+    home.save("changes/pet.md", "多了桌宠")
+    home.git("tag", "v0.32.29")
+    home.save("changes/bench.md", "还没发布的")
+    home.git("rm", "-q", "changes/pet.md")
+    home.git("commit", "-q", "-m", "删掉发布过的")
+    home.git("push", "-q", "origin", "HEAD:main")
+    one = home.new("feat/one")
+    one.save("changes/bench.md", "还没发布的，改了几个字")
+    one.work("land", "改说明")
+    one.save("changes/pet.md", "换成路飞")
+    assert "另起一个：changes/pet.md" in one.work("land", "换成路飞", code=1)
 
 
 def test_done_only_removes_what_is_merged(home):

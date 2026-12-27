@@ -47,6 +47,6 @@ class PassthroughWindow(QWidget):
         screen = self.screen() or QGuiApplication.primaryScreen()
         return screen.devicePixelRatio() if screen else 1.0
 
-    def showEvent(self, event) -> None:  # noqa: N802
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         exclude_from_capture(int(self.winId()))

@@ -93,9 +93,10 @@ class SlowHttp(FakeHttp):
         return super().get(url, timeout)
 
 
-def test_manifest_races_mirrors_and_prefers_fastest(tmp_path):
+def test_manifest_races_mirrors_and_prefers_fastest(tmp_path, monkeypatch):
     import time
 
+    monkeypatch.setattr("grandmaster.data.aram.source.MANIFEST_GRACE_S", 0.1)
     _, manifest, files = make_repo(tmp_path, seq=7)
     content = {**serve(manifest, files, M1, "data-v7"), **serve(manifest, files, M2, "data-v7")}
     # 第一个镜像的清单很慢（像国内的 raw.githubusercontent.com）
@@ -104,7 +105,7 @@ def test_manifest_races_mirrors_and_prefers_fastest(tmp_path):
     t0 = time.monotonic()
     got = src.fetch_manifest()
     assert got["seq"] == 7
-    assert time.monotonic() - t0 < 2.5  # 不用等慢镜像
+    assert time.monotonic() - t0 < 2  # 不用等慢镜像
     assert src._order[0] == M2
     http.calls.clear()
     src.sync()

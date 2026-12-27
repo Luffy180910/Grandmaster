@@ -125,7 +125,7 @@ class CardGrid(QWidget):
         self.grid.setContentsMargins(1, 1, 1, 1)
         self.grid.setSpacing(1)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         color = self.theme.color("line-soft")
         p = QPainter(self)
         lines = set()  # 相邻的卡共用一条线，只画一次，不然半透明的颜色会变深
@@ -199,7 +199,7 @@ class RankList(IconWidget):
             self._hover = i
             self.update()
 
-    def leaveEvent(self, event) -> None:  # noqa: N802
+    def leaveEvent(self, event) -> None:
         self._point(-1)
 
     def tip(self, i: int) -> str:
@@ -207,14 +207,14 @@ class RankList(IconWidget):
         facts = [f"胜率 {s.win_rate:.1%}，{games_text(s.games)}", *s.reasons, f"注意：{s.unreliable}" if s.unreliable else ""]
         return fold(augment_tip(s.augment.name, s.augment.text, *facts, *((gap.text, gap.detail) if gap else ())), self.theme.font("note"))
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         i = int((event.position().y() - self.HEAD_H) // self.ROW_H)
         inside = 0 <= i < len(self.rows)
         self._point(i if inside else -1)
         if inside:
             QToolTip.showText(event.globalPosition().toPoint(), self.tip(i), self)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         col = self._columns()

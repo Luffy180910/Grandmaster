@@ -42,7 +42,7 @@ class BuildStrip(IconWidget):
     def slot_width(self) -> float:
         return self.size + (max(self.gap, 96 - self.size) if self.names else self.gap)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         if not self.items:
             return
         t = self.theme

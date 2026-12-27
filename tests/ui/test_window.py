@@ -4,11 +4,11 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.game.lcu import ChampSelectState  # noqa: E402
-from grandmaster.geometry import Box, Rect  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.vision.matcher import DetectedCard  # noqa: E402
-from tests.helpers import wait_for  # noqa: E402
+from grandmaster.game.lcu import ChampSelectState
+from grandmaster.geometry import Box, Rect
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.vision.matcher import DetectedCard
+from tests.helpers import wait_for
 
 GAME = Rect(0, 0, 1600, 900)
 
@@ -29,7 +29,7 @@ def test_main_window_flow(qapp, window, ingame, mini_dir, tmp_path):
     assert overlay._avatar == ""
 
     # 选人阶段：当前弱英雄，替补席有强英雄（冷门英雄留在池子里，用来算掷骰子期望）
-    cs = ChampSelectState(0, 2, (), (1,), True, 1)
+    cs = ChampSelectState(2, (), (1,), True, 1)
     c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
     assert "强英雄" in w.heroes.verdict.text()
     assert len(w.heroes.bars.options) == 2
@@ -227,7 +227,7 @@ def test_settings_are_grouped_by_mode(window):
     from grandmaster.ui.widgets.basic import Toggle
 
     page = window.settings_page
-    shown = lambda: [k for k, box in page.groups.items() if not box.isHidden()]  # noqa: E731
+    shown = lambda: [k for k, box in page.groups.items() if not box.isHidden()]
     assert shown() == ["common"]
     for key in ("aram", "tft", "common"):
         page.tabs.buttons[key].click()
@@ -247,6 +247,6 @@ def test_manual_compare_sits_next_to_the_verdict(qapp, window):
     window.show_page(window.augments)
     qapp.processEvents()
     page = window.augments
-    y = lambda x: x.mapTo(page, x.rect().topLeft()).y()  # noqa: E731
+    y = lambda x: x.mapTo(page, x.rect().topLeft()).y()
     assert abs(y(page.sim_input) - y(page.verdict)) < 4 and page.sim_input.x() > page.verdict.x()
     assert y(page.rarity_seg) < 150 and not page.rank_empty.isHidden() and "选好英雄" in page.rank_empty.text.text()

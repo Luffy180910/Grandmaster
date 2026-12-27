@@ -48,7 +48,6 @@ class UnitStats:
 @dataclass(frozen=True)
 class Unit:
     id: str
-    planner_id: str  # 腾讯的 chessId
     name: str
     cost: int
     traits: tuple[str, ...]

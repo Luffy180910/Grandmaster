@@ -4,15 +4,15 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.game.lcu import ChampSelectState  # noqa: E402
-from grandmaster.game.live import LiveState  # noqa: E402
-from grandmaster.geometry import Box, Rect  # noqa: E402
-from grandmaster.services.aram.bench import CANCELLED, LANDED  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo  # noqa: E402
-from grandmaster.ui.ingame.aram.hud import HudState, build_hud_visible, champ_hud_visible  # noqa: E402
-from grandmaster.vision.matcher import DetectedCard  # noqa: E402
-from tests.helpers import click_row  # noqa: E402
+from grandmaster.game.lcu import ChampSelectState
+from grandmaster.game.live import LiveState
+from grandmaster.geometry import Box, Rect
+from grandmaster.services.aram.bench import CANCELLED, LANDED
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo
+from grandmaster.ui.ingame.aram.hud import HudState, build_hud_visible, champ_hud_visible
+from grandmaster.vision.matcher import DetectedCard
+from tests.helpers import click_row
 
 SMALL_CLIENT = WindowInfo(Rect(0, 0, 400, 600), True)  # 右边有地方：不挡客户端
 
@@ -27,7 +27,7 @@ def hud(ingame, mini_dir):
     aram.found = ingame.found
 
     def play(time: float, gold: float = 0.0, dead: bool = False, items: tuple = (), mode: str = "KIWI", queue=2400) -> None:
-        live = LiveState(mode, time, "强英雄", "", 3, items, dead, gold=gold)
+        live = LiveState(mode, time, "强英雄", 3, items, dead, gold=gold)
         aram.c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=queue, live=live))
 
     def select(cs: ChampSelectState, queue: int = 2400) -> None:
@@ -79,7 +79,7 @@ def test_visibility_rules():
 
 def test_from_champ_select_into_the_game(hud):
     hud.found[CLIENT_WINDOW_CLASS] = WindowInfo(Rect(0, 0, 1280, 720), True)
-    hud.select(ChampSelectState(0, 2, (), (1,), True, 1))
+    hud.select(ChampSelectState(2, (), (1,), True, 1))
     assert hud.champ.isVisible() and "强英雄" in hud.champ.verdict.text()
     assert hud.champ.screen().availableGeometry().contains(hud.champ.geometry())
     hud.found[CLIENT_WINDOW_CLASS] = SMALL_CLIENT
@@ -134,7 +134,7 @@ def test_champ_panel_needs_a_mode_it_knows(hud):
     hud.found[CLIENT_WINDOW_CLASS] = SMALL_CLIENT
 
     def shown(queue: int, bench: bool) -> bool:
-        hud.select(ChampSelectState(0, 1, (2,), (), bench, None), queue)
+        hud.select(ChampSelectState(1, (2,), (), bench, None), queue)
         return hud.champ.isVisible()
 
     assert shown(2400, False)
@@ -174,7 +174,7 @@ def test_bench_rows_swap_and_cancel(hud):
     """选人面板可以直接点替补席的一行换人、再点取消，并显示换得怎么样了，面板一直开着。"""
     c, champ = hud.c, hud.champ
     hud.found[CLIENT_WINDOW_CLASS] = SMALL_CLIENT
-    hud.select(ChampSelectState(0, 2, (3,), (1,), True, 1, "BAN_PICK"))
+    hud.select(ChampSelectState(2, (3,), (1,), True, 1, "BAN_PICK"))
     bars = champ.bars
     assert champ.isVisible()
     assert not champ.swap_note.isHidden() and "点替补席英雄直接换" in champ.swap_note.text()
@@ -196,7 +196,7 @@ def test_bench_rows_swap_and_cancel(hud):
     assert "已取消换「强英雄」" in champ.swap_note.text()
 
     click_row(bars, 1)  # 又点一次，这回换到了
-    hud.select(ChampSelectState(0, 1, (3,), (2,), True, 1, "BAN_PICK"))
+    hud.select(ChampSelectState(1, (3,), (2,), True, 1, "BAN_PICK"))
     assert c.bench.want is None and c.bench.latest.end == LANDED
     assert bars.row_caption(bars.options[0])[0] == "已换到"
     assert "已换到「强英雄」" in champ.swap_note.text() and champ.isVisible()

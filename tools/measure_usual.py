@@ -20,9 +20,9 @@ from typing import Iterator, Sequence
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
 
-from grandmaster.data.aram import Dataset  # noqa: E402
-from grandmaster.data.aram.post_game import Battle, Fighter  # noqa: E402
-from grandmaster.engine.aram import post_game as engine  # noqa: E402
+from grandmaster.data.aram import Dataset
+from grandmaster.data.aram.post_game import Battle, Fighter
+from grandmaster.engine.aram import post_game as engine
 
 FIGHTS = engine.FIGHTS
 ROUNDS = 4  # 英雄的特点和一局的中间水平互相影响，来回算几遍就稳了
@@ -90,6 +90,12 @@ def by_champion(values: list[float], champions: list[int]) -> dict[int, float]:
     return {c: means[c] * real / (real + noise / len(v)) for c, v in groups.items()}
 
 
+def without_hero(values: list[float], champions: list[int], hero: dict[int, float], middle: float | None) -> list[float]:
+    """去掉英雄自己的影响以后还剩多少。middle：从多少算起，空的是从这些数的中间算起。"""
+    rest = [v - hero.get(c, 0.0) for v, c in zip(values, champions)]
+    return from_middle(rest) if middle is None else [v - middle for v in rest]
+
+
 def measure(games: list[Battle], ds: Dataset) -> str:
     people = [f for b in games for f in b.fighters]
     champions = [f.champion for f in people]
@@ -103,16 +109,13 @@ def measure(games: list[Battle], ds: Dataset) -> str:
             fights = base[0]
         build.append(base[1:])
         left = [v - sum(k * b for k, b in zip(kind[1:], base[1:])) for v, kind in zip(column, kinds)]
-
-        def rest(hero: dict[int, float]) -> list[float]:
-            without = [v - hero.get(c, 0.0) for v, c in zip(left, champions)]
-            return [v - fights for v in without] if m == FIGHTS else from_middle(without)
-
+        middle = fights if m == FIGHTS else None
         table: dict[int, float] = {}
         for _ in range(ROUNDS):
-            table = by_champion([v + table.get(c, 0.0) for v, c in zip(rest(table), champions)], champions)
+            rest = without_hero(left, champions, table, middle)
+            table = by_champion([v + table.get(c, 0.0) for v, c in zip(rest, champions)], champions)
         own.append(table)
-        cuts = quantiles(rest(table), n=100)  # 去掉出装和英雄的影响以后，平常还会上下差多少
+        cuts = quantiles(without_hero(left, champions, table, middle), n=100)  # 去掉出装和英雄的影响以后，平常还会上下差多少
         spread.append((cuts[83] - cuts[15]) / 2)
     lines = [f'''"""平时大家在海斗里打成什么样：什么样的出装、哪个英雄，伤害、扛伤害、阵亡、治疗、控制、参团比一般人高多少。
 

@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.geometry import Rect  # noqa: E402
-from grandmaster.ui.pages.settings import reports as mod  # noqa: E402
-from tests.helpers import wait_for  # noqa: E402
+from grandmaster.geometry import Rect
+from grandmaster.ui.pages.settings import reports as mod
+from tests.helpers import wait_for
 
 
 @pytest.fixture()

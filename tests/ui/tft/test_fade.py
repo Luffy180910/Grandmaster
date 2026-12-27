@@ -4,13 +4,13 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QEvent, QObject, QPointF  # noqa: E402
-from PySide6.QtGui import QEnterEvent  # noqa: E402
-from PySide6.QtWidgets import QWidget  # noqa: E402
+from PySide6.QtCore import QEvent, QObject, QPointF
+from PySide6.QtGui import QEnterEvent
+from PySide6.QtWidgets import QWidget
 
-from grandmaster.ui.theme import motion  # noqa: E402
-from grandmaster.ui.widgets.tft.fade import Fader  # noqa: E402
-from tests.helpers import wait_for  # noqa: E402
+from grandmaster.ui.theme import motion
+from grandmaster.ui.widgets.tft.fade import Fader
+from tests.helpers import wait_for
 
 HERE = QPointF(1, 1)
 

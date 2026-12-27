@@ -126,5 +126,5 @@ def exclude_from_capture(hwnd: int) -> None:
         fn = ctypes.windll.user32.SetWindowDisplayAffinity
         fn.argtypes = [wintypes.HWND, wintypes.DWORD]
         fn(hwnd, WDA_EXCLUDEFROMCAPTURE)
-    except Exception:  # noqa: BLE001  旧系统不支持
+    except Exception:  # 旧系统不支持
         pass

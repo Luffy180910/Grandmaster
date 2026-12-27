@@ -56,7 +56,7 @@ def test_traits_from_strong_to_weak(tft):
 
 def test_filter(tft):
     rows = table(tft, [game(4, queue=1100), game(3, queue=1090), game(2, queue=1160), game(1, queue=7)])
-    ids = lambda kind: [r.game.id for r in of_kind(rows, kind)]  # noqa: E731
+    ids = lambda kind: [r.game.id for r in of_kind(rows, kind)]
     assert ids("all") == ["G4", "G3", "G2", "G1"] and ids("ranked") == ["G4"] and ids("normal") == ["G3"] and ids("other") == ["G2", "G1"]
     assert [queue_name(r.game.queue) for r in rows] == ["排位", "匹配", "双人作战", "其他"]
 
@@ -64,7 +64,7 @@ def test_filter(tft):
 def test_sort_keeps_unknown_last(tft):
     rows = table(tft, [game(4, 2), game(3, 1), game(2, 2), game(1, 8)],
                  {"G4": Details(damage=0), "G2": Details(damage=90), "G1": Details(damage=90)})
-    ids = lambda key, down: [r.game.id for r in sort_rows(rows, key, down)]  # noqa: E731
+    ids = lambda key, down: [r.game.id for r in sort_rows(rows, key, down)]
     assert ids("time", True) == ["G4", "G3", "G2", "G1"] == ids("time", False)[::-1]
     assert ids("place", False) == ["G3", "G4", "G2", "G1"]  # 一样的，新的在前
     assert ids("damage", True) == ["G2", "G1", "G4", "G3"] and ids("damage", False) == ["G4", "G2", "G1", "G3"]

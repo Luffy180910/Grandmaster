@@ -39,7 +39,7 @@ def read_history(lcu, last: float = 0.0, cleared: float = 0.0, everything: bool 
     for page in range(MAX_PAGES):
         try:
             got = lcu.my_tft_matches(begin)
-        except Exception:  # noqa: BLE001  太久没回应：第一页就这样算没读到，后面的只是更早的没读完
+        except Exception:  # 太久没回应：第一页就这样算没读到，后面的只是更早的没读完
             if not page:
                 raise
             cut = True

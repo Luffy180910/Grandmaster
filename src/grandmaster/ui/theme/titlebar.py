@@ -28,5 +28,5 @@ def style_titlebar(widget, theme: Theme) -> None:
         put(20, 1 if theme.mode == "dark" else 0)  # DWMWA_USE_IMMERSIVE_DARK_MODE
         put(35, colorref("bg"))  # DWMWA_CAPTION_COLOR
         put(36, colorref("ink-2"))  # DWMWA_TEXT_COLOR
-    except Exception:  # noqa: BLE001  旧系统不支持就保持默认标题栏
+    except Exception:  # 旧系统不支持就保持默认标题栏
         pass

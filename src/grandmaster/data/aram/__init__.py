@@ -1,12 +1,12 @@
-from grandmaster.data.aram.dataset import (
-    ATTRIBUTION,
+from grandmaster.data.aram.dataset import ATTRIBUTION, Dataset
+from grandmaster.data.aram.files import read_band_records
+from grandmaster.data.aram.model import (
     DESTINY_AUGMENT_ID,
     RARITIES,
     RARITY_LABELS,
     Augment,
     Champion,
     CoreBuild,
-    Dataset,
     DatasetError,
     DatasetMeta,
     DestinyAdvice,
@@ -34,4 +34,5 @@ __all__ = [
     "Item",
     "LocalDataset",
     "Record",
+    "read_band_records",
 ]

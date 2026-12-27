@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
-from tests.data.tft.history_raw import game, payload  # noqa: E402
-from tests.ui.tft.helpers import open_tft, tags, texts  # noqa: E402
+from grandmaster.data.tft.journal import Offer, Round, Track, parse_history
+from tests.data.tft.history_raw import game, payload
+from tests.ui.tft.helpers import open_tft, tags, texts
 
 
 def fill(w, n=3):
@@ -24,8 +24,8 @@ def test_on_by_default_and_explains_itself(window):
     open_tft(w)
     page = w.tft_games
     assert w.s.tft_record and page.toggle.isChecked()
-    assert page.verdict.text() == "还没有对局记录" and "自动记录" in page.blank.text.text() and page.btn_clear.isHidden()
-    assert "打开云顶客户端" in page.state.text() and page.btn_reload.isHidden()
+    assert page.verdict.text() == "还没有对局记录" and "自动记录" in page.blank.text.text() and page.bar.btn_clear.isHidden()
+    assert "打开云顶客户端" in page.bar.state.text() and page.bar.btn_reload.isHidden()
     page.toggle.click()
     assert not w.s.tft_record and page.verdict.text() == "可以记录自己的云顶对局"
     page.toggle.click()
@@ -35,7 +35,7 @@ def test_reload_reads_the_whole_season(window, monkeypatch):
     asked = []
     monkeypatch.setattr(window.c.journal, "read_history", lambda everything=False: asked.append(everything))
     open_tft(window)
-    window.tft_games.btn_reload.click()
+    window.tft_games.bar.btn_reload.click()
     assert asked == [True]
 
 
@@ -128,10 +128,10 @@ def test_clearing_needs_two_clicks(window):
     open_tft(w)
     fill(w)
     page = w.tft_games
-    page.btn_clear.click()
-    assert w.c.journal.journal.games and "再点一次" in page.btn_clear.text()
-    page.btn_clear.click()
-    assert not w.c.journal.journal.games and page.btn_clear.isHidden()
+    page.bar.btn_clear.click()
+    assert w.c.journal.journal.games and "再点一次" in page.bar.btn_clear.text()
+    page.bar.btn_clear.click()
+    assert not w.c.journal.journal.games and page.bar.btn_clear.isHidden()
 
 
 def test_client_of_its_own_switches_to_tft(window):

@@ -119,11 +119,9 @@ class TftCompsPage(TftPage):
         query, style = self.search.text().strip(), self.styles.current
         found = [(r, info) for r in self.c.tft.ratings if style == "all" or r.comp.reroll == (style == "reroll")
                  if matches(info := comp_info(catalog, r), query)]
-        low = [r for r, _ in found if r.tier in LOW_TIERS]
-        foldable = bool(low) and len(low) < len(found) and not query  # 搜索时全部列出来
-        for r, info in found:
-            if foldable and not self.low_shown and r.tier in LOW_TIERS:
-                continue
+        good = [(r, info) for r, info in found if r.tier not in LOW_TIERS]
+        foldable = 0 < len(good) < len(found) and not query  # 搜索时全部列出来
+        for r, info in good if foldable and not self.low_shown else found:
             entry = CompEntry(self.ctx, catalog, r, info, best=r is found[0][0])
             entry.unitClicked.connect(self.unitPicked)
             if info.key in opened:  # 后台更新数据时，正在看的那套不收起来
@@ -134,7 +132,7 @@ class TftCompsPage(TftPage):
             self.add_group(GroupLabel(self.theme, [tier_range(tier, self.c.tft.average), f"{len(rows)} 套"], tier=tier), self.ruled(rows))
         self.fader.set_rows([e.row for e in self.entries])
         self.more.setVisible(foldable)
-        self.more.setText("收起 C、D 档的阵容" if self.low_shown else f"再显示 {len(low)} 套 C、D 档的阵容")
+        self.more.setText("收起 C、D 档的阵容" if self.low_shown else f"再显示 {len(found) - len(good)} 套 C、D 档的阵容")
         self.names.show_names(bool(found))
         self._show_verdict(found[0][0] if found else None, query, dict(STYLES)[style] if style != "all" else "")
 

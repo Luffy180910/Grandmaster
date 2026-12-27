@@ -3,10 +3,11 @@
 import hashlib
 import json
 import re
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+from tests.helpers import start_server
 
 ROOT = Path(__file__).resolve().parents[2]
 CNB_TOKEN, GITHUB_TOKEN = "cnb-secret-token", "github-secret-token"
@@ -201,6 +202,5 @@ def serve(answer):
         def log_message(self, *args):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+    server = start_server(Handler)
     return server, f"http://127.0.0.1:{server.server_port}"

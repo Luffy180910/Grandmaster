@@ -69,10 +69,10 @@ class RoundChart(QWidget):
         return [i for i, a in enumerate(firsts) if i == 0 or a != firsts[i - 1]]
 
     # ------------------------------------------------------------------ 鼠标
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         self._point(self.at(event.position().x()))
 
-    def leaveEvent(self, event) -> None:  # noqa: N802
+    def leaveEvent(self, event) -> None:
         self._point(None)
 
     def _point(self, i: int | None) -> None:
@@ -82,7 +82,7 @@ class RoundChart(QWidget):
             self.update()
 
     # ------------------------------------------------------------------ 绘制
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         if not self.rounds:
             return
         p = QPainter(self)

@@ -114,7 +114,7 @@ class Wall(QWidget):
         self.setFixedHeight(int(max(1, y)))
         self.update()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802
+    def resizeEvent(self, event) -> None:
         if event.size().width() != event.oldSize().width():
             self._layout_cells()
 
@@ -138,23 +138,23 @@ class Wall(QWidget):
         self._hover = i
         self.setCursor(Qt.PointingHandCursor if i >= 0 else Qt.ArrowCursor)
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         i = self._hit(event.position())
         self._set_hover(i)
         if i >= 0:
             c = self._cells[i].champ
             QToolTip.showText(event.globalPosition().toPoint(), self.tip(c), self, self._cell_rect(i))
 
-    def leaveEvent(self, event) -> None:  # noqa: N802
+    def leaveEvent(self, event) -> None:
         self._set_hover(-1)
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         i = self._hit(event.position())
         if event.button() == Qt.LeftButton and i >= 0:
             self._focus = i
             self.clicked.emit(self._cells[i].champ.id)
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
+    def keyPressEvent(self, event) -> None:
         if not self._cells:
             return super().keyPressEvent(event)
         i = max(0, self._focus)
@@ -187,16 +187,16 @@ class Wall(QWidget):
         return min((k for k, c in enumerate(self._cells) if c.box.y() == target),
                    key=lambda k: abs(self._cells[k].box.x() - here.x()))
 
-    def focusInEvent(self, event) -> None:  # noqa: N802
+    def focusInEvent(self, event) -> None:
         if self._focus < 0 and event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason):
             self._focus = 0
         self.update()
 
-    def focusOutEvent(self, event) -> None:  # noqa: N802
+    def focusOutEvent(self, event) -> None:
         self.update()
 
     # ------------------------------------------------------------------ 绘制
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         for y, text, n in self._labels:

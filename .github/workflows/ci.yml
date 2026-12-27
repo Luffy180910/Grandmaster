@@ -41,7 +41,7 @@ jobs:
             uv pip install --system -e ".[dev,gui]"
           fi
       - name: 测试
-        run: pytest -rs -n logical # 几个测试一起跑
+        run: pytest -rs -n logical --dist worksteal # 几个一起跑，先跑完的去帮别的
       - name: 真实数据检查（拉取最新 aramhex-data）
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         shell: bash
