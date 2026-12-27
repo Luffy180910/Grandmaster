@@ -6,7 +6,8 @@
 
 - `window.py` 拼装和翻页，`shell/` 是侧栏，`pages/` 一页一个文件，`widgets/` 是控件，`theme/` 是颜色字体，`ingame/` 是叠在客户端和游戏上的面板（`ingame/layer.py` 把它们拼起来）。每个文件夹里都是大乱斗的放 `aram/`、云顶的放 `tft/`，两边都用的放外面。
 - **页面和面板自己接服务的信号、自己刷新**，主窗口不转发数据，只接「翻到哪一页」这类跳转。所以改一页通常只动一个文件，几个对话同时改不同的页不会撞。
-- **加一页**：在 `pages/aram/` 或 `pages/tft/` 写一个 `Page` 的子类，给它起个名字（侧栏上显示的），在 `window.py` 里造出来、放进 `pages`。侧栏、数字键、打包后的自检会自己带上。再在 `tools/render_ui.py` 里加一张图。
+- **加一页**：在 `pages/aram/` 或 `pages/tft/` 写一个 `Page` 的子类，给它起个名字（侧栏上显示的），在 `window.py` 里造出来、放进 `pages`。侧栏、数字键、打包后的自检会自己带上。再在 `tools/ui_shots/` 里那个模式的文件加一行截图；自己画字的新控件，在 `ui_shots/cramped.py` 里写上怎么知道放不下。
+- **加一项设置**：`config.Settings` 里加默认值，再在 `pages/settings/`（两边都用的）或那个模式的 `settings.py` 里写一行。设置页一组一个文件。
 - **加一块叠在画面上的面板**：继承 `ingame/panel.py` 的 `HudPanel`，什么时候出来写在 `ingame/aram/hud.py` 或 `ingame/tft/` 里。
 - 写给玩家看的话，几处都要用的放在 `widgets/aram/wording.py`、`widgets/tft/wording.py`，两边都用的在 `wording.py`。
 
@@ -41,6 +42,6 @@
 
 ## 改完怎么看
 
-- 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，「放不下的文字」要是 0 处，图只看改到的页面。改了主题、共用控件或排版时，才把两套外观和最小窗口（`--width 1080 --height 640`）都看一遍。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。
+- 改界面后运行 `python tools/render_ui.py <aramhex-data> <输出目录>`，「放不下的文字」要是 0 处，图只看改到的页面。改了主题、共用控件或排版时，才把两套外观和最小窗口（`--width 1080 --height 640`）都看一遍。只整理代码、界面不该变的，改之前先渲染一次，改完加 `--against <改之前的输出目录>`，会逐个像素比，列出变了的图。推送到 `feat/ui*` 分支会在 Windows 上用真实字体和官方图标再跑一次（`ui-preview.yml`）。
 - `docs/` 里的截图对应 README，用不带 `--icons` 的渲染结果，界面有明显变化时一起更新。
 - 界面测试开的窗口，每个测试结束后由 `tests/ui/conftest.py` 真正删掉。只关不删会越积越多，每次换主题都要把它们全部重画：以前整套测试因此慢了两倍多，加了测试发现越跑越慢时先看这里。
