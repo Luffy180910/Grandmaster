@@ -1,6 +1,6 @@
 # 大乱斗：数据、识别、战绩和发话
 
-改 `engine/aram`、`data/aram`、`services/aram`、`vision/aram`、`system/chat_keys.py`、`system/typist.py` 之前先看这份。
+改 `engine/aram`、`data/aram`、`services/aram`、`vision/aram`、`services/game_watcher.py`、`system/chat_keys.py`、`system/typist.py` 之前先看这份。
 
 **改算法前**先看 `tests/engine/aram/` 下的测试，保证阈值和不变量不被破坏。
 
@@ -53,6 +53,11 @@
 - 一局从选人到出装的进展都在 `Coach` 里：现在的英雄、第几轮海克斯、拿过哪几张、正摆着的几张。算出建议就发信号，页面（`ui/pages/aram/`）和叠在游戏上的面板（`ui/ingame/aram/`）各自接，互相不知道对方。
 - 选人的建议只在选人阶段算，进了游戏以后页面上留着最后一次的；换了一份数据时才重新算。
 
+## 自动接受和替补席
+
+- **自动接受**（`services/game_watcher.py`，默认开启）：找到对局直接接受，不要再加倒数小窗，会挡画面。自己点过接受或拒绝的，以自己点的为准。
+- **替补席秒换**（`services/aram/bench.py`、`ui/pages/aram/bench.py`）：选人时点一下就发换人请求，不用等客户端界面上的三秒冷却；没换到会接着试几秒，换到、取消、不在替补席上了就停，一次最多试 40 次。
+
 ## 队友和对手的战绩
 
 代码：`game/lcu/seats.py`、`data/aram/players.py`、`engine/aram/players.py`、`services/aram/players.py`。
@@ -74,8 +79,9 @@
 
 ## 快捷发话
 
-代码：`system/chat_keys.py`、`system/typist.py`。
+代码：`services/quick_chat.py`（默认开启）、`system/chat_keys.py`、`system/typist.py`。
 
+- 对局里用 `system/typist.py` 打进聊天框，选人时走客户端的聊天接口；松开一次发一句。
 - 游戏的聊天框不能粘贴，只能用 `SendInput` 送字：回车打开、整句话一次送进去、再回车。中文、标点、表情都试过。
 - **登记热键在国服的游戏里收不到**：第一版按住 `~` 再按数字，靠 `RegisterHotKey`，作者在真机上按了没有反应。登记时不报错，游戏在最前面时却一次通知都没有。另外两个在国服用的工具也碰到了：github.com/sunerpy/winer 三局里一次都没收到（管理员身份也一样），github.com/chenkaifu3/hexbox-lite 改成了问按键状态。多半是游戏的原始输入带了 `RIDEV_NOHOTKEYS`，`tests/system/test_keys_on_windows.py` 用它重现了同样的现象。`Ctrl+Alt+B`、`Ctrl+Alt+H` 是同一个原因，一起改了。
 - 所以现在每 0.02 秒问一次按键状态（`GetAsyncKeyState`，OBS 的热键也是这么做的）。这样截不住按键，按的键游戏照样收得到：按住的键要挑游戏里没用到的（F6 到 F8、鼠标侧键），也不能再按数字来挑，按 1 会用掉一号格的装备，改成鼠标指着哪句、松开就发哪句。

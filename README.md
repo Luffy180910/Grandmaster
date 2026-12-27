@@ -91,16 +91,6 @@
 
 大乱斗和云顶的数据、图标都在安装包里，装好不联网就能用。新数据跟着新版本一起更新；一周都没有新版本时，程序才会单独联网查一次数据。
 
-> 0.4.2 及更早的版本还没有自动更新，需要手动下载一次新版。
-
-发布规则（GitHub Actions 自动完成）：
-
-- 版本号是 `主.次.数据期数`，例如 `0.5.28` 表示程序 0.5、对局数据第 28 期。它和更新说明都是自动算的：每个改动在 [`changes/`](changes/README.md) 里加一个说明文件，合并到 main 以后先攒着，攒够了手动发一版。
-- 每天北京时间 10:23 检查一次 aramhex-data，没有攒着的改动时，有新数据就自动发一个新版本；对已安装的用户只是一个很小的增量更新。
-- 发布以后自动同步一份到国内的 [CNB](https://cnb.cool/Luffy180910/Grandmaster)。
-- 推送到 `trial` 分支会打一个试用版，标成「预发布」，给作者自己试新功能用，软件不会自动更新到它。
-- GitHub 会停用 60 天没有任何提交的仓库里的定时任务，到时在 Actions 页面重新启用即可。
-
 ### 从源码运行
 
 需要 Windows 10/11、Python 3.11+。
@@ -163,19 +153,16 @@ grandmaster tft items 阿狸                           # 某个弈子的装备�
 推荐「鼓声暴起 低音轰鸣」（S +7.6%）
 ```
 
-## 项目结构
+## 参与开发
 
-代码在 `src/grandmaster/`，从上到下分成几层，上面的可以用下面的，反过来不行：`app` 程序入口 → `ui` 界面 → `services` 后台服务 → `engine` 推荐计算、`vision` 截屏识别、`game` 客户端接口、`data` 统计数据、`system` 操作系统。每一层里只有大乱斗用的放 `aram/`，只有云顶用的放 `tft/`，两边都用的放外面；每个文件管什么写在它开头那一行。`tests/` 和源码同样分目录，`tools/` 是开发时用的，`packaging/` 是打包和发布。
+先看 [AGENTS.md](AGENTS.md)：代码怎么分层、怎么测试、合并和发布。各模块的细则和试过的方向在 [docs/dev/](docs/dev/)。
 
 `engine`、`vision`、`game`、`data` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何系统上测试：
 
 ```bash
 pip install -e ".[dev,gui]"
-pytest -n logical
-GRANDMASTER_REAL_DATA=/path/to/aramhex-data pytest tests/engine/aram/test_real_data.py   # 用真实数据检查
+bash tools/work.sh test
 ```
-
-参与开发先看 [AGENTS.md](AGENTS.md)，各模块的细则和试过的方向在 [docs/dev/](docs/dev/)。
 
 ## 数据来源与统计口径
 

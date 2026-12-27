@@ -16,7 +16,7 @@
 
 `tests/test_architecture.py` 会检查引用方向、东西有没有放错模式、哪些层不能用 Qt，以及单个文件不超过 450 行。
 
-每个文件管什么，看它开头那一行说明（`src/grandmaster/`、`packaging/`、`tools/` 里几乎都有），这里不重复。代码里看不出来的约束：
+每个文件管什么写在它开头那一行，全部列出来：`grep -rm1 '^"""' src/grandmaster --include='*.py'`。代码里看不出来的约束：
 
 - `ui/`：不直接联网、截屏、读客户端，都通过 `services`。页面自己接服务的信号，主窗口只管拼装和翻页（`docs/dev/ui.md`）。
 - `services/`：线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程。
@@ -28,10 +28,7 @@
 ## 3. 技术与自用底线
 
 1. **反作弊安全底线**：不读写游戏进程内存（`ReadProcessMemory` / `WriteProcessMemory`）、不注入 DLL、不以内存读取方式打开受反作弊保护的游戏进程（例如 `TFTTencentClient-Win64-Shipping.exe`，读启动参数统一用 `system/process.py`，不要换 `psutil.cmdline()`），保护本机账号安全。密钥和令牌不提交进仓库。
-2. **已验证的交互约定**：
-   - 自动接受（`services/game_watcher.py`，默认开启）：找到对局直接接受，不要再加倒数小窗（挡画面），自己点过接受或拒绝的以自己点的为准。
-   - 快捷发话（`services/quick_chat.py`，默认开启）：对局里用 `system/typist.py` 把挑好的短语打进聊天框，选人时走客户端聊天接口；松开一次发一句，两句之间不加额外等待。
-   - 替补席秒换（`services/aram/bench.py`、`ui/pages/aram/bench.py`）：选人时点一下就发换人请求，不用等客户端界面上的三秒冷却；没换到会接着试几秒，换到、取消、不在替补席上了就停，一次最多试 40 次。
+2. **真机上试出来的做法不要改回去**：自动接受找到对局直接接受（不要加倒数小窗），快捷发话打字和两句之间的等待，替补席不等三秒冷却。为什么这样做写在 `docs/dev/aram.md`。
 3. **网络**：使用者在国内，GitHub 经常连不上。任何联网都必须在后台线程、有短的连接超时，并且不能阻塞读客户端和截屏识别（`services/workers.py` 里联网、读客户端、截屏识别、发快捷短语各用各的线程池）。
 4. **更新的要求**：每次更新都要是增量的，国内要下得到，数据跟着软件一起下载，平时尽量不联网。具体见第 6 节和 `docs/dev/release.md`。
 
@@ -39,7 +36,7 @@
 
 | 要改什么 | 先看 |
 |---|---|
-| 大乱斗的数据、评分、识别、战绩、赛后小结，快捷发话 | `docs/dev/aram.md` |
+| 大乱斗的数据、评分、识别、战绩、赛后小结、替补席，自动接受，快捷发话 | `docs/dev/aram.md` |
 | 云顶的资料、统计、读屏、自己的对局、桌宠 | `docs/dev/tft.md` |
 | 界面 | `docs/dev/ui.md` |
 | 出错记录、运行日志、哪些情况算出错；要分析作者发来的出错记录 | `docs/dev/feedback.md` |
@@ -50,29 +47,28 @@
 
 ## 5. 开发与测试
 
-**改到哪测到哪，合并时统一测一遍，平时不打包。**
+**改到哪测到哪，合并时统一测一遍，平时不打包。** 平时只用 `tools/work.sh`，在哪个文件夹里都能用，会自动找到主文件夹的 Python：
 
-| 什么时候 | 跑什么 | 大约多久 |
+| 什么时候 | 跑什么 | 多久 |
 |---|---|---|
-| 改代码的过程中 | 只跑对应的测试文件或目录：改 `engine/aram/` 就跑 `tests/engine/aram` | 几秒 |
-| 合并到 `main` | `work.sh land` 自动跑一遍全部测试，不用自己先跑 | 15 秒 |
-| 只改 `docs/`、`changes/`、`AGENTS.md` | 不用测，`land` 也会跳过 | 0 |
-| 改了界面的样子 | 用 `tools/render_ui.py` 渲染一次，只看改到的页面；改了主题或共用控件才全部看（`docs/dev/ui.md`） | |
+| 改代码的过程中 | `bash tools/work.sh test tests/engine/aram`：测试和源码同样分目录，改到哪跑哪，不写就是全部 | 几秒，全部 10 秒 |
+| 动了界面，或者整理了界面的代码 | `bash tools/work.sh shots`：画出每一页，列出和改之前不一样的图，只看这几张（`docs/dev/ui.md`） | 10 秒 |
+| 合并到 `main` | `bash tools/work.sh land "一句话"`：自动跑一遍全部测试，不用自己先跑。只改 `docs/`、`changes/`、`AGENTS.md` 的不跑 | 15 秒 |
 | 改了 `vision/` 的识别 | 合并前在 Windows 上跑一次识别检查（`ocr-check.yml`） | |
 | 改了更新或打包 | 先在 Mac 上打一次（`python tools/pack_mac.py`），通过了再推去演练（第 6 节第 7 条） | 45 秒，演练 4 分钟 |
 | 作者想拿到 Windows 上自己试 | `python tools/pack_mac.py` 打一个安装包，不发布（`docs/dev/release.md`） | 45 秒 |
 
 ```bash
-pip install -e ".[gui,dev]"
-pytest tests/engine/aram                             # 平时：只跑改到的
-pytest -n logical                                    # 全部。跑 services、ui、system 整个目录时也要加 -n logical，不加慢好几倍
-bash tools/get_data.sh ../aramhex-data               # 下载最新一期真实数据，几秒就好，不用克隆整个仓库
-GRANDMASTER_REAL_DATA=../aramhex-data pytest tests/engine/aram/test_real_data.py   # 只在改了评分算法或数据解析时跑
+pip install -e ".[gui,dev]"                          # 只在主文件夹装一次，别的文件夹不用装
+PYTHONPATH=src python -m grandmaster tft show 阿狸     # 在别的文件夹里跑程序要写 PYTHONPATH，不然用的是主文件夹的代码
+bash tools/get_data.sh ../aramhex-data               # 改了评分算法或数据解析时，下载最新一期真实数据再查一遍，几秒就好
+GRANDMASTER_REAL_DATA=../aramhex-data bash tools/work.sh test tests/engine/aram/test_real_data.py
 ```
 
-- 测过以后代码没再变，就不要重复跑；没过的先只重跑那一个（`pytest --lf`）。
+- 测过以后代码没再变，就不要重复跑；没过的先只重跑那一个（加 `--lf`）。
 - 不为测试打包，也不为了看结果去发试用版。推送后不用等云端：分支上只测 Windows，合并以后才测全部环境，下次动手前看一眼有没有失败就行。
 - 新测试只测自己写的规则和修过的毛病，不为凑数量加；能不等时间、不开窗口就不要。
+- 现成的设置、控制器、主窗口、面板（`tests/conftest.py`）和假客户端、假服务器、等结果的办法（`tests/helpers.py`）直接用，不要各写一份。
 - 测试不要访问真实网络：控制器测试里关掉 `auto_update_data` 和 `auto_update_app`，或者注入假的 HTTP 会话。
 
 ## 6. 更新与发布
@@ -99,11 +95,11 @@ GRANDMASTER_REAL_DATA=../aramhex-data pytest tests/engine/aram/test_real_data.py
 
 ## 7. 多智能体协作
 
-1. **一对话一目录（`tools/work.sh`）**：多个对话同时开发时，不要共用主文件夹（一个对话切分支或改文件会踩到另一个）：
-   - `bash tools/work.sh new feat/<主题>`：从最新 `origin/main` 建分支并创建独立 worktree 文件夹（修复用 `fix/`，动到打包或更新用 `refactor/`），新对话直接开在那个文件夹里；
+1. **一对话一目录**：多个对话同时开发时，不要共用主文件夹（一个对话切分支或改文件会踩到另一个）：
+   - `bash tools/work.sh new feat/<主题>`：从最新的 `main` 建分支，放进单独的文件夹（修复用 `fix/`，动到打包或更新用 `refactor/`），新对话直接开在那个文件夹里；
    - `bash tools/work.sh list`：动手前看看还有哪些分支在改、落后 `main` 多少、有没有和别的对话改到同一个文件；
-   - `bash tools/work.sh land "一句话说清改了什么"`：拉取最新 `origin/main` 合并、跑一遍全部测试再推送，只改说明的不跑（期间如果别的对话先合进了 `main`，会自动把新改动合进来重跑一遍测试；动到打包或更新的文件必须先演练过再加 `--rehearsed`）；
-   - `bash tools/work.sh done feat/<主题>`：合并以后删掉分支和独立文件夹。
+   - `bash tools/work.sh land "一句话说清改了什么"`：合并最新的 `main`、测试、推送。测试的时候别的对话先合进了 `main`，会自动合进来重测；动到打包或更新的必须先演练过再加 `--rehearsed`；
+   - `bash tools/work.sh done feat/<主题>`：合并以后删掉分支和文件夹。
 2. **版本号不会撞**：每个对话各自在 `changes/` 里新建自己的英文名说明文件，不要改同一个文件；攒着的改动发布时算成一个版本，说明自动合在一起。发试用版用 `bash tools/trial.sh`，会自动保留其他对话正在试的改动。
 3. **先读后改，改动要小**：先看第 4 节对应的文档确认现状和设计意图，不重复造轮子，不破坏已有抽象。
 4. **测试按第 5 节**：只能在真实 Windows 客户端验证的部分要写明。

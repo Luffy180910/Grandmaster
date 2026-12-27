@@ -1,3 +1,5 @@
+"""``python -m grandmaster``：不带参数打开窗口，带参数当命令行用。"""
+
 import sys
 
 if len(sys.argv) > 1:

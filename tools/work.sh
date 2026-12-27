@@ -81,6 +81,12 @@ python() {
   command "${PYTHON:-$which}" "$@"
 }
 
+# 正式发布过的说明都叫什么。再用同样的名字，发布页上不会写
+published_notes() {
+  local tag
+  for tag in $(git tag --list 'v*' | grep -v trial); do git ls-tree -r --name-only "$tag" -- changes/; done | grep -v README | sort -u
+}
+
 run_tests() {
   # 测试会连本机的假服务器，开着代理时不能绕出去
   export QT_QPA_PLATFORM=offscreen NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
@@ -88,7 +94,7 @@ run_tests() {
 }
 
 land() {
-  local rehearsed="" branch top base commit touched code turn more=()
+  local rehearsed="" branch top base commit touched reused code turn more=()
   [ "${1:-}" != --rehearsed ] || { rehearsed=1; shift; }
   [ -n "${1:-}" ] || die '写一句话说清改了什么：bash tools/work.sh land "选海克斯时先看第几轮"'
   branch=$(git branch --show-current); top=$(git rev-parse --show-toplevel); cd "$top"
@@ -105,6 +111,8 @@ $(git status --short)"
     touched=$(git diff --name-only --no-renames "$base" HEAD | grep -E "$risky" | grep -vE "$harmless" | joined || true)
     [ -z "$touched" ] || [ -n "$rehearsed" ] || die "动到了打包或更新：$touched
 先推到 refactor/ 开头的分支演练，全部通过以后加上 --rehearsed 再运行（docs/dev/release.md）"
+    reused=$(git diff --name-only --diff-filter=AM --no-renames "$base" HEAD -- changes/ | sort | comm -12 - <(published_notes) | joined)
+    [ -z "$reused" ] || die "这个名字的说明以前发布过，发布页上不会再写，另起一个：$reused"
     code=$(git diff --name-only --no-renames "$base" HEAD | grep -vE "$prose" || true)
     if [ -n "$code" ]; then
       if [ -n "${WORK_TEST:-}" ]; then bash -c "$WORK_TEST"; else run_tests; fi || die "测试没过，没有推送"

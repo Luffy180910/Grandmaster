@@ -167,6 +167,21 @@ def test_only_prose_skips_the_tests(home):
     assert "测试没过" in two.work("land", "也改了代码", code=1, test="false")
 
 
+def test_a_published_note_cannot_be_used_again(home):
+    """接着改以前发布过的说明，发布页上不会写：换成路飞的桌宠就这样漏过一次。"""
+    home.save("changes/pet.md", "多了桌宠")
+    home.git("tag", "v0.32.29")
+    home.save("changes/bench.md", "还没发布的")
+    home.git("rm", "-q", "changes/pet.md")
+    home.git("commit", "-q", "-m", "删掉发布过的")
+    home.git("push", "-q", "origin", "HEAD:main")
+    one = home.new("feat/one")
+    one.save("changes/bench.md", "还没发布的，改了几个字")
+    one.work("land", "改说明")
+    one.save("changes/pet.md", "换成路飞")
+    assert "另起一个：changes/pet.md" in one.work("land", "换成路飞", code=1)
+
+
 def test_done_only_removes_what_is_merged(home):
     one = home.new("feat/one")
     one.save("one.txt", "x")
