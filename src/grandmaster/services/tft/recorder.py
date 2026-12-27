@@ -1,13 +1,14 @@
 """记录自己的云顶对局：局中读选海克斯界面上的名字，和自己的金币、等级、血量；平时从客户端读自己的战绩。
 
-只记，不在游戏里提示。默认开启，设置 ``tft_record`` 关掉以后不截屏、不读战绩，什么都不做。
-只在云顶窗口是当前窗口时截屏，免得截到别的程序。
+只记，不给建议。默认开启，设置 ``tft_record`` 关掉以后不截屏、不读战绩，什么都不做。
+只在云顶窗口是当前窗口时截屏，免得截到别的程序。每看一眼就把看到的递出去（``seen``），桌宠靠它知道打到哪了，不另外截屏。
 """
 
 from __future__ import annotations
 
 import math
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -17,9 +18,10 @@ from grandmaster.config import Settings, app_data_dir
 from grandmaster.data.tft import Catalog
 from grandmaster.data.tft.details import DetailStore
 from grandmaster.data.tft.history import Found, read_history
-from grandmaster.data.tft.journal import Journal, Track
+from grandmaster.data.tft.journal import Journal, Round, Track
 from grandmaster.game.lcu import LcuClient
 from grandmaster.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
+from grandmaster.geometry import Rect
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.tft.choices import ChoiceTracker
 from grandmaster.services.tft.rounds import RoundLog
@@ -38,10 +40,21 @@ HISTORY_GAP_S = 180
 PID_GAP_S = 5.0
 
 
+@dataclass(frozen=True)
+class Look:
+    """看了一眼云顶的画面。"""
+
+    window: Rect  # 游戏窗口在哪（物理像素）
+    choosing: bool = False  # 正摆着几张海克斯
+    began: float = 0.0  # 这一局是什么时候开始看到的，也当编号用
+    now: Round | None = None  # 这个回合认准了的数字。不在对局画面里时没有
+
+
 class TftRecorder(QObject):
     changed = Signal()  # 多了对局或选择，或者状态变了
+    seen = Signal(object)  # Look | None，每看一眼发一次。云顶不在最前面时是 None
 
-    _looked = Signal(object, object, object)  # Choice | None、鼠标位置、Hud | None
+    _looked = Signal(object, object, object, object)  # Choice | None、鼠标位置、Hud | None、游戏窗口 Rect | None
     _history = Signal(object, str, bool)  # Found | None、出了什么问题、是不是玩家自己点的
 
     def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, ocr: Callable[[], object | None], tft: TftService,
@@ -126,16 +139,17 @@ class TftRecorder(QObject):
 
     # ------------------------------------------------------------------ 看屏幕（后台线程）
     def _look(self, scanner: TftScanner | None, hud: HudReader) -> None:
-        choice = cursor = numbers = None
+        choice = cursor = numbers = rect = None
         try:
             window = foreground_window()
             if window is not None and window.pid in self._pids():
+                rect = window.rect
                 cursor = cursor_position()
                 choice = scanner.look(window.rect) if scanner else None
                 numbers = None if choice else hud.look(window.rect)
         except Exception:  # noqa: BLE001  截屏偶尔会失败，下次再看
             pass
-        self._looked.emit(choice, cursor, numbers)
+        self._looked.emit(choice, cursor, numbers, rect)
 
     def _pids(self) -> list[int]:
         at, pids = self._game_pids
@@ -144,8 +158,19 @@ class TftRecorder(QObject):
             self._game_pids = (time.time(), pids)
         return pids
 
-    def _on_looked(self, choice: Choice | None, cursor: tuple[int, int] | None, numbers: Hud | None) -> None:
+    def _on_looked(self, choice: Choice | None, cursor: tuple[int, int] | None, numbers: Hud | None, window: Rect | None) -> None:
         self._busy = False
+        self._note(choice, cursor, numbers)
+        if window is None:
+            self.seen.emit(None)
+            return
+        began, now = self.rounds.current or (0.0, None)
+        if numbers is None or now is None or now.stage != numbers.stage:  # 回合号还没认准时，手上的还是上一局、上一回合的
+            began, now = 0.0, None
+        self.seen.emit(Look(window, choice is not None, began, now))
+
+    def _note(self, choice: Choice | None, cursor: tuple[int, int] | None, numbers: Hud | None) -> None:
+        """把这一眼看到的记下来。"""
         now = time.time()
         if choice is not None:
             names = tuple(self._ids[n] if n is not None else "" for n in choice.names)

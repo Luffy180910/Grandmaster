@@ -303,7 +303,7 @@ def test_settings_are_grouped_by_mode(qapp, tmp_path, monkeypatch):
             assert shown() == [key]
         toggles = {k: [t.text() for t in box.findChildren(Toggle)] for k, box in page.groups.items()}
         assert any("跟着切过去" in t for t in toggles["common"]) and any("自动识别海克斯" in t for t in toggles["aram"])
-        assert toggles["tft"] == []  # 云顶不做局内提示，也就没有开关
+        assert len(toggles["tft"]) == 1 and "走来走去" in toggles["tft"][0]  # 云顶局中不给建议，只有桌宠一个开关
         c.statusChanged.emit("data", "16.99 版本")
         c.statusChanged.emit("tft", "云顶 19.2")
         assert page.data_text.text() == "16.99 版本" and page.tft_text.text() == "云顶 19.2"

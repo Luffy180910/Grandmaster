@@ -35,6 +35,12 @@ GROUPS = [(COMMON, "通用"), (ARAM, MODE_NAMES[ARAM]), (TFT, MODE_NAMES[TFT])]
 OCR_BACKENDS = {"auto": "自动选择", "windows": "Windows OCR", "rapidocr": "RapidOCR", "none": "关闭"}
 HUD_SIDES = {"right": "客户端右侧", "left": "客户端左侧"}
 HUD_BUILD_MODES = {"dead": "开局和阵亡时显示", "always": "一直显示", "off": "关闭"}
+PET_PLACES = {"free": "自由走", "shop": "沿着商店上沿", "corners": "只在两个下角"}
+PET_TALKS = {"quiet": "安静", "normal": "正常", "chatty": "话多"}
+PET_NOTE = (
+    "它只说已经发生的事，比如掉了多少血、升到几级，不教你下一步怎么打。这些数字来自「对局」页的记录，关掉记录它就不出来。<br>"
+    "游戏要用无边框或窗口模式。鼠标点不到它，指着它会变淡；选海克斯时它会让开；截图和录屏里没有它。"
+)
 ACCEPT_NOTE = (
     "找到对局就马上接受，不会再问你；人不在电脑前时记得先关掉，不想接了可在客户端里退出排队。"
     "英雄联盟客户端里的模式都有效；云顶是单独的客户端，不起作用。"
@@ -64,6 +70,8 @@ class SettingsPage(Page):
     hudChanged = Signal()  # 叠在客户端和游戏上的几块面板
     overlayToggled = Signal(bool)  # 三张卡下面的提示
     adminRequested = Signal()  # 用管理员身份重新打开
+    petChanged = Signal()  # 云顶的桌宠：开关、走哪里、话多少
+    petTried = Signal()  # 放出来看看
 
     def __init__(self, ctx: UiContext) -> None:
         super().__init__(ctx, "设置")
@@ -265,6 +273,13 @@ class SettingsPage(Page):
         self._row(form, "", _in_row(button("更新云顶数据", self.c.tft.update)))
         form = self._section("记录")
         self._row(form, "我的对局", label("在云顶的「对局」页里打开或关闭", "muted"))
+        form = self._section("桌宠")
+        changed = self.petChanged.emit
+        self._row(form, "放出来", self._toggle("对局里有个小家伙走来走去，说几句刚发生的事", "tft_pet", changed))
+        self._row(form, "走哪里", self._choice(PET_PLACES, "tft_pet_place", changed))
+        self._row(form, "话多少", self._choice(PET_TALKS, "tft_pet_talk", changed))
+        self._row(form, "", _in_row(button("放出来看看", self.petTried.emit), label("不用开云顶，在桌面上走一分钟", "faint")))
+        self._text(form, PET_NOTE)
         self._text(self._section("来源"), TFT_SOURCES)
 
     # ================================================================== 大乱斗：数据
