@@ -22,7 +22,7 @@ from grandmaster.ui.widgets.tft.data import DataRow, SortHeader
 
 PAGE = 50
 OFF = "先在「对局」页打开「记录我的云顶对局」。"
-ON = "登录云顶客户端以后，会自动读你最近的对局。"
+ON = "登录云顶客户端以后，会自动读你这个赛季的对局。"
 WHAT = "打完的每一局都会列在这里：名次、阵容、海克斯、伤害、剩多少金币，可以排序，也可以导出。"
 PRIVATE = "记录只存在这台电脑上，不上传。表里只有你自己的，同一局里别人的不会存。"
 NOTE = ("点列名排序，点一局去「对局」页看每个回合。名次、阵容、伤害这些来自云顶客户端的战绩，海克斯是局中读屏记下的，选了哪张是猜的。"
@@ -78,8 +78,9 @@ class TftDataPage(TftPage):
         journal, tft = self.c.journal, self.c.tft
         games = journal.journal.games
         ready = bool(games) and self.has_catalog()
-        self.table = build(reviews(games, journal.journal.offers, tft.ratings, tft.catalog, journal.journal.tracks),
-                           journal.details.games, tft.catalog) if ready else []
+        details = journal.details.games
+        self.table = build(reviews(games, journal.journal.offers, tft.ratings, tft.catalog, journal.journal.tracks, details),
+                           details, tft.catalog) if ready else []
         self.blank.setVisible(not games)
         if not games:
             self.retry.hide()

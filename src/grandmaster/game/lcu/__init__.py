@@ -1,4 +1,4 @@
-from grandmaster.game.lcu.champ_select import ChampSelectState, is_custom_room, parse_session
+from grandmaster.game.lcu.champ_select import ChampSelectState, parse_session
 from grandmaster.game.lcu.client import LcuClient, SwapReply
 from grandmaster.game.lcu.credentials import (
     LcuAccessDenied,
@@ -17,7 +17,6 @@ __all__ = [
     "Seat",
     "SwapReply",
     "find_credentials",
-    "is_custom_room",
     "parse_cmdline",
     "parse_lockfile",
     "parse_session",

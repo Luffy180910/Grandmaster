@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QLabel
 
 LOOSE, TIGHT = 1.55, 1.25  # 行高是字号的几倍：正文、大标题
 TIGHT_FROM = 20  # 这么大的字算标题
+TIP_WIDTH = 400  # 悬停提示一行最宽多少
 
 
 def line_height(font: QFont) -> int:
@@ -42,6 +43,21 @@ def _break_after(marks: str, text: str, fm: QFontMetrics, width: int) -> list[st
             lines.append("")
         lines[-1] += part
     return lines
+
+
+def fold(text: str, font: QFont, width: int = TIP_WIDTH) -> str:
+    """悬停提示里可能有长句子的，先折好再给 Qt：它不会自己换行，一长就横跨整个屏幕。"""
+    option, lines = QTextOption(), []
+    option.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
+    for paragraph in text.split("\n"):
+        layout = QTextLayout(paragraph, font)
+        layout.setTextOption(option)
+        layout.beginLayout()
+        while (line := layout.createLine()).isValid():
+            line.setLineWidth(width)
+            lines.append(paragraph[line.textStart():line.textStart() + line.textLength()])
+        layout.endLayout()
+    return "\n".join(lines)
 
 
 class Prose(QLabel):

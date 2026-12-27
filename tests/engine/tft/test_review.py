@@ -2,6 +2,7 @@
 
 import pytest
 
+from grandmaster.data.tft.details import Details
 from grandmaster.data.tft.journal import Game, Offer, Piece, Round, Track
 from grandmaster.engine.tft.comps import rate_comps
 from grandmaster.engine.tft.review import augment_records, level_ups, merge_rounds, record, reviews
@@ -42,6 +43,14 @@ def test_leaving_early_and_starting_another_game(tft):
     assert [o.picked for o in a.offers] == ["a"] and [o.picked for o in b.offers] == ["b", "c"]
     assert [r.stage for r in a.rounds] == ["1-1"] and [r.stage for r in b.rounds] == ["5-1"]
     assert reviews([first], [offer(99999, "a")], tft[1], tft[0], [Track(9e4, 9.1e4, (Round("1-1"),))])[0].rounds == ()
+
+
+def test_next_game_is_not_in_the_history_yet(tft):
+    """出局以后马上开了下一局，还没打完时战绩里没有它：这时选的海克斯先不要算到上一局头上。"""
+    first = Game("A", 0.0, 2300.0, 1100, 19, 8, 7, ())  # 第 1300 秒出局，整局打了 2300 秒
+    offers, tracks = [offer(200, "a"), offer(1750, "b")], [Track(60, 1300, (Round("4-2"),)), Track(1560, 1750, (Round("2-1"),))]
+    (a,) = reviews([first], offers, tft[1], tft[0], tracks, {"A": Details(alive=1300)})
+    assert [o.picked for o in a.offers] == ["a"] and [r.stage for r in a.rounds] == ["4-2"]
 
 
 def test_pieces_of_one_game_are_joined():

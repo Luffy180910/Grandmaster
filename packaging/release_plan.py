@@ -1,12 +1,12 @@
 """算这次发布的版本号和更新说明，release.yml 的第一步。
 
 用法：python packaging/release_plan.py          在 GitHub 上运行，结果写进 $GITHUB_OUTPUT
-      python packaging/release_plan.py --show   看看现在合并的话，会是哪个版本、说明是什么
+      python packaging/release_plan.py --show   看看攒了哪些改动，现在发布会是哪个版本
 
 版本号不用手动改。每个改动在 changes/ 里放一个说明文件，已经发布的版本里没有的，就是这次的变化：有就把「次」加 1，
-没有就只换数据期数。几个对话同时改代码，各写各的说明文件，谁先发布谁用下一个号，不会撞。
+没有就只换数据期数。几个对话同时改代码，各写各的说明文件，不会撞。
 
-- main：正式发布
+- main：有没发布的改动就先攒着，手动运行才正式发布；没有攒着的，有了新一期数据会自动发
 - trial：试用版，版本号是下一个「次」加上 -trial.<第几次运行>，比已经发布的都新，比下一个正式版旧
 - 其他分支：演练，照样打包，但不发布
 """
@@ -31,6 +31,7 @@ from grandmaster.version import TRIAL_MARK, version_key  # noqa: E402
 
 LATEST_DATA = "https://raw.githubusercontent.com/czgreat/aramhex-data/main/latest.json"
 CHANGES = "changes"
+PUBLISH = "gh workflow run release.yml --ref main"
 PLACE = "<!-- 这一版的变化 -->"  # RELEASE_NOTES.md 里的这一行换成下面生成的内容
 HISTORY = 8  # 说明里列前几个版本的变化
 NOTHING_NEW = "只更新了对局数据，功能和上一个版本一样。"
@@ -79,6 +80,7 @@ def minor(version: str) -> tuple[int, int]:
 class Plan:
     kind: str  # release | trial | rehearsal
     build: bool
+    held: bool  # 有没发布的改动，先攒着，等手动运行
     number: str  # 主.次，后面由 CI 接上数据期数
     suffix: str  # 试用版是 -trial.<第几次运行>
     follow: bool  # 正式版发布以后，要不要接在试用版后面
@@ -99,16 +101,19 @@ def make_plan(kind: str, seq: int, run: int = 0, forced: bool = False) -> Plan:
     last = minor(tags[-1][1:]) if tags else (0, 0)
     number = max(declared, (last[0], last[1] + 1) if tags and (fresh or kind == "trial") else last)
     text = f"{number[0]}.{number[1]}"
-    build = forced or kind != "release" or f"v{text}.{seq}" not in tags
+    held = kind == "release" and number != last and not forced  # 新一期数据也等着：打包用的是现在的代码，会把攒着的带出去
+    build = not held and (forced or kind != "release" or f"v{text}.{seq}" not in tags)
 
     if kind == "trial":
         if tags and git("merge-base", "--is-ancestor", tags[-1], "HEAD", ok=(0, 1)).returncode:
             raise PlanError(f"这个分支里还没有已经发布的 {tags[-1]}：先把 main 合进来再推，不然试用版会缺功能")
         if not fresh:
             say("warning", f"{CHANGES}/ 里没有新的说明，看不出这次试什么")
+    elif held:
+        say("notice", f"有没发布的改动，先攒着，这次不发。要发布时运行：{PUBLISH}")
     elif tags and not fresh and git("diff", "--quiet", tags[-1], "HEAD", "--", "src", ok=(0, 1)).returncode:
         say("notice", f"代码改过，但 {CHANGES}/ 里没有新的说明：不单独发新版本，跟着下一期数据一起发。使用者看得出变化的话要补一个")
-    return Plan(kind, build, text, f"{TRIAL_MARK}{run}" if kind == "trial" else "", kind == "release" and not trial_pending(),
+    return Plan(kind, build, held, text, f"{TRIAL_MARK}{run}" if kind == "trial" else "", kind == "release" and not trial_pending(),
                 write_notes(kind, [read_note("HEAD", n) for n in fresh], history))
 
 
@@ -158,10 +163,11 @@ def main(argv: list[str] | None = None) -> int:
         say("error", str(exc))
         return 1
     version = f"{plan.number}.{seq}{plan.suffix}"
+    idle = f"先攒着，要发布时运行：{PUBLISH}" if plan.held else "已经发布过，不会再发"
     if args.show:
-        print(f"版本号 {version}，" + ("要发布" if plan.build else "已经发布过，不会再发") + "\n\n" + plan.notes)
+        print(f"版本号 {version}，" + ("要发布" if plan.build else idle) + "\n\n" + plan.notes)
         return 0
-    print({"release": "正式发布", "trial": "试用版", "rehearsal": "演练"}[plan.kind], version, "" if plan.build else "，已经发布过，不用再打包")
+    print({"release": "正式版", "trial": "试用版", "rehearsal": "演练"}[plan.kind], version + ("" if plan.build else f"，{idle}"))
     end = "GRANDMASTER_END_OF_NOTES"
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write(f"kind={plan.kind}\nbuild={int(plan.build)}\nnumber={plan.number}\nsuffix={plan.suffix}\n"

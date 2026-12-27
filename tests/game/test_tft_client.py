@@ -27,6 +27,8 @@ def test_only_my_own_matches():
     s = Session({"puuid": "me-1_A"})
     assert LcuClient(LcuCredentials(1234, "t"), s).my_tft_matches() == ("me-1_A", {"games": []})
     assert s.paths == ["/lol-summoner/v1/current-summoner", "/lol-match-history/v1/products/tft/me-1_A/matches"]
+    LcuClient(LcuCredentials(1234, "t"), s).my_tft_matches(40)
+    assert s.paths[-1] == "/lol-match-history/v1/products/tft/me-1_A/matches?begin=40&count=20"
     for me in ({}, {"puuid": "../x"}, {"puuid": 5}, None):  # 编号不对就不往下问
         s = Session(me)
         assert LcuClient(LcuCredentials(1234, "t"), s).my_tft_matches() is None and len(s.paths) == 1

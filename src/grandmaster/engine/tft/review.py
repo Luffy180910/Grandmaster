@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Mapping, Sequence
 
+from grandmaster.data.tft.details import NOTHING, Details
 from grandmaster.data.tft.journal import Game, Offer, Round, Track, stage_order
 from grandmaster.data.tft.model import Catalog
 from grandmaster.engine.tft.comps import PLACE_SD, CompRating
@@ -65,13 +66,19 @@ def closest_comp(game: Game, ratings: Sequence[CompRating], catalog: Catalog) ->
     return best
 
 
-def _playing(games: Sequence[Game], at: float) -> str:
+def _span(game: Game, alive: int | None) -> tuple[str, float, float]:
+    """(编号, 什么时候开始, 自己什么时候打完)。战绩里的结束时间是整局的，先出局的不用等到那时候。"""
+    return game.id, game.start, min(game.end, game.start + alive) if alive else game.end
+
+
+def _playing(spans: Sequence[tuple[str, float, float]], at: float) -> str:
     """这个时间在打哪一局。
 
-    先出局的人不用等这一局打完就能开下一局，两局的时间会叠在一起，那时在打的是后开的。
+    先出局的人不用等这一局打完就能开下一局，两局的时间会叠在一起，那时在打的是后开的。后开的还没打完时战绩里没有它，
+    所以还要看自己是什么时候出局的，不然它的海克斯会先算到上一局头上。
     """
-    near = [g for g in games if g.start - EARLY_S <= at <= g.end + LATE_S]
-    return max(near, key=lambda g: (g.start <= at, g.start)).id if near else ""
+    near = [(start <= at, start, gid) for gid, start, end in spans if start - EARLY_S <= at <= end + LATE_S]
+    return max(near)[2] if near else ""
 
 
 def merge_rounds(tracks: Sequence[Track]) -> tuple[Round, ...]:
@@ -90,13 +97,14 @@ def _newer(old: int | None, new: int | None) -> int | None:
 
 
 def reviews(games: Sequence[Game], offers: Sequence[Offer], ratings: Sequence[CompRating], catalog: Catalog,
-            tracks: Sequence[Track] = ()) -> list[Review]:
+            tracks: Sequence[Track] = (), details: Mapping[str, Details] | None = None) -> list[Review]:
     """把读屏记下的选择和回合按时间配到对局上。对局新的在前。"""
     chosen, played = {}, {}
+    spans = [_span(g, (details or {}).get(g.id, NOTHING).alive) for g in games]
     for o in offers:
-        chosen.setdefault(_playing(games, o.at), []).append(o)
+        chosen.setdefault(_playing(spans, o.at), []).append(o)
     for t in tracks:
-        played.setdefault(_playing(games, t.end), []).append(t)
+        played.setdefault(_playing(spans, t.end), []).append(t)
     out = []
     for g in games:
         same_set = g.set_no in (0, catalog.set_no)

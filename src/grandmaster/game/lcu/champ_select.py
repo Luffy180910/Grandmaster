@@ -30,15 +30,6 @@ def _int(v: Any) -> int | None:
     return i if i > 0 else None
 
 
-def is_custom_room(flow: Any) -> bool:
-    """``/lol-gameflow/v1/session`` 说现在是不是自定义房间的选人。读不到、说不清的都当作不是。"""
-    game = flow.get("gameData") if isinstance(flow, dict) else None
-    if not isinstance(game, dict) or flow.get("phase") != "ChampSelect" or game.get("isCustomGame") is not True:
-        return False
-    queue = game.get("queue")
-    return not isinstance(queue, dict) or queue.get("category") != "PvP"  # 匹配的队列
-
-
 def parse_session(data: dict | None) -> ChampSelectState | None:
     if not data or not isinstance(data, dict):
         return None

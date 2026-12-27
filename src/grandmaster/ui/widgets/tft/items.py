@@ -13,6 +13,7 @@ from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.shapes import paint_tier
 from grandmaster.ui.widgets.bars import delta_axis, paint_delta_bar
 from grandmaster.ui.widgets.icons import IconWidget, paint_icon, paint_item_icon
+from grandmaster.ui.widgets.prose import fold
 from grandmaster.ui.widgets.tft.table import Column, Columns
 from grandmaster.ui.widgets.tft.units import FACE_ZOOM
 from grandmaster.ui.wording import gain_text, games_text
@@ -68,7 +69,8 @@ class StrengthRow(IconWidget):
 
     def _tip(self) -> str:
         place = self.strength.record.place
-        return f"{self.item.name}\n{self.item.text}\n\n{games_text(place.n)}，平均第 {place.avg:.2f} 名，前四率 {place.top4:.0%}"
+        facts = f"{games_text(place.n)}，平均第 {place.avg:.2f} 名，前四率 {place.top4:.0%}"
+        return fold(f"{self.item.name}\n{self.item.text}\n\n{facts}", self.theme.font("note"))
 
     # ------------------------------------------------------------------ 绘制
     def _name_x(self) -> int:

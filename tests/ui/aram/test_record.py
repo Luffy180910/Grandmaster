@@ -44,7 +44,7 @@ def test_explains_itself_when_empty(window):
     page = window.record
     window.sidebar.nav_buttons[RECORD].click()
     assert window.stack.currentIndex() == RECORD and window.champion_bar.isHidden()
-    assert page.verdict.text() == "还没有海斗对局记录" and "不上传" in page.blank.text.text()
+    assert page.verdict.text() == "还没有海斗对局记录" and "自动记录" in page.blank.text.text()
     assert page.columns.isHidden() and page.btn_clear.isHidden() and page.note.isHidden()
     assert "没连上" in page.state.text() and page.btn_reload.isHidden()
     window.c.game.apply(ClientSnapshot(lcu_connected=True, phase="None"))
@@ -68,7 +68,7 @@ def test_lists_my_champions_and_augments(window):
 
 def test_long_lists_show_the_most_played_first(window, monkeypatch):
     page = window.record
-    names = {i: type("A", (), {"id": i, "name": f"海克斯{i}", "rarity": "gold"})() for i in range(500, 520)}
+    names = {i: type("A", (), {"id": i, "name": f"海克斯{i}", "rarity": "gold", "text": ""})() for i in range(500, 520)}
     monkeypatch.setattr(window.c.dataset, "augments", names)
     fill(window, [game(k, 1, range(500, 500 + k)) for k in range(1, 21)])
     column = page.augments

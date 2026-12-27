@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, Signal
 
 from grandmaster.config import Settings
 from grandmaster.data.aram import Dataset, DatasetError, DataSource, DataSourceError
-from grandmaster.data.bundled import bundled_data_root, bundled_dataset_dir, bundled_manifest
+from grandmaster.data.bundled import bundled_augment_texts, bundled_data_root, bundled_dataset_dir, bundled_manifest
 from grandmaster.data.freshness import CheckLog
 from grandmaster.engine.aram import AugmentModel, ChampionAdvisor
 from grandmaster.services.workers import Workers
@@ -61,7 +61,7 @@ class DataService(QObject):
 
     def load(self, directory, manifest: dict | None = None, origin: str | None = None) -> None:
         try:
-            ds = Dataset.load(directory, band=self.settings.band, manifest=manifest)
+            ds = Dataset.load(directory, band=self.settings.band, manifest=manifest, texts=bundled_augment_texts())
         except (DatasetError, OSError, ValueError) as exc:
             self.status.emit(f"数据加载失败：{exc}")
             return

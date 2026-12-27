@@ -13,8 +13,9 @@ from grandmaster.ui.theme.shapes import fill, paint_tier
 from grandmaster.ui.widgets.bars import delta_axis, paint_delta_bar
 from grandmaster.ui.widgets.basic import label, link_button
 from grandmaster.ui.widgets.icons import IconWidget, Portrait, paint_augment
+from grandmaster.ui.widgets.prose import fold
 from grandmaster.ui.widgets.tags import Tag, TierMark
-from grandmaster.ui.wording import band_text, edge_text, games_text
+from grandmaster.ui.wording import augment_tip, band_text, edge_text, games_text
 
 
 class AugmentCardView(QWidget):
@@ -93,7 +94,7 @@ class AugmentCardView(QWidget):
         notes = [f"{edge}，按 {s.delta_pp + card.edge_pp:+.1f}% 比较" if edge else "", f"注意：{s.unreliable}" if s.unreliable else ""]
         self.note.setText("\n".join(t for t in notes if t))
         self.note.setVisible(any(notes))
-        self.setToolTip("\n".join(s.reasons))
+        self.setToolTip(fold(augment_tip("", s.augment.text, *s.reasons), self.theme.font("note")))
         self.recolor()
 
     def recolor(self) -> None:
@@ -200,14 +201,17 @@ class RankList(IconWidget):
     def leaveEvent(self, event) -> None:  # noqa: N802
         self._point(-1)
 
+    def tip(self, i: int) -> str:
+        s, gap = self.rows[i]
+        facts = [f"胜率 {s.win_rate:.1%}，{games_text(s.games)}", *s.reasons, f"注意：{s.unreliable}" if s.unreliable else ""]
+        return fold(augment_tip(s.augment.name, s.augment.text, *facts, *((gap.text, gap.detail) if gap else ())), self.theme.font("note"))
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         i = int((event.position().y() - self.HEAD_H) // self.ROW_H)
         inside = 0 <= i < len(self.rows)
         self._point(i if inside else -1)
         if inside:
-            s, gap = self.rows[i]
-            tip = [f"胜率 {s.win_rate:.1%}，{games_text(s.games)}", *s.reasons] + ([f"注意：{s.unreliable}"] if s.unreliable else []) + ([gap.text, gap.detail] if gap else [])
-            QToolTip.showText(event.globalPosition().toPoint(), "\n".join([s.augment.name, *tip]), self)
+            QToolTip.showText(event.globalPosition().toPoint(), self.tip(i), self)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         t = self.theme
@@ -268,8 +272,9 @@ class OwnedRow(QWidget):
 
     removed = Signal(int)
 
-    def __init__(self, theme: Theme, icons: IconCache | None, key: int, text: str, rarity: str) -> None:
+    def __init__(self, theme: Theme, icons: IconCache | None, key: int, text: str, rarity: str, effect: str = "") -> None:
         super().__init__()
+        self.setToolTip(fold(effect, theme.font("note")))
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 8, 0, 8)
         lay.setSpacing(10)

@@ -53,11 +53,11 @@ def head(page, caption):
 
 def test_says_what_to_do_when_empty(window):
     page = open_data(window)
-    assert page.verdict.text() == "还没有对局记录" and "打开「记录我的云顶对局」" in page.verdict.sub.text()
+    assert page.verdict.text() == "还没有对局记录" and "登录云顶客户端" in page.verdict.sub.text()  # 默认开着
     assert not page.blank.isHidden() and "不会存" in page.blank.text.text() and page.rows == []
     assert all(w.isHidden() for w in (page.head, page.tabs, page.btn_export, page.btn_more, page.btn_folder))
-    window.c.journal.set_enabled(True)
-    assert "登录云顶客户端" in page.verdict.sub.text()
+    window.c.journal.set_enabled(False)
+    assert "打开「记录我的云顶对局」" in page.verdict.sub.text()
 
 
 def test_one_game_a_row(window):

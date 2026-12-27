@@ -40,8 +40,8 @@ def find_match(client, response: str = "None") -> None:
     client.routes[PHASE] = "ReadyCheck"
 
 
-def test_off_by_default():
-    assert Settings().auto_accept is False
+def test_on_by_default():
+    assert Settings().auto_accept is True
 
 
 def test_accepts_every_match_once(live):

@@ -2,7 +2,7 @@
 
 用法（Windows）：python packaging/try_update.py
 
-- 装着上一个正式版：从国内和 GitHub 各更新到最新的正式版
+- 装着上一个正式版：从国内和 GitHub 各更新到最新的正式版。刚换过频道、还没有上一版时，装成更早的免安装版，下完整包
 - 有试用版时：装着最新的正式版、打开开关，各更新到试用版；装着试用版、关掉开关，装回正式版；没打开开关的什么都收不到
 
 改了更新相关的代码，合并前由 release.yml 在 refactor/ 分支上运行。更新代码要是坏了，装出去的软件就再也收不到更新，
@@ -23,7 +23,7 @@ import zipfile
 from pathlib import Path
 
 from check_delta import UPDATER, contents, version
-from mirror_cnb import FEED, fetch, log, recent_releases, request, trial_release  # 它会把 src 加进搜索路径，要放在 grandmaster 前面
+from mirror_cnb import fetch, log, recent_releases, request, trial_release  # 它会把 src 加进搜索路径，要放在 grandmaster 前面
 
 from grandmaster.system.update_sources import SOURCES, TRIAL_SOURCES
 from grandmaster.system.updater import PACK_ID, AppUpdater
@@ -46,14 +46,23 @@ def locator(root: Path):
                                           root / "current", False)
 
 
-def pretend_installed(package: Path, root: Path) -> None:
-    """摆出一个装好的样子。"""
+def channel(release: dict) -> str:
+    """这个版本是哪个频道的，看清单的名字：releases.windows.json → windows。装着一个频道的收不到另一个频道的更新。"""
+    return next((m[1] for a in release["assets"] if (m := re.fullmatch(r"releases\.(\w+)\.json", a["name"]))), "")
+
+
+def pretend_installed(package: Path, root: Path, portable: bool = False) -> None:
+    """摆出一个装好的样子。portable：改成很早的版本，本机也没有完整包，像刚解压的免安装版。"""
     for name in ("current", "packages"):
         (root / name).mkdir(parents=True)
-    shutil.copy(package, root / "packages")
     with zipfile.ZipFile(package) as z:
         (root / "Update.exe").write_bytes(z.read(UPDATER))
-        (root / "current" / "sq.version").write_bytes(z.read("lib/app/sq.version"))
+        manifest = z.read("lib/app/sq.version")
+    if portable:
+        manifest = re.sub(rb"<version>[^<]+", b"<version>0.0.1", manifest, count=1)
+    else:
+        shutil.copy(package, root / "packages")
+    (root / "current" / "sq.version").write_bytes(manifest)
 
 
 def update(root: Path, names: list[str], back: bool) -> dict:
@@ -90,11 +99,11 @@ def app_files(package: Path) -> dict[str, str]:
             if name.startswith(prefix) and name != UPDATER and not name.endswith("_ExecutionStub.exe")}
 
 
-def attempt(what: str, names: list[str], old: Path, new: Path | None, back: bool = False) -> bool:
+def attempt(what: str, names: list[str], old: Path, new: Path | None, back: bool = False, portable: bool = False) -> bool:
     """装着 old 更新一次，new 是应该更新到的版本，None 是不该有更新。返回对不对。"""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = Path(tmp).resolve() / PACK_ID
-        pretend_installed(old, root)
+        pretend_installed(old, root, portable)
         done = subprocess.run([sys.executable, __file__, "--update", json.dumps([str(root), names, back])],
                               capture_output=True, encoding="utf-8", timeout=600)
         try:
@@ -131,13 +140,18 @@ def main() -> int:
         root, names, back = json.loads(sys.argv[2])
         print(json.dumps(update(Path(root), names, back)), flush=True)
         return 0
-    latest, previous = recent_releases()[:2]
+    latest, *older = recent_releases()
+    previous = next((r for r in older if channel(r) == channel(latest)), None)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        old, stable = full_package(previous, Path(tmp)), full_package(latest, Path(tmp))
-        right = [attempt(f"{s.name}：装着 {previous['tag_name']}", [s.name], old, stable) for s in SOURCES]
+        stable = full_package(latest, Path(tmp))
+        if previous is not None:
+            old = full_package(previous, Path(tmp))
+            right = [attempt(f"{s.name}：装着 {previous['tag_name']}", [s.name], old, stable) for s in SOURCES]
+        else:
+            right = [attempt(f"{s.name}：装着更早的免安装版", [s.name], stable, stable, portable=True) for s in SOURCES]
         release = trial_release()
-        if release is not None:
-            feed = next(a for a in release["assets"] if a["name"] == FEED)
+        if release is not None and channel(release) == channel(latest):
+            feed = next(a for a in release["assets"] if a["name"] == f"releases.{channel(release)}.json")
             with request("GET", feed["browser_download_url"]) as resp:
                 newest = next(e for e in json.loads(resp.read().decode("utf-8-sig"))["Assets"] if e["Type"] == "Full")
             if is_trial(newest["Version"]) and version_key(newest["Version"]) > version_key(version(stable)):

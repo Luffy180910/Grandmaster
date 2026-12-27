@@ -32,14 +32,15 @@ def locate(target: Rect) -> tuple[QRect, QRect]:
 
 
 class PassthroughWindow(QWidget):
-    def __init__(self) -> None:
+    def __init__(self, interactive: bool = False) -> None:
         super().__init__(None)
-        self.setWindowFlags(
-            Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
-            | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
-        )
+        flags = Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+        if not interactive:
+            flags |= Qt.WindowTransparentForInput
+        self.setWindowFlags(flags)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        if not interactive:
+            self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
 
     def dpr(self) -> float:

@@ -5,11 +5,11 @@
 
 每次发布后运行，每天也跑一次：已经同步过就什么都不做，上次没传完的接着传。
 
-清单（releases.win.json）不是照搬，而是把最近十个版本的合在一起，这些版本的增量包也都带上：软件只看得到 CNB 上最新的
+清单（releases.windows.json）不是照搬，而是把最近十个版本的合在一起，这些版本的增量包也都带上：软件只看得到 CNB 上最新的
 那一个版本，只放一个增量包的话，隔了几个版本没更新的人就要下完整包。文件全部传好、核对过，才把它设为最新版本，
 所以使用者看不到传到一半的样子。旧版本在 CNB 上用不着，只留几个，GitHub 上的不动。
 
-改名前的旧仓库（``CNB_OLD_REPOS``）也照样同步一份：旧版软件只认那个地址，不传过去，国内的人就只能慢慢从 GitHub 更新。
+写在 ``CNB_OLD_REPOS`` 里的旧仓库也同步一份：旧版软件只认那个地址。现在是空的，原因见那里。
 
 试用版（``trial_line.py`` 发到 GitHub 上的那一个 Release）也同步一份，照搬就行。它不能变成「最新版本」，不然所有人都会
 收到，所以换清单之前和之后都看一眼「最新版本」还是不是正式版。
@@ -34,7 +34,7 @@ from urllib.parse import urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from grandmaster.system.update_sources import CNB_OLD_REPOS, CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
+from grandmaster.system.update_sources import CHANNEL, CNB_OLD_REPOS, CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
 from grandmaster.version import USER_AGENT, is_trial  # noqa: E402
 
 GITHUB_API = "https://api.github.com"
@@ -42,18 +42,19 @@ CNB_API = "https://api.cnb.cool"
 CNB_GIT = f"https://cnb.cool/{CNB_REPO}.git"
 # 也要同步的旧仓库：（仓库, 下载页, git 地址）
 OLD_TARGETS = tuple((repo, f"https://cnb.cool/{repo}/-/releases", f"https://cnb.cool/{repo}.git") for repo in CNB_OLD_REPOS)
-FEED = "releases.win.json"
+FEED = f"releases.{CHANNEL}.json"
+OLD_FEED = "releases.win.json"  # 改名以前（0.29 及以前）的频道，软件已经认不出来了。0.30 发布以后用不到
 VERSIONS = 10  # 清单里放最近几个版本的增量包，和软件从 GitHub 查时能看到的一样多
 KEEP = 5  # CNB 上留最近几个版本。一个版本约 200 MB，免费空间是 100 GB
 WAITS = (3, 10, 30)  # 网络出错后等几秒再试
 SETTLE = (3, 10, 30, 60, 120)  # 设为最新版本以后，隔几秒看一次生效了没有
 # 核对时和软件（Velopack）发一样的请求，免得这里能下、软件却下不了
 SOFTWARE = {"User-Agent": "ureq/3"}
-QUERY = "?localVersion=0.1.0&id=HaidouAssistant&stagingId=mirror"
-README = f"""# Grandmaster（原名海斗助手）：国内下载
+QUERY = "?localVersion=0.1.0&id=Grandmaster&stagingId=mirror"
+README = f"""# Grandmaster：国内下载
 
-[下载安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Setup.exe)，
-或者 [免安装版]({CNB_RELEASES}/latest/download/HaidouAssistant-win-Portable.zip)（解压后运行 `HexAram.exe`）。装好以后会自动更新。
+[下载安装版]({CNB_RELEASES}/latest/download/Grandmaster-windows-Setup.exe)，
+或者 [免安装版]({CNB_RELEASES}/latest/download/Grandmaster-windows-Portable.zip)（解压后运行 `Grandmaster.exe`）。装好以后会自动更新。
 
 这里只放安装包，和 GitHub 上发布的一模一样。源码和使用说明见 https://github.com/{GITHUB_REPO} 。
 
@@ -246,8 +247,8 @@ class Cnb:
             log(f"删掉 CNB 上的旧版本 {old['tag_name']}")
 
 
-def ensure_main(token: str) -> None:
-    """刚建好的空仓库没有 main 分支，建不了 Release：先放一个下载说明进去。"""
+def write_readme(token: str, update: bool = False) -> None:
+    """仓库首页的下载说明。刚建好的空仓库没有 main 分支，建不了 Release，所以先放进去；update 是已经有了也换成现在的。"""
     def git(*args: str, cwd: str | None = None) -> str:
         login = '!f() { echo username=cnb; echo "password=$CNB_TOKEN"; }; f'  # 不把令牌写在地址里，免得出现在日志上
         done = subprocess.run(["git", "-c", "credential.helper=", "-c", f"credential.helper={login}", *args],
@@ -257,16 +258,23 @@ def ensure_main(token: str) -> None:
             raise MirrorError(f"用不了 CNB 上的仓库 {CNB_REPO}：还没建，或者令牌没有代码的读写权限。{done.stderr.strip()[-300:]}")
         return done.stdout
 
-    if git("ls-remote", "--heads", CNB_GIT, "main").strip():
+    empty = not git("ls-remote", "--heads", CNB_GIT, "main").strip()
+    if not empty and not update:
         return
     with tempfile.TemporaryDirectory() as tmp:
-        Path(tmp, "README.md").write_text(README, encoding="utf-8")
-        git("init", "-q", "-b", "main", cwd=tmp)
+        if empty:
+            git("init", "-q", "-b", "main", cwd=tmp)
+        else:
+            git("clone", "-q", "--depth", "1", "-b", "main", CNB_GIT, tmp)
+        page = Path(tmp, "README.md")
+        if page.exists() and page.read_text(encoding="utf-8") == README:
+            return
+        page.write_text(README, encoding="utf-8", newline="\n")
         git("add", "README.md", cwd=tmp)
         git("-c", "user.name=Grandmaster", "-c", "user.email=noreply@github.com",
             "commit", "-q", "-m", "下载说明", cwd=tmp)
         git("push", "-q", CNB_GIT, "main", cwd=tmp)
-    log("CNB 上的仓库是空的，已经放进下载说明")
+    log("CNB 仓库首页的下载说明已经写好")
 
 
 # ---------------------------------------------------------------------- 核对
@@ -302,22 +310,26 @@ def mirror(token: str, dry_run: bool = False) -> str:
     if not releases:
         return "GitHub 上还没有发布过版本"
     tag, title = releases[0]["tag_name"], releases[0].get("name") or releases[0]["tag_name"]
+    if OLD_FEED in {a["name"] for a in releases[0]["assets"]}:
+        return f"最新的 {tag} 还是改名以前的，等下一个版本发布了再同步"
     feed, files = plan(releases)
     if public_feed() == feed:
         return f"CNB 上已经是 {tag}，不用同步"
     summary = f"{len(files)} 个文件，共 {sum(a['size'] for a in files.values()) / 1e6:.0f} MB"
     if dry_run:
         return f"要同步 {tag}：{summary}\n" + "\n".join(files)
-    ensure_main(token)
+    write_readme(token)
     cnb = Cnb(token)
     release_id = cnb.release(tag, title)
     cnb.copy(release_id, files)
     cnb.finish(release_id, feed, files, title, releases[0].get("body") or "", latest=True)
     check_public(feed, files)
-    try:
-        cnb.prune(tag)
-    except (MirrorError, OSError) as exc:  # 已经同步好了，不算失败
-        log(f"::warning::CNB 上的旧版本没删掉：{exc}")
+    # 已经同步好了，后面这些没做成不算失败。首页要等新版本能下了再换：安装包改过名的话，早换了链接就是空的
+    for what, job in (("首页的下载说明没更新", lambda: write_readme(token, update=True)), ("旧版本没删掉", lambda: cnb.prune(tag))):
+        try:
+            job()
+        except (MirrorError, OSError, subprocess.TimeoutExpired) as exc:
+            log(f"::warning::CNB 上{what}：{exc}")
     return f"{tag} 已经同步到 CNB：{summary}"
 
 

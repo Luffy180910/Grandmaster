@@ -1,6 +1,6 @@
 """打包后的自检：字体、图片插件、数据、各页面都能正常加载。CI 用它检查裁剪后的安装包。
 
-运行：``HexAram.exe --selftest 结果.json``，全部正常时返回 0。
+运行：``Grandmaster.exe --selftest 结果.json``，全部正常时返回 0。
 """
 
 from __future__ import annotations
@@ -30,10 +30,11 @@ def selftest(log_path: str | None = None) -> int:
 
 def _run(checks: dict[str, object]) -> None:
     from PySide6.QtGui import QPixmap
+    from PySide6.QtNetwork import QSslSocket
     from PySide6.QtWidgets import QApplication
 
     from grandmaster.config import Settings
-    from grandmaster.data.bundled import bundled_icons_dir
+    from grandmaster.data.bundled import bundled_augment_texts, bundled_icons_dir
     from grandmaster.services.controller import Controller
     from grandmaster.ui.ingame.overlay import AugmentOverlay
     from grandmaster.ui.theme import Theme
@@ -46,6 +47,7 @@ def _run(checks: dict[str, object]) -> None:
     checks["platform"] = app.platformName()
     checks["fonts"] = (theme.fonts.sans, theme.fonts.mono) == (SANS, MONO)
     _check_image_plugins(checks)
+    checks["https"] = QSslSocket.supportsSsl()  # 安装包里没有的图标要现下
 
     settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, auto_update_app=False, ocr_backend="none")
     settings.save = lambda *a, **k: None
@@ -54,6 +56,8 @@ def _run(checks: dict[str, object]) -> None:
     controller.start()
     ds = controller.dataset
     checks["dataset"] = ds is not None and len(ds.champions) > 100
+    if bundled_augment_texts():  # 新版本的说明拼不出来时，打包脚本不带这份
+        checks["augment_texts"] = ds is not None and any(a.text for a in ds.augments.values())
     # 分段对比在后台读取，等它一会儿
     deadline = time.time() + 10
     while controller.data.band_gaps is None and time.time() < deadline:
@@ -103,7 +107,7 @@ def _check_tft(checks: dict[str, object], app, tft) -> None:
 
 
 def _check_image_plugins(checks: dict[str, object]) -> None:
-    """JPEG（用户选的头像多半是 JPEG）和 SVG 解码插件。"""
+    """JPEG（用户选的头像多半是 JPEG）和 SVG 解码插件，还有自带的像素小人。"""
     from PySide6.QtGui import QImage
 
     from grandmaster.ui.theme import ASSETS
@@ -114,6 +118,7 @@ def _check_image_plugins(checks: dict[str, object]) -> None:
     probe.save(str(jpg), "JPG")
     checks["jpeg_plugin"] = not QImage(str(jpg)).isNull()
     checks["svg"] = not QImage(str(ASSETS / "chevron-light.svg")).isNull()
+    checks["luffy"] = not QImage(str(ASSETS / "luffy.png")).isNull()
 
 
 def _check_hud(checks: dict[str, object], controller, theme, icons) -> None:

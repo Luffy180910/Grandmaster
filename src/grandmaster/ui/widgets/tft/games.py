@@ -18,6 +18,7 @@ from grandmaster.ui.theme.pixels import CHECK, paint_pixels
 from grandmaster.ui.theme.shapes import paint_arrow, paint_focus, paint_row_focus
 from grandmaster.ui.widgets.basic import label
 from grandmaster.ui.widgets.icons import IconWidget, Portrait
+from grandmaster.ui.widgets.prose import fold
 from grandmaster.ui.widgets.tft.rounds import RoundChart
 from grandmaster.ui.widgets.tft.table import CHEVRON
 from grandmaster.ui.widgets.tft.units import UnitCell, paint_unit, unit_tip
@@ -159,7 +160,7 @@ class OfferLine(QWidget):
             b = Choice(theme, self._name(catalog, augment) if augment else "没认出来")
             b.setChecked(bool(augment) and augment == offer.picked)
             b.setEnabled(bool(augment))
-            b.setToolTip(catalog.augments[augment].text if augment in catalog.augments else "")
+            b.setToolTip(fold(catalog.augments[augment].text, theme.font("note")) if augment in catalog.augments else "")
             b.clicked.connect(lambda _=False, a=augment: self.picked.emit(offer.at, a))
             self.buttons.append(b)
             lay.addWidget(b)
@@ -217,7 +218,7 @@ class AugmentScore(QWidget):
         lay.setSpacing(10)
         icon = Portrait(theme, icons, 40, augment=True, zoom=0.96)
         icon.set_icon(a.icon, a.name)
-        icon.setToolTip(a.text)
+        icon.setToolTip(fold(a.text, theme.font("note")))
         lay.addWidget(icon)
         text = QVBoxLayout()
         text.setSpacing(1)

@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QApplication(sys.argv if argv is None else argv)
     app.setApplicationName("Grandmaster")
-    app.setOrganizationName("HexAram")
+    app.setOrganizationName("Grandmaster")
 
     single = SingleInstance()
     if single.already_running():

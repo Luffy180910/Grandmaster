@@ -1,66 +1,24 @@
-# Build the Windows bundle. Run from the repo root:
+﻿# Build the Windows bundle. Run from the repo root:
 #   powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1
+# 要带数据时先设好环境变量，见 build_app.py 开头。在 Mac 上打包用 tools/pack_mac.py
 $ErrorActionPreference = "Stop"
 
-# uv 装同样的包，比 pip 快几倍
-python -m pip install --quiet uv
-uv pip install --system -c packaging\constraints.txt -e ".[gui,winocr]" pyinstaller
-if ($LASTEXITCODE -ne 0) { throw "uv pip install failed" }
-
-pyinstaller --noconfirm --clean --windowed `
-    --name HexAram `
-    --icon packaging\app.ico `
-    --paths src `
-    --add-data "src\grandmaster\ui\assets;grandmaster\ui\assets" `
-    --collect-submodules winrt `
-    --collect-binaries winrt `
-    --hidden-import winrt.windows.media.ocr `
-    --hidden-import winrt.windows.globalization `
-    --hidden-import winrt.windows.graphics.imaging `
-    --hidden-import winrt.windows.storage.streams `
-    --hidden-import winrt.windows.foundation `
-    --hidden-import winrt.windows.foundation.collections `
-    --exclude-module PIL._avif `
-    --exclude-module PIL.AvifImagePlugin `
-    --exclude-module PIL._webp `
-    --exclude-module PIL.WebPImagePlugin `
-    --exclude-module PIL._imagingcms `
-    --exclude-module PIL.ImageCms `
-    --exclude-module tkinter `
-    packaging\launcher.py
-
-# 删掉用不到的 Qt 组件：软件 OpenGL、QML/Quick（虚拟键盘插件带进来的）、PDF、翻译文件和多余的图片格式
-$qt = "dist\HexAram\_internal\PySide6"
-$remove = @(
-    "opengl32sw.dll", "Qt6Quick.dll", "Qt6Qml.dll", "Qt6QmlModels.dll", "Qt6QmlMeta.dll",
-    "Qt6QmlWorkerScript.dll", "Qt6Pdf.dll", "Qt6VirtualKeyboard.dll", "translations",
-    "plugins\platforminputcontexts", "plugins\platforms\qdirect2d.dll", "plugins\platforms\qminimal.dll",
-    "plugins\imageformats\qpdf.dll", "plugins\imageformats\qtiff.dll", "plugins\imageformats\qwebp.dll",
-    "plugins\imageformats\qicns.dll", "plugins\imageformats\qtga.dll", "plugins\imageformats\qwbmp.dll"
-)
-foreach ($item in $remove) {
-    $path = Join-Path $qt $item
-    if (Test-Path $path) { Remove-Item -Recurse -Force $path }
+# 依赖装进单独的虚拟环境，不动电脑上的 Python。Python 和 constraints.txt 没变就不用重新装，云端把它缓存起来。
+# 只能是虚拟环境：装进普通文件夹的话，PyInstaller 会把 Qt 的 DLL 换个地方放，那一版的增量包要大十几 MB
+$version = python -c "import platform; print(platform.python_version())"
+$venv = "build\venv-$version-" + (Get-FileHash packaging\constraints.txt).Hash.Substring(0, 8)
+$python = "$venv\Scripts\python.exe"
+if (-not (Test-Path "$venv\ready")) {
+    python -m venv --clear --without-pip $venv
+    if ($LASTEXITCODE -ne 0) { throw "python -m venv failed" }
+    # uv 装同样的包，比 pip 快一倍。constraints.txt 里写了全部要用的，--no-deps 不让它自己再去找别的；少写了哪个，check 会报出来
+    python -m pip install --quiet uv
+    python -m uv pip install --python $python --no-deps -r packaging\constraints.txt
+    if ($LASTEXITCODE -ne 0) { throw "uv pip install failed" }
+    python -m uv pip check --python $python
+    if ($LASTEXITCODE -ne 0) { throw "packaging\constraints.txt is incomplete" }
+    New-Item "$venv\ready" | Out-Null
 }
 
-Copy-Item README.md, LICENSE dist\HexAram\
-
-# 设置了 GRANDMASTER_DATA_REPO（aramhex-data 的本地克隆）时，把两个模式的最新数据和图标打进安装包。另外两个可以不设：
-# - GRANDMASTER_TFTSTATS_REPO：tftstats-site 的本地克隆，不设就不带云顶统计
-# - GRANDMASTER_PREVIOUS_DATA：上一个版本的 data 目录，这次下不到的从里面拿
-if ($env:GRANDMASTER_DATA_REPO) {
-    $data = "dist\HexAram\data"
-    $common = @("--notes", "dist\data_notes.md")
-    if ($env:GRANDMASTER_PREVIOUS_DATA) { $common += @("--previous", $env:GRANDMASTER_PREVIOUS_DATA) }
-    python packaging\bundle_data.py $env:GRANDMASTER_DATA_REPO $data @common --icons --strict-icons
-    if ($LASTEXITCODE -ne 0) { throw "bundle_data.py failed" }
-    if ($env:GRANDMASTER_TFTSTATS_REPO) { $common += @("--tftstats", $env:GRANDMASTER_TFTSTATS_REPO) }
-    python packaging\bundle_tft.py $data @common
-    if ($LASTEXITCODE -ne 0) { throw "bundle_tft.py failed" }
-}
-
-# 包里的文件名只能用英文：vpk 自带的 zstd 打不开中文名的文件，这种文件一变，增量包就生成不出来
-$bad = Get-ChildItem dist\HexAram -Recurse | Where-Object { $_.Name -match "[^\x00-\x7F]" }
-if ($bad) { throw "File names in the package must be ASCII: $($bad.FullName)" }
-
-Write-Host "Done: dist\HexAram"
+& $python packaging\build_app.py
+if ($LASTEXITCODE -ne 0) { throw "build_app.py failed" }

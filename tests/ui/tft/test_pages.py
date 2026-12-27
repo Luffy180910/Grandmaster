@@ -134,7 +134,7 @@ def test_comps_grouped_by_tier_with_low_tiers_folded(window):
     page.more.click()
     assert len(page.entries) == 1 and page.groups.count() == 1
     assert not any("官方" in t or "推荐" in t for t in texts(page))  # 国服推荐已经去掉
-    assert any("tftstats" in t and "Riot Games" in t for t in texts(page))
+    assert any("tftstats" in t for t in texts(page)) and not any("Riot Games" in t for t in texts(page))
 
 
 def test_comps_search_and_styles(window):

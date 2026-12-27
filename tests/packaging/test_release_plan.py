@@ -51,7 +51,7 @@ def test_nothing_new(repo):
 
 def test_new_notes_make_a_new_version(repo):
     repo.save({"changes/picker.md": "重随更准了\n- 出现过的不再算\n- 四选一也支持\n", "src/a.py": "2"})
-    plan = repo.plan("release", 29)
+    plan = repo.plan("release", 29, forced=True)
     assert (plan.number, plan.build) == ("0.21", True)
     assert "**重随更准了**\n- 出现过的不再算\n- 四选一也支持\n\n0.20 的变化" in plan.notes
     repo("tag", "v0.21.29")
@@ -61,6 +61,21 @@ def test_new_notes_make_a_new_version(repo):
 
     repo.save({"changes/picker.md": "重随更准了，改个错字"})  # 改旧的说明不算新的改动
     assert repo.plan("release", 29).build is False
+
+
+def test_changes_wait_until_published_by_hand(repo, capsys):
+    """有没发布的改动时，推送和每天的检查都不发，新一期数据也等着，不然会把它们带出去。手动运行才一起发。"""
+    repo.save({"changes/icon.md": "换了图标"})
+    repo.save({"changes/picker.md": "重随更准了"})
+    for seq in (29, 30):
+        plan = repo.plan("release", seq)
+        assert (plan.number, plan.build, plan.held) == ("0.21", False, True)
+    assert "gh workflow run" in capsys.readouterr().err
+    plan = repo.plan("release", 30, forced=True)
+    assert (plan.build, plan.held) == (True, False) and "**换了图标**\n\n**重随更准了**" in plan.notes
+
+    repo("tag", "v0.21.30")  # 都发出去了，新数据又照常自动发
+    assert repo.plan("release", 30).build is False and repo.plan("release", 31).build is True
 
 
 def test_two_changes_at_once_do_not_collide(repo):
@@ -134,8 +149,11 @@ def test_when_trial_users_move_on(repo):
     assert follow()
 
 
-@pytest.mark.parametrize("ref, kind", [("refs/heads/main", "release"), ("refs/heads/trial", "trial"), ("refs/heads/refactor/x", "rehearsal")])
-def test_output_for_the_workflow(repo, monkeypatch, tmp_path, capsys, ref, kind):
+@pytest.mark.parametrize("ref, event, kind, build", [
+    ("refs/heads/main", "push", "release", "0"), ("refs/heads/main", "schedule", "release", "0"),
+    ("refs/heads/main", "workflow_dispatch", "release", "1"),
+    ("refs/heads/trial", "push", "trial", "1"), ("refs/heads/refactor/x", "push", "rehearsal", "1")])
+def test_output_for_the_workflow(repo, monkeypatch, tmp_path, capsys, ref, event, kind, build):
     import io
 
     import release_plan
@@ -143,16 +161,18 @@ def test_output_for_the_workflow(repo, monkeypatch, tmp_path, capsys, ref, kind)
     repo.save({"changes/picker.md": "重随更准了\n- 细节"})
     out = tmp_path / "output"
     monkeypatch.setattr(release_plan.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b'\xef\xbb\xbf{"seq": 30}'))
-    for name, value in (("GITHUB_REF", ref), ("GITHUB_RUN_NUMBER", "131"), ("GITHUB_EVENT_NAME", "push"), ("GITHUB_OUTPUT", str(out))):
+    for name, value in (("GITHUB_REF", ref), ("GITHUB_RUN_NUMBER", "131"), ("GITHUB_EVENT_NAME", event), ("GITHUB_OUTPUT", str(out))):
         monkeypatch.setenv(name, value)
     assert release_plan.main([]) == 0
     text = out.read_text(encoding="utf-8")
     values = dict(line.split("=", 1) for line in text.split("notes<<")[0].splitlines())
-    assert values["kind"] == kind and values["build"] == "1" and values["number"] == "0.21"
+    assert (values["kind"], values["build"], values["number"]) == (kind, build, "0.21")
     assert values["suffix"] == ("-trial.131" if kind == "trial" else "")
     end = re.search(r"notes<<(\w+)\n", text)[1]
     assert text.rstrip().endswith(f"\n{end}") and "**重随更准了**\n- 细节" in text
-    assert release_plan.main(["--show"]) == 0 and "版本号 0.21.30，要发布" in capsys.readouterr().out
+    capsys.readouterr()
+    monkeypatch.delenv("GITHUB_EVENT_NAME")  # 在自己电脑上看
+    assert release_plan.main(["--show"]) == 0 and "版本号 0.21.30，先攒着" in capsys.readouterr().out
 
 
 def test_notes_in_this_repository():

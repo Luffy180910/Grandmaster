@@ -83,15 +83,20 @@ def _int(value: Any) -> int:
         return 0
 
 
+def history_rows(payload: dict) -> list:
+    """战绩接口给了几局，看不懂的也在里面。只用来数这一页有多少，里面有别人的，内容一律用 own_rows 取。"""
+    rows = payload.get("games")
+    if isinstance(rows, dict):
+        rows = rows.get("games")
+    return rows if isinstance(rows, list) else []
+
+
 def own_rows(payload: dict, puuid: str) -> Iterator[tuple[str, dict, dict]]:
     """战绩接口的原文 → 每一局的 (编号, 这一局的信息, 自己的那一份)。看不懂的、没有自己的跳过。
 
     别人的那几份在这里就去掉，后面用的地方拿不到。
     """
-    rows = payload.get("games")
-    if isinstance(rows, dict):
-        rows = rows.get("games")
-    for row in rows if isinstance(rows, list) else ():
+    for row in history_rows(payload):
         info = row.get("json", row) if isinstance(row, dict) else None
         if isinstance(info, str):
             try:
@@ -145,6 +150,7 @@ class Journal:
         self.games: list[Game] = []  # 新的在前
         self.offers: list[Offer] = []  # 旧的在前
         self.tracks: list[Track] = []  # 旧的在前
+        self.cleared = 0.0  # 上次清空是什么时候，这以前的对局不会又自己冒出来
         self._load()
 
     def _load(self) -> None:
@@ -157,6 +163,7 @@ class Journal:
             self.offers = [Offer(**{**o, "choices": tuple(o["choices"]), "rerolled": tuple(o["rerolled"])}) for o in raw["offers"]]
             # 以前的文件里没有这一项。不要为它改 SCHEMA：装回旧版本时，旧版本会把编号不认识的文件当成空的
             self.tracks = [Track(t["at"], t["end"], tuple(Round(*r) for r in t["rounds"])) for t in raw.get("tracks", ())]
+            self.cleared = float(raw.get("cleared", 0.0))
         except FileNotFoundError:
             return
         except (OSError, ValueError, KeyError, TypeError):
@@ -170,7 +177,8 @@ class Journal:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         data = {"schema": SCHEMA, "games": [asdict(g) for g in self.games], "offers": [asdict(o) for o in self.offers],
-                "tracks": [{"at": t.at, "end": t.end, "rounds": [astuple(r) for r in t.rounds]} for t in self.tracks]}
+                "tracks": [{"at": t.at, "end": t.end, "rounds": [astuple(r) for r in t.rounds]} for t in self.tracks],
+                "cleared": self.cleared}
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path)
 
@@ -204,6 +212,6 @@ class Journal:
                 self.put_offer(replace(o, picked="" if again else augment, confirmed=not again))
                 return
 
-    def clear(self) -> None:
-        self.games, self.offers, self.tracks = [], [], []
-        self.path.unlink(missing_ok=True)
+    def clear(self, now: float) -> None:
+        self.games, self.offers, self.tracks, self.cleared = [], [], [], now
+        self._save()

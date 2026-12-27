@@ -30,10 +30,10 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from grandmaster.system.update_ask import NoAnswer, Round
-from grandmaster.system.update_sources import SOURCES, UpdateSource
+from grandmaster.system.update_sources import SOURCES, UpdateSource, package_version
 from grandmaster.version import USER_AGENT, app_version, is_trial, version_key
 
-PACK_ID = "HaidouAssistant"
+PACK_ID = "Grandmaster"
 DOWNLOAD_TIMEOUT = (8.0, 30.0)  # (连接, 两次收到数据之间)
 DOWNLOAD_ATTEMPTS = 8
 CHUNK = 256 * 1024
@@ -63,7 +63,7 @@ def _writable(directory: Path) -> bool:
 
 
 def packages_dir(root: Path | None = None) -> Path | None:
-    """Velopack 放更新包的目录：安装目录可写时是 安装目录/packages，否则在 %LOCALAPPDATA%/HaidouAssistant/packages。"""
+    """Velopack 放更新包的目录：安装目录可写时是 安装目录/packages，否则在 %LOCALAPPDATA%/Grandmaster/packages。"""
     root = root or install_root()
     if root is None:
         return None
@@ -304,7 +304,7 @@ class AppUpdater:
         folder = self._packages()
         for path in folder.glob("*-full.nupkg") if folder is not None and folder.exists() else ():
             try:
-                if version_key(path.stem.partition("-")[2].rpartition("-")[0]) > version_key(version):
+                if version_key(package_version(path.name)) > version_key(version):
                     path.unlink()
             except (OSError, ValueError):
                 pass

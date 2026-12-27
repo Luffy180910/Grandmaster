@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from typing import Callable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from grandmaster.engine.aram import ChampSelectAdvice
 from grandmaster.engine.aram.items import BuildAdvice, first_buys
 from grandmaster.geometry import Rect
+from grandmaster.services.aram.bench import Try
 from grandmaster.services.aram.players import HIDDEN, NOBODY
 from grandmaster.services.aram.post_game import SCREENS
 from grandmaster.services.models import IN_GAME_PHASES
@@ -35,7 +37,7 @@ from grandmaster.ui.ingame.passthrough import locate
 from grandmaster.ui.ingame.post_game import PostGameHud
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.widgets.aram.builds import BuildStrip
-from grandmaster.ui.widgets.aram.champions import ChampionBars
+from grandmaster.ui.widgets.aram.champions import ChampionBars, relevant_swap, swap_note_text
 from grandmaster.ui.widgets.aram.players import PlayerLine, PlayerList
 from grandmaster.ui.wording import reroll_text
 
@@ -86,21 +88,25 @@ class ChampSelectHud(HudPanel):
     WIDTH = 312  # 1920 宽的屏幕上，1280 宽的客户端居中时，旁边正好放得下
 
     def __init__(self, theme: Theme, icons: IconCache | None = None) -> None:
-        super().__init__(theme)
+        super().__init__(theme, interactive=True)  # 放开鼠标点击，同时保持 WindowDoesNotAcceptFocus 不抢客户端焦点
         self.title.setText("选人建议")
         self.verdict = self._label("row-title", "ink")
         self.bars = ChampionBars(theme, icons, compact=True)
+        self.swap_note = self._label("small", "fig-cap-ink")
+        self.swap_note.hide()
         self.note = self._label("small", "ink-2")
         self.mates_title = self._label("chrome", "fig-cap-ink", wrap=False)
         self.mates_title.setText("队友最近的战绩")
         self.mates_title.setContentsMargins(0, 8, 0, 0)
         self.mates = PlayerList(theme, icons)
-        for w in (self.verdict, self.bars, self.note, self.mates_title, self.mates):
+        for w in (self.verdict, self.bars, self.swap_note, self.note, self.mates_title, self.mates):
             self.lay.addWidget(w)
         self.lay.insertSpacing(2, 2)  # 结论和下面第一条线之间
         self.set_mates([])
 
-    def set_advice(self, advice: ChampSelectAdvice | None) -> bool:
+    def set_advice(
+        self, advice: ChampSelectAdvice | None, swap: Try | None = None, name: Callable[[int], str] = str
+    ) -> bool:
         if advice is None or advice.current is None:
             return False
         self.verdict.setText(advice.summary)
@@ -111,8 +117,17 @@ class ChampSelectHud(HudPanel):
             self.note.show()
         else:
             self.note.hide()
-        self.adjustSize()
+        self.set_swap(swap, name)
         return True
+
+    def set_swap(self, swap: Try | None, name: Callable[[int], str] = str) -> None:
+        swap = relevant_swap(swap, self.bars.options)
+        self.bars.set_swap(swap)
+        has_bench = any(o.source == "bench" for o in self.bars.options)
+        text = swap_note_text(swap, name, has_bench=has_bench)
+        self.swap_note.setText(text)
+        self.swap_note.setVisible(bool(text))
+        self.adjustSize()
 
     def set_mates(self, lines: list[PlayerLine]) -> None:
         self.mates.set_lines(lines)
@@ -193,6 +208,7 @@ class HudManager(QObject):
         self.theme = theme = theme.hud()  # 叠在客户端和游戏上，不跟着浅色模式变
         self.window_finder = window_finder
         self.champ = ChampSelectHud(theme, icons)
+        self.champ.bars.swapClicked.connect(controller.bench.swap)
         self.build = BuildHud(theme, icons, self.s.hud_build_hotkey)
         self.loading = tuple(LoadingHud(theme, icons, right) for right in (False, True))
         self.post_game = PostGameHud(theme, icons)
@@ -203,6 +219,7 @@ class HudManager(QObject):
         self._advice: BuildAdvice | None = None
         self.pinned = self.closed = False
         controller.champSelectChanged.connect(self._on_champ)
+        controller.bench.changed.connect(self._on_bench)
         controller.buildChanged.connect(self._on_build)
         controller.players.changed.connect(self._on_players)
         controller.post_game.changed.connect(self._on_post_game)
@@ -216,7 +233,13 @@ class HudManager(QObject):
         self.timer.start()
 
     def _on_champ(self, advice) -> None:
-        self._has_champ = self.champ.set_advice(advice)
+        name = self.c.dataset.champion_name if self.c.dataset else str
+        self._has_champ = self.champ.set_advice(advice, self.c.bench.latest, name)
+        self.refresh()
+
+    def _on_bench(self) -> None:
+        name = self.c.dataset.champion_name if self.c.dataset else str
+        self.champ.set_swap(self.c.bench.latest, name)
         self.refresh()
 
     def _on_build(self, advice) -> None:

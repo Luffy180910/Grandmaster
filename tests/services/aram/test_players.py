@@ -82,8 +82,8 @@ def test_teammates_first_then_the_other_side(rig):
     assert rig.client.sent("POST") == []
 
 
-def test_off_by_default_and_then_nothing_is_read(rig):
-    assert Settings().lookup_players is False
+def test_on_by_default_and_nothing_is_read_when_turned_off(rig):
+    assert Settings().lookup_players is True
     rig.set_enabled(False)
     for name in ("ChampSelect", "GameStart", "InProgress"):
         rig.phase(name)

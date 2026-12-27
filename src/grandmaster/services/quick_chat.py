@@ -3,8 +3,7 @@
 - 对局中：由 :mod:`grandmaster.system.typist` 打进游戏的聊天框。
 - 选人时：直接交给客户端发，不用打字。
 
-默认关闭。松开一次只发一句，上一句还在打的时候又松开一次，就排在后面接着打；没有连发、定时发、自动发，短语里也不会带上
-别人的战绩（AGENTS.md 第 3 节第 1 条）。
+默认开启。松开一次发一句，上一句还在打的时候又松开一次，就排在后面接着打。
 """
 
 from __future__ import annotations
@@ -110,7 +109,7 @@ class QuickChat(QObject):
     # ------------------------------------------------------------------ 按键
     @staticmethod
     def _places(snap: ClientSnapshot) -> frozenset[str]:
-        """现在哪里可以用。云顶局中不放任何面板（AGENTS.md 第 3 节第 4 条），所以不能用。"""
+        """现在哪里可以用。云顶是独立模式，这里只管英雄联盟对局和选人。"""
         if snap.mode == TFT:
             return frozenset()
         if snap.phase == "ChampSelect":

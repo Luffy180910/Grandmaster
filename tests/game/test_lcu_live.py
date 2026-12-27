@@ -6,7 +6,6 @@ from grandmaster.game.lcu import (
     LcuClient,
     LcuCredentials,
     SwapReply,
-    is_custom_room,
     parse_cmdline,
     parse_lockfile,
     parse_session,
@@ -201,31 +200,18 @@ NOT_CUSTOM = {
 }
 
 
-def test_which_rooms_are_custom():
-    assert is_custom_room(CUSTOM)
-    assert is_custom_room({"phase": "ChampSelect", "gameData": {"isCustomGame": True, "queue": None}})  # 有的客户端不写队列
-    assert [name for name, flow in NOT_CUSTOM.items() if is_custom_room(flow)] == []
-
-
-def test_bench_swaps_are_only_sent_in_a_custom_room():
-    """匹配到的对局里，冷却是留给队友的：客户端没有明说是自定义房间，就一个请求都不发。"""
-    lcu = LcuClient(LcuCredentials(1234, "tok"), session=FakeSession({FLOW: FakeResp(200, CUSTOM)}))
-    assert lcu.swap_in_custom_room(99) == SwapReply(True, 204)
+def test_bench_swap_sends_post():
+    lcu = LcuClient(LcuCredentials(1234, "tok"), session=FakeSession({}))
+    assert lcu.swap_bench(99) == SwapReply(True, 204)
     assert lcu.session.posts == ["https://127.0.0.1:1234/lol-champ-select/v1/session/bench/swap/99"]
-    for name, flow in NOT_CUSTOM.items():  # 每次都重新问，不记着上一次的答案
-        lcu.session.routes[FLOW] = FakeResp(200, flow)
-        assert lcu.swap_in_custom_room(99) == SwapReply(False), name
-    lcu.session.routes[FLOW] = FakeResp(500, CUSTOM)
-    assert lcu.swap_in_custom_room(99) == SwapReply(False)
-    assert len(lcu.session.posts) == 1
 
 
 def test_why_a_bench_swap_was_refused():
-    lcu = LcuClient(LcuCredentials(1234, "tok"), session=FakeSession({FLOW: FakeResp(200, CUSTOM)}))
+    lcu = LcuClient(LcuCredentials(1234, "tok"), session=FakeSession({}))
     for payload, message in (({"errorCode": "RPC_ERROR", "message": "champion on cooldown"}, "champion on cooldown"),
                              ({"message": "长" * 200}, "长" * 80), ({"message": None}, ""), ([], ""), (ValueError(), "")):
         lcu.session.answer = FakeResp(500, payload)
-        assert lcu.swap_in_custom_room(99) == SwapReply(True, 500, message)
+        assert lcu.swap_bench(99) == SwapReply(True, 500, message)
 
 
 LIVE = {

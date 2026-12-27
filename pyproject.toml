@@ -8,7 +8,6 @@ version = "0.20.0"  # 平时不用改，发布时自动算（packaging/release_p
 description = "海克斯大乱斗（ARAM: Mayhem）国服 Windows 桌面助手：选人、海克斯、出装推荐"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
 authors = [{ name = "Luffy180910" }]
 dependencies = [
     "requests>=2.31",
@@ -18,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 gui = [
-    "PySide6>=6.6",
+    "PySide6_Essentials>=6.6",  # 不写 PySide6：那个会连网页引擎一起装，几百 MB，用不到
     "mss>=9.0",
     "Pillow>=10.0",
     "velopack==1.2.161",  # 自动更新；版本要和 CI 里的 vpk 一致
