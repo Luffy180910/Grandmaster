@@ -9,9 +9,7 @@ pytest.importorskip("PySide6")
 from grandmaster.data.tft.details import parse_details  # noqa: E402
 from grandmaster.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
 from tests.data.tft.history_raw import game, payload  # noqa: E402
-from tests.ui.tft.test_games import window  # noqa: E402,F401
-from tests.ui.tft.test_pages import open_tft, tags  # noqa: E402
-from tests.ui.tft.test_pages import window as plain_window  # noqa: E402,F401
+from tests.ui.tft.helpers import open_tft, tags  # noqa: E402
 
 QUEUES = (1100, 1100, 1090, 1160)
 
@@ -31,7 +29,7 @@ def fill(w, n=4, known=3):
 
 def open_data(w):
     open_tft(w)
-    w.sidebar.nav_buttons[13].click()
+    w.sidebar.buttons[w.tft_data].click()
     return w.tft_data
 
 
@@ -143,14 +141,12 @@ def test_tooltips_have_the_rest(window):
 
 def test_open_a_game_and_come_back(window):
     """点一局去「对局」页只看它；从那里回来，表格还是刚才的样子。"""
-    from grandmaster.ui.modes import TFT_DATA, TFT_GAMES
-
     w = window
     page, games = open_data(w), w.tft_games
     fill(w)
     head(page, "名次").click()
     page.rows[0].clicked.emit()
-    assert w.stack.currentIndex() == TFT_GAMES and [c.review.game.id for c in games.cards] == ["G0"]
+    assert w.page is games and [c.review.game.id for c in games.cards] == ["G0"]
     assert games.verdict.text() == "第 1 名，K/DA 阿狸" and "造成" not in games.verdict.sub.text()  # 没记到的不写
     assert not games.cards[0].chart.isHidden() and [t[0] for t in tags(games)] == ["这一局"]
     assert games.toggle.isHidden() and games.btn_clear.isHidden() and not games.btn_back.isHidden()
@@ -160,10 +156,10 @@ def test_open_a_game_and_come_back(window):
     first = w.c.tft.catalog.augments[next(iter(w.c.tft.catalog.augments))].name
     assert len(games.cards) == 1 and column(page, "海克斯")[0] == first
     games.btn_back.click()
-    assert w.stack.currentIndex() == TFT_DATA and listed(page) == ["G0", "G3", "G1", "G2"]
+    assert w.page is page and listed(page) == ["G0", "G3", "G1", "G2"]
     page.rows[1].clicked.emit()
     assert "造成 97 点伤害，淘汰 2 人，剩 4 金币" in games.verdict.sub.text() and "羁绊：K/DA 3" in games.verdict.sub.text()
-    w.sidebar.nav_buttons[TFT_GAMES].click()  # 自己点「对局」是要看全部
+    w.sidebar.buttons[games].click()  # 自己点「对局」是要看全部
     assert len(games.cards) == 4 and games.btn_back.isHidden() and not games.toggle.isHidden()
 
 

@@ -13,7 +13,8 @@ from grandmaster.ui.pages.tft.common import CREDIT, RANKED, TftPage
 from grandmaster.ui.widgets.basic import Segmented, clear_layout, search_box
 from grandmaster.ui.widgets.tft.items import ITEM_COLUMNS, StrengthRow
 from grandmaster.ui.widgets.tft.table import ColumnNames, GroupLabel
-from grandmaster.ui.wording import gain_range, search_key
+from grandmaster.ui.widgets.tft.wording import gain_range
+from grandmaster.ui.wording import search_key
 
 KINDS = {"crafted": "成装", "artifact": "神器", "radiant": "光明装备", "emblem": "纹章和冠冕"}
 NOTE = ("“+0.20 名”是说，同一个弈子带它，比带别的同类装备平均高 0.20 名，所以肉装和输出装可以放在一起比。"

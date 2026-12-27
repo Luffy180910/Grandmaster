@@ -17,9 +17,9 @@ from grandmaster.services.aram.players import PlayerRow
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.shapes import fill, frame
+from grandmaster.ui.widgets.aram.wording import champion_record_text, kda_text, player_text, record_text
 from grandmaster.ui.widgets.basic import paint_text
 from grandmaster.ui.widgets.icons import IconWidget, paint_icon
-from grandmaster.ui.wording import champion_record_text, kda_text, player_text, record_text
 
 
 @dataclass(frozen=True)

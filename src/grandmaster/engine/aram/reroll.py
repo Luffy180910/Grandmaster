@@ -28,7 +28,7 @@ from typing import Iterable
 
 from grandmaster.engine.aram.augments import AugmentModel, AugmentScore
 from grandmaster.engine.aram.rounds import RARITIES, appears, rarity_edge, rarity_share
-from grandmaster.engine.stats import expected_max
+from grandmaster.engine.aram.stats import expected_max
 
 MIN_GAIN_PP = 0.1  # 期望收益低于 0.1 个百分点时不提示
 

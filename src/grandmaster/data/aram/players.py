@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-from grandmaster import MAYHEM_QUEUE_IDS
+from grandmaster.config import MAYHEM_QUEUE_IDS
 from grandmaster.data.aram.match_history import finished, history_rows, is_mayhem, started, whole
 
 

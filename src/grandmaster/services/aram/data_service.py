@@ -10,6 +10,7 @@ from grandmaster.data.bundled import bundled_augment_texts, bundled_data_root, b
 from grandmaster.data.freshness import CheckLog
 from grandmaster.engine.aram import AugmentModel, ChampionAdvisor
 from grandmaster.services.workers import Workers
+from grandmaster.system.log import log
 
 CHECK_KEY, CHECK_HOURS = "aram", 7 * 24  # 平时跟着新版本一起更新，隔这么久没确认过才单独联网
 
@@ -63,6 +64,7 @@ class DataService(QObject):
         try:
             ds = Dataset.load(directory, band=self.settings.band, manifest=manifest, texts=bundled_augment_texts())
         except (DatasetError, OSError, ValueError) as exc:
+            log.error("数据读不出来：%s", exc)
             self.status.emit(f"数据加载失败：{exc}")
             return
         self._manifest = manifest
@@ -145,7 +147,8 @@ class DataService(QObject):
 
             try:
                 result = BandComparison.load(directory, excluded=excluded)
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError) as exc:
+                log.error("分段数据读不出来：%r", exc)
                 result = None
             self._bandLoaded.emit(directory, result)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from grandmaster import MAYHEM_GAME_MODE, MAYHEM_QUEUE_IDS
+from grandmaster.config import MAYHEM_GAME_MODE, MAYHEM_QUEUE_IDS
 
 
 def whole(value: Any) -> int:

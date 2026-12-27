@@ -41,7 +41,7 @@ class HudPanel(PassthroughWindow):
 
     def __init__(self, theme: Theme, interactive: bool = False) -> None:
         super().__init__(interactive=interactive)
-        self.theme = theme  # 由 HudManager 传入，始终是深色
+        self.theme = theme  # 叠在画面上用的那份，始终是深色
         self._inks: list[tuple[QLabel, str, str]] = []  # 标签、字体样式、颜色名
         self.setFixedWidth(self.WIDTH)
         self.lay = QVBoxLayout(self)

@@ -12,13 +12,13 @@
 
 依赖只能从上往下：`app → ui → services → engine / vision / game / data / system → geometry、config、version`。
 
-**每一层里都是同一条规矩**：只有大乱斗用的放 `aram/`，只有云顶用的放 `tft/`，两边都用的放在外面。`aram/` 和 `tft/` 互相不引用。`tests/` 和源码同样分。
+**每一层里都是同一条规矩**：只有大乱斗用的放 `aram/`，只有云顶用的放 `tft/`，两边都用的放在外面。`aram/` 和 `tft/` 互相不引用，外面的也不引用它们，只有拼装的几个文件可以：`app/`、`services/controller.py`、`ui/window.py`、`ui/ingame/layer.py`。`tests/` 和源码同样分。
 
-`tests/test_architecture.py` 会检查引用方向、两个模式有没有互相引用、哪些层不能用 Qt，以及单个文件不超过 450 行。
+`tests/test_architecture.py` 会检查引用方向、东西有没有放错模式、哪些层不能用 Qt，以及单个文件不超过 450 行。
 
 每个文件管什么，看它开头那一行说明（`src/grandmaster/`、`packaging/`、`tools/` 里几乎都有），这里不重复。代码里看不出来的约束：
 
-- `ui/`：不直接联网、截屏、读客户端，都通过 `services`。
+- `ui/`：不直接联网、截屏、读客户端，都通过 `services`。页面自己接服务的信号，主窗口只管拼装和翻页（`docs/dev/ui.md`）。
 - `services/`：线程、定时器、Qt 信号都放这一层；后台线程只能通过信号回到主线程。
 - `engine/`、`vision/matcher.py`：保持纯 Python；`data/` 只多用一个 requests，别人的战绩（`data/aram/players`、`post_game`）只放在内存里。
 - `system/`：Win32 API 只写在这里、`vision/ocr` 和 `ui/theme/titlebar`；不是 Windows 时要优雅降级。
@@ -42,6 +42,7 @@
 | 大乱斗的数据、评分、识别、战绩、赛后小结，快捷发话 | `docs/dev/aram.md` |
 | 云顶的资料、统计、读屏、自己的对局、桌宠 | `docs/dev/tft.md` |
 | 界面 | `docs/dev/ui.md` |
+| 出错记录、运行日志、哪些情况算出错；要分析作者发来的出错记录 | `docs/dev/feedback.md` |
 | 打包、发布、试用版、程序更新、依赖版本、程序图标 | `docs/dev/release.md` |
 | 新的推荐思路、新的数据来源 | `docs/dev/tried.md`（试过、没合并的），`docs/ROADMAP.md` |
 

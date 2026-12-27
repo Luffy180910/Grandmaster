@@ -10,9 +10,10 @@ from grandmaster.engine.aram import ChampSelectAdvice
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.base import Page
 from grandmaster.ui.widgets.aram.champions import ChampionBars, relevant_swap, swap_note_text
+from grandmaster.ui.widgets.aram.wording import reroll_text
 from grandmaster.ui.widgets.basic import Verdict, label, search_box
 from grandmaster.ui.widgets.wall import Wall, WallChampion
-from grandmaster.ui.wording import games_text, reroll_text
+from grandmaster.ui.wording import games_text
 
 
 class HeroesPage(Page):
@@ -49,6 +50,10 @@ class HeroesPage(Page):
         lay.addSpacing(6)
         self.add_note("胜率已经按局数修正过，冷门英雄不会因为样本少而排得很高。")
         lay.addStretch(1)
+        self.c.datasetChanged.connect(self.set_dataset)
+        self.c.coach.champSelectChanged.connect(self.show_advice)
+        self.c.coach.championChanged.connect(self.wall.set_selected)
+        self.c.bench.changed.connect(self.refresh_bench)
 
     def set_dataset(self, ds: Dataset) -> None:
         self.wall.set_champions([WallChampion(c.id, c.name, c.title, c.win_rate, c.games)

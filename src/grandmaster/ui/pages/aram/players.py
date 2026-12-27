@@ -49,6 +49,9 @@ class PlayersPage(Page):
         self.note = self.add_note(NOTE)
         self.body.addStretch(1)
         self._connected: bool | None = None
+        self.c.players.changed.connect(self.refresh)
+        self.c.datasetChanged.connect(self.refresh)
+        self.c.clientChanged.connect(self.show_client)
         self.refresh()
 
     def _toggled(self, on: bool) -> None:

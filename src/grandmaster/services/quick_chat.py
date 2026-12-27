@@ -13,15 +13,15 @@ from typing import Iterable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from grandmaster.config import Settings
+from grandmaster.config import TFT, Settings
 from grandmaster.game.lcu import LcuClient
-from grandmaster.game.mode import TFT
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.workers import Workers
 from grandmaster.system.chat_keys import GAME, SELECT, ChatKeys
 from grandmaster.system.elevation import is_admin
-from grandmaster.system.typist import type_line
+from grandmaster.system.log import log, unexpected
+from grandmaster.system.typist import BLOCKED, type_line
 from grandmaster.system.windows import GAME_WINDOW_CLASS, window_info
 
 MAX_LINES = 9
@@ -163,7 +163,10 @@ class QuickChat(QObject):
             elif creds is not None and LcuClient(creds).say_in_champ_select(text):
                 problem = ""
         except Exception as exc:  # noqa: BLE001  客户端刚好关了、系统不让
+            unexpected("发快捷短语", exc)
             problem = f"没发出去：{exc.__class__.__name__}"
+        if problem == BLOCKED or (problem == NO_ROOM and creds is not None):
+            log.error("快捷短语：%s", problem)
         self._sent.emit(where, problem)
 
     def _on_sent(self, where: str, problem: str) -> None:

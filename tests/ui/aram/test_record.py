@@ -4,27 +4,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.aram.my_games import MyGame, MyGames  # noqa: E402
+from grandmaster.data.aram.my_games import MyGame  # noqa: E402
 from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.ui.modes import RECORD  # noqa: E402
-
-
-@pytest.fixture()
-def window(qapp, mini_dir, tmp_path, monkeypatch):
-    from grandmaster.config import Settings
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui import window as mw
-
-    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    c = Controller(settings)
-    c.record.store = MyGames(tmp_path / "record.json")
-    w = mw.MainWindow(c)
-    c.data.load(mini_dir)
-    yield w
-    c.shutdown()
-    w.close()
 
 
 def game(gid: int, champion: int = 1, augments=(101,), win: bool = True) -> MyGame:
@@ -42,8 +23,8 @@ def listed(column) -> list[tuple[str, int, int]]:
 
 def test_explains_itself_when_empty(window):
     page = window.record
-    window.sidebar.nav_buttons[RECORD].click()
-    assert window.stack.currentIndex() == RECORD and window.champion_bar.isHidden()
+    window.sidebar.buttons[page].click()
+    assert window.page is page and window.champion_bar.isHidden()
     assert page.verdict.text() == "还没有海斗对局记录" and "自动记录" in page.blank.text.text()
     assert page.columns.isHidden() and page.btn_clear.isHidden() and page.note.isHidden()
     assert "没连上" in page.state.text() and page.btn_reload.isHidden()
@@ -51,9 +32,10 @@ def test_explains_itself_when_empty(window):
     assert not page.btn_reload.isHidden() and "自动记" in page.state.text()
 
 
-def test_lists_my_champions_and_augments(window):
+def test_lists_my_champions_and_augments(window, mini_dir):
     page = window.record
-    window.show_page(RECORD)
+    window.c.data.load(mini_dir)
+    window.show_page(page)
     fill(window, [game(1, 1, (101, 201)), game(2, 1, (101,), False), game(3, 2, (101, 7777)), game(4, 1, (301,))])
     assert page.verdict.text() == "4 局，胜率 75%"
     assert "3 胜 1 负" in page.verdict.sub.text() and "靠运气就能上下差 49%" in page.verdict.sub.text()
@@ -66,8 +48,9 @@ def test_lists_my_champions_and_augments(window):
     window.grab()
 
 
-def test_long_lists_show_the_most_played_first(window, monkeypatch):
+def test_long_lists_show_the_most_played_first(window, mini_dir, monkeypatch):
     page = window.record
+    window.c.data.load(mini_dir)
     names = {i: type("A", (), {"id": i, "name": f"海克斯{i}", "rarity": "gold", "text": ""})() for i in range(500, 520)}
     monkeypatch.setattr(window.c.dataset, "augments", names)
     fill(window, [game(k, 1, range(500, 500 + k)) for k in range(1, 21)])
@@ -102,23 +85,10 @@ def test_reload_reads_everything_again(window, monkeypatch):
     assert asked == [True]
 
 
-def test_record_opens_before_the_statistics_are_ready(qapp, tmp_path, monkeypatch):
+def test_record_opens_before_the_statistics_are_ready(window):
     """统计数据还没读进来时也能看总胜率，不报错。"""
-    from grandmaster.config import Settings
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui import window as mw
-
-    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    c = Controller(settings)
-    c.record.store = MyGames(tmp_path / "record.json")
-    c.record.store.add([game(1)], 1.0)
-    w = mw.MainWindow(c)
-    try:
-        w.show_page(RECORD)
-        assert w.record.verdict.text() == "1 局，胜率 100%" and "大家" not in w.record.verdict.sub.text()
-        w.grab()
-    finally:
-        c.shutdown()
-        w.close()
+    page = window.record
+    fill(window, [game(1)])
+    window.show_page(page)
+    assert page.verdict.text() == "1 局，胜率 100%" and "大家" not in page.verdict.sub.text()
+    window.grab()

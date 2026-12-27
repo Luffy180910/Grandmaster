@@ -11,10 +11,10 @@ from grandmaster.ui.ingame.panel import GAP, HudPanel, clear_rect
 from grandmaster.ui.ingame.passthrough import locate
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.widgets.aram.post_game import GradeLine, GradeList
-from grandmaster.ui.wording import average_text, review_text, standing_text
+from grandmaster.ui.widgets.aram.wording import average_text, review_text, standing_text
 
 
-class PostGameHud(HudPanel):
+class PostGamePanel(HudPanel):
     WIDTH = 312  # 和选人面板一样宽，1920 宽的屏幕上客户端旁边正好放得下
 
     def __init__(self, theme: Theme, icons: IconCache | None) -> None:

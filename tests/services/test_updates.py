@@ -7,8 +7,11 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
 from grandmaster.system.updater import AvailableUpdate, UpdateCheckFailed  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
+
+NEW = AvailableUpdate("9.9.9", 1000, True, "", object())
 
 
 class FakeUpdater:
@@ -33,27 +36,38 @@ class FakeUpdater:
         self.calls.append("exit")
 
 
-def test_update_flow_in_ui(qapp, tmp_path, monkeypatch):
-    from grandmaster.config import Settings
+@pytest.fixture()
+def reopen(qapp, settings):
+    """``reopen(更新器)``：打开一次程序，返回控制器。可以开几次，都读同一个文件夹里的东西。"""
     from grandmaster.services.controller import Controller
-    from grandmaster.ui import window as mw
-    from grandmaster.ui.theme import Theme
+
+    opened = []
+
+    def build(updater):
+        c = Controller(settings)
+        c.updates.updater = updater
+        c.game.start = lambda: None
+        opened.append(c)
+        return c
+
+    settings.auto_update_app = True
+    yield build
+    for c in opened:
+        c.shutdown()
+
+
+def test_update_flow_in_ui(reopen):
     from grandmaster.ui.window import MainWindow
 
-    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    c = Controller(settings)
-    w = MainWindow(c, None, Theme.create())
     upd = AvailableUpdate("0.5.29", 300_000, True, "", object())
     fake = FakeUpdater(upd)
-    c.updates.updater = fake
-
+    c = reopen(fake)
+    w = MainWindow(c)
     c.updates.check(auto=True)  # 自动模式：发现就下载
     assert wait_for(lambda: c.updates.state["state"] == "ready")
     assert fake.calls == ["check", "download"]
     assert w.sidebar.btn_update.isVisibleTo(w) and "0.5.29" in w.sidebar.btn_update.text()
-    assert not w.settings_page.btn_apply_update.isHidden()
+    assert not w.settings_page.updates.btn_apply.isHidden()
 
     c.updates.apply()
     assert fake.calls[-1] == "restart"
@@ -61,125 +75,93 @@ def test_update_flow_in_ui(qapp, tmp_path, monkeypatch):
     assert fake.calls[-1] == "exit"
 
     # 手动检查：只提示，不自动下载
-    c2 = Controller(settings)
-    w2 = MainWindow(c2, None, Theme.create())
-    fake2 = FakeUpdater(upd)
-    c2.updates.updater = fake2
-    c2.updates.check(auto=False)
-    assert wait_for(lambda: c2.updates.state["state"] == "available")
-    assert "增量更新 293 KB" in w2.settings_page.update_text.text()
-    assert not w2.settings_page.btn_download_update.isHidden()
-    c2.updates.download()
-    assert wait_for(lambda: c2.updates.state["state"] == "ready")
+    c = reopen(FakeUpdater(upd))
+    w = MainWindow(c)
+    c.updates.check(auto=False)
+    assert wait_for(lambda: c.updates.state["state"] == "available")
+    assert "增量更新 293 KB" in w.settings_page.updates.status.text()
+    assert not w.settings_page.updates.btn_download.isHidden()
+    c.updates.download()
+    assert wait_for(lambda: c.updates.state["state"] == "ready")
 
     # 已是最新
-    c3 = Controller(settings)
-    c3.updates.updater = FakeUpdater(None)
-    c3.updates.check()
-    assert wait_for(lambda: c3.updates.state["state"] == "none")
-    for x in (c2, c3):
-        x.shutdown()
+    c = reopen(FakeUpdater(None))
+    c.updates.check()
+    assert wait_for(lambda: c.updates.state["state"] == "none")
 
 
-def test_check_repeats_while_running(qapp, tmp_path, monkeypatch):
+def test_check_repeats_while_running(window):
     """已是最新也会每天再查；失败时几分钟后重试；对局中先不查。"""
-    from grandmaster.config import Settings
-    from grandmaster.services.controller import Controller
-    from grandmaster.services.models import ClientSnapshot
-    from grandmaster.ui import window as mw
-    from grandmaster.ui.theme import Theme
-    from grandmaster.ui.window import MainWindow
-
-    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    c = Controller(settings)
-    w = MainWindow(c, None, Theme.create())
-    fake = FakeUpdater(None)
+    w, c, fake = window, window.c, FakeUpdater(None)
+    c.settings.auto_update_app = True
     c.updates.updater = fake
-    try:
-        c.updates.check(auto=True)
-        assert wait_for(lambda: c.updates.state["state"] == "none")
-        assert "已是最新" in w.sidebar.version_btn.text() and "检查" in w.settings_page.update_text.text()
-        assert c.updates._timer.isActive() and c.updates._timer.interval() == 20 * 60 * 60_000  # 一天查一次
+    c.updates.check(auto=True)
+    assert wait_for(lambda: c.updates.state["state"] == "none")
+    assert "已是最新" in w.sidebar.version_btn.text() and "检查" in w.settings_page.updates.status.text()
+    assert c.updates._timer.isActive() and c.updates._timer.interval() == 20 * 60 * 60_000  # 一天查一次
 
-        def boom(patient):
-            raise UpdateCheckFailed("国内（CNB）：没查成（os error 111）")
+    def boom(patient):
+        raise UpdateCheckFailed("国内（CNB）：没查成（os error 111）")
 
-        fake.check = boom
-        waits = []
-        for _ in range(4):
-            c.updates.auto_check()
-            assert wait_for(lambda: c.updates.state["state"] == "error")
-            waits.append(c.updates._timer.interval() // 60_000)
-            c.updates.state = {"state": "idle"}
-        assert waits == [2, 10, 30, 20 * 60]  # 连着三次不行就等明天，不一直去连
-        assert "没成功" in w.sidebar.version_btn.text()
-        shown = w.settings_page.update_text.text()  # 具体原因只放在更新日志里
-        assert "国内和 GitHub 的下载地址都没连上" in shown and "os error" not in shown
-
-        c.game.snapshot = ClientSnapshot(phase="InProgress")
-        c.updates.state = {"state": "idle"}
+    fake.check = boom
+    waits = []
+    for _ in range(4):
         c.updates.auto_check()
-        assert c.updates.state["state"] == "idle" and c.updates._timer.interval() == 5 * 60_000
+        assert wait_for(lambda: c.updates.state["state"] == "error")
+        waits.append(c.updates._timer.interval() // 60_000)
+        c.updates.state = {"state": "idle"}
+    assert waits == [2, 10, 30, 20 * 60]  # 连着三次不行就等明天，不一直去连
+    assert "没成功" in w.sidebar.version_btn.text()
+    shown = w.settings_page.updates.status.text()  # 具体原因只放在更新日志里
+    assert "国内和 GitHub 的下载地址都没连上" in shown and "os error" not in shown
 
-        c.game.snapshot = ClientSnapshot()
-        fake.check = lambda patient: AvailableUpdate("9.9.9", 1000, True, "", object())
-        w.sidebar.version_btn.click()  # 点版本号：检查并下载
-        assert wait_for(lambda: c.updates.state["state"] == "ready")
-        n = len(fake.calls)
-        c.updates.check(auto=True)  # 已经下载好，不重复下载
-        assert len(fake.calls) == n and c.updates.state["state"] == "ready"
-    finally:
-        c.shutdown()
-        w.close()
+    c.game.snapshot = ClientSnapshot(phase="InProgress")
+    c.updates.state = {"state": "idle"}
+    c.updates.auto_check()
+    assert c.updates.state["state"] == "idle" and c.updates._timer.interval() == 5 * 60_000
 
-
-def make_controller(tmp_path, updater, **settings):
-    from grandmaster.config import Settings
-    from grandmaster.services.controller import Controller
-
-    s = Settings(data_dir=str(tmp_path / "data"), ocr_backend="none", **settings)
-    s.save = lambda *a, **k: None
-    c = Controller(s)
-    c.updates.updater = updater
-    c.game.start = lambda: None
-    return c
+    c.game.snapshot = ClientSnapshot()
+    fake.check = lambda patient: NEW
+    w.sidebar.version_btn.click()  # 点版本号：检查并下载
+    assert wait_for(lambda: c.updates.state["state"] == "ready")
+    n = len(fake.calls)
+    c.updates.check(auto=True)  # 已经下载好，不重复下载
+    assert len(fake.calls) == n and c.updates.state["state"] == "ready"
 
 
-def test_checked_once_a_day(qapp, tmp_path):
+def test_checked_once_a_day(reopen):
     """今天查过就不再查；没查成功不算；重新打开程序也记得。"""
     fake = FakeUpdater(None)
-    first = make_controller(tmp_path, fake, auto_update_data=False)
+    first = reopen(fake)
     first.updates.start()
     assert wait_for(lambda: first.updates.state["state"] == "none") and fake.patient  # 自己查的，多等一会儿
     first.shutdown()
 
-    again = make_controller(tmp_path, fake, auto_update_data=False)
+    again = reopen(fake)
     again.updates.start()
     assert again.updates.state["state"] == "idle" and "已是最新版本（刚刚" in again.updates.state["text"]
     assert fake.calls == ["check"]
     assert 19 * 3600_000 < again.updates._timer.interval() <= 20 * 3600_000  # 一直开着的话，到时间再查
     again.updates.check()  # 手动检查随时可以
     assert wait_for(lambda: fake.calls == ["check", "check"]) and not fake.patient  # 玩家点的，要快
-    again.shutdown()
 
 
-def test_downloaded_but_not_installed_is_found_again(qapp, tmp_path):
+def test_downloaded_but_not_installed_is_found_again(reopen):
     """下好了新版本，退出时却没装上：下次打开还是旧版本，不能说「已是最新」。"""
-    fake = FakeUpdater(AvailableUpdate("9.9.9", 1000, True, "", object()))
+    fake = FakeUpdater(NEW)
     for _ in range(2):
-        c = make_controller(tmp_path, fake, auto_update_data=False)
+        c = reopen(fake)
         c.updates.start()
         assert wait_for(lambda: c.updates.state["state"] == "ready")
         c.shutdown()
     assert fake.calls.count("check") == 2
 
 
-@pytest.mark.parametrize("found, asked", [(None, True), (AvailableUpdate("9.9.9", 1000, True, "", object()), False)])
-def test_new_version_brings_the_data(qapp, tmp_path, monkeypatch, found, asked):
+@pytest.mark.parametrize("found, asked", [(None, True), (NEW, False)])
+def test_new_version_brings_the_data(reopen, monkeypatch, found, asked):
     """有新版本时数据跟着它来，不单独下；没有新版本、数据又太久没更新才单独查。"""
-    c = make_controller(tmp_path, FakeUpdater(found))
+    c = reopen(FakeUpdater(found))
+    c.settings.auto_update_data = True
     calls = []
     monkeypatch.setattr(c.data, "start", lambda: None)
     monkeypatch.setattr(c.data, "update", lambda: calls.append("aram"))
@@ -187,14 +169,12 @@ def test_new_version_brings_the_data(qapp, tmp_path, monkeypatch, found, asked):
     assert calls == []  # 正在查新版本，先等结果
     assert wait_for(lambda: c.updates.state["state"] in ("none", "ready"))
     assert bool(calls) is asked
-    c.shutdown()
 
 
-def test_trial_switch(qapp, tmp_path, monkeypatch):
+def test_trial_switch(reopen, tmp_path, monkeypatch):
     """试用版的开关平时不显示，连点五下版本号才出来；打开、关掉都马上换一套地址重新查，下好没装的不要了。"""
     from grandmaster.services import update_service
     from grandmaster.system.update_sources import SOURCES, TRIAL_SOURCES
-    from grandmaster.ui.theme import Theme
     from grandmaster.ui.window import MainWindow
 
     made, version, waiting = [], ["0.20.29"], tmp_path / "packages" / "Grandmaster-0.21.30-trial.7-windows-full.nupkg"
@@ -218,10 +198,10 @@ def test_trial_switch(qapp, tmp_path, monkeypatch):
         real = getattr(update_service, name)
         monkeypatch.setattr(update_service, name, lambda v=None, real=real, name=name: (
             version[0] if name == "app_version" else real(v or version[0])))
-    c = make_controller(tmp_path, None, auto_update_data=False)
-    w = MainWindow(c, None, Theme.create())
-    page = w.settings_page
-    text = page.update_text.text
+    c = reopen(None)
+    w = MainWindow(c)
+    page = w.settings_page.updates
+    text = page.status.text
     assert page.trial_toggle.isHidden() and page.trial_note.isHidden()
     for _ in range(5):
         QTest.mouseClick(page.version_label, Qt.LeftButton)
@@ -243,16 +223,17 @@ def test_trial_switch(qapp, tmp_path, monkeypatch):
     assert wait_for(lambda: "可以装回正式版 v0.20.29（完整更新 50.0 MB）" in text()) and made[-1] == (SOURCES, True)
     c.shutdown()
 
-    c = make_controller(tmp_path, FakeUpdater(None), trial_builds=True)  # 打开过的一直显示
-    assert not MainWindow(c, None, Theme.create()).settings_page.trial_toggle.isHidden()
-    c.shutdown()
+    c.settings.trial_builds = True  # 打开过的一直显示
+    w = MainWindow(reopen(FakeUpdater(None)))
+    assert not w.settings_page.updates.trial_toggle.isHidden()
 
 
-def test_recent_data_is_not_checked(qapp, tmp_path, monkeypatch):
+def test_recent_data_is_not_checked(reopen, monkeypatch):
     """刚装好的版本：数据是打包那天的，一周之内完全不用为数据联网。"""
     import time
 
-    c = make_controller(tmp_path, FakeUpdater(None), auto_update_app=False)
+    c = reopen(FakeUpdater(None))
+    c.settings.auto_update_app, c.settings.auto_update_data = False, True
     calls = []
     monkeypatch.setattr(c.data, "start", lambda: None)
     monkeypatch.setattr(c.data, "update", lambda: calls.append(1))
@@ -262,18 +243,12 @@ def test_recent_data_is_not_checked(qapp, tmp_path, monkeypatch):
     c.checks.packaged_at -= 2 * 24 * 3600
     c._refresh_data()
     assert calls == [1]
-    c.shutdown()
 
 
-def test_reopening_as_admin_leaves_the_update_for_later(qapp, tmp_path):
+@pytest.mark.parametrize("install, calls", [(False, []), (True, ["exit"])])
+def test_reopening_as_admin_leaves_the_update_for_later(controller, install, calls):
     """换成管理员身份重新打开时，新开的那个马上就在用这些文件，退出时不能装。"""
-    from grandmaster.config import Settings
-    from grandmaster.services.controller import Controller
-
-    for install, calls in ((False, []), (True, ["exit"])):
-        settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
-        c = Controller(settings)
-        c.updates.updater = FakeUpdater(None)
-        c.updates._set_state({"state": "ready", "text": "", "update": object()})
-        c.shutdown(install)
-        assert c.updates.updater.calls == calls
+    controller.updates.updater = FakeUpdater(None)
+    controller.updates._set_state({"state": "ready", "text": "", "update": object()})
+    controller.shutdown(install)
+    assert controller.updates.updater.calls == calls

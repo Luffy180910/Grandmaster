@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from typing import Iterable
 
 from grandmaster.data.aram.dataset import Dataset
-from grandmaster.engine.stats import expected_max, posterior_interval, shrink
+from grandmaster.engine.aram.stats import expected_max, posterior_interval, shrink
 
 
 @dataclass(frozen=True)

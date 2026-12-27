@@ -9,62 +9,21 @@ pytest.importorskip("PySide6")
 
 from tests.data.tft import stats_raw  # noqa: E402
 from tests.helpers import FakeHttp, wait_for  # noqa: E402
-
-
-@pytest.fixture
-def window(qapp, tmp_path, monkeypatch):
-    from grandmaster.config import Settings
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui import window as mw
-
-    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
-    monkeypatch.setattr("grandmaster.ui.icons.IconCache._request", lambda self, url: None)
-    stats_raw.write_tft(tmp_path / "data" / "tft")
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, ocr_backend="none")
-    saved = []
-    settings.save = lambda *a, **k: saved.append(settings.mode)
-    controller = Controller(settings)
-    w = mw.MainWindow(controller)
-    w.saved = saved
-    yield w
-    controller.shutdown()
-    w.close()
-
-
-def open_tft(w):
-    w.sidebar.game_mode.buttons["tft"].click()
-    assert wait_for(lambda: w.c.tft.stats is not None)
-
-
-def tags(page):
-    """每一组左边的标签：档位或组名，加下面几行小字。"""
-    from grandmaster.ui.widgets.tft.table import GroupLabel
-
-    boxes = [page.groups.itemAt(i).widget() for i in range(page.groups.count())]
-    return [(tag.tier or tag.title, *tag.lines) for box in boxes for tag in box.findChildren(GroupLabel)]
-
-
-def texts(page):
-    from PySide6.QtWidgets import QLabel
-
-    return [x.text() for x in page.findChildren(QLabel)]
+from tests.ui.tft.helpers import open_tft, tags, texts  # noqa: E402
 
 
 # ---------------------------------------------------------------------- 模式
 def test_modes_show_their_own_pages(window):
-    from grandmaster.ui.modes import MODE_PAGES, SETTINGS
-
     w = window
-    buttons = [w.sidebar.nav_buttons[i] for i in (*MODE_PAGES["aram"], *MODE_PAGES["tft"], SETTINGS)]  # 从上到下
-    names = lambda: [b.text() for b in buttons if not b.isHidden()]  # noqa: E731
+    names = lambda: [b.text() for b in w.sidebar.buttons.values() if not b.isHidden()]  # noqa: E731  从上到下
     assert names() == ["英雄", "海克斯", "出装", "队友对手", "赛后小结", "战绩", "替补席", "设置"]
     assert w.c.tft.catalog is None  # 没切过去就不读云顶数据
     open_tft(w)
-    assert names() == ["阵容", "弈子", "装备", "海克斯", "对局", "数据", "设置"] and w.stack.currentIndex() == 3
-    assert w.saved == ["tft"] and not w.champion_bar.isVisible()
+    assert names() == ["阵容", "弈子", "装备", "海克斯", "对局", "数据", "设置"] and w.page is w.tft_comps
+    assert [x["mode"] for x in w.s.saved] == ["tft"] and not w.champion_bar.isVisible()
     assert w.sidebar.st_data.isHidden() and "19.2" in w.sidebar.st_tft.text.text()
     w.sidebar.game_mode.buttons["aram"].click()
-    assert names() == ["英雄", "海克斯", "出装", "队友对手", "赛后小结", "战绩", "替补席", "设置"] and w.stack.currentIndex() == 0
+    assert names() == ["英雄", "海克斯", "出装", "队友对手", "赛后小结", "战绩", "替补席", "设置"] and w.page is w.heroes
 
 
 def test_number_keys_open_pages(window, qapp):
@@ -72,34 +31,32 @@ def test_number_keys_open_pages(window, qapp):
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
-    from grandmaster.ui.modes import MODE_PAGES, SETTINGS
-
     w = window
     w.show()
     w.activateWindow()
     qapp.processEvents()
 
-    def press(key: str, on=None) -> int:
+    def press(key: str, on=None):
         QTest.keyClick(on or w, key)
         qapp.processEvents()
-        return w.stack.currentIndex()
+        return w.page
 
     def check(mode: str) -> None:
-        pages = MODE_PAGES[mode]
-        assert [w.sidebar.nav_buttons[i].key for i in pages] == [str(i) for i in range(1, len(pages) + 1)]
+        pages = w.pages[mode]
+        assert [w.sidebar.buttons[page].key for page in pages] == [str(i) for i in range(1, len(pages) + 1)]
         assert [press(str(i)) for i in range(1, len(pages) + 1)] == list(pages)
-        assert press("0") == SETTINGS and press("9") == SETTINGS  # 没有第九页，按了没有反应
+        assert press("0") is press("9") is w.settings_page  # 没有第九页，按了没有反应
 
     check("aram")
     open_tft(w)
     check("tft")
-    assert press("1") == MODE_PAGES["tft"][0]
+    assert press("1") is w.tft_comps
     search = w.tft_comps.search
     search.setFocus()
-    assert press("3", search) == MODE_PAGES["tft"][0] and search.text() == "3"
+    assert press("3", search) is w.tft_comps and search.text() == "3"
     area = w.stack.currentWidget()
     QTest.mouseClick(area.widget(), Qt.LeftButton, pos=QPoint(area.width() // 2, area.widget().height() - 4))  # 点一下空白处
-    assert press("2", qapp.focusWidget()) == MODE_PAGES["tft"][1]
+    assert press("2", qapp.focusWidget()) is w.tft_units
 
 
 def test_follow_client_only_on_change(window):
@@ -108,7 +65,7 @@ def test_follow_client_only_on_change(window):
     w = window
     lobby = lambda q: ClientSnapshot(lcu_connected=True, phase="Lobby", queue_id=q)  # noqa: E731
     w.c.game.apply(lobby(1100))
-    assert w.game_mode == "tft" and w.saved == []  # 跟着切过去的不改设置
+    assert w.game_mode == "tft" and w.s.saved == []  # 跟着切过去的不改设置
     w.set_game_mode("aram")
     w.c.game.apply(lobby(1100))
     assert w.game_mode == "aram"  # 自己切回来以后，不会又被拉走
@@ -207,8 +164,8 @@ def test_units_page(window):
 
     w = window
     open_tft(w)
-    w.show_page(4)
     page = w.tft_units
+    w.show_page(page)
     groups = dict(page.wall.groups())
     assert list(groups)[:2] == ["1 费", "2 费"]
     assert groups["4 费"][0].name == "阿狸" and "名次好的在前面" in page.verdict.text()  # 有数据的排在没有的前面
@@ -225,7 +182,7 @@ def test_units_page(window):
     page.open_unit("DA_Leona19")  # 没有统计数据的弈子
     assert not page.findChildren(GearRow)
     w.grab()
-    w.sidebar.nav_buttons[4].click()  # 再点一次「弈子」回到全部
+    w.sidebar.buttons[page].click()  # 再点一次「弈子」回到全部
     assert not page.wall_box.isHidden() and page.current is None
 
 
@@ -233,8 +190,8 @@ def test_units_page(window):
 def test_items_page(window):
     w = window
     open_tft(w)
-    w.show_page(5)
     page = w.tft_items
+    w.show_page(page)
     listed = lambda: [(r.item.name, r.strength.tier) for r in page.rows]  # noqa: E731
     assert listed() == [("成装1", "S"), ("无尽之刃", "D")] and "成装1" in page.verdict.text()
     assert tags(page) == [("S", "+0.15 以上", "1 件"), ("D", "不到 -0.10", "1 件")]
@@ -259,8 +216,8 @@ def test_augments_page(window, monkeypatch):
 
     w = window
     open_tft(w)
-    w.show_page(6)
     page = w.tft_augments
+    w.show_page(page)
     names = lambda: [a.name for c in page.cells for a in c.augments]  # noqa: E731
     assert names() == ["升级咯！"] and tags(page) == [("金币和经验", "1 个")]  # 和大乱斗一样，先看棱彩
     page.tabs.buttons["1"].click()
@@ -290,24 +247,24 @@ def test_jump_between_pages(window):
     comps, units, items = w.tft_comps, w.tft_units, w.tft_items
     comps.entries[0].toggle()
     comps.entries[0].detail.members.unitClicked.emit("DA_Ahri19")
-    assert w.stack.currentIndex() == 4 and units.current == "DA_Ahri19"
+    assert w.page is units and units.current == "DA_Ahri19"
     assert [r.info.key for r in units.findChildren(CompRow)] == ["1"]
     units._go_back()
-    assert w.stack.currentIndex() == 3 and units.current is None  # 从哪来回哪去
+    assert w.page is comps and units.current is None  # 从哪来回哪去
 
-    w.show_page(5)
+    w.show_page(items)
     items.rows[0].unitClicked.emit("DA_Ahri19")
-    assert w.stack.currentIndex() == 4 and "回到装备" in units.detail.itemAt(0).widget().text()
+    assert w.page is units and "回到装备" in units.detail.itemAt(0).widget().text()
     units._go_back()
-    assert w.stack.currentIndex() == 5
+    assert w.page is items
 
-    w.show_page(4)
+    w.show_page(units)
     units.open_unit("DA_SeraphineIndie19")
     units._go_back()
-    assert w.stack.currentIndex() == 4  # 自己在墙上点开的，留在这一页
+    assert w.page is units  # 自己在墙上点开的，留在这一页
     comps.search.setText("别的")
     units.compPicked.emit("2")  # 收起来的 D 档，跳过去时要展开
-    assert w.stack.currentIndex() == 3 and comps.search.text() == ""
+    assert w.page is comps and comps.search.text() == ""
     assert [e.info.key for e in comps.entries if e.row.opened] == ["2"]
     units.compsSearched.emit("阿狸")
     assert comps.search.text() == "阿狸" and [e.info.key for e in comps.entries] == ["1"]
@@ -338,7 +295,7 @@ def test_without_stats(window):
         assert "外服统计没有下载下来" in page.verdict.text() and not page.retry.isHidden()
         assert page.groups.count() == 0 and page.names.isHidden() and page.note.isHidden()
     assert w.tft_augments.cells and w.tft_units.wall.champions  # 只靠国服资料的不受影响
-    assert "失败" in w.sidebar.st_tft.text.text() and "失败" in w.settings_page.tft_text.text()
+    assert "失败" in w.sidebar.st_tft.text.text() and "失败" in w.tft_settings.data_text.text()
     w.grab()
 
 
@@ -392,7 +349,7 @@ def test_pick_rank(window):
 
     side.rank_box.setCurrentIndex(1)
     side.rank_box.activated.emit(1)
-    assert tft.stats.rank == "gm" == w.c.settings.tft_rank and w.saved
+    assert tft.stats.rank == "gm" == w.s.tft_rank == w.s.saved[-1]["tft_rank"]
     assert ranked("宗师以上，19.2 版本") and "14,725" in side.st_tft.text.text()
     after = tags(w.tft_comps)
     assert [t[0] for t in after] == [t[0] for t in before] and after != before  # 档位一样，名次范围跟着段位变
@@ -406,14 +363,11 @@ def test_pick_rank(window):
     assert tft.stats.rank == "master" and tft.ratings
 
 
-def test_bundled_data_shows_without_network(qapp, tmp_path, monkeypatch):
+def test_bundled_data_shows_without_network(tmp_path, settings, monkeypatch, request):
     """刚装好、连不上网：切到云顶就有数据和图标，一次网络请求都没有。"""
     from PySide6.QtGui import QImage
 
-    from grandmaster.config import Settings
     from grandmaster.data.icon_urls import icon_file_name
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui import window as mw
 
     package = tmp_path / "package"
     catalog = stats_raw.write_tft(package / "tft")
@@ -424,24 +378,20 @@ def test_bundled_data_shows_without_network(qapp, tmp_path, monkeypatch):
     for unit in catalog.units.values():
         assert picture.save(str(package / "icons" / icon_file_name(unit.icon)), "PNG")
     monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(package))
-    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
     asked = []
     monkeypatch.setattr("grandmaster.ui.icons.IconCache._request", lambda self, url: asked.append(url))
-    settings = Settings(data_dir=str(tmp_path / "data"), ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    controller = Controller(settings)
-    controller.checks.packaged_at = time.time() - 3600
-    http = FakeHttp({})
-    controller.tft.source.session = controller.tft.stats_source.session = http
-    w = mw.MainWindow(controller)
+    settings.data_dir = str(tmp_path / "nothing-downloaded")
+    settings.auto_update_data = settings.auto_update_app = True  # 和装好的程序一样
+    w = request.getfixturevalue("window")  # 上面都摆好了再打开程序
+    tft, http = w.c.tft, FakeHttp({})
+    w.c.checks.packaged_at = time.time() - 3600
+    tft.source.session = tft.stats_source.session = http
     w.show()
     open_tft(w)
-    for page in (3, 4, 5):  # 阵容、弈子、装备：把用到的图标都画一遍
+    for page in (w.tft_comps, w.tft_units, w.tft_items):  # 把用到的图标都画一遍
         w.show_page(page)
         w.grab()
-    assert "19.2" in w.sidebar.st_tft.text.text() and controller.tft.stats.games == 28153
+    assert "19.2" in w.sidebar.st_tft.text.text() and tft.stats.games == 28153
     wait_for(lambda: False, timeout=0.3)
     items = {i.icon for i in catalog.items.values()}
     assert http.calls == [] and asked and set(asked) <= items  # 弈子头像都用自带的，只有没带的装备图标才去下载
-    controller.shutdown()
-    w.close()

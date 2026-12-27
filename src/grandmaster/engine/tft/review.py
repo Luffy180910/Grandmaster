@@ -141,7 +141,7 @@ def augment_records(rows: Sequence[Review], set_no: int | None) -> list[AugmentR
     base = sum(r.game.place for r in rows) / len(rows)
     places: dict[str, list[int]] = {}
     for r in rows:
-        for augment in {o.picked for o in r.offers if o.picked}:
+        for augment in dict.fromkeys(o.picked for o in r.offers if o.picked):  # 按选的先后，一样好的才不会每次打开换个顺序
             places.setdefault(augment, []).append(r.game.place)
     out = []
     for augment, got in places.items():

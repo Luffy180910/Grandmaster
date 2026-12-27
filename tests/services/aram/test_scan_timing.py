@@ -40,26 +40,20 @@ class Game:
                 return round(self.now - start, 3)
         return None
 
+    @property
+    def coach(self):
+        return self.c.coach
+
     def shown(self):
-        return [card.name for card in self.c.selection.cards] if self.c.selection else []
+        return [card.name for card in self.coach.selection.cards] if self.coach.selection else []
 
 
 @pytest.fixture()
-def game(tmp_path, mini_dir, monkeypatch):
-    from PySide6.QtWidgets import QApplication
-
-    QApplication.instance() or QApplication([])
-    from grandmaster.config import Settings
-    from grandmaster.services.controller import Controller
-
-    s = Settings(data_dir=str(tmp_path / "d"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-    s.save = lambda *a, **k: None
-    c = Controller(s)
-    c.data.load(mini_dir)
-    c.champion_id = 1
-    c.game.snapshot = snap(live(dead=True))
-    yield Game(c, monkeypatch, tmp_path)
-    c.shutdown()
+def game(controller, tmp_path, mini_dir, monkeypatch):
+    controller.data.load(mini_dir)
+    controller.coach.champion_id = 1
+    controller.game.snapshot = snap(live(dead=True))
+    return Game(controller, monkeypatch, tmp_path)
 
 
 def live(dead=False, t=600.0, mode="KIWI"):
@@ -88,9 +82,9 @@ def test_reroll_updates_every_position_and_never_advises_on_two(game, position):
     game.screen.names = ["金色甲", "金色乙", "金色丙"]
     game.play(1)
     seen = []
-    game.c.selectionChanged.connect(lambda v: seen.append(len(v.cards) if v else 0))
+    game.coach.selectionChanged.connect(lambda v: seen.append(len(v.cards) if v else 0))
     waiting = []
-    game.c.selectionWaiting.connect(lambda valid: waiting.append(len(valid)))
+    game.coach.selectionWaiting.connect(lambda valid: waiting.append(len(valid)))
     game.screen.names[position] = None
     game.play(FLIP_S)
     assert waiting == [2]
@@ -118,13 +112,13 @@ def test_mixed_rarity_reroll(game):
     """银色重随出金色：照样认，重随收益改按三种稀有度估，并且记到这一局结束。"""
     game.screen.names = ["金色甲", "金色乙", "金色丙"]
     game.play(1)
-    assert not game.c.selection.advice.mixed
+    assert not game.coach.selection.advice.mixed
     game.screen.names = ["金色甲", "白银之刃", "金色丙"]
     game.play(1)
-    assert game.shown() == ["金色甲", "白银之刃", "金色丙"] and game.c.selection.advice.mixed
+    assert game.shown() == ["金色甲", "白银之刃", "金色丙"] and game.coach.selection.advice.mixed
     game.screen.names = ["金色甲", "金色乙", "金色戊"]
     game.play(1)
-    assert game.c.selection.advice.mixed
+    assert game.coach.selection.advice.mixed
 
 
 def test_round_is_counted_and_narrows_the_pool(game):
@@ -135,34 +129,34 @@ def test_round_is_counted_and_narrows_the_pool(game):
     level(3)
     game.screen.names = ["金色甲", "金色乙", "金色丙"]
     game.play(1)
-    first = game.c.selection.advice
+    first = game.coach.selection.advice
     assert first.round_no == 1
     game.screen.names[0] = "金色戊"  # 重随：还是第 1 次，金色甲不会再出
     game.play(1)
-    again = game.c.selection.advice
+    again = game.coach.selection.advice
     assert again.round_no == 1 and again.pool_size == first.pool_size - 1
     game.screen.names = []
     game.play(1)
     level(7)
     game.screen.names = ["命运之武器", "白银之刃"] + ["升级：中娅"]
     game.play(1)
-    assert game.c.selection.advice.round_no == 2
-    game.c._new_game()
-    game.c.set_champion(1)
+    assert game.coach.selection.advice.round_no == 2
+    game.coach._new_game()
+    game.coach.set_champion(1)
     level(3)
     game.screen.names = ["金色甲", "金色乙", "金色丙"]
     game.play(1)
-    assert game.c.selection.advice.round_no == 1 and game.c.selection.advice.pool_size == first.pool_size
+    assert game.coach.selection.advice.round_no == 1 and game.coach.selection.advice.pool_size == first.pool_size
 
 
 def test_new_game_without_the_client(game):
     """没连上客户端：游戏时间倒退说明换了一局，轮次从头数。"""
-    game.c._rounds.see([1, 2, 3], 12)
+    game.coach._rounds.see([1, 2, 3], 12)
     before = snap(live(dead=True, t=900), phase=None)
     game.c._on_client(before, before)
-    assert game.c._rounds.current == 3
+    assert game.coach._rounds.current == 3
     game.c._on_client(snap(live(dead=False, t=5), phase=None), before)
-    assert game.c._rounds.current is None
+    assert game.coach._rounds.current is None
 
 
 def test_four_cards(game):
@@ -190,14 +184,14 @@ def test_scoreboard_does_not_duplicate_history(game):
     assert game.shown() == []
     game.screen.cover = None
     game.play(1)
-    assert len(game.shown()) == 3 and len(game.c.history) == 1
+    assert len(game.shown()) == 3 and len(game.coach.history) == 1
 
 
 def test_unreadable_card_is_reported_and_saved(game):
     game.use(game.c.scan.scanner.reader.matcher, wrong={"金色乙": ""})
     game.screen.names = ["金色甲", "金色乙", "金色丙"]
     assert game.play(3, lambda: len(game.shown()) == 2) >= 0.8
-    assert game.c.selection.missing == 1
+    assert game.coach.selection.missing == 1
     game.play(5)
     assert len(list(game.c.scan.debug_dir().glob("*-unread.jpg"))) == 1
 
@@ -205,23 +199,23 @@ def test_unreadable_card_is_reported_and_saved(game):
 def test_missing_champion_is_not_overwritten(game):
     messages = []
     game.c.statusChanged.connect(lambda kind, text: messages.append(text) if kind == "scan" else None)
-    game.c.champion_id = None
+    game.coach.champion_id = None
     game.screen.names = ["金色甲", "金色乙", "金色丙"]
     game.play(1)
     assert "英雄" in messages[-1] and game.shown() == []
-    game.c.set_champion(1)  # 卡没变，但现在知道英雄了
+    game.coach.set_champion(1)  # 卡没变，但现在知道英雄了
     assert game.shown() == ["金色甲", "金色乙", "金色丙"]
 
 
 def test_new_data_or_owned_augments_refresh_the_advice(game, mini_dir):
     game.screen.names = ["金色甲", "金色乙", "金色丙"]
     game.play(1)
-    pool = game.c.selection.advice.pool_size
-    game.c.mark_owned(3081)
-    assert game.c.selection.advice.pool_size == pool - 1 and len(game.c.history) == 1
-    before = game.c.selection
+    pool = game.coach.selection.advice.pool_size
+    game.coach.mark_owned(3081)
+    assert game.coach.selection.advice.pool_size == pool - 1 and len(game.coach.history) == 1
+    before = game.coach.selection
     game.c.data.load(mini_dir)
-    assert game.c.selection is not before
+    assert game.coach.selection is not before
     game.play(1)
     assert len(game.shown()) == 3
 

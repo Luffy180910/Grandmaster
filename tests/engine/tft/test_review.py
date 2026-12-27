@@ -100,3 +100,10 @@ def test_same_augment_twice_in_a_game_counts_once(tft):
     games = [game(1, 2)]
     got = augment_records(reviews(games, [offer(3100, "a"), offer(3900, "a")], *tft[::-1]), 19)
     assert [(a.augment, a.games) for a in got] == [("a", 1)]
+
+
+def test_equally_good_augments_keep_their_order(tft):
+    """局数和名次都一样的，按选的先后排，不能每次打开都换个顺序。"""
+    picked = [f"海克斯{i}" for i in range(12)]
+    offers = [offer(3100 + i, name) for i, name in enumerate(picked)]
+    assert [a.augment for a in augment_records(reviews([game(1, 2)], offers, *tft[::-1]), 19)] == picked

@@ -16,7 +16,8 @@ from grandmaster.ui.widgets.icons import IconWidget, paint_icon, paint_item_icon
 from grandmaster.ui.widgets.prose import fold
 from grandmaster.ui.widgets.tft.table import Column, Columns
 from grandmaster.ui.widgets.tft.units import FACE_ZOOM
-from grandmaster.ui.wording import gain_text, games_text
+from grandmaster.ui.widgets.tft.wording import gain_text
+from grandmaster.ui.wording import games_text
 
 HOLDERS = 4  # 列几个常带它的弈子
 MIN_SPAN = 0.4  # 横条的总长至少代表这么多名，差距很小时不画得很夸张

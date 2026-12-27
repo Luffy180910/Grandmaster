@@ -6,9 +6,9 @@ from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFontMetrics
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from grandmaster.data.tft.stats import RANKS
+from grandmaster.config import ARAM, MODE_NAMES, TFT
 from grandmaster.ui.context import UiContext
-from grandmaster.ui.modes import ARAM, MODE_NAMES, MODE_PAGES, SETTINGS, TFT
+from grandmaster.ui.pages.base import Page
 from grandmaster.ui.widgets.basic import Segmented, button, combo_box, label, restyle, rule
 from grandmaster.ui.widgets.icons import Avatar
 from grandmaster.ui.widgets.rail import RAIL_PAD, NavButton, StatusRow
@@ -31,13 +31,14 @@ def _padded(*items: QWidget, top: int = 0, bottom: int = 0, stretch: bool = Fals
 
 
 class Sidebar(QWidget):
-    pageClicked = Signal(int)
+    pageClicked = Signal(object)  # Page
     modeClicked = Signal()  # 深浅切换
     gameModeClicked = Signal(str)  # 大乱斗 / 云顶
 
-    def __init__(self, ctx: UiContext, page_names: list[str]) -> None:
-        """page_names：每页的名字，下标是页面编号。"""
+    def __init__(self, ctx: UiContext, pages: dict[str, tuple[Page, ...]], settings: Page) -> None:
+        """pages：每个模式有哪些页，按先后；设置不属于哪个模式。"""
         super().__init__()
+        self.pages, self.settings = pages, settings
         self.c = ctx.controller
         self.s = ctx.settings
         self.theme = t = ctx.theme
@@ -75,28 +76,23 @@ class Sidebar(QWidget):
         lay.addWidget(self.rank_wrap)
         lay.addSpacing(10)
 
-        self.nav_buttons: list[NavButton] = []
-        for i, name in enumerate(page_names):
-            btn = NavButton(t, name)
-            btn.clicked.connect(lambda _=False, k=i: self.pageClicked.emit(k))
-            self.nav_buttons.append(btn)
-        for pages in MODE_PAGES.values():
-            for key, i in enumerate(pages, 1):
-                self.nav_buttons[i].set_key(str(key))
-                lay.addWidget(self.nav_buttons[i])
+        self.buttons: dict[Page, NavButton] = {}
+        for group in pages.values():
+            for key, page in enumerate(group, 1):
+                lay.addWidget(self._nav_button(page, str(key)))
         lay.addStretch(1)
 
         self.st_data = StatusRow(t, "数据")
         self.st_tft = StatusRow(t, "云顶数据")
         self.st_lcu = StatusRow(t, "客户端")
         self.st_ocr = StatusRow(t, "截屏识别")
-        for row in (self.st_data, self.st_tft, self.st_lcu, self.st_ocr):
+        self.st_reports = StatusRow(t, "出错记录")  # 有才出现，不然存了也不知道
+        for row in (self.st_data, self.st_tft, self.st_lcu, self.st_ocr, self.st_reports):
             lay.addWidget(row)
         lay.addSpacing(10)
         lay.addWidget(rule())
         lay.addSpacing(8)
-        self.nav_buttons[SETTINGS].set_key(SETTINGS_KEY)
-        lay.addWidget(self.nav_buttons[SETTINGS])  # 设置不属于哪个模式，和页面分开放
+        lay.addWidget(self._nav_button(settings, SETTINGS_KEY))  # 设置不属于哪个模式，和页面分开放
 
         self.home_btn = button("", lambda: QDesktopServices.openUrl(QUrl(self.s.homepage)), "version")
         home = _padded(self.home_btn, top=4)
@@ -112,7 +108,19 @@ class Sidebar(QWidget):
         self.btn_update = button("", self.c.updates.apply, "primary")  # 更新下载好了才出现
         self.btn_update.hide()
         lay.addLayout(_padded(self.btn_update, top=8))
+        self.c.statusChanged.connect(self.show_status)
+        self.c.updates.changed.connect(self.show_update)
+        self.c.tft.changed.connect(self.show_ranks)
+        self.c.feedback.changed.connect(self.show_reports)
+        self.show_reports()
         self.recolor()
+
+    def _nav_button(self, page: Page, key: str) -> NavButton:
+        """key：按哪个键打开这一页。"""
+        btn = self.buttons[page] = NavButton(self.theme, page.name)
+        btn.set_key(key)
+        btn.clicked.connect(lambda: self.pageClicked.emit(page))
+        return btn
 
     def recolor(self) -> None:
         """写的是按一下会换成什么。"""
@@ -121,8 +129,8 @@ class Sidebar(QWidget):
     def set_game_mode(self, mode: str) -> None:
         """只显示这个模式的页面和状态。"""
         self.game_mode.set_current(mode)
-        for i, b in enumerate(self.nav_buttons):
-            b.setVisible(i == SETTINGS or i in MODE_PAGES[mode])
+        for page, b in self.buttons.items():
+            b.setVisible(page is self.settings or page in self.pages[mode])
         self.st_tft.setVisible(mode == TFT)
         for row in (self.st_data, self.st_ocr):
             row.setVisible(mode == ARAM)
@@ -132,17 +140,17 @@ class Sidebar(QWidget):
         """云顶数据读好了：列出有数据的段位。"""
         tft = self.c.tft
         self.rank_box.clear()
-        for rank in tft.by_rank:
-            self.rank_box.addItem(RANKS[rank], rank)
+        for rank, name in tft.ranks().items():
+            self.rank_box.addItem(name, rank)
         self.rank_box.setCurrentIndex(self.rank_box.findData(tft.rank))
         self._show_rank_box()
 
     def _show_rank_box(self) -> None:
         self.rank_wrap.setVisible(self.game_mode.current == TFT and self.rank_box.count() > 0)
 
-    def set_page(self, index: int) -> None:
-        for i, b in enumerate(self.nav_buttons):
-            b.setChecked(i == index)
+    def set_page(self, page: Page) -> None:
+        for p, b in self.buttons.items():
+            b.setChecked(p is page)
 
     def show_profile(self, nickname: str, avatar: str) -> None:
         self.avatar.set_profile(nickname, avatar)
@@ -177,6 +185,11 @@ class Sidebar(QWidget):
             else:
                 state = "off" if "关闭" in message else "error"
             self.st_ocr.set_status(message.replace("OCR：", ""), state)
+
+    def show_reports(self) -> None:
+        count = len(self.c.feedback.reports.items)
+        self.st_reports.setVisible(count > 0)
+        self.st_reports.set_status(f"出错记录 {count} 份", "warn", f"{count} 份，在「设置 → 出错记录」里打包")
 
     def show_update(self, state: dict) -> None:
         st, pct, update = state.get("state"), state.get("percent"), state.get("update")

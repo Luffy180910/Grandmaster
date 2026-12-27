@@ -92,7 +92,7 @@ vpk 1.2 自带的 zstd 打不开中文名的文件，这种文件一变，整个
 
 ## 卸载
 
-软件里的入口在「设置 → 通用」最下面（`ui/pages/settings_uninstall.py`），真正动手的是 Velopack 的 `Update.exe --uninstall`，和 Windows 设置的「应用」里是同一条路（`system/uninstall.py`）。
+软件里的入口在「设置 → 通用」最下面（`ui/pages/settings/uninstall.py`），真正动手的是 Velopack 的 `Update.exe --uninstall`，和 Windows 设置的「应用」里是同一条路（`system/uninstall.py`）。
 
 - 顺序：软件自己先退出（下载好的新版本这时不装，不然装和卸会撞上）→ `Update.exe` 关掉还开着的程序 → 带 `--veloapp-uninstall` 运行一次程序 → 删快捷方式、安装目录和注册表里的卸载项。
 - 设置（`%APPDATA%\Grandmaster`）和记录（`%LOCALAPPDATA%\GrandmasterData`）在安装目录外面，默认留着。玩家选了一起删，才用环境变量 `GRANDMASTER_REMOVE_DATA` 告诉那一次运行去删，改名前的 `HexAram` 也算在内。以后软件在别处新建文件夹，要加进 `config.own_dirs`；玩家自己指定的数据目录不能删。

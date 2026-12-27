@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QCompleter, QSizePolicy, QVBoxLayout, QWidget
 
 from grandmaster.data.aram import Dataset
@@ -13,10 +13,9 @@ from grandmaster.ui.widgets.basic import button, combo_box, rule
 
 
 class ChampionBar(QWidget):
-    picked = Signal(int)  # 在下拉框里换了英雄
-
     def __init__(self, ctx: UiContext) -> None:
         super().__init__()
+        self.c = ctx.controller
         self.setMaximumWidth(PAGE_MAX_WIDTH)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(PAGE_LEFT, 24, PAGE_LEFT, 0)
@@ -42,22 +41,27 @@ class ChampionBar(QWidget):
         self.btn_scan = button(f"识别屏幕 [{ctx.settings.hotkey.upper()}]", lambda: ctx.controller.scan.scan(), "primary")
         self.header.actions.addWidget(self.combo)
         self.header.actions.addWidget(self.btn_scan)
+        self.c.datasetChanged.connect(self.set_dataset)
+        self.c.coach.championChanged.connect(self.show_champion)
 
     def _on_activated(self, index: int) -> None:
         cid = self.combo.itemData(index)
         if cid is not None:
-            self.picked.emit(int(cid))
+            self.c.coach.set_champion(int(cid))
 
-    def set_dataset(self, ds: Dataset, current: int | None) -> None:
+    def set_dataset(self, ds: Dataset) -> None:
         self.combo.blockSignals(True)
         self.combo.clear()
         for champ in sorted(ds.champions.values(), key=lambda c: c.name):
             self.combo.addItem(f"{champ.name}  {champ.title}" if champ.title else champ.name, champ.id)
-        self.combo.setCurrentIndex(self.combo.findData(current) if current else -1)
+        self.combo.setCurrentIndex(-1)
         self.combo.blockSignals(False)
+        self.show_champion(self.c.coach.champion_id)
 
-    def show_champion(self, champ) -> None:
-        """champ 为 None 表示还没有选英雄。"""
+    def show_champion(self, champion_id: int | None) -> None:
+        """None 表示还没有选英雄。"""
+        ds = self.c.dataset
+        champ = ds.champions.get(champion_id) if ds and champion_id is not None else None
         index = self.combo.findData(champ.id) if champ is not None else -1
         if index >= 0:
             self.combo.setCurrentIndex(index)

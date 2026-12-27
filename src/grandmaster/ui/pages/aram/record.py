@@ -48,6 +48,9 @@ class RecordPage(Page):
         self.body.addWidget(self.blank)
         self.note = self.add_note(NOTE)
         self.body.addStretch(1)
+        self.c.record.changed.connect(self.refresh)
+        self.c.datasetChanged.connect(self.refresh)
+        self.c.clientChanged.connect(self.show_client)
         self.refresh()
 
     def refresh(self) -> None:

@@ -9,8 +9,6 @@ import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from grandmaster import MAYHEM_QUEUE_IDS, TFT_QUEUE_IDS
-
 # 存东西的文件夹。本地数据不能叫 Grandmaster：%LOCALAPPDATA%\Grandmaster 是安装目录，卸载时整个删掉
 CONFIG_DIR_NAME = "Grandmaster"  # %APPDATA% 下：设置
 DATA_DIR_NAME = "GrandmasterData"  # %LOCALAPPDATA% 下：数据、图标、战绩和对局记录
@@ -43,6 +41,15 @@ CHAT_LINES = (
     "打得好",
     "谢谢",
 )
+
+# 两个模式：程序里用的代号、显示的名字，和客户端里的编号
+ARAM, TFT = "aram", "tft"
+MODE_NAMES = {ARAM: "大乱斗", TFT: "云顶"}
+MAYHEM_QUEUE_IDS = (2400,)
+MAYHEM_GAME_MODE = "KIWI"
+# 云顶的匹配、排位、狂暴模式、双人作战。这是外服的编号，国服还没在真实客户端上核对过：
+# 用 `grandmaster lcu` 能看到当前队列编号和判断结果，不一样时改设置文件里的 tft_queue_ids
+TFT_QUEUE_IDS = (1090, 1100, 1130, 1160)
 
 BANDS = {
     "all": "全体",
@@ -134,6 +141,10 @@ class Settings:
     chat_key: str = "f6"  # 按住哪个键。按的时候游戏也收得到，要选游戏里没用到的
     chat_lines: list[str] = field(default_factory=lambda: list(CHAT_LINES))  # 最多九句
     run_as_admin: bool = False  # 打开程序时换成管理员身份（Windows 每次都会问），快捷发话要用
+
+    # 出错记录
+    error_reports: bool = True  # 程序发现自己出错时截图存一份，只在本机（最多 30 份）
+    feedback_hotkey: str = "ctrl+alt+j"  # 程序看不出来的问题，在游戏或客户端里按这个也存一份。J 在游戏里没有用处
 
     # 云顶
     mode: str = "aram"  # 打开时显示哪个模式：aram | tft

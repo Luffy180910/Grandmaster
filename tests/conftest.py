@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -194,6 +195,60 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
+# ---------------------------------------------------------------------- 整个程序：设置、控制器、主窗口
+@pytest.fixture()
+def settings(tmp_path: Path, monkeypatch):
+    """不联网、不识别屏幕；数据、战绩、对局记录、图标和令牌都放在临时文件夹，不碰本机真的那一份。
+
+    不写设置文件，每存一次在 ``settings.saved`` 里记一份。要改别的项，就在测试文件里再写一个同名的夹具。
+    """
+    from grandmaster.config import Settings
+
+    for name, folder in (("LOCALAPPDATA", "home"), ("XDG_DATA_HOME", "home"), ("APPDATA", "config"), ("XDG_CONFIG_HOME", "config")):
+        monkeypatch.setenv(name, str(tmp_path / folder))  # Windows 和别的系统各看各的
+    s = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
+    s.saved = []
+    s.save = lambda *a, **k: s.saved.append(asdict(s))
+    return s
+
+
+@pytest.fixture()
+def controller(qapp, settings):
+    """还没有 ``start``：不读客户端，数据要自己 ``c.data.load(mini_dir)``。"""
+    from PySide6.QtCore import QCoreApplication, QEvent, QObject
+
+    from grandmaster.services.controller import Controller
+
+    c = Controller(settings)
+    yield c
+    c.shutdown()
+    for receiver in (c, *c.findChildren(QObject)):  # 后台刚算完的结果不送了，不然会送到下一个测试里。别的不能丢，Qt 自己也靠它启动动画
+        QCoreApplication.removePostedEvents(receiver, QEvent.Type.MetaCall.value)
+
+
+@pytest.fixture()
+def window(controller):
+    """主窗口，还没有显示出来。控制器是 ``window.c``。"""
+    from grandmaster.ui.window import MainWindow
+
+    w = MainWindow(controller)
+    yield w
+    w.close()
+
+
+@pytest.fixture()
+def ingame(window):
+    """叠在客户端和游戏上的那一层，已经接到主窗口上。``ingame.found`` 是「找到」的窗口，按类名放。"""
+    from grandmaster.ui.ingame.layer import InGameLayer
+
+    found: dict = {}
+    layer = InGameLayer(window.c, window.theme, window_finder=found.get)
+    layer.found = found
+    window.attach(layer)
+    yield layer
+    layer.close()
+
+
 @pytest.fixture(autouse=True)
 def _wait_for_the_background(monkeypatch):
     """收尾时等后台线程做完再放手。
@@ -207,7 +262,7 @@ def _wait_for_the_background(monkeypatch):
 
     def stop_and_wait(self: Workers) -> None:
         stop(self)
-        for pool in (self.net, self.poll, self.ocr, self.chat):
+        for pool in self.pools:
             pool.shutdown(wait=True)
 
     monkeypatch.setattr(Workers, "shutdown", stop_and_wait)

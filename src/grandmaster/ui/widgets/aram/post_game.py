@@ -17,9 +17,9 @@ from grandmaster.engine.aram.post_game import BRAVE, CARRY, Grade
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.shapes import METER_W, fill, frame, paint_meter
+from grandmaster.ui.widgets.aram.wording import MARKS, reasons_text
 from grandmaster.ui.widgets.basic import paint_text
 from grandmaster.ui.widgets.icons import IconWidget, paint_icon
-from grandmaster.ui.wording import MARKS, reasons_text
 
 MOST_SHARE = 0.5  # 横条画满是占全队一半
 

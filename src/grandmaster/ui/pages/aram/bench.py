@@ -112,6 +112,7 @@ class BenchPage(Page):
         self.results = Results()
         self.body.addWidget(self.results)
         self.body.addStretch(1)
+        self.c.bench.changed.connect(self.refresh)
         self.refresh()
 
     def champion_name(self, champion: int) -> str:

@@ -12,13 +12,13 @@ from typing import Iterable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from grandmaster.config import Settings, app_data_dir
+from grandmaster.config import ARAM, Settings, app_data_dir
 from grandmaster.data.aram.my_games import MyGame, MyGames, read_history
 from grandmaster.game.lcu import LcuClient
-from grandmaster.game.mode import ARAM
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.workers import Workers
+from grandmaster.system.log import unexpected
 
 AFTER_CONNECT_S = (3, 20, 60)  # 刚登录时客户端可能还没准备好，没读到就隔一会儿再试
 AFTER_GAME_S = (8, 15, 30, 60)  # 刚打完的那一局，要过几秒到几十秒才进战绩
@@ -100,6 +100,7 @@ class MyRecord(QObject):
             found = read_history(LcuClient(creds, timeout=10.0), self.settings.queue_ids, since, known)
             self._done.emit(found, "" if found else "客户端没有给战绩，登录后过一会儿再试")
         except Exception as exc:  # noqa: BLE001  客户端刚好关了、太久没回应
+            unexpected("读战绩", exc)
             self._done.emit(None, f"读战绩出错：{exc.__class__.__name__}")
 
     def _on_done(self, found: tuple[list[MyGame], float] | None, problem: str) -> None:

@@ -14,9 +14,3 @@
 
 ``engine``、``vision``、``game``、``data`` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何平台上测试。
 """
-
-MAYHEM_QUEUE_IDS = (2400,)
-MAYHEM_GAME_MODE = "KIWI"
-# 云顶的匹配、排位、狂暴模式、双人作战。这是外服的编号，国服还没在真实客户端上核对过：
-# 用 `grandmaster lcu` 能看到当前队列编号和判断结果，不一样时改设置文件里的 tft_queue_ids
-TFT_QUEUE_IDS = (1090, 1100, 1130, 1160)

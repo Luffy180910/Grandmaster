@@ -6,16 +6,16 @@ from typing import Iterable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from grandmaster.config import Settings
+from grandmaster.config import ARAM, Settings
 from grandmaster.data.aram.match_history import is_mayhem, whole
 from grandmaster.data.aram.post_game import Battle, NotPlayedOut, from_history, from_screen
 from grandmaster.engine.aram.post_game import Review, review
 from grandmaster.game.lcu import LcuClient
-from grandmaster.game.mode import ARAM
 from grandmaster.services.aram.data_service import DataService
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.workers import Workers
+from grandmaster.system.log import log, unexpected
 
 NOTHING, READING, DONE, SKIPPED, FAILED = "nothing", "reading", "done", "skipped", "failed"
 SCREENS = ("PreEndOfGame", "EndOfGame")  # 停在结算画面上
@@ -85,6 +85,8 @@ class PostGame(QObject):
             self._timer.start(int(self._waits.pop(0) * 1000))
         elif self.state == READING:
             self.state = FAILED
+            if self.game.credentials is not None:
+                log.error("赛后小结没出来：%s", self.problem)
             self.changed.emit()
 
     def _ask(self) -> None:
@@ -109,6 +111,7 @@ class PostGame(QObject):
             except NotPlayedOut:
                 state = SKIPPED
             except Exception as exc:  # noqa: BLE001  客户端刚好关了、太久没回应：过一会儿再看
+                unexpected("读赛后数据", exc)
                 why = f"客户端没有回应（{exc.__class__.__name__}）"
         self._done.emit(number, state, battle, why)
 
