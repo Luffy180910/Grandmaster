@@ -123,7 +123,7 @@ class PlayerLookup(QObject):
         if number == self._round:  # 排队的时候可能已经换了一局
             try:
                 found = look_up(LcuClient(creds, timeout=10.0), puuid, self.settings.queue_ids)
-            except Exception as exc:  # noqa: BLE001  客户端刚好关了、太久没回应
+            except Exception as exc:  # 客户端刚好关了、太久没回应
                 unexpected("查队友对手", exc)
                 found = Found(FAILED, why=f"客户端没有回应（{exc.__class__.__name__}）")
         self._done.emit(number, puuid, found, waits)

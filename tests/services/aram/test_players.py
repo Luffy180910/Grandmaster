@@ -17,7 +17,7 @@ from tests.helpers import FakeClient, wait_for
 SUMMONER, MATCHES = "/lol-summoner/v2/summoners/puuid/", "/lol-match-history/v1/products/lol/"
 SELECT, SESSION = "/lol-champ-select/v1/session", "/lol-gameflow/v1/session"
 MATES, FOES = ("a1", "a2", "a3", "a4"), ("e1", "e2", "e3", "e4", "e5")
-LIVE = LiveState("KIWI", 5.0, "", "", 3, (), False)
+LIVE = LiveState("KIWI", 5.0, "", 3, (), False)
 
 
 def cell(number: int, puuid: str, champion: int, **more) -> dict:

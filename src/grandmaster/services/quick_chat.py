@@ -162,7 +162,7 @@ class QuickChat(QObject):
                 problem = type_line(text, _game_in_front)
             elif creds is not None and LcuClient(creds).say_in_champ_select(text):
                 problem = ""
-        except Exception as exc:  # noqa: BLE001  客户端刚好关了、系统不让
+        except Exception as exc:  # 客户端刚好关了、系统不让
             unexpected("发快捷短语", exc)
             problem = f"没发出去：{exc.__class__.__name__}"
         if problem == BLOCKED or (problem == NO_ROOM and creds is not None):

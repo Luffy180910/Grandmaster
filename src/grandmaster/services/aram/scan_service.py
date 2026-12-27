@@ -87,7 +87,7 @@ class ScanService(QObject):
                 from grandmaster.vision.ocr import create_backend
 
                 self._ocrReady.emit(create_backend(self.settings.ocr_backend, self.settings.ocr_language), "")
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 self._ocrReady.emit(None, str(exc))
 
         self.workers.ocr.submit(job)
@@ -151,7 +151,7 @@ class ScanService(QObject):
         def job() -> None:
             try:
                 result = scanner.scan(deep=deep, require_window=not manual)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 unexpected("截屏识别", exc)
                 self.status.emit("scan", f"识别出错：{exc.__class__.__name__}: {exc}")
                 result = None
@@ -211,7 +211,7 @@ class ScanService(QObject):
 
             try:
                 save_scan_debug(directory, result, *scanner.snapshot(result.window), reason)
-            except Exception as exc:  # noqa: BLE001  存不下来不影响识别
+            except Exception as exc:  # 存不下来不影响识别
                 unexpected("存排查截图", exc)
 
         self.workers.ocr.submit(job)
