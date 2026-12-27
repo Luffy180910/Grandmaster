@@ -7,7 +7,6 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import Settings  # noqa: E402
 from grandmaster.data.feedback.cloud import CloudError  # noqa: E402
 from grandmaster.game.lcu import Seat  # noqa: E402
 from grandmaster.game.live import LiveState  # noqa: E402
@@ -22,18 +21,9 @@ SECRET_ID, SECRET_NAME = "puuid-of-someone-else", "别人的名字"
 
 
 @pytest.fixture()
-def c(qapp, mini_dir, tmp_path, monkeypatch):
-    from grandmaster.services.controller import Controller
-
-    monkeypatch.setattr(mod, "app_data_dir", lambda: tmp_path / "app")
-    monkeypatch.setattr(mod, "app_config_dir", lambda: tmp_path / "config")
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    c = Controller(settings)
-    monkeypatch.setattr(c.scan, "debug_dir", lambda: tmp_path / "scan-debug")
-    c.data.load(mini_dir)
-    yield c
-    c.shutdown()
+def c(controller, mini_dir):
+    controller.data.load(mini_dir)
+    return controller
 
 
 def capture(c, **how):
@@ -53,7 +43,7 @@ def in_game(c) -> None:
 
 def test_writes_what_was_going_on(c):
     in_game(c)
-    c.simulate("金色甲 金色乙 金色丙")
+    c.coach.simulate("金色甲 金色乙 金色丙")
     report, _folder, state = capture(c, note="  推荐的不对 ")
     assert report.note == "推荐的不对" and report.where == "大乱斗游戏中" and not report.sent
     assert state["client"]["live"]["level"] == 9 and state["aram"]["champion_name"] == "强英雄"
@@ -62,9 +52,7 @@ def test_writes_what_was_going_on(c):
 
 
 def test_nothing_about_other_people(c, caplog):
-    from grandmaster.services.feedback_state import follow
-
-    follow(c)
+    c.keep_log()
     with caplog.at_level(logging.INFO, "grandmaster"):
         in_game(c)
         c.players.changed.emit()
@@ -78,9 +66,7 @@ def test_nothing_about_other_people(c, caplog):
 
 
 def test_the_log_does_not_repeat_itself(c, caplog):
-    from grandmaster.services.feedback_state import follow
-
-    follow(c)
+    c.keep_log()
     with caplog.at_level(logging.INFO, "grandmaster"):
         for _ in range(3):
             c.game.apply(ClientSnapshot())
@@ -128,11 +114,11 @@ def test_other_programs_are_not_the_game(monkeypatch):
     assert mod.game_in_front() == Rect(2, 2, 8, 8)
 
 
-def test_takes_recent_scans_along(c, tmp_path):
+def test_takes_recent_scans_along(c):
     import os
 
-    folder = tmp_path / "scan-debug"
-    folder.mkdir()
+    folder = c.scan.debug_dir()
+    folder.mkdir(parents=True)
     for name in ("new", "old"):
         (folder / f"{name}.jpg").write_bytes(b"x")
         (folder / f"{name}.txt").write_text("读数", encoding="utf-8")

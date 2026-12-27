@@ -7,7 +7,7 @@ from PySide6.QtCore import QTimer
 from grandmaster.geometry import Rect
 from grandmaster.services.feedback import Feedback
 from grandmaster.ui.ingame.panel import HudPanel, inside_rect
-from grandmaster.ui.ingame.passthrough import locate
+from grandmaster.ui.ingame.passthrough import PassthroughWindow, locate
 from grandmaster.ui.theme import Theme
 
 SHOW_MS = 2500
@@ -18,7 +18,7 @@ class FeedbackHud(HudPanel):
     WIDTH = 300
 
     def __init__(self, feedback: Feedback, theme: Theme) -> None:
-        super().__init__(theme.hud())  # 叠在游戏上，不跟着浅色外观变
+        super().__init__(theme)
         self.feedback = feedback
         self.title.setText("记问题")
         self.said = self._label("row-title", "ink")
@@ -38,3 +38,6 @@ class FeedbackHud(HudPanel):
         self.show()
         self.update()
         self._timer.start()
+
+    def windows(self) -> tuple[PassthroughWindow, ...]:
+        return (self,)

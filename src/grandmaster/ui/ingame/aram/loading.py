@@ -30,7 +30,7 @@ def side_rect(window: QRect, size: QSize, right: bool) -> QRect:
     return QRect(QPoint(x, window.top() + max(0, (window.height() - size.height()) // 2)), size)
 
 
-class LoadingHud(HudPanel):
+class LoadingPanel(HudPanel):
     def __init__(self, theme: Theme, icons: IconCache | None, right: bool) -> None:
         super().__init__(theme)
         self.right = right

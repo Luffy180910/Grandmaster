@@ -1,4 +1,4 @@
-"""几个测试目录共用的工具：假的数据仓库和 HTTP、假的英雄联盟客户端、等待界面事件。"""
+"""几个测试目录共用的工具：假的数据仓库和 HTTP、假的英雄联盟客户端、等待界面事件、用鼠标点一行。"""
 
 import hashlib
 import json
@@ -67,6 +67,25 @@ def wait_for(cond, timeout=5.0):
             return True
         time.sleep(0.02)
     return False
+
+
+def _mouse(bars, row: int, press: bool) -> None:
+    from PySide6.QtCore import QCoreApplication, QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    pos = QPointF(40, row * bars.ROW_H + bars.ROW_H / 2)
+    kind, button = (QEvent.Type.MouseButtonPress, Qt.LeftButton) if press else (QEvent.Type.MouseMove, Qt.NoButton)
+    QCoreApplication.sendEvent(bars, QMouseEvent(kind, pos, bars.mapToGlobal(pos), button, button, Qt.NoModifier))
+
+
+def click_row(bars, row: int) -> None:
+    """在一行一行画出来的控件上点第几行，从 0 数。"""
+    _mouse(bars, row, press=True)
+
+
+def point_at_row(bars, row: int) -> None:
+    """鼠标移到第几行上，不按。"""
+    _mouse(bars, row, press=False)
 
 
 class FakeClient:

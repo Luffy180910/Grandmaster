@@ -6,11 +6,10 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from grandmaster.config import Settings
+from grandmaster.config import ARAM, Settings
 from grandmaster.data.aram.players import Played, recent_games
 from grandmaster.engine.aram.players import Form, form
 from grandmaster.game.lcu import LcuClient, Seat
-from grandmaster.game.mode import ARAM
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import IN_GAME_PHASES, ClientSnapshot
 from grandmaster.services.workers import Workers

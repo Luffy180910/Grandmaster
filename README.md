@@ -165,43 +165,17 @@ grandmaster tft items 阿狸                           # 某个弈子的装备�
 
 ## 项目结构
 
-上面的层可以用下面的，反过来不行；每一层里，只有大乱斗用的放 `aram/`，只有云顶用的放 `tft/`，两边共用的放外层，`aram/` 和 `tft/` 互相不引用（`tests/test_architecture.py` 会检查）：
-
-```
-src/grandmaster/
-  app/        程序入口：gui（桌面程序）、cli / cli_tft / cli_tft_client（命令行）、selftest（打包后的自检）
-  ui/         界面，只管显示和接收操作
-    window.py    主窗口：拼装侧栏和页面，把服务的变化分发出去
-    modes.py     大乱斗和云顶各有哪些页面
-    shell/       侧栏、英雄页头、换外观时的过渡
-    pages/       一个文件一页：aram/（英雄、海克斯、出装、队友对手、赛后小结、战绩、替补席）、tft/（阵容、弈子、装备、海克斯、对局、数据）、设置
-    widgets/     自绘控件：共用的，和按模式分的 aram/、tft/
-    ingame/      叠在客户端和游戏上的提示；tft/ 是云顶的桌宠
-    theme/       外观，照 Paper Terminal 设计系统：颜色、字体、样式表、细线和像素图形、动效、程序图标
-  services/   后台服务：线程、定时器和信号都在这里
-    controller.py / game_watcher.py / quick_chat.py / feedback.py（记问题）/ update_service.py / workers.py（两边共用）
-    aram/        数据加载与更新、选卡截屏识别与轮次跟踪、自己的海斗战绩、队友和对手战绩、赛后小结、替补席换人
-    tft/         云顶资料与统计加载、记录自己的云顶对局（选过的海克斯，每个回合的金币、等级、血量）、导出成 CSV
-  engine/     纯 Python 推荐计算：stats（收缩和区间）
-    aram/        海克斯评分、每轮卡池、选卡与重随、换人与骰子、出装、分段对比、自己的胜率、队友对手近期战绩、赛后小结评分
-    tft/         阵容排行、弈子带装与装备强度、海克斯分组、自己的对局复盘与表格、桌宠什么时候说哪句话
-  vision/     截屏、卡名图像处理、文字识别（Windows OCR / RapidOCR）、卡名匹配；aram/ 与 tft/ 各自的界面定位与读屏
-  game/       lcu（客户端）、live（游戏内 127.0.0.1:2999）、mode（分清大乱斗和云顶）、tft_client（云顶独立客户端）
-  data/       安装包内置数据、更新时间和图标地址；aram/（多镜像 + SHA-256 校验与战绩解析）、tft/（国服资料、tftstats 统计与本地对局记录）；feedback/（记下的问题，存在本机和上传）
-  system/     找窗口、对局按键状态、快捷发话打字、运行日志、管理员身份、单实例锁、Velopack 多源并发自动更新
-docs/dev/     各模块详细开发约定（大乱斗、云顶、界面、发布与试过的方向）
-tests/        按上面的层和模式同样分目录
-tools/        render_ui.py（渲染界面检查排版）、get_feedback.py（取回记下的问题）、work.sh（多对话独立目录协同）、trial.sh（发试用版）、pack_mac.py（在 Mac 上打 Windows 安装包）
-packaging/    Windows 打包、内置数据和图标、增量包校验、CNB 同步与真机模拟更新
-```
+代码在 `src/grandmaster/`，从上到下分成几层，上面的可以用下面的，反过来不行：`app` 程序入口 → `ui` 界面 → `services` 后台服务 → `engine` 推荐计算、`vision` 截屏识别、`game` 客户端接口、`data` 统计数据、`system` 操作系统。每一层里只有大乱斗用的放 `aram/`，只有云顶用的放 `tft/`，两边都用的放外面；每个文件管什么写在它开头那一行。`tests/` 和源码同样分目录，`tools/` 是开发时用的，`packaging/` 是打包和发布。
 
 `engine`、`vision`、`game`、`data` 不依赖 Qt，除了截屏和 Windows OCR 也不依赖 Windows，可以在任何系统上测试：
 
 ```bash
 pip install -e ".[dev,gui]"
-pytest
+pytest -n logical
 GRANDMASTER_REAL_DATA=/path/to/aramhex-data pytest tests/engine/aram/test_real_data.py   # 用真实数据检查
 ```
+
+参与开发先看 [AGENTS.md](AGENTS.md)，各模块的细则和试过的方向在 [docs/dev/](docs/dev/)。
 
 ## 数据来源与统计口径
 

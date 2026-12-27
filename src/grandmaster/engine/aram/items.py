@@ -19,7 +19,7 @@ from typing import Iterable
 
 from grandmaster.data.aram.dataset import DESTINY_AUGMENT_ID, Dataset, Record
 from grandmaster.engine.aram.augments import AugmentModel
-from grandmaster.engine.stats import shrink
+from grandmaster.engine.aram.stats import shrink
 
 ITEM_PRIOR = 3000  # 收缩强度（局）
 MIN_SHARE = 0.03  # 至少这么多比例的对局做过才进候选

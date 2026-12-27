@@ -28,16 +28,12 @@ def main(argv: list[str] | None = None) -> int:
     from grandmaster.config import Settings
     from grandmaster.services.controller import Controller
     from grandmaster.services.feedback import log_dir
-    from grandmaster.services.feedback_state import follow
     from grandmaster.system import log, uninstall
     from grandmaster.system.elevation import is_admin
     from grandmaster.system.hotkey import GameHotkeys
     from grandmaster.system.single_instance import SingleInstance
     from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, TFT_WINDOW_CLASS
-    from grandmaster.ui.ingame.feedback import FeedbackHud
-    from grandmaster.ui.ingame.hud import HudManager
-    from grandmaster.ui.ingame.overlay import AugmentOverlay
-    from grandmaster.ui.ingame.tft.pet import PetHud
+    from grandmaster.ui.ingame.layer import InGameLayer
     from grandmaster.ui.theme import Theme
     from grandmaster.ui.window import MainWindow
     from grandmaster.version import version_text
@@ -58,22 +54,16 @@ def main(argv: list[str] | None = None) -> int:
     theme = Theme.create(settings.accent, settings.appearance)
     theme.apply(app)
     controller = Controller(settings)
-    follow(controller)
-    overlay = AugmentOverlay(settings.overlay_offset_y, theme)
-    window = MainWindow(controller, overlay, theme)
-    hud = HudManager(controller, theme, window.icons)
-    window.hud = hud
-    pet = PetHud(controller, theme)
-    window.settings_page.petChanged.connect(pet.apply)
-    window.settings_page.petTried.connect(pet.demo)
-
-    note = FeedbackHud(controller.feedback, theme)
+    controller.keep_log()
+    window = MainWindow(controller, theme)
+    ingame = InGameLayer(controller, theme, window.icons)
+    window.attach(ingame)
 
     hotkeys, in_game = GameHotkeys(), (GAME_WINDOW_CLASS,)
     for spec, action, windows in (
             (settings.hotkey, controller.hotkeyPressed.emit, in_game),
-            (settings.hud_build_hotkey, hud.toggleRequested.emit, in_game),
-            (settings.feedback_hotkey, controller.feedback.hotkeyPressed.emit, (GAME_WINDOW_CLASS, CLIENT_WINDOW_CLASS, TFT_WINDOW_CLASS))):
+            (settings.hud_build_hotkey, ingame.aram.toggleRequested.emit, in_game),
+            (settings.feedback_hotkey, controller.feedback.hotkeyPressed.emit, (*in_game, CLIENT_WINDOW_CLASS, TFT_WINDOW_CLASS))):
         try:
             hotkeys.add(spec, action, windows)
         except ValueError as exc:
@@ -96,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             window.statusBar().showMessage("没有换成管理员身份", 5000)
 
-    window.settings_page.adminRequested.connect(switch_to_admin)
+    window.settings_page.chat.adminRequested.connect(switch_to_admin)
     removing: bool | None = None  # 要卸载时，连设置和记录一起删吗
 
     def leave_for_good(remove_data: bool) -> None:
@@ -111,9 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     QTimer.singleShot(0, controller.start)
     code = app.exec()
     hotkeys.stop()
-    hud.close()
-    pet.close()
-    note.close()
+    ingame.close()
     log.log.info("关掉了")
     controller.shutdown(install)  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
     if removing is not None and not uninstall.start(removing):

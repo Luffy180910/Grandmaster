@@ -32,7 +32,8 @@ class Workers:
         self.ocr = Pool(max_workers=1, thread_name_prefix="grandmaster-ocr")  # 截屏识别，以及读分段数据、存排查截图
         self.chat = Pool(max_workers=1, thread_name_prefix="grandmaster-chat")  # 发快捷短语，按了就要马上发
         self.report = Pool(max_workers=1, thread_name_prefix="grandmaster-report")  # 记问题。别的池卡住了才更要记得下来
+        self.pools = (self.net, self.poll, self.ocr, self.chat, self.report)
 
     def shutdown(self) -> None:
-        for pool in (self.net, self.poll, self.ocr, self.chat, self.report):
+        for pool in self.pools:
             pool.shutdown(wait=False, cancel_futures=True)

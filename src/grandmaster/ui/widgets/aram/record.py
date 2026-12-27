@@ -13,10 +13,10 @@ from grandmaster.engine.aram.my_record import Tally
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.shapes import fill
+from grandmaster.ui.widgets.aram.wording import augment_tip
 from grandmaster.ui.widgets.basic import link_button
 from grandmaster.ui.widgets.icons import IconWidget, paint_augment, paint_icon
 from grandmaster.ui.widgets.prose import fold
-from grandmaster.ui.wording import augment_tip
 
 TOP = 12  # 默认只列打得最多的几个，其余点「显示全部」
 

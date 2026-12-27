@@ -1,16 +1,15 @@
-"""设置页的「反馈」：记一个问题、给记下的补说明、传到自己的私有仓库。"""
+"""设置「反馈」：记一个问题、给记下的补说明、传到自己的私有仓库。"""
 
 from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QObject, Qt, QUrl
-from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from grandmaster.data.feedback.reports import Report
 from grandmaster.system.elevation import is_admin
-from grandmaster.ui.own_windows import own_windows
+from grandmaster.ui.context import UiContext
+from grandmaster.ui.pages.settings.group import SettingsGroup, in_row, open_folder
 from grandmaster.ui.widgets.basic import button, clear_layout, label
 
 HOTKEY = "在游戏或客户端里按 {}，连当时的画面一起记，不用写字，打完再到下面补一句。{}"
@@ -64,13 +63,10 @@ class ReportRow(QWidget):
         self.btn_delete.setText("再点一下就删掉")
 
 
-class FeedbackSettings(QObject):
-    """用设置页的排版方法（``page._section``、``page._row``）搭出这几组。"""
-
-    def __init__(self, page) -> None:
-        super().__init__(page)
-        self.s, self.feedback, self.page = page.s, page.c.feedback, page
-        self.feedback.own_windows = own_windows
+class FeedbackSettings(SettingsGroup):
+    def __init__(self, ctx: UiContext) -> None:
+        super().__init__(ctx)
+        self.feedback = self.c.feedback
         self.rows: dict[str, ReportRow] = {}
         self._build_record()
         self._build_list()
@@ -80,22 +76,22 @@ class FeedbackSettings(QObject):
 
     # ------------------------------------------------------------------ 三组
     def _build_record(self) -> None:
-        form = self.page._section("记一个问题")
+        form = self.section("记一个问题")
         self.note = QLineEdit()
         self.note.setPlaceholderText(WRITE)
         self.note.returnPressed.connect(self._capture)
-        self.page._row(form, "哪里不对", self.note)
+        form.row("哪里不对", self.note)
         self.btn_capture = button("记下来", self._capture, "primary")
-        self.page._row(form, "", _in_row(self.btn_capture))
-        self.page._text(form, HOTKEY.format(self.s.feedback_hotkey.upper(), "" if is_admin() else NEEDS_ADMIN))
-        self.page._text(form, WHAT)
+        form.row("", in_row(self.btn_capture))
+        form.note(HOTKEY.format(self.s.feedback_hotkey.upper(), "" if is_admin() else NEEDS_ADMIN))
+        form.note(WHAT)
 
     def _build_list(self) -> None:
-        form = self.page._section("记下的")
+        form = self.section("记下的")
         self.status = label("", "muted", wrap=True)
-        self.page._row(form, "状态", self.status)
+        form.row("状态", self.status)
         self.btn_upload = button("", self.feedback.upload)
-        self.page._row(form, "", _in_row(self.btn_upload, button("打开文件夹", self._open_folder)))
+        form.row("", in_row(self.btn_upload, button("打开文件夹", lambda: open_folder(self.feedback.reports.folder))))
         holder = QWidget()
         self.list = QVBoxLayout(holder)
         self.list.setContentsMargins(0, 10, 0, 0)
@@ -103,15 +99,15 @@ class FeedbackSettings(QObject):
         form.addRow(holder)
 
     def _build_cloud(self) -> None:
-        form = self.page._section("上传到")
+        form = self.section("上传到")
         self.repo = QLineEdit(self.s.feedback_repo)
-        self.repo.editingFinished.connect(lambda: self.page.ctx.save("feedback_repo", self.repo.text().strip()))
-        self.page._row(form, "CNB 仓库", self.repo)
+        self.repo.editingFinished.connect(lambda: self.ctx.save("feedback_repo", self.repo.text().strip()))
+        form.row("CNB 仓库", self.repo)
         self.token = QLineEdit()
         self.token.setEchoMode(QLineEdit.Password)
         self.token.editingFinished.connect(self._save_token)
-        self.page._row(form, "访问令牌", self.token)
-        self.page._text(form, CLOUD)
+        form.row("访问令牌", self.token)
+        form.note(CLOUD)
 
     # ------------------------------------------------------------------ 操作
     def _capture(self) -> None:
@@ -124,11 +120,6 @@ class FeedbackSettings(QObject):
         if text:
             self.feedback.set_token(text)
             self.token.clear()  # 填好就不再显示
-
-    def _open_folder(self) -> None:
-        folder = self.feedback.reports.folder
-        folder.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     # ------------------------------------------------------------------ 显示
     def refresh(self) -> None:
@@ -151,12 +142,3 @@ class FeedbackSettings(QObject):
             count += "。要先在下面填好仓库和令牌才能上传"
         self.status.setText(f"{f.message}。{count}" if f.message else count)
         self.token.setPlaceholderText("已经填好了，要换就粘贴新的" if ready else "粘贴在这里")
-
-
-def _in_row(*widgets: QWidget) -> QHBoxLayout:
-    row = QHBoxLayout()
-    row.setSpacing(12)
-    for w in widgets:
-        row.addWidget(w, 0, Qt.AlignLeft)
-    row.addStretch(1)
-    return row

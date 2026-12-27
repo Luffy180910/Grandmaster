@@ -36,7 +36,6 @@ def _run(checks: dict[str, object]) -> None:
     from grandmaster.config import Settings
     from grandmaster.data.bundled import bundled_augment_texts, bundled_icons_dir
     from grandmaster.services.controller import Controller
-    from grandmaster.ui.ingame.overlay import AugmentOverlay
     from grandmaster.ui.theme import Theme
     from grandmaster.ui.theme.fonts import MONO, SANS
     from grandmaster.ui.window import MainWindow
@@ -52,7 +51,7 @@ def _run(checks: dict[str, object]) -> None:
     settings = Settings(data_dir=tempfile.mkdtemp(), auto_update_data=False, auto_update_app=False, ocr_backend="none")
     settings.save = lambda *a, **k: None
     controller = Controller(settings)
-    window = MainWindow(controller, AugmentOverlay(theme=theme), theme)
+    window = MainWindow(controller, theme)
     controller.start()
     ds = controller.dataset
     checks["dataset"] = ds is not None and len(ds.champions) > 100
@@ -67,10 +66,10 @@ def _run(checks: dict[str, object]) -> None:
     checks["band_gaps"] = gaps is not None and sum(len(gaps.for_champion(c)) for c in ds.champions) > 50
     _check_tft(checks, app, controller.tft)
     window.show()
-    for i in range(window.stack.count()):
-        window.show_page(i)
+    for i, page in enumerate(window.all_pages()):
+        window.show_page(page)
         app.processEvents()
-        checks[f"page{i}"] = not window.grab().toImage().isNull()
+        checks[f"page{i} {page.name}"] = not window.grab().toImage().isNull()
     if sys.platform == "win32":
         _check_windows_ocr(checks)
     if ds is not None:
@@ -123,20 +122,21 @@ def _check_image_plugins(checks: dict[str, object]) -> None:
 
 
 def _check_hud(checks: dict[str, object], controller, theme, icons) -> None:
-    """叠在客户端和游戏上的两个面板。"""
+    """叠在客户端和游戏上的：选人和出装两块面板。"""
     from grandmaster.engine.aram import build_advice
     from grandmaster.geometry import Rect
     from grandmaster.system.windows import WindowInfo
-    from grandmaster.ui.ingame.hud import HudManager
+    from grandmaster.ui.ingame.layer import InGameLayer
 
     data = controller.data
-    hud = HudManager(controller, theme, icons, window_finder=lambda _cls: WindowInfo(Rect(0, 0, 1280, 720), True))
+    ingame = InGameLayer(controller, theme, icons, window_finder=lambda _cls: WindowInfo(Rect(0, 0, 1280, 720), True))
+    hud = ingame.aram
     ids = [c.id for c in sorted(data.dataset.champions.values(), key=lambda c: -c.games)[:4]]
     advice = data.advisor.advise(ids[0], ids[1:3], ids[3:], rerolls_remaining=1)
     checks["hud_champ"] = hud.champ.set_advice(advice) and not hud.champ.grab().isNull()
     build = build_advice(data.dataset, ids[0], (), (), data.model)
     checks["hud_build"] = hud.build.set_advice(build, data.dataset.champion_name(ids[0])) and not hud.build.grab().isNull()
-    hud.close()
+    ingame.close()
 
 
 def _check_windows_ocr(checks: dict[str, object]) -> None:

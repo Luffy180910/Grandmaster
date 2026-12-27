@@ -202,47 +202,15 @@ def test_wrapped_text_asks_for_the_height_it_really_needs(qapp):
     assert lb.width() == 300 and lb.height() >= lb.heightForWidth(300)
 
 
-def test_neighbours_step_back_when_one_row_is_pointed_at(qapp):
-    from PySide6.QtCore import QEvent, QObject, QPointF
-    from PySide6.QtGui import QEnterEvent
-    from PySide6.QtWidgets import QWidget
-
-    from grandmaster.ui.theme.motion import DIM
-    from grandmaster.ui.widgets.fade import Fader
-
-    owner, rows = QObject(), [QWidget() for _ in range(3)]
-    fader = Fader(owner)
-    fader.set_rows(rows)
-    here = QPointF(1, 1)
-    qapp.sendEvent(rows[1], QEnterEvent(here, here, here))
-    assert [r.level for r in rows] == [DIM, 1.0, DIM]
-    qapp.sendEvent(rows[1], QEvent(QEvent.Type.Leave))
-    assert [r.level for r in rows] == [1.0] * 3
-    qapp.sendEvent(rows[0], QEnterEvent(here, here, here))
-    fader.set_rows(rows[:2])  # 换了一批，上一次指着哪一行不算数了
-    assert [r.level for r in rows[:2]] == [1.0, 1.0]
-
-
-def test_animations_end_in_the_right_place(qapp, monkeypatch):
-    """真的窗口上，旁边的行慢慢退后，换深浅时旧的样子盖在上面淡掉。都要停在最后的样子，淡完的那层要删掉。"""
-    from PySide6.QtCore import QObject, QPointF
-    from PySide6.QtGui import QEnterEvent
+def test_old_look_fades_away(qapp, monkeypatch):
+    """换深浅时旧的样子盖在上面淡掉，淡完的那层要删掉。"""
     from PySide6.QtWidgets import QWidget
 
     from grandmaster.ui.shell.look_fade import LookFade
     from grandmaster.ui.theme import motion
-    from grandmaster.ui.widgets.fade import Fader
     from tests.helpers import wait_for
 
     monkeypatch.setattr(motion, "allowed", lambda: True)
-    owner, rows = QObject(), [QWidget() for _ in range(2)]
-    fader = Fader(owner)
-    fader.set_rows(rows)
-    here = QPointF(1, 1)
-    qapp.sendEvent(rows[0], QEnterEvent(here, here, here))
-    assert rows[1].level > motion.DIM  # 刚开始，还没退到底
-    assert wait_for(lambda: rows[1].level == motion.DIM) and rows[0].level == 1.0
-
     window = QWidget()
     window.resize(60, 40)
     window.show()

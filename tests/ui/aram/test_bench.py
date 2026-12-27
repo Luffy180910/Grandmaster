@@ -6,7 +6,6 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import Settings  # noqa: E402
 from grandmaster.game.lcu import ChampSelectState, SwapReply  # noqa: E402
 from grandmaster.services.aram.bench import (  # noqa: E402
     CANCELLED,
@@ -19,18 +18,13 @@ from grandmaster.services.aram.bench import (  # noqa: E402
     Try,
 )
 from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from tests.helpers import click_row, point_at_row  # noqa: E402
 
 
 @pytest.fixture()
-def app(qapp, mini_dir, tmp_path):
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui.theme import Theme
-    from grandmaster.ui.window import MainWindow
-
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    c = Controller(settings)
-    w = MainWindow(c, theme=Theme.create())
+def app(window, mini_dir):
+    """控制器。``c.room(…)`` 换一个选人时的房间，点过哪个英雄的「换」记在 ``c.clicked`` 里。"""
+    c = window.c
     c.data.load(mini_dir)
     clicked: list[int] = []
     c.bench.swap = clicked.append
@@ -39,10 +33,8 @@ def app(qapp, mini_dir, tmp_path):
         c.bench.session = ChampSelectState(0, 9, (), tuple(bench), enabled, 0, phase) if present else None
         c.bench.changed.emit()
 
-    c.window, c.page, c.clicked, c.room = w, w.bench, clicked, room
-    yield c
-    c.shutdown()
-    w.close()
+    c.window, c.page, c.clicked, c.room = window, window.bench, clicked, room
+    return c
 
 
 def test_every_state_says_what_to_do(app):
@@ -127,71 +119,49 @@ def test_results(app):
     assert [(row[0], row[2], row[3]) for row in shown] == [("20:05:01", "不在冷却", "等着换"), ("20:05:01", "不在冷却", "换到了，0.06 秒")]
 
 
-def test_heroes_page_bench_rows_click_to_swap_and_cancel(qapp, mini_dir, tmp_path):
+def test_heroes_page_bench_rows_click_to_swap_and_cancel(qapp, window, mini_dir):
     """英雄页的替补席行可以直接点击秒换、再点取消，并显示换人状态；当前英雄与队友行不可点。"""
-    from PySide6.QtCore import QEvent, QPointF, Qt
-    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtCore import Qt
 
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui.theme import Theme
-    from grandmaster.ui.window import MainWindow
+    c, page, bars = window.c, window.heroes, window.heroes.bars
+    c.data.load(mini_dir)
+    window.show()
+    qapp.processEvents()
 
-    settings = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-    settings.save = lambda *a, **k: None
-    c = Controller(settings)
-    w = MainWindow(c, theme=Theme.create())
-    try:
-        c.data.load(mini_dir)
-        w.show()
-        qapp.processEvents()
-        cs = ChampSelectState(0, 2, (3,), (1,), True, 1, "BAN_PICK")
+    def select(mine: int, bench: int) -> None:
+        cs = ChampSelectState(0, mine, (3,), (bench,), True, 1, "BAN_PICK")
         c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
-        bars = w.heroes.bars
-        assert [o.source for o in bars.options] == ["current", "bench", "teammate"]
-        assert bars.row_caption(bars.options[1])[0] == "建议换成他，点一下换"
-        assert w.heroes.swap_note.isHidden()
 
-        def click_row(row: int) -> None:
-            pos = QPointF(40, row * bars.ROW_H + bars.ROW_H / 2)
-            ev = QMouseEvent(QEvent.Type.MouseButtonPress, pos, bars.mapToGlobal(pos), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
-            qapp.sendEvent(bars, ev)
+    select(2, bench=1)
+    assert [o.source for o in bars.options] == ["current", "bench", "teammate"]
+    assert bars.row_caption(bars.options[1])[0] == "建议换成他，点一下换" and page.swap_note.isHidden()
 
-        def move_row(row: int) -> None:
-            pos = QPointF(40, row * bars.ROW_H + bars.ROW_H / 2)
-            ev = QMouseEvent(QEvent.Type.MouseMove, pos, bars.mapToGlobal(pos), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
-            qapp.sendEvent(bars, ev)
+    # 悬停在替补席行上才显示手型光标；点当前英雄或队友不会触发换人
+    cursors = []
+    for row in range(3):
+        point_at_row(bars, row)
+        cursors.append(bars.cursor().shape())
+    assert cursors == [Qt.ArrowCursor, Qt.PointingHandCursor, Qt.ArrowCursor]
+    click_row(bars, 0)
+    click_row(bars, 2)
+    assert c.bench.want is None
 
-        # 悬停在替补席行上才显示手型光标；点当前英雄或队友不会触发换人
-        move_row(0)
-        assert bars.cursor().shape() == Qt.ArrowCursor
-        move_row(1)
-        assert bars.cursor().shape() == Qt.PointingHandCursor
-        move_row(2)
-        assert bars.cursor().shape() == Qt.ArrowCursor
-        click_row(0)
-        click_row(2)
-        assert c.bench.want is None
+    # 点替补席英雄：开始换人并显示正在换状态
+    click_row(bars, 1)
+    assert c.bench.want is not None and c.bench.want.champion == 1
+    assert bars.row_caption(bars.options[1])[0] == "正在换，再点取消"
+    assert not page.swap_note.isHidden() and "正在换「强英雄」" in page.swap_note.text()
+    window.grab()
 
-        # 点替补席英雄：开始换人并显示正在换状态
-        click_row(1)
-        assert c.bench.want is not None and c.bench.want.champion == 1
-        assert bars.row_caption(bars.options[1])[0] == "正在换，再点取消"
-        assert not w.heroes.swap_note.isHidden() and "正在换「强英雄」" in w.heroes.swap_note.text()
-        w.grab()
+    # 再次点击同一行：取消换人
+    click_row(bars, 1)
+    assert c.bench.want is None and c.bench.latest.end == CANCELLED
+    assert bars.row_caption(bars.options[1])[0] == "已取消，点一下换"
+    assert "已取消换「强英雄」" in page.swap_note.text()
 
-        # 再次点击同一行：取消换人
-        click_row(1)
-        assert c.bench.want is None and c.bench.latest.end == CANCELLED
-        assert bars.row_caption(bars.options[1])[0] == "已取消，点一下换"
-        assert "已取消换「强英雄」" in w.heroes.swap_note.text()
-
-        # 换到以后：新英雄到了当前行，状态显示已换到
-        click_row(1)
-        swapped = ChampSelectState(0, 1, (3,), (2,), True, 1, "BAN_PICK")
-        c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=swapped))
-        assert c.bench.want is None and c.bench.latest.end == LANDED
-        assert bars.row_caption(bars.options[0])[0] == "你现在的英雄，已换到"
-        assert "已换到「强英雄」" in w.heroes.swap_note.text()
-    finally:
-        c.shutdown()
-        w.close()
+    # 换到以后：新英雄到了当前行，状态显示已换到
+    click_row(bars, 1)
+    select(1, bench=2)
+    assert c.bench.want is None and c.bench.latest.end == LANDED
+    assert bars.row_caption(bars.options[0])[0] == "你现在的英雄，已换到"
+    assert "已换到「强英雄」" in page.swap_note.text()

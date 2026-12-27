@@ -13,9 +13,8 @@ from typing import Iterable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from grandmaster.config import Settings
+from grandmaster.config import TFT, Settings
 from grandmaster.game.lcu import LcuClient
-from grandmaster.game.mode import TFT
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.workers import Workers

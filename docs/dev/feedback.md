@@ -25,7 +25,7 @@ python tools/get_feedback.py ../grandmaster-feedback   # 只下没下过的，�
 ## 约定
 
 - **先记下来，再说别的**：记问题用自己的线程池（`Workers.report`），别的池卡住时也要记得下来；状态一段一段读，哪段出错就写上原因，别的照记；`state.json` 和日志最先写。
-- **别人的名字、编号、战绩不写进文字里**：`services/feedback_state.py` 一项一项挑着拿，不要改成把整个对象倒出来。有测试（`test_nothing_about_other_people`）。
+- **别人的名字、编号、战绩不写进文字里**：两个模式都有的状态在 `services/feedback_state.py`，各自的在 `services/aram/`、`services/tft/` 里同名的文件，都是一项一项挑着拿，不要改成把整个对象倒出来。有测试（`test_nothing_about_other_people`）。
 - **只截游戏和客户端**：按热键时最前面是别的程序就不截。在设置里点的不截屏幕，客户端可能正被聊天软件挡着。
 - **公开的仓库不传**：传之前先不带令牌读一次仓库，CNB 对公开的回 200，对私有的和不存在的都回 401（2026-12-26 试过）。说不准的也不传。
 - 令牌单独放一个文件，不进 `Settings`：设置会跟着问题一起传上去。

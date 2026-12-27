@@ -17,12 +17,14 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Signal
 
-from grandmaster.config import app_config_dir, app_data_dir
+from grandmaster.config import Settings, app_config_dir, app_data_dir
 from grandmaster.data.feedback.cloud import Cloud, CloudError
 from grandmaster.data.feedback.reports import LOG, STATE, Report, Reports, pack, write_json
 from grandmaster.game.tft_client import GAME_EXE, LAUNCHER_EXE
 from grandmaster.geometry import Rect
-from grandmaster.services.feedback_state import describe, where
+from grandmaster.services.feedback_state import where
+from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.workers import Workers
 from grandmaster.system.log import log, recent
 from grandmaster.system.process import process_ids
 from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, foreground_window, window_info
@@ -48,11 +50,13 @@ class Feedback(QObject):
     _written = Signal(object, object, str)  # Report、窗口 Rect | None、没存成的原因
     _uploaded = Signal(object, str)  # Report、没传成的原因
 
-    def __init__(self, controller, folder: Path | None = None, token_file: Path | None = None) -> None:
-        super().__init__(controller)
-        self.c, self.settings, self.workers = controller, controller.settings, controller.workers
-        self.reports = Reports(folder or app_data_dir() / "feedback")
-        self.token_file = token_file or app_config_dir() / "cnb-token.txt"
+    def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, describe: Callable[[], dict],
+                 scans: Callable[[], Path], parent: QObject | None = None) -> None:
+        """describe：读出当时的状态（``feedback_state.py``）；scans：识别的排查截图存在哪个文件夹。"""
+        super().__init__(parent)
+        self.settings, self.workers, self.game, self.describe, self.scans = settings, workers, game, describe, scans
+        self.reports = Reports(app_data_dir() / "feedback")
+        self.token_file = app_config_dir() / "cnb-token.txt"
         self.own_windows: Callable[[], OwnWindows] = OwnWindows  # 界面建好以后换成真的
         self.message = ""  # 最近一次记、传得怎么样，写给玩家看
         self.saving = False
@@ -68,15 +72,15 @@ class Feedback(QObject):
             return
         self.saving = True
         now = time.time()
-        report = Report(self.reports.new_id(now), now, where(self.c.snapshot), note.strip())
-        state = describe(self.c)
+        report = Report(self.reports.new_id(now), now, where(self.game.snapshot), note.strip())
+        state = self.describe()
         try:
             own = self.own_windows()
         except Exception as exc:  # noqa: BLE001  画不出来的可能正是有问题的那个窗口
             own = OwnWindows({"error": repr(exc)})
         state["windows"] = own.info
         log.info("记下一个问题：%s", report.id)
-        self.workers.report.submit(self._write, report, state, own.pictures, screen, self.c.scan.debug_dir())
+        self.workers.report.submit(self._write, report, state, own.pictures, screen, self.scans())
         self.changed.emit()
 
     def _write(self, report: Report, state: dict, pictures: dict, screen: bool, scans: Path) -> None:

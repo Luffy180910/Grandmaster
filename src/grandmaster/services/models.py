@@ -1,17 +1,13 @@
-"""服务层对外给出的状态：客户端快照、一次三选一。"""
+"""某一刻客户端和游戏的状态，几项服务和界面都看它。"""
 
 from __future__ import annotations
 
-import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from grandmaster import MAYHEM_GAME_MODE
-from grandmaster.engine.aram import SelectionAdvice
+from grandmaster.config import MAYHEM_GAME_MODE
 from grandmaster.game.lcu import ChampSelectState, Seat
 from grandmaster.game.live import LiveState
 from grandmaster.game.mode import MODE_LABELS, TFT, detect_mode
-from grandmaster.geometry import Rect
-from grandmaster.vision.matcher import DetectedCard
 
 IN_GAME_PHASES = {"GameStart", "InProgress", "Reconnect"}
 READY_CHECK = "ReadyCheck"  # 找到对局，等大家确认
@@ -68,13 +64,3 @@ class ClientSnapshot:
             return self.queue_id in queue_ids
         return not (self.live and self.live.game_mode)
 
-
-@dataclass
-class SelectionView:
-    """一次选海克斯：识别到的卡片和对应的建议。"""
-
-    advice: SelectionAdvice
-    cards: tuple[DetectedCard, ...]
-    window: Rect | None  # 游戏窗口的位置；手动模拟时为空
-    missing: int = 0  # 有几张没认出来
-    timestamp: float = field(default_factory=time.time)

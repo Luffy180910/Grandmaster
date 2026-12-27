@@ -4,20 +4,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.tft.details import DetailStore  # noqa: E402
 from grandmaster.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
 from tests.data.tft.history_raw import game, payload  # noqa: E402
-from tests.ui.tft.test_pages import open_tft, tags, texts  # noqa: E402
-from tests.ui.tft.test_pages import window as plain_window  # noqa: E402,F401
-
-
-@pytest.fixture
-def window(plain_window, tmp_path):  # noqa: F811
-    from grandmaster.data.tft.journal import Journal
-
-    plain_window.c.journal.journal = Journal(tmp_path / "journal.json")
-    plain_window.c.journal.details = DetailStore(tmp_path / "details.json")
-    return plain_window
+from tests.ui.tft.helpers import open_tft, tags, texts  # noqa: E402
 
 
 def fill(w, n=3):

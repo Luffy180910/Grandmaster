@@ -4,31 +4,16 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import Settings  # noqa: E402
 from grandmaster.geometry import Rect  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 
 
 @pytest.fixture()
-def page(qapp, mini_dir, tmp_path, monkeypatch):
-    from grandmaster.services import feedback
-    from grandmaster.services.controller import Controller
-    from grandmaster.ui import window as mw
-    from grandmaster.ui.theme import Theme
-
-    monkeypatch.setattr(mw, "app_data_dir", lambda: tmp_path / "app")
-    monkeypatch.setattr(feedback, "app_data_dir", lambda: tmp_path / "app")
-    monkeypatch.setattr(feedback, "app_config_dir", lambda: tmp_path / "config")
-    s = Settings(data_dir=str(tmp_path / "data"), auto_update_data=False, auto_update_app=False, ocr_backend="none")
-    s.save = lambda *a, **k: None
-    c = Controller(s)
-    w = mw.MainWindow(c, None, Theme.create())
-    w.show()
-    w.settings_page.show_group("feedback")
-    part = w.settings_page.feedback
-    part.window = w
-    yield part
-    c.shutdown()
+def page(window):
+    window.show()
+    window.show_page(window.settings_page)
+    window.settings_page.show_group("feedback")
+    return window.settings_page.feedback
 
 
 def record(page, note: str = "") -> str:
@@ -69,11 +54,8 @@ def test_the_token_is_not_shown_or_kept_in_settings(page):
     assert "abc" not in repr(page.s)
 
 
-def test_says_so_over_the_game(page):
-    from grandmaster.ui.ingame.feedback import FeedbackHud
-    from grandmaster.ui.theme import Theme
-
-    hud = FeedbackHud(page.feedback, Theme.create())
+def test_says_so_over_the_game(page, ingame):
+    hud = ingame.feedback
     page.feedback.message = "记下来了"
     page.feedback.captured.emit(Rect(0, 0, 800, 600))
     assert hud.isVisible() and hud.said.text() == "记下来了" and hud.rect().contains(hud.later.geometry())

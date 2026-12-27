@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from grandmaster.engine.stats import expected_max, expit, logit, posterior_interval, shrink, wilson_lower
+from grandmaster.engine.aram.stats import expected_max, expit, logit, posterior_interval, shrink
 
 
 def test_logit_expit_roundtrip():
@@ -24,11 +24,6 @@ def test_posterior_interval_narrows_with_games():
     lo2, hi2 = posterior_interval(6000, 10000, 0.5, 100)
     assert lo1 < shrink(60, 100, 0.5, 100) < hi1
     assert (hi2 - lo2) < (hi1 - lo1)
-
-
-def test_wilson_lower_known_value():
-    assert wilson_lower(50, 100) == pytest.approx(0.4038, abs=1e-3)
-    assert wilson_lower(0, 0) == 0.0
 
 
 def test_expected_max():

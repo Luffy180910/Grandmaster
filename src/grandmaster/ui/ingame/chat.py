@@ -1,4 +1,4 @@
-"""快捷发话的短语面板：按住那个键时出现在鼠标旁边，像右键菜单一样往下挑，松开就收起。
+"""快捷发话的短语面板：按住那个键时出现在鼠标旁边，像右键菜单一样往下挑，松开就收起。两个模式都能用。
 
 - 刚出来时鼠标停在标题上，没有指着哪一句：不小心碰了一下键，不会发出去。
 - 面板点不到，鼠标照样归游戏；只看鼠标现在在哪，不移动它。
@@ -9,11 +9,14 @@ from __future__ import annotations
 
 from typing import Callable
 
-from PySide6.QtCore import QPoint, QRect, QRectF, QSize, QTimer
+from PySide6.QtCore import QObject, QPoint, QRect, QRectF, QSize, QTimer
 from PySide6.QtGui import QCursor, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from grandmaster.system.chat_keys import GAME
+from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, window_info
 from grandmaster.ui.ingame.panel import GAP, HudPanel
+from grandmaster.ui.ingame.passthrough import PassthroughWindow, locate
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.shapes import fill
 from grandmaster.ui.widgets.basic import paint_text
@@ -81,7 +84,7 @@ def note_rect(window: QRect, size: QSize, taken: QRect | None) -> QRect:
     return QRect(QPoint(x, max(window.top(), y)), size)
 
 
-class ChatHud(HudPanel):
+class ChatPanel(HudPanel):
     WIDTH = 300
 
     def __init__(self, theme: Theme, on_point: Callable[[int], None], mouse: Callable[[], QPoint] = QCursor.pos) -> None:
@@ -132,3 +135,39 @@ class ChatHud(HudPanel):
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
         self._timer.stop()
+
+
+class ChatHud(QObject):
+    """什么时候出来、放在哪。按住时马上出来，不等定时刷新。"""
+
+    def __init__(self, controller, theme: Theme, window_finder=window_info, taken: Callable[[], QRect | None] = lambda: None) -> None:
+        """taken：画面左边已经被出装面板占了的那一块，没有就是空的。"""
+        super().__init__()
+        self.chat, self.window_finder, self.taken = controller.chat, window_finder, taken
+        self.panel = ChatPanel(theme, controller.chat.point)
+        self.chat.changed.connect(self.show)
+
+    def show(self) -> None:
+        chat, panel = self.chat, self.panel
+        window = self.window_finder(GAME_WINDOW_CLASS if chat.where == GAME else CLIENT_WINDOW_CLASS) if chat.where else None
+        if window is None or not (chat.holding or window.foreground):
+            panel.hide()
+            return
+        rect, screen = locate(window.rect)
+        if not chat.holding:
+            panel.show_note(chat.note, rect, self.taken())
+        elif not panel.choosing:  # 已经在挑了就不动它
+            panel.open_menu(chat.lines, screen)
+        panel.show()
+        panel.update()
+
+    def refresh(self) -> None:
+        """正写着没发出去的原因：切走了收起来，切回来还在；出装面板开关了要让位置。"""
+        if self.chat.where:
+            self.show()
+
+    def windows(self) -> tuple[PassthroughWindow, ...]:
+        return (self.panel,)
+
+    def close(self) -> None:
+        self.panel.close()

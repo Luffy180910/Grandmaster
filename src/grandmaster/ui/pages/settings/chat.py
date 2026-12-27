@@ -1,13 +1,15 @@
-"""设置页「通用」里的「快捷发话」一组：开关、管理员身份、按哪个键、短语、最近一次用得怎么样。"""
+"""设置「通用」里的「快捷发话」：开关、管理员身份、按哪个键、短语、最近一次用得怎么样。"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QPlainTextEdit, QVBoxLayout
 
 from grandmaster.config import CHAT_LINES
 from grandmaster.services.quick_chat import MAX_CHARS, MAX_LINES
 from grandmaster.system.elevation import is_admin
+from grandmaster.ui.context import UiContext
+from grandmaster.ui.pages.settings.group import SettingsGroup, in_row
 from grandmaster.ui.widgets.basic import button, label
 from grandmaster.ui.widgets.prose import line_height
 
@@ -24,25 +26,27 @@ NEVER = "这次打开助手以后，还没有收到过按键"
 SAVE_MS = 400  # 停下来不打字这么久就保存
 
 
-class ChatSettings(QObject):
-    """用设置页的排版方法（``page._section``、``page._row``）搭出这一组。"""
+class ChatSettings(SettingsGroup):
+    adminRequested = Signal()  # 用管理员身份重新打开
 
-    def __init__(self, page) -> None:
-        super().__init__(page)
-        self.page, self.s, self.chat = page, page.s, page.c.chat
-        self.form = page._section("快捷发话")
-        self.fields: list = []  # 打开以后才显示的几行
-        self.toggle = page._toggle("按住一个键看短语，鼠标移到一句上再松开，替你打字发给队友", "quick_chat", self._switched)
-        page._row(self.form, "快捷发话", self.toggle)
+    def __init__(self, ctx: UiContext) -> None:
+        super().__init__(ctx)
+        self.chat = self.c.chat
+        self.form = self.section("快捷发话")
+        self.enabled = self.toggle("按住一个键看短语，鼠标移到一句上再松开，替你打字发给队友", "quick_chat", self._switched)
+        self.form.row("快捷发话", self.enabled)
         self.admin = label("", wrap=True)
-        self.always = page._toggle("以后打开时都用管理员身份，Windows 每次会问一下", "run_as_admin", self.refresh)
-        self.key = page._choice(KEYS, "chat_key", lambda: self.chat.set_key(self.s.chat_key))
+        self.btn_admin = button("用管理员身份重新打开", self.adminRequested.emit)
+        self.admin_row = in_row(self.btn_admin)
+        self.always = self.toggle("以后打开时都用管理员身份，Windows 每次会问一下", "run_as_admin", self.refresh)
+        self.key = self.choice(KEYS, "chat_key", lambda: self.chat.set_key(self.s.chat_key))
         self.last = label("", "muted", wrap=True)
-        for name, field in (("权限", self.admin), ("", self._reopen()), ("", self.always), ("按住的键", self.key),
+        self.fields: list = []  # 打开以后才显示的几行
+        for name, field in (("权限", self.admin), ("", self.admin_row), ("", self.always), ("按住的键", self.key),
                             ("短语", self._phrases()), ("最近一次", self.last)):
-            page._row(self.form, name, field)
+            self.form.row(name, field)
             self.fields.append(field)
-        page._text(self.form, NOTE)
+        self.form.note(NOTE)
         self.chat.changed.connect(self.refresh)
         self.refresh()
 
@@ -50,7 +54,7 @@ class ChatSettings(QObject):
         self.lines = QPlainTextEdit("\n".join(self.chat.lines))
         self.lines.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.lines.setTabChangesFocus(True)
-        self.lines.setFixedHeight(MAX_LINES * line_height(self.page.theme.font("cell")) + 34)
+        self.lines.setFixedHeight(MAX_LINES * line_height(self.theme.font("cell")) + 34)
         self.hint = label(HINT, "faint", wrap=True)
         self.btn_reset = button("恢复默认", lambda: self.lines.setPlainText("\n".join(CHAT_LINES)))
         self._timer = QTimer(self)
@@ -67,13 +71,6 @@ class ChatSettings(QObject):
         box.addWidget(self.lines)
         box.addLayout(under)
         return box
-
-    def _reopen(self) -> QHBoxLayout:
-        self.btn_admin = button("用管理员身份重新打开", self.page.adminRequested.emit)
-        self.admin_row = QHBoxLayout()
-        self.admin_row.addWidget(self.btn_admin)
-        self.admin_row.addStretch(1)
-        return self.admin_row
 
     def _switched(self) -> None:
         self.chat.set_enabled(self.s.quick_chat)

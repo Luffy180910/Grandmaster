@@ -25,6 +25,11 @@ class TftPage(Page):
         self.retry.hide()
         self.groups = QVBoxLayout()  # 一组一块，左边是标签
         self.groups.setSpacing(0)
+        self.c.tft.changed.connect(self.refresh)
+
+    def refresh(self) -> None:
+        """资料或统计数据变了，或者没下载下来。"""
+        raise NotImplementedError
 
     # ------------------------------------------------------------------ 数据在不在
     def has_catalog(self) -> bool:

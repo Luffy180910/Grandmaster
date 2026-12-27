@@ -19,7 +19,7 @@ from grandmaster.ui.widgets.basic import Toggle, button, clear_layout, label, li
 from grandmaster.ui.widgets.blank import Blank
 from grandmaster.ui.widgets.tft.games import AugmentScore, GameCard
 from grandmaster.ui.widgets.tft.table import GroupLabel
-from grandmaster.ui.wording import game_text
+from grandmaster.ui.widgets.tft.wording import game_text
 
 PAGE = 20
 MAX_AUGMENTS = 12
@@ -68,6 +68,8 @@ class TftGamesPage(TftPage):
         self.body.addLayout(more)
         self.note = self.add_note(NOTE)
         self.body.addStretch(1)
+        self.c.journal.changed.connect(self.refresh)
+        self.c.clientChanged.connect(self.show_client)
         self.refresh()
 
     def refresh(self) -> None:

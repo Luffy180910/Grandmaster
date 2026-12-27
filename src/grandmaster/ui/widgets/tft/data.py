@@ -154,7 +154,7 @@ class DataRow(QWidget):
 
     clicked = Signal()
     H = 38
-    level = 1.0  # 旁边的行被指着时退后，见 widgets/fade.py
+    level = 1.0  # 旁边的行被指着时退后，见 widgets/tft/fade.py
 
     def __init__(self, theme: Theme, row: Row) -> None:
         super().__init__()

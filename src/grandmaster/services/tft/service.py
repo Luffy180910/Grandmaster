@@ -9,7 +9,7 @@ from grandmaster.data.bundled import bundled_tft_dir
 from grandmaster.data.freshness import CheckLog
 from grandmaster.data.tft import Catalog, TftDataError, TftSource
 from grandmaster.data.tft.local import load_local
-from grandmaster.data.tft.stats import StatsFormatError, TftStats
+from grandmaster.data.tft.stats import RANKS, StatsFormatError, TftStats
 from grandmaster.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
 from grandmaster.engine.tft.comps import AVG_PLACE, CompRating, average_place, rate_comps
 from grandmaster.services.workers import Workers
@@ -53,6 +53,10 @@ class TftService(QObject):
         """正在看的段位。选过的那个这次没有数据时（例如新赛季刚开始），用最低的一档。"""
         want = self.settings.tft_rank
         return want if want in self.by_rank else next(iter(self.by_rank), "master")
+
+    def ranks(self) -> dict[str, str]:
+        """有数据的段位：编号和名字。"""
+        return {rank: RANKS[rank] for rank in self.by_rank}
 
     @property
     def stats(self) -> TftStats | None:
