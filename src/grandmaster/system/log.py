@@ -57,4 +57,4 @@ def recent(folder: Path, limit: int) -> str:
             pass
     if len(data) > limit:
         data = data[-limit:].partition(b"\n")[2]
-    return data.decode("utf-8", errors="replace")
+    return data.decode("utf-8", errors="replace").replace("\r\n", "\n")  # Windows 的换行再存一次会变成两个
