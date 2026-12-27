@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     from grandmaster.system.single_instance import SingleInstance
     from grandmaster.ui.ingame.hud import HudManager
     from grandmaster.ui.ingame.overlay import AugmentOverlay
+    from grandmaster.ui.ingame.tft.pet import PetHud
     from grandmaster.ui.theme import Theme
     from grandmaster.ui.window import MainWindow
 
@@ -53,6 +54,9 @@ def main(argv: list[str] | None = None) -> int:
     window = MainWindow(controller, overlay, theme)
     hud = HudManager(controller, theme, window.icons)
     window.hud = hud
+    pet = PetHud(controller, theme)
+    window.settings_page.petChanged.connect(pet.apply)
+    window.settings_page.petTried.connect(pet.demo)
 
     hotkeys = GameHotkeys()
     for spec, action in ((settings.hotkey, controller.hotkeyPressed.emit), (settings.hud_build_hotkey, hud.toggleRequested.emit)):
@@ -86,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     code = app.exec()
     hotkeys.stop()
     hud.close()
+    pet.close()
     controller.shutdown(install)  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
     # 不等后台线程（例如卡在联网上的请求）结束，立刻退出。Velopack 要等本进程退出才开始安装，
     # 进程拖着不退的话，再次打开程序会和正在进行的安装撞在一起

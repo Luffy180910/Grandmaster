@@ -48,6 +48,9 @@ class _Notes:
     level: int | None = None
     hp: int | None = None
 
+    def as_round(self, stage: str) -> Round:
+        return Round(stage, self.gold, self.peak, self.level, self.hp)
+
 
 def _follows(before: str, stage: str) -> bool:
     """stage 是不是 before 的下一个回合。每个阶段几个回合不一定，第一阶段更短。"""
@@ -70,6 +73,14 @@ class RoundLog:
     def unsure(self) -> bool:
         """有数字刚变、还没确认：早点再看一眼。连着花钱时一个数只停留不到半秒，慢了就漏掉。"""
         return any(s.close for s in (self._stage, self._gold, self._level, self._hp))
+
+    @property
+    def current(self) -> tuple[float, Round] | None:
+        """这一局什么时候开始的、最新一个回合认准了的数字。自己出局以后停在出局的那个回合。"""
+        if not self._rounds:
+            return None
+        stage, notes = next(reversed(self._rounds.items()))
+        return self._at, notes.as_round(stage)
 
     def see(self, stage: str, gold: int | None, level: int | None, hp: int | None, now: float) -> Track | None:
         """看到了一次。一个回合记完、自己出局或者开了新的一局时，返回要存的那一局。"""
@@ -121,5 +132,5 @@ class RoundLog:
         if self._told:
             return None
         self._told = True
-        rounds = tuple(Round(s, n.gold, n.peak, n.level, n.hp) for s, n in self._rounds.items() if n != _Notes())
+        rounds = tuple(n.as_round(s) for s, n in self._rounds.items() if n != _Notes())
         return Track(self._at, self._end, rounds) if rounds else None

@@ -267,6 +267,36 @@ def overlay_shot(overlay, layout, window, path: Path) -> None:
     img.copy(230, 0, 1460, 760).save(str(path))
 
 
+def pet_shot(theme, path: Path) -> None:
+    """桌宠的每个样子各画一只：换了图以后看看缺哪张、歪没歪。"""
+    from PySide6.QtGui import QColor, QImage, QPainter
+
+    from grandmaster.ui.ingame.tft.pet import Bubble, PetWindow, Pose
+    from grandmaster.ui.ingame.tft.pet_art import Art
+
+    pet, bubble = PetWindow(Art()), Bubble(theme.hud())
+    pet.set_cell(pet.art.cell(1.0))
+    walk = pet.art.walk or ("stand",)
+    rows = ([Pose("stand"), *(Pose(name) for name in walk), *(Pose(name, left=True) for name in walk)],
+            [*(Pose(mood) for mood in ("blink", "happy", "hurt", "wow")), Pose(sunk=0.4), Pose(sunk=0.8), Pose(faint=True)],
+            [*(Pose(gold=n * 10) for n in range(1, 6)), Pose(hp=40), Pose(hp=20)])
+    w, h = pet.width() + 12, pet.height() + 12
+    img = QImage(w * max(map(len, rows)), h * len(rows) + 90, QImage.Format_RGB32)
+    img.fill(QColor("#35506B"))
+    p = QPainter(img)
+    for j, row in enumerate(rows):
+        for i, pose in enumerate(row):
+            pet.set_pose(pose)
+            p.drawPixmap(i * w + 6, j * h + 6, pet.grab())
+    left = 10
+    for text in ("升到 7 级了", "从 52 花到 4，眼睛都没眨"):
+        bubble.say(text, 15)
+        p.drawPixmap(left, h * len(rows) + 10, bubble.grab())
+        left += bubble.width() + 10
+    p.end()
+    img.save(str(path))
+
+
 def show_latest_version() -> None:
     """从源码运行没有版本号，截图上写最近发布的那个。"""
     from grandmaster import version
@@ -479,6 +509,7 @@ def main() -> int:
         if mode == "light":  # 游戏内的提示始终是深色，只出一份；在浅色外观下出，字的颜色跟错了看得出来
             hud.build.set_advice(build_advice(ds, cid("盖伦"), (ids[0],), (3046,), c.data.model, enemy_ids=c.enemy_ids()), "盖伦")
             overlay_shot(overlay, layouts[3], window, args.out / "hud-overlay.png")
+            pet_shot(theme, args.out / "hud-pet.png")
             hud.timer.stop()  # 不然隔一会儿又按游戏里的状态改回去
             hud.chat.open_menu(["长" * 40, *c.chat.lines[1:]], QRect(0, 0, 1600, 900))
             hud.chat.phrases.mark(2)

@@ -131,6 +131,9 @@ class Settings:
     tft_rank: str = "master"  # 云顶统计看哪个段位：master | gm | chal
     follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
     tft_record: bool = True  # 记录自己的云顶对局：局中读选海克斯的界面和回合数据，平时读自己的战绩
+    tft_pet: bool = True  # 对局里有个桌宠走来走去，说几句刚发生的事。它看的是记录读到的数字，要先打开 tft_record
+    tft_pet_place: str = "free"  # 桌宠走哪里：free 自由走 | shop 沿着商店上沿 | corners 只在两个下角
+    tft_pet_talk: str = "normal"  # 桌宠话多少：quiet | normal | chatty
 
     # 界面
     overlay_enabled: bool = True  # 局内海克斯三选一提示
