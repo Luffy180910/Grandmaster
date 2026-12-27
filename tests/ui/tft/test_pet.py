@@ -8,9 +8,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.tft.journal import Round  # noqa: E402
-from grandmaster.geometry import Rect  # noqa: E402
-from grandmaster.ui.ingame.tft.pet_walk import SHOP_LEFT, SHOP_RIGHT, SHOP_TOP, Walker, ground  # noqa: E402
+from grandmaster.data.tft.journal import Round
+from grandmaster.geometry import Rect
+from grandmaster.ui.ingame.tft.pet_walk import SHOP_LEFT, SHOP_RIGHT, SHOP_TOP, Walker, ground
 
 BODY = (64.0, 96.0)  # 1080 高的画面上，路飞多宽多高
 

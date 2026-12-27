@@ -186,9 +186,9 @@ def cmd_ocr_test(args, settings: Settings) -> int:
     backend = create_backend(args.backend, settings.ocr_language)
     image = Image.open(args.image).convert("RGB")
     if args.debug_shot:  # scan-debug 里的截图只有中间一块，补回整个窗口的大小
-        l, t, r, b = settings.scan_region
-        full = Image.new("RGB", (round(image.width / (r - l)), round(image.height / (b - t))))
-        full.paste(image, (round(full.width * l), round(full.height * t)))
+        left, top, right, bottom = settings.scan_region
+        full = Image.new("RGB", (round(image.width / (right - left)), round(image.height / (bottom - top))))
+        full.paste(image, (round(full.width * left), round(full.height * top)))
         image = full
     window = Rect(0, 0, image.width, image.height)
     scanner = CardScanner(backend, AugmentMatcher(ds.augment_names()), settings.scan_region,

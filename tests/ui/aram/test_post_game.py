@@ -4,15 +4,15 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import Settings  # noqa: E402
-from grandmaster.data.aram.post_game import from_screen  # noqa: E402
-from grandmaster.engine.aram.post_game import review  # noqa: E402
-from grandmaster.geometry import Rect  # noqa: E402
-from grandmaster.services.aram import post_game as service  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.system.windows import CLIENT_WINDOW_CLASS, WindowInfo  # noqa: E402
-from grandmaster.ui.widgets.aram.wording import average_text, reasons_text, review_text, standing_text  # noqa: E402
-from tests.data.aram.post_game_raw import screen, ten  # noqa: E402
+from grandmaster.config import Settings
+from grandmaster.data.aram.post_game import from_screen
+from grandmaster.engine.aram.post_game import review
+from grandmaster.geometry import Rect
+from grandmaster.services.aram import post_game as service
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.system.windows import CLIENT_WINDOW_CLASS, WindowInfo
+from grandmaster.ui.widgets.aram.wording import average_text, reasons_text, review_text, standing_text
+from tests.data.aram.post_game_raw import screen, ten
 
 STAR, POOR = dict(damage=95_000, kda=(28, 6, 20)), dict(damage=9_000, kda=(2, 18, 8))
 CLIENT = WindowInfo(Rect(0, 0, 400, 600), True)

@@ -115,23 +115,23 @@ class Prose(QLabel):
         return y
 
     # ------------------------------------------------------------------ 尺寸
-    def heightForWidth(self, width: int) -> int:  # noqa: N802
+    def heightForWidth(self, width: int) -> int:
         width = min(width, self.maximumWidth())  # 布局问的是整栏的宽度，不管这里最宽只能到多少
         if self._native():
             return super().heightForWidth(width)
         m = self.contentsMargins()
         return self._arrange(width - m.left() - m.right()) + m.top() + m.bottom()
 
-    def sizeHint(self) -> QSize:  # noqa: N802
+    def sizeHint(self) -> QSize:
         hint = super().sizeHint()
         return hint if self._native() else QSize(hint.width(), self.heightForWidth(hint.width()))
 
-    def minimumSizeHint(self) -> QSize:  # noqa: N802
+    def minimumSizeHint(self) -> QSize:
         hint = super().minimumSizeHint()
         return hint if self._native() else QSize(hint.width(), self.heightForWidth(10_000))
 
     # ------------------------------------------------------------------ 绘制
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         if self._native():
             super().paintEvent(event)
             return

@@ -173,23 +173,23 @@ class Blank(QWidget):
         w, h = LUFFY_W * PIXEL, LUFFY_H * PIXEL
         return QRectF(X + self.frame.dx, (self.height() - h) // 2 + self.frame.dy, w, h)
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton and motion.allowed() and self._luffy_box().contains(event.position()):
             self.play("double_hop")
             event.accept()
             return
         super().mousePressEvent(event)
 
-    def showEvent(self, event) -> None:  # noqa: N802
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         if motion.allowed():
             self._schedule_idle()
 
-    def hideEvent(self, event) -> None:  # noqa: N802
+    def hideEvent(self, event) -> None:
         super().hideEvent(event)
         self._reset()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, w, h = self.theme, self.width(), self.height()
         p = QPainter(self)
         paint_dots(p, t, QRectF(0, 0, w, h))

@@ -84,7 +84,7 @@ class Avatar(QWidget):
         self.nickname, self.image_path = nickname, image_path
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         p = QPainter(self)
         paint_avatar(p, self.theme, QRectF(self.rect()), self.nickname, self.image_path)
         p.end()
@@ -115,7 +115,7 @@ class Portrait(IconWidget):
         self.empty = True
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, box = self.theme, QRectF(self.rect())
         p = QPainter(self)
         if self.empty:

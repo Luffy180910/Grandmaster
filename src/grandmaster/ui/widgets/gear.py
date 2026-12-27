@@ -58,7 +58,7 @@ class GearRow(IconWidget):
         """名字最多写多宽。"""
         return self.width() - self.NAME_X - self.SHARE_W - self.value_w
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, g = self.theme, self.gear
         p = QPainter(self)
         w, h, room = self.width(), self.height(), self.name_room()
@@ -97,7 +97,7 @@ class GearSetRow(IconWidget):
         self.setFixedHeight(self.H)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         w, h = self.width(), self.height()

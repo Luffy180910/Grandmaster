@@ -4,12 +4,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.system.updater import AvailableUpdate, UpdateCheckFailed  # noqa: E402
-from tests.helpers import wait_for  # noqa: E402
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.system.updater import AvailableUpdate, UpdateCheckFailed
+from tests.helpers import wait_for
 
 NEW = AvailableUpdate("9.9.9", 1000, True, "", object())
 
@@ -152,7 +152,7 @@ def test_downloaded_but_not_installed_is_found_again(reopen):
     for _ in range(2):
         c = reopen(fake)
         c.updates.start()
-        assert wait_for(lambda: c.updates.state["state"] == "ready")
+        assert wait_for(lambda updates=c.updates: updates.state["state"] == "ready")
         c.shutdown()
     assert fake.calls.count("check") == 2
 

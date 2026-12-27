@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.game.lcu import ChampSelectState, SwapReply  # noqa: E402
-from grandmaster.services.aram.bench import (  # noqa: E402
+from grandmaster.game.lcu import ChampSelectState, SwapReply
+from grandmaster.services.aram.bench import (
     CANCELLED,
     GONE,
     KEEP,
@@ -17,8 +17,8 @@ from grandmaster.services.aram.bench import (  # noqa: E402
     TOO_LATE,
     Try,
 )
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from tests.helpers import click_row, point_at_row  # noqa: E402
+from grandmaster.services.models import ClientSnapshot
+from tests.helpers import click_row, point_at_row
 
 
 @pytest.fixture()
@@ -98,7 +98,7 @@ def test_waiting_shows_on_the_button_without_early_lock_state(app):
 def test_results(app):
     from grandmaster.ui.pages.aram.bench import result_text, when_text
 
-    t = lambda end="", reply=None, **k: Try(1, "20:05:01", k.pop("cooling", 0.0), 0.0, 3, 0.0, reply, end, **k)  # noqa: E731
+    t = lambda end="", reply=None, **k: Try(1, "20:05:01", k.pop("cooling", 0.0), 0.0, 3, 0.0, reply, end, **k)
     ok = SwapReply(True, 204)
     for one, text in (
             (t(), "等着换"), (t(reply=ok), "等着换"), (t(LANDED, ok, took=0.061), "换到了，0.06 秒"),

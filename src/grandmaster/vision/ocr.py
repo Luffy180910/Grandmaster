@@ -98,7 +98,7 @@ class WindowsOcrBackend:
             engine = OcrEngine.try_create_from_language(lang)
         if engine is None and language.lower().startswith("zh"):
             # 海克斯名是中文，用英文引擎识别不出来，直接提示安装中文识别组件
-            installed = "、".join(l.language_tag for l in OcrEngine.available_recognizer_languages) or "无"
+            installed = "、".join(x.language_tag for x in OcrEngine.available_recognizer_languages) or "无"
             raise OcrUnavailable(ZH_OCR_MISSING.format(installed=installed))
         if engine is None:
             engine = OcrEngine.try_create_from_user_profile_languages()

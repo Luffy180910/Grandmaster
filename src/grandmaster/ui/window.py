@@ -252,15 +252,15 @@ class MainWindow(QMainWindow):
             self.ingame.set_profile(nickname, avatar)
 
     # ================================================================== 窗口事件
-    def resizeEvent(self, event) -> None:  # noqa: N802
+    def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._align_header()
 
-    def showEvent(self, event) -> None:  # noqa: N802
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         QTimer.singleShot(0, lambda: style_titlebar(self, self.theme))  # 窗口句柄创建后才能改标题栏颜色
 
-    def closeEvent(self, event) -> None:  # noqa: N802
+    def closeEvent(self, event) -> None:
         if self.ingame is not None:
             self.ingame.close()
         super().closeEvent(event)

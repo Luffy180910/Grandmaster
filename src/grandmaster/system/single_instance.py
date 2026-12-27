@@ -16,7 +16,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 def server_name() -> str:
     try:
         user = getpass.getuser()
-    except Exception:  # noqa: BLE001
+    except Exception:
         user = "user"
     return f"Grandmaster-{user}"  # 更新或换管理员身份重开时旧版和新版靠它认出彼此，改了要等大家都换到新版
 

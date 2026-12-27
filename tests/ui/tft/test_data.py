@@ -6,10 +6,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.tft.details import parse_details  # noqa: E402
-from grandmaster.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
-from tests.data.tft.history_raw import game, payload  # noqa: E402
-from tests.ui.tft.helpers import open_tft, tags  # noqa: E402
+from grandmaster.data.tft.details import parse_details
+from grandmaster.data.tft.journal import Offer, Round, Track, parse_history
+from tests.data.tft.history_raw import game, payload
+from tests.ui.tft.helpers import open_tft, tags
 
 QUEUES = (1100, 1100, 1090, 1160)
 
@@ -116,7 +116,7 @@ def test_narrow_windows_drop_the_less_important_columns(window):
 
     page = open_data(window)
     fill(window)
-    shown = lambda width: [FIELDS[i].column.caption for i, _ in cells(width, 38)]  # noqa: E731
+    shown = lambda width: [FIELDS[i].column.caption for i, _ in cells(width, 38)]
     assert len(shown(890)) == len(FIELDS) and [f.column.caption for f in FIELDS if f.column.caption not in shown(790)] == ["模式", "淘汰", "剩金币"]
     page.head.resize(790, page.head.H)
     page.head.resizeEvent(None)  # 窗口没显示出来时，Qt 不会自己叫

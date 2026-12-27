@@ -76,7 +76,7 @@ class Feedback(QObject):
         state = self.describe()
         try:
             own = self.own_windows()
-        except Exception as exc:  # noqa: BLE001  画不出来的可能正是有问题的那个窗口
+        except Exception as exc:  # 画不出来的可能正是有问题的那个窗口
             own = OwnWindows({"error": repr(exc)})
         state["windows"] = own.info
         log.info("记下一个问题：%s", report.id)
@@ -93,7 +93,7 @@ class Feedback(QObject):
                     window = game_in_front()
                     shot = grab(window) if window is not None else None
                     state["screen"] = "截好了" if shot else "最前面的不是游戏，也不是客户端"
-                except Exception as exc:  # noqa: BLE001  截不了也要把别的记下来
+                except Exception as exc:  # 截不了也要把别的记下来
                     state["screen"] = f"没截成：{exc!r}"
             folder.mkdir(parents=True, exist_ok=True)
             write_json(folder / STATE, state)  # 最要紧的先存，后面哪一步出错都还在
@@ -104,7 +104,7 @@ class Feedback(QObject):
                 save(folder / name)
             for path in _recent_scans(scans, report.at):
                 shutil.copy2(path, folder / f"scan-{path.name}")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("问题没有记全")
             problem = f"没有记全：{exc.__class__.__name__}: {exc}"
         self._written.emit(report, window, problem)
@@ -175,7 +175,7 @@ class Feedback(QObject):
                 Cloud(repo, token).upload(report.id, *headline(report), package)
         except CloudError as exc:
             problem = str(exc)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("上传出错")
             problem = f"上传出错：{exc.__class__.__name__}: {exc}"
         self._uploaded.emit(report, problem)

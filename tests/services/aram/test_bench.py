@@ -7,13 +7,13 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import Settings  # noqa: E402
-from grandmaster.game.lcu import ChampSelectState, LcuClient, LcuCredentials, SwapReply  # noqa: E402
-from grandmaster.services.aram import bench as mod  # noqa: E402
-from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.services.workers import Workers  # noqa: E402
-from tests.helpers import FakeClient  # noqa: E402
+from grandmaster.config import Settings
+from grandmaster.game.lcu import ChampSelectState, LcuClient, LcuCredentials, SwapReply
+from grandmaster.services.aram import bench as mod
+from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.services.workers import Workers
+from tests.helpers import FakeClient
 
 SESSION, SWAP = "/lol-champ-select/v1/session", "/lol-champ-select/v1/session/bench/swap/"
 SELECTING = ClientSnapshot(lcu_connected=True, phase="ChampSelect")

@@ -4,8 +4,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.aram.my_games import MyGame  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from grandmaster.data.aram.my_games import MyGame
+from grandmaster.services.models import ClientSnapshot
 
 
 def game(gid: int, champion: int = 1, augments=(101,), win: bool = True) -> MyGame:

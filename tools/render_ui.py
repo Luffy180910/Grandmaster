@@ -45,11 +45,11 @@ def main() -> int:
     show_latest_version()  # 要在引入界面之前
 
     from PySide6.QtWidgets import QApplication
+
+    from grandmaster.config import app_data_dir
     from ui_shots import aram, ingame, settings, tft
     from ui_shots.compare import compare
     from ui_shots.stage import Stage, prepare
-
-    from grandmaster.config import app_data_dir
 
     app, home = QApplication([]), Path(tempfile.mkdtemp())
     prepare(home, args.icons, args.tft)

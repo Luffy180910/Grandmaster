@@ -145,7 +145,7 @@ def test_thin_lines_are_even_at_fractional_scaling(qapp):
         fill(p, 0, 3 + i * 5, 30, 1, black)
     frame(p, QRectF(41, 3, 30, 30), black)
     p.end()
-    dark = lambda x, y: img.pixelColor(x, y).lightness() < 128  # noqa: E731
+    dark = lambda x, y: img.pixelColor(x, y).lightness() < 128
     column = [dark(10, y) for y in range(60)]
     assert sum(column) == 6 and not any(a and b for a, b in zip(column, column[1:]))
     box = [(x, y) for x in range(55, 115) for y in range(60) if dark(x, y)]
@@ -231,7 +231,7 @@ def test_reduced_motion_is_respected(monkeypatch):
         app = Obj(platformName=lambda: platform, styleHints=lambda: hints)
         monkeypatch.setattr(motion, "QGuiApplication", Obj(instance=lambda: app))
 
-    wants = lambda x: Obj(accessibility=lambda: Obj(motionPreference=lambda: x))  # noqa: E731
+    wants = lambda x: Obj(accessibility=lambda: Obj(motionPreference=lambda: x))
     system("windows", wants(Qt.MotionPreference.NoPreference))
     assert motion.allowed()
     system("windows", wants(Qt.MotionPreference.ReducedMotion))

@@ -7,11 +7,11 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("只在 Windows 上跑", allow_module_level=True)
 
-import ctypes  # noqa: E402
+import ctypes
 
-from grandmaster.system.hotkey import GameHotkeys  # noqa: E402
-from grandmaster.system.windows import GAME_WINDOW_CLASS  # noqa: E402
-from tests.system.game_window import FakeGame, Hand, only_one_at_a_time  # noqa: E402
+from grandmaster.system.hotkey import GameHotkeys
+from grandmaster.system.windows import GAME_WINDOW_CLASS
+from tests.system.game_window import FakeGame, Hand, only_one_at_a_time
 
 CTRL, ALT, H, F8 = (0x11, 0x1D), (0x12, 0x38), (0x48, 0x23), (0x77, 0x42)  # 虚拟键、扫描码
 

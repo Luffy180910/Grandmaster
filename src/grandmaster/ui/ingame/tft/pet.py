@@ -81,7 +81,7 @@ class PetWindow(PassthroughWindow):
             self.pose = pose
             self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         art, pose, k, floor = self.art, self.pose, self.cell, self.feet.y()
         p = QPainter(self)
         p.setOpacity(FAINT if pose.faint else 1.0)
@@ -134,7 +134,7 @@ class Bubble(PassthroughWindow):
             self.faint = faint
             self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setOpacity(FAINT if self.faint else 1.0)
         box = QRectF(self.rect())

@@ -14,15 +14,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication
 
-from grandmaster.config import Settings  # noqa: E402
-from grandmaster.services.controller import Controller  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.system.windows import GAME_WINDOW_CLASS  # noqa: E402
-from grandmaster.ui.ingame.layer import InGameLayer  # noqa: E402
-from grandmaster.ui.theme import Theme  # noqa: E402
-from tests.system.game_window import FakeGame, Hand  # noqa: E402
+from grandmaster.config import Settings
+from grandmaster.services.controller import Controller
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.system.windows import GAME_WINDOW_CLASS
+from grandmaster.ui.ingame.layer import InGameLayer
+from grandmaster.ui.theme import Theme
+from tests.system.game_window import FakeGame, Hand
 
 F6 = (0x75, 0x40)
 

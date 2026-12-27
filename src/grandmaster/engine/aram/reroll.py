@@ -75,7 +75,7 @@ def card_reroll_gains(deltas: list[float], pool: list[float] | Pools) -> list[fl
     best = max(range(len(deltas)), key=lambda i: deltas[i])
     b = deltas[best]
     gains = []
-    for i, d in enumerate(deltas):
+    for i in range(len(deltas)):
         if i == best:
             others = [x for j, x in enumerate(deltas) if j != i]
             m = max(others) if others else float("-inf")

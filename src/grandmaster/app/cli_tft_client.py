@@ -28,7 +28,7 @@ def cmd_client(_args, _settings: Settings) -> int:
         return 1
     try:
         found = LcuClient(creds, timeout=8.0).my_tft_matches()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"本机接口：连不上（{exc.__class__.__name__}）")
         return 1
     if found is None:

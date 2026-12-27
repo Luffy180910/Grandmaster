@@ -6,11 +6,11 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.services.aram import scan_policy as policy  # noqa: E402
-from grandmaster.services.aram.card_tracker import CardTracker, Gone, Show, Waiting  # noqa: E402
-from grandmaster.vision.aram.scanner import Slot  # noqa: E402
-from grandmaster.vision.matcher import AugmentMatcher, DetectedCard  # noqa: E402
-from tests.vision.screens import Screen, make_scanner  # noqa: E402
+from grandmaster.services.aram import scan_policy as policy
+from grandmaster.services.aram.card_tracker import CardTracker, Gone, Show, Waiting
+from grandmaster.vision.aram.scanner import Slot
+from grandmaster.vision.matcher import AugmentMatcher, DetectedCard
+from tests.vision.screens import Screen, make_scanner
 
 FLIP_S = 0.6  # 重随翻牌动画大约多久
 

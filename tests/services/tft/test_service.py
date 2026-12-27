@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from tests.data.tft import raw, stats_raw  # noqa: E402
-from tests.helpers import FakeHttp, wait_for  # noqa: E402
+from tests.data.tft import raw, stats_raw
+from tests.helpers import FakeHttp, wait_for
 
 DAY = 24 * 3600
 

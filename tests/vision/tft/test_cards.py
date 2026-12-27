@@ -4,11 +4,11 @@ import pytest
 
 pytest.importorskip("PIL")
 
-from PIL import Image, ImageDraw  # noqa: E402
+from PIL import Image, ImageDraw
 
-from grandmaster.geometry import Box, Rect  # noqa: E402
-from grandmaster.vision.matcher import AugmentMatcher, OcrLine, tft_family, tft_key, tft_marks  # noqa: E402
-from grandmaster.vision.tft import cards as tft  # noqa: E402
+from grandmaster.geometry import Box, Rect
+from grandmaster.vision.matcher import AugmentMatcher, OcrLine, tft_family, tft_key, tft_marks
+from grandmaster.vision.tft import cards as tft
 
 NAMES = {0: "部分飞升", 1: "盲盒 I", 2: "盲盒 II", 3: "盲盒 III", 4: "认知税", 5: "认知税+", 6: "D个痛快！", 7: "成吨的属性", 8: "成吨的属性！"}
 
@@ -52,7 +52,7 @@ class Ocr:
 def make(image, *texts, clock=lambda: 0.0):
     ocr = Ocr(*texts)
     matcher = AugmentMatcher(NAMES, key=tft_key, marks=tft_marks, family=tft_family)
-    grab = lambda r: image["now"].crop((r.left - 100, r.top - 50, r.right - 100, r.bottom - 50))  # noqa: E731
+    grab = lambda r: image["now"].crop((r.left - 100, r.top - 50, r.right - 100, r.bottom - 50))
     return tft.TftScanner(ocr, matcher, grabber=grab, clock=clock), ocr
 
 

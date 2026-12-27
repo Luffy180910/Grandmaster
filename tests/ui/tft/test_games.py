@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.tft.journal import Offer, Round, Track, parse_history  # noqa: E402
-from tests.data.tft.history_raw import game, payload  # noqa: E402
-from tests.ui.tft.helpers import open_tft, tags, texts  # noqa: E402
+from grandmaster.data.tft.journal import Offer, Round, Track, parse_history
+from tests.data.tft.history_raw import game, payload
+from tests.ui.tft.helpers import open_tft, tags, texts
 
 
 def fill(w, n=3):

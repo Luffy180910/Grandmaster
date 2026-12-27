@@ -143,13 +143,13 @@ class ChampionBars(IconWidget):
             self.setCursor(Qt.PointingHandCursor if i >= 0 else Qt.ArrowCursor)
             self.update()
 
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+    def mouseMoveEvent(self, event) -> None:
         self._set_hover(self.bench_row_at(event.position().y()))
 
-    def leaveEvent(self, event) -> None:  # noqa: N802
+    def leaveEvent(self, event) -> None:
         self._set_hover(-1)
 
-    def mousePressEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:
         i = self.bench_row_at(event.position().y())
         if event.button() == Qt.LeftButton and i >= 0:
             self.swapClicked.emit(self.options[i].champion_id)
@@ -177,7 +177,7 @@ class ChampionBars(IconWidget):
             return "建议换成他，点一下换", "accent"
         return "替补席，点一下换", "ink-2" if hovered else "fig-cap-ink"
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         if not self.options:
             return
         p = QPainter(self)

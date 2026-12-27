@@ -4,15 +4,15 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.game.lcu import ChampSelectState  # noqa: E402
-from grandmaster.game.live import LiveState  # noqa: E402
-from grandmaster.geometry import Box, Rect  # noqa: E402
-from grandmaster.services.aram.bench import CANCELLED, LANDED  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo  # noqa: E402
-from grandmaster.ui.ingame.aram.hud import HudState, build_hud_visible, champ_hud_visible  # noqa: E402
-from grandmaster.vision.matcher import DetectedCard  # noqa: E402
-from tests.helpers import click_row  # noqa: E402
+from grandmaster.game.lcu import ChampSelectState
+from grandmaster.game.live import LiveState
+from grandmaster.geometry import Box, Rect
+from grandmaster.services.aram.bench import CANCELLED, LANDED
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo
+from grandmaster.ui.ingame.aram.hud import HudState, build_hud_visible, champ_hud_visible
+from grandmaster.vision.matcher import DetectedCard
+from tests.helpers import click_row
 
 SMALL_CLIENT = WindowInfo(Rect(0, 0, 400, 600), True)  # 右边有地方：不挡客户端
 

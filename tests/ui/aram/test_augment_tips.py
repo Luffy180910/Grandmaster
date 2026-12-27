@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.aram.my_games import MyGame  # noqa: E402
-from grandmaster.geometry import Box, Rect  # noqa: E402
-from grandmaster.vision.matcher import DetectedCard  # noqa: E402
+from grandmaster.data.aram.my_games import MyGame
+from grandmaster.geometry import Box, Rect
+from grandmaster.vision.matcher import DetectedCard
 
 EFFECT = "获得20%攻击力。"
 

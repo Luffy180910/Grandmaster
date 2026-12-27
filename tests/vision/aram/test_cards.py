@@ -53,7 +53,7 @@ def test_search_finds_scaled_or_moved_cards(n, scale, shift):
 
 
 def test_layout_from_names_needs_a_symmetric_row():
-    name = lambda cx, y=435: Box(cx - 40, y, 80, 20)  # noqa: E731
+    name = lambda cx, y=435: Box(cx - 40, y, 80, 20)
     layout = layout_from_names([name(592), name(1328)], WINDOW)  # 中间的短名字没读到
     assert layout.count == 3 and not layout.framed and layout.centers() == [592, 960, 1328]
     assert layout_from_names([name(408), name(776)], WINDOW).count == 4

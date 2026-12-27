@@ -17,8 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from grandmaster.config import Settings, app_config_dir  # noqa: E402
-from grandmaster.data.feedback.cloud import Cloud, CloudError  # noqa: E402
+from grandmaster.config import Settings, app_config_dir
+from grandmaster.data.feedback.cloud import Cloud, CloudError
 
 NOTE = "说明.md"
 

@@ -4,11 +4,11 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import CHAT_LINES, Settings  # noqa: E402
-from grandmaster.geometry import Rect  # noqa: E402
-from grandmaster.system.chat_keys import GAME, SELECT  # noqa: E402
-from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo  # noqa: E402
-from tests.helpers import wait_for  # noqa: E402
+from grandmaster.config import CHAT_LINES, Settings
+from grandmaster.geometry import Rect
+from grandmaster.system.chat_keys import GAME, SELECT
+from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo
+from tests.helpers import wait_for
 
 
 @pytest.fixture()

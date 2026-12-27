@@ -77,7 +77,7 @@ class PlayerList(_Players):
         """右边（分成两行时是下面）写战绩的地方有多宽。"""
         return self.width() - self.left if self.roomy else int((self.width() - self.left) * 0.56)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, w, left, room = self.theme, self.width(), self.left, self.record_room()
         p = QPainter(self)
         for i, line in enumerate(self.lines):
@@ -114,7 +114,7 @@ class PlayerTable(_Players):
     def record_width(self, line: PlayerLine) -> int:
         return QFontMetrics(self.theme.font("strong")).horizontalAdvance(record_text(line.row)) + 2
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, w = self.theme, self.width()
         p = QPainter(self)
         paint_text(p, t, QRectF(0, 0, w, self.TOP - 10), self.title, "section-label", "ink")

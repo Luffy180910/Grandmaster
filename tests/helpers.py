@@ -107,13 +107,13 @@ class FakeClient:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 path, _, query = self.path.partition("?")
                 body = outer.routes.get(path)
                 body = body(query) if callable(body) else body
                 self.answer(404 if body is None else 200, body)
 
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 outer.posted.append((self.path, json.loads(body) if body else None))
                 self.answer(outer.on_post(self.path))

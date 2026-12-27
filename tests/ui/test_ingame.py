@@ -4,10 +4,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QRect, QSize, Qt  # noqa: E402
+from PySide6.QtCore import QRect, QSize, Qt
 
-from grandmaster.geometry import Rect  # noqa: E402
-from grandmaster.ui.ingame.panel import beside_rect, inside_rect  # noqa: E402
+from grandmaster.geometry import Rect
+from grandmaster.ui.ingame.panel import beside_rect, inside_rect
 
 
 def test_inside_panel_stays_inside_the_game():
@@ -47,10 +47,10 @@ def test_windows_are_located_on_their_own_screen(qapp, monkeypatch):
         def geometry(self):
             return self.rect
 
-        def availableGeometry(self):  # noqa: N802
+        def availableGeometry(self):
             return self.rect.adjusted(0, 0, 0, -40)
 
-        def devicePixelRatio(self):  # noqa: N802
+        def devicePixelRatio(self):
             return self.scale
 
     laptop, monitor = Screen(0, 0, 1280, 720, 1.5), Screen(1920, 0, 2048, 1152, 1.25)  # 1920×1080 和 2560×1440

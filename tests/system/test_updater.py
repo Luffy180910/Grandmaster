@@ -74,7 +74,7 @@ def serve():
 
     def start(content=FEED, status=200, delay=0.0):
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):  # noqa: N802
+            def do_GET(self):
                 time.sleep(delay)
                 body = content.encode() if isinstance(content, str) else json.dumps(content).encode()
                 self.send_response(status)

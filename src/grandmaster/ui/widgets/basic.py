@@ -58,7 +58,7 @@ class Rule(QWidget):
         super().__init__()
         self.setFixedHeight(1)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         p = QPainter(self)
         fill(p, 0, 0, self.width(), 1, self.palette().color(QPalette.Midlight))  # 见 Theme.qpalette
         p.end()
@@ -143,7 +143,7 @@ def clear_layout(box: QLayout, keep: int = 0) -> None:
 class ElidedLabel(QLabel):
     """放不下时末尾显示省略号；text() 仍然是全文，悬停可以看完整内容。"""
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setFont(self.font())
         p.setPen(self.palette().color(self.foregroundRole()))
@@ -151,7 +151,7 @@ class ElidedLabel(QLabel):
                    QFontMetrics(self.font()).elidedText(self.text(), Qt.ElideRight, self.width()))
         p.end()
 
-    def minimumSizeHint(self) -> QSize:  # noqa: N802
+    def minimumSizeHint(self) -> QSize:
         return QSize(20, super().minimumSizeHint().height())
 
 
@@ -199,7 +199,7 @@ class Figures(QWidget):
         self.theme, self.figures = theme, figures
         self.setFixedSize(len(figures) * self.CELL + 1, self.H)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         for i, (value, caption) in enumerate(self.figures):
@@ -269,13 +269,13 @@ class Toggle(QCheckBox):
     def _text_width(self) -> int:
         return QFontMetrics(self.theme.font("cell")).horizontalAdvance(self.text())
 
-    def sizeHint(self) -> QSize:  # noqa: N802
+    def sizeHint(self) -> QSize:
         return QSize(self.TEXT_X + self._text_width() + 6, self.H)
 
-    def hitButton(self, pos) -> bool:  # noqa: N802
+    def hitButton(self, pos) -> bool:
         return self.rect().contains(pos)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t, on = self.theme, self.isChecked()
         p = QPainter(self)
         track = QRectF(0, (self.height() - self.TRACK_H) // 2, self.TRACK_W, self.TRACK_H)
@@ -293,10 +293,10 @@ class Toggle(QCheckBox):
         p.drawText(QRectF(self.TEXT_X, 0, self.width() - self.TEXT_X, self.height()), Qt.AlignVCenter | Qt.AlignLeft, self.text())
         p.end()
 
-    def enterEvent(self, event) -> None:  # noqa: N802
+    def enterEvent(self, event) -> None:
         self.update()
 
-    def leaveEvent(self, event) -> None:  # noqa: N802
+    def leaveEvent(self, event) -> None:
         self.update()
 
 
@@ -313,10 +313,10 @@ class SwatchButton(QAbstractButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedSize(30, 30)
 
-    def sizeHint(self) -> QSize:  # noqa: N802
+    def sizeHint(self) -> QSize:
         return QSize(30, 30)
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         p = QPainter(self)
         box = QRectF(6, 6, 18, 18)
         p.fillRect(box, self.theme.swatch(self.color))

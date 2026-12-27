@@ -4,15 +4,15 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import Settings  # noqa: E402
-from grandmaster.game.lcu import LcuClient, LcuCredentials  # noqa: E402
-from grandmaster.game.live import LiveState  # noqa: E402
-from grandmaster.services.aram import players as mod  # noqa: E402
-from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.services.workers import Workers  # noqa: E402
-from tests.data.aram.match_raw import ME, match, payload  # noqa: E402
-from tests.helpers import FakeClient, wait_for  # noqa: E402
+from grandmaster.config import Settings
+from grandmaster.game.lcu import LcuClient, LcuCredentials
+from grandmaster.game.live import LiveState
+from grandmaster.services.aram import players as mod
+from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.services.workers import Workers
+from tests.data.aram.match_raw import ME, match, payload
+from tests.helpers import FakeClient, wait_for
 
 SUMMONER, MATCHES = "/lol-summoner/v2/summoners/puuid/", "/lol-match-history/v1/products/lol/"
 SELECT, SESSION = "/lol-champ-select/v1/session", "/lol-gameflow/v1/session"

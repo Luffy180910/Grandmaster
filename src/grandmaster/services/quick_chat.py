@@ -161,7 +161,7 @@ class QuickChat(QObject):
                 problem = type_line(text, _game_in_front)
             elif creds is not None and LcuClient(creds).say_in_champ_select(text):
                 problem = ""
-        except Exception as exc:  # noqa: BLE001  客户端刚好关了、系统不让
+        except Exception as exc:  # 客户端刚好关了、系统不让
             problem = f"没发出去：{exc.__class__.__name__}"
         self._sent.emit(where, problem)
 

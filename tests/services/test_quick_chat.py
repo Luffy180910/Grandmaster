@@ -7,15 +7,15 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import CHAT_LINES, Settings  # noqa: E402
-from grandmaster.game.lcu import LcuClient, LcuCredentials  # noqa: E402
-from grandmaster.game.live import LiveState  # noqa: E402
-from grandmaster.services import quick_chat as mod  # noqa: E402
-from grandmaster.services.game_watcher import GameWatcher  # noqa: E402
-from grandmaster.services.models import ClientSnapshot  # noqa: E402
-from grandmaster.services.workers import Workers  # noqa: E402
-from grandmaster.system.chat_keys import GAME, SELECT  # noqa: E402
-from tests.helpers import FakeClient, wait_for  # noqa: E402
+from grandmaster.config import CHAT_LINES, Settings
+from grandmaster.game.lcu import LcuClient, LcuCredentials
+from grandmaster.game.live import LiveState
+from grandmaster.services import quick_chat as mod
+from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.models import ClientSnapshot
+from grandmaster.services.workers import Workers
+from grandmaster.system.chat_keys import GAME, SELECT
+from tests.helpers import FakeClient, wait_for
 
 ROOM = "abc-123@champ-select.hn1.pvp.net"
 

@@ -69,7 +69,7 @@ class ColumnNames(QWidget):
         self.named = on
         self.update()
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         if not self.named:
             return
         t = self.theme
@@ -96,7 +96,7 @@ class GroupLabel(QWidget):
         self.setFixedSize(self.W, self.lines_y + 18 * len(self.lines) + 8)
         self.setAccessibleName(f"{tier + ' 档' if tier else title}，" + "，".join(self.lines))
 
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         t = self.theme
         p = QPainter(self)
         if self.tier:

@@ -41,7 +41,7 @@ def start(folder: Path) -> None:
         crash = folder / CRASH
         if crash.exists() and (text := crash.read_text(encoding="utf-8", errors="replace").strip()):
             log.error("上一次运行时系统报的错：\n%s", text[-CRASH_TAIL:])
-        _crash_file = open(crash, "w", encoding="utf-8")  # noqa: SIM115
+        _crash_file = open(crash, "w", encoding="utf-8")
         faulthandler.enable(_crash_file)
     except (OSError, RuntimeError):
         pass

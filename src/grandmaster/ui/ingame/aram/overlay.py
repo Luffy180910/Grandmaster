@@ -104,7 +104,7 @@ class AugmentOverlay(PassthroughWindow):
         self.hide()
 
     # ------------------------------------------------------------------ 绘制
-    def paintEvent(self, event) -> None:  # noqa: N802
+    def paintEvent(self, event) -> None:
         if not self._badges:
             return
         p = QPainter(self)
