@@ -10,7 +10,7 @@ from grandmaster.data.feedback.reports import Report
 from grandmaster.system.elevation import is_admin
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.settings.group import SettingsGroup, in_row, open_folder
-from grandmaster.ui.widgets.basic import SureButton, button, clear_layout, label
+from grandmaster.ui.widgets.basic import button, clear_layout, label
 
 HOTKEY = "在游戏或客户端里按 {}，连当时的画面一起记，不用写字，打完再到下面补一句。{}"
 NEEDS_ADMIN = "<br>现在没有用管理员身份打开，国服的游戏里按了收不到，在「通用 → 快捷发话」里可以换。"
@@ -34,7 +34,7 @@ class ReportRow(QWidget):
         super().__init__()
         self.feedback, self.report = feedback, report
         self.about = label("", "muted")
-        self.btn_delete = SureButton("删掉", "再点一下就删掉", lambda: feedback.delete(report.id))
+        self.btn_delete = button("删掉", self._delete, "link")
         self.note = QLineEdit(report.note)
         self.note.setPlaceholderText(PLACEHOLDER)
         self.note.setAccessibleName("哪里不对")
@@ -47,11 +47,20 @@ class ReportRow(QWidget):
         lay.setSpacing(2)
         lay.addLayout(top)
         lay.addWidget(self.note)
+        self._sure = False
 
     def show_report(self, report: Report, sending: bool) -> None:
         self.report = report
         state = "正在传" if sending else "已上传" if report.sent else "没上传"
         self.about.setText(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(report.at))}  {report.where}  {state}")
+
+    def _delete(self) -> None:
+        """删掉找不回来，点两下才删。"""
+        if self._sure:
+            self.feedback.delete(self.report.id)
+            return
+        self._sure = True
+        self.btn_delete.setText("再点一下就删掉")
 
 
 class FeedbackSettings(SettingsGroup):

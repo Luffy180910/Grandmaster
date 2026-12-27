@@ -7,16 +7,16 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.data.feedback.cloud import CloudError
-from grandmaster.game.lcu import Seat
-from grandmaster.game.live import LiveState
-from grandmaster.geometry import Rect
-from grandmaster.services import feedback as mod
-from grandmaster.services.aram.players import DONE, Found
-from grandmaster.services.models import ClientSnapshot
-from tests.helpers import wait_for
+from grandmaster.data.feedback.cloud import CloudError  # noqa: E402
+from grandmaster.game.lcu import Seat  # noqa: E402
+from grandmaster.game.live import LiveState  # noqa: E402
+from grandmaster.geometry import Rect  # noqa: E402
+from grandmaster.services import feedback as mod  # noqa: E402
+from grandmaster.services.aram.players import DONE, Found  # noqa: E402
+from grandmaster.services.models import ClientSnapshot  # noqa: E402
+from tests.helpers import wait_for  # noqa: E402
 
-LIVE = LiveState("KIWI", 300.0, "强英雄", 9, (3157,), True)
+LIVE = LiveState("KIWI", 300.0, "强英雄", "", 9, (3157,), True)
 SECRET_ID, SECRET_NAME = "puuid-of-someone-else", "别人的名字"
 
 

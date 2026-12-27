@@ -1,8 +1,10 @@
 #!/bin/bash
-# 几个对话同时改的时候用：一个对话一个文件夹，进 main 只走 land。
+# 开发时要用的几条命令。几个对话同时改的时候，一个对话一个文件夹，进 main 只走 land。
 #
 #   bash tools/work.sh new feat/round-picker     从最新的 main 开一个分支，放进单独的文件夹
 #   bash tools/work.sh list                      谁在改什么，落后多少，有没有和别人改到同一个文件
+#   bash tools/work.sh test [文件或目录]          跑测试，不写就是全部，约 10 秒
+#   bash tools/work.sh shots                     把每一页画成图片，列出和改之前不一样的，约 10 秒
 #   bash tools/work.sh land "一句话说清改了什么"   合进最新的 main，跑一遍全部测试再推送（只改说明的不跑）。不会发布，先攒着
 #   bash tools/work.sh done feat/round-picker    合并以后，删掉这个分支和它的文件夹
 #
@@ -29,6 +31,7 @@ again() {
 fetch() { again git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*' || die "连不上 GitHub，等一会儿再试"; }
 folder_of() { git worktree list --porcelain | awk -v b="branch refs/heads/$1" '/^worktree /{f=substr($0,10)} $0==b{print f}'; }
 joined() { tr '\n' ' ' | sed 's/ $//; s/ /、/g'; }
+few() { awk 'NR <= 5 { printf "%s%s", (NR > 1 ? "、" : ""), $0 } END { if (NR > 5) printf " 等 %d 个", NR }'; }  # 挪过很多文件的分支，全列出来没法看
 
 new() {
   local name=${1:-} folder
@@ -63,21 +66,25 @@ list() {
   [ "$n" -gt 0 ] || { say "没有别的分支在改"; return; }
   for ((i = 1; i <= n; i++)); do
     say "$(sed -n "${i}p" "$tmp/open")：$(cat "$tmp/$i.about")"
-    same=$(comm -12 "$tmp/$i" "$tmp/$i.main" | joined); [ -z "$same" ] || say "    main 后来也改了：$same"
+    same=$(comm -12 "$tmp/$i" "$tmp/$i.main" | few); [ -z "$same" ] || say "    main 后来也改了：$same"
     for ((other = 1; other <= n; other++)); do
       [ "$other" -ne "$i" ] || continue
-      same=$(comm -12 "$tmp/$i" "$tmp/$other" | joined); [ -z "$same" ] || say "    和 $(sed -n "${other}p" "$tmp/open") 都改了：$same"
+      same=$(comm -12 "$tmp/$i" "$tmp/$other" | few); [ -z "$same" ] || say "    和 $(sed -n "${other}p" "$tmp/open") 都改了：$same"
     done
   done
 }
 
+# 单独的文件夹里没有 .venv，都用主文件夹的
+python() {
+  local which=python3
+  [ ! -x "$home/.venv/bin/python" ] || which="$home/.venv/bin/python"
+  command "${PYTHON:-$which}" "$@"
+}
+
 run_tests() {
-  local python=python3
-  [ ! -x "$home/.venv/bin/python" ] || python="$home/.venv/bin/python"
-  python=${PYTHON:-$python}
   # 测试会连本机的假服务器，开着代理时不能绕出去
   export QT_QPA_PLATFORM=offscreen NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
-  if [ -n "${WORK_TEST:-}" ]; then bash -c "$WORK_TEST"; else "$python" -m pytest -n logical; fi
+  python -m pytest -n logical --dist worksteal "$@"
 }
 
 land() {
@@ -100,7 +107,7 @@ $(git status --short)"
 先推到 refactor/ 开头的分支演练，全部通过以后加上 --rehearsed 再运行（docs/dev/release.md）"
     code=$(git diff --name-only --no-renames "$base" HEAD | grep -vE "$prose" || true)
     if [ -n "$code" ]; then
-      run_tests || die "测试没过，没有推送"
+      if [ -n "${WORK_TEST:-}" ]; then bash -c "$WORK_TEST"; else run_tests; fi || die "测试没过，没有推送"
     else
       say "只改了说明，不跑测试"
     fi
@@ -149,7 +156,9 @@ command=${1:-}; [ $# -eq 0 ] || shift
 case $command in
   new) new "$@" ;;
   list) list ;;
+  test) run_tests "$@" ;;
+  shots) python "$(git rev-parse --show-toplevel)/tools/render_ui.py" "$@" ;;
   land) land "$@" ;;
   done) finish "$@" ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

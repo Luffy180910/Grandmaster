@@ -24,7 +24,7 @@ class Chat:
         return done.stdout.strip()
 
     def work(self, *args, code=0, test="true"):
-        env = {**os.environ, "WORK_TEST": test, "WORK_WAIT": "0"}
+        env = {**os.environ, "WORK_TEST": test, "WORK_WAIT": "0", "PYTHON": ""}
         done = subprocess.run(["bash", SCRIPT, *args], cwd=self.folder, capture_output=True, encoding="utf-8", env=env)
         assert done.returncode == code, done.stdout + done.stderr
         return done.stdout + done.stderr
@@ -77,6 +77,24 @@ def test_list_shows_who_touches_the_same_files(home):
     assert "（有没提交的改动）" in shown and "feat/three 都改了" not in shown
     one.work("land", "改了 a")
     assert "main 后来也改了：a.txt" in home.work("list")
+
+
+def test_list_stays_short_when_many_files_moved(home):
+    for name in ("feat/one", "feat/two"):
+        folder = home.new(name).folder
+        for n in range(8):
+            (folder / f"{n}.txt").write_text(name, encoding="utf-8")
+    assert "和 feat/two 都改了：0.txt、1.txt、2.txt、3.txt、4.txt 等 8 个" in home.work("list")
+
+
+def test_tests_use_the_python_of_the_main_folder(home):
+    """单独的文件夹里没有 .venv。"""
+    python = home.folder / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/bash\necho "跑了 $*"\n', encoding="utf-8")
+    python.chmod(0o755)
+    said = home.new("feat/one").work("test", "tests/ui", "-x")
+    assert said.startswith("跑了 -m pytest") and said.endswith("tests/ui -x\n")
 
 
 def test_lands_as_one_merge_with_what_was_tested(home):

@@ -19,6 +19,7 @@ class LiveState:
     game_mode: str
     game_time: float
     champion_name: str
+    raw_champion_name: str
     level: int
     item_ids: tuple[int, ...]
     is_dead: bool
@@ -61,6 +62,7 @@ def parse_live(data: dict | None) -> LiveState | None:
         game_mode=str(game.get("gameMode", "")),
         game_time=float(game.get("gameTime", 0.0) or 0.0),
         champion_name=str(me.get("championName", "")),
+        raw_champion_name=str(me.get("rawChampionName", "")),
         level=int(active.get("level") or me.get("level") or 0),
         item_ids=items,
         is_dead=bool(me.get("isDead", False)),

@@ -59,7 +59,7 @@ def game(controller, tmp_path, mini_dir, monkeypatch):
 def live(dead=False, t=600.0, mode="KIWI"):
     from grandmaster.game.live import LiveState
 
-    return LiveState(mode, t, "盖伦", 9, (), dead)
+    return LiveState(mode, t, "盖伦", "", 9, (), dead)
 
 
 def snap(live_state, phase="InProgress", queue=2400):

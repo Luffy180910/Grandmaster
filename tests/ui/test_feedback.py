@@ -4,8 +4,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.geometry import Rect
-from tests.helpers import wait_for
+from grandmaster.geometry import Rect  # noqa: E402
+from tests.helpers import wait_for  # noqa: E402
 
 
 @pytest.fixture()

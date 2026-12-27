@@ -39,7 +39,7 @@ def _before_the_game(stage: Stage) -> None:
     cs = ChampSelectState(mine, tuple(others[:3]), tuple(others[3:]), True, 1)
     c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
     stage.shot("3-champ-select", w.heroes)
-    live = LiveState("KIWI", 600.0, PLAYING, 11, (), False, ("拉克丝", "安妮", "辛德拉", "金克丝", "墨菲特"))
+    live = LiveState("KIWI", 600.0, PLAYING, "", 11, (), False, ("拉克丝", "安妮", "辛德拉", "金克丝", "墨菲特"))
     c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=2400, live=live))
     c.coach.set_champion(mine)
 

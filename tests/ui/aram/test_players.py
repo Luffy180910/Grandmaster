@@ -12,7 +12,7 @@ from grandmaster.services.aram.players import DONE, FAILED, PRIVATE, READING, Fo
 from grandmaster.services.models import ClientSnapshot
 from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo
 
-LIVE = LiveState("KIWI", 5.0, "强英雄", 3, (), False)
+LIVE = LiveState("KIWI", 5.0, "强英雄", "", 3, (), False)
 SEATS = tuple(Seat(f"p{i}", 1 + i % 3, i < 4) for i in range(9))
 
 

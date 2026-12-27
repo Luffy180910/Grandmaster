@@ -27,7 +27,7 @@ def hud(ingame, mini_dir):
     aram.found = ingame.found
 
     def play(time: float, gold: float = 0.0, dead: bool = False, items: tuple = (), mode: str = "KIWI", queue=2400) -> None:
-        live = LiveState(mode, time, "强英雄", 3, items, dead, gold=gold)
+        live = LiveState(mode, time, "强英雄", "", 3, items, dead, gold=gold)
         aram.c.game.apply(ClientSnapshot(lcu_connected=True, phase="InProgress", queue_id=queue, live=live))
 
     def select(cs: ChampSelectState, queue: int = 2400) -> None:
