@@ -39,7 +39,7 @@ python tools/pack_mac.py        # 45 秒左右。打好的在 dist/releases，�
 - **工具放在哪**：`~/Library/Caches/grandmaster-pack`，约 1.6 GB，几个工作目录共用，不要了整个删掉就行。第一次要下载约 480 MB，断了再运行一次会接着下；`constraints.txt` 变了只重新下依赖。Wine 原来会把里面的桌面、文稿、下载连到 Mac 上真正的文件夹，已经断开，里面的程序碰不到自己的文件。
 - **版本号**是「次」加 1、最后一位写 0，例如 0.31.29 之后是 0.32.0：以后发了带新功能的正式版，照样会自动更新过去；只换数据的（0.31.30）不会把它换掉。
 - **数据**照搬上一个正式版里的，不用下载。加 `--fresh-data` 才重新下载最新的，网顺的时候一共不到 3 分钟。
-- **测不了的**：屏幕识别（Wine 里没有 Windows 的文字识别，自检里 `winocr` 开头的几项在 Mac 上不算），窗口真正显示出来的样子。这两样要到 Windows 上看，识别也可以跑云端的 `ocr-check.yml`。安装包在 Wine 里装过，装好的程序能通过自检；在真的 Windows 上还没装过。
+- **测不了的**：屏幕识别（Wine 里没有 Windows 的文字识别，自检里 `winocr` 开头的几项在 Mac 上不算），窗口真正显示出来的样子。这两样要到 Windows 上看，识别也可以跑云端的 `ocr-check.yml`。Mac 上打的安装包，作者 2026-12-26 在自己的 Windows 上装过，能用。
 - **能用到什么时候**：Wine 靠苹果的 Rosetta 运行，苹果说 [macOS 27 是最后一个支持的版本](https://developer.apple.com/news/?id=w5ngl9k2)，以后只留给老游戏。升到 macOS 28 以前先看看 Wine 跟上没有，没有就只能在云端打。macOS 26.4 以后系统可能弹一条提醒，不用管。
 - 换 Python 或 vpk 的版本，`mac_toolbox.py` 开头的地址和校验值要一起换；只换了一边测试会报。
 
@@ -51,7 +51,7 @@ python tools/pack_mac.py        # 45 秒左右。打好的在 dist/releases，�
 - 云端把 vpk 和装好依赖的虚拟环境缓存起来，vpk、Python、`constraints.txt` 或 `build_windows.ps1` 变了会自动重做。
 - **依赖要装进虚拟环境**，不能用 `--target` 装进普通文件夹。PyInstaller 只认 `site-packages`，别处的 Qt DLL 会从 `PySide6` 里挪到外层：软件照样能用，但那一版的增量包从 0.6 MB 变成 13.9 MB，演练时遇到过。现在增量包超过 5 MB，试装那一步会给一条警告，列出最大的几个文件。
 - **DLL 只收 Python 和依赖自带的**。以前会把打包那台机器上装着的也收进来：MySQL 的 OpenSSL、Java 的 `ucrtbase.dll`，共 10 MB，没人用得到，那台机器一更新，增量包还会跟着变大。没收的写在日志里 `left out` 那一行。
-- 所以 Qt 下载图标改用 Windows 自带的加密（Schannel）。在 Windows Server 2025 上从 ddragon、CommunityDragon 和腾讯下过 29 张，都成；Windows 10 还没试过。自检里的 `https` 一项看加密能不能用。`requests` 用的还是 Python 自带的 OpenSSL，没有变。
+- 所以 Qt 下载图标改用 Windows 自带的加密（Schannel）。在 Windows Server 2025 上从 ddragon、CommunityDragon 和腾讯下过 29 张，都成；作者在自己的 Windows 上装过，图标也正常。自检里的 `https` 一项看加密能不能用。`requests` 用的还是 Python 自带的 OpenSSL，没有变。
 
 ## 增量包为什么会没有
 
