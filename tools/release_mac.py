@@ -9,7 +9,7 @@
 停下来先查原因（AGENTS.md 第 6 节第 1 条），真要发加 --allow-no-delta。
 
 令牌：GitHub 的读 GH_TOKEN，没有就用 gh auth token，再没有当场输入，要能写那个仓库的 Release；CNB 的读 CNB_TOKEN，
-没有就当场输入，直接回车这次不同步国内。都不写进文件。
+没有就从钥匙串里取（KEYCHAIN），再没有当场输入，直接回车这次不同步国内。都不写进文件。
 """
 
 from __future__ import annotations
@@ -33,6 +33,9 @@ sys.path.insert(0, str(ROOT / "packaging"))
 import mirror_cnb  # noqa: E402
 import release_plan  # noqa: E402
 from grandmaster.system.update_sources import CHANNEL, CNB_REPO, GITHUB_REPO, package_version  # noqa: E402
+
+# 作者 2026-12-26 把 CNB 令牌存进了这台 Mac 的钥匙串
+KEYCHAIN = ("security", "find-generic-password", "-s", "grandmaster-cnb", "-a", "cnb", "-w")
 
 
 def git(*args: str, ok: tuple[int, ...] = (0,)) -> str:
@@ -142,7 +145,7 @@ def release(args: argparse.Namespace, box: Toolbox) -> str:
     if not args.dry_run:
         check_target(args.github, token, tag)
     cnb_token = "" if args.dry_run or args.skip_cnb else ask_secret(
-        "CNB_TOKEN", f"CNB 令牌（要有 {args.cnb} 的代码和 Release 读写权限；直接回车这次不同步国内）：")
+        "CNB_TOKEN", f"CNB 令牌（要有 {args.cnb} 的代码和 Release 读写权限；直接回车这次不同步国内）：", KEYCHAIN)
     print(f"版本号 {version}（{patch} 数据第 {seq} 期）", flush=True)
 
     try:
@@ -209,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-y", "--yes", action="store_true", help="上传前不再问")
     args = ap.parse_args(argv)
     if args.mirror_only:
-        token = ask_secret("CNB_TOKEN", f"CNB 令牌（要有 {args.cnb} 的代码和 Release 读写权限）：")
+        token = ask_secret("CNB_TOKEN", f"CNB 令牌（要有 {args.cnb} 的代码和 Release 读写权限）：", KEYCHAIN)
         return mirror(args.github, args.cnb, token) if token else 1
     if sys.platform != "darwin":
         print("这个只能在 Mac 上用。云端发布看 docs/dev/release.md")
