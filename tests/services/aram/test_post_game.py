@@ -21,7 +21,7 @@ from tests.helpers import FakeClient, wait_for  # noqa: E402
 
 SCREEN, HISTORY = "/lol-end-of-game/v1/eog-stats-block", "/lol-match-history/v1/games/"
 SESSION = "/lol-gameflow/v1/session"
-LIVE = LiveState("KIWI", 900.0, "", "", 15, (), False)
+LIVE = LiveState("KIWI", 900.0, "", 15, (), False)
 GAME = ten(p2=dict(damage=95_000, kda=(28, 6, 20)), p7=dict(damage=9_000, kda=(2, 18, 8)))
 
 

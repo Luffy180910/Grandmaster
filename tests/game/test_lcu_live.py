@@ -108,7 +108,6 @@ def test_parse_session():
     assert s.teammate_champion_ids == (157, 86)
     assert s.bench_champion_ids == (22, 99)
     assert s.rerolls_remaining == 1 and s.bench_enabled and s.phase == "BAN_PICK"
-    assert s.all_team_ids == (1, 157, 86)
 
 
 def test_parse_session_legacy_bench():

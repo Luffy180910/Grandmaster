@@ -313,7 +313,7 @@ def test_blank_luffy_idle_actions_and_reset(qapp, monkeypatch):
     assert blank._idle.isActive()
 
     blank._pick_action()
-    assert blank._action_name in ACTIONS
+    assert blank._last_action in ACTIONS
     assert blank.frame != REST
 
     blank.hide()

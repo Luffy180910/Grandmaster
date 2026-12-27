@@ -30,7 +30,7 @@ def app(window, mini_dir):
     c.bench.swap = clicked.append
 
     def room(present: bool | None, bench=(), enabled: bool = True, phase: str = "FINALIZATION") -> None:
-        c.bench.session = ChampSelectState(0, 9, (), tuple(bench), enabled, 0, phase) if present else None
+        c.bench.session = ChampSelectState(9, (), tuple(bench), enabled, 0, phase) if present else None
         c.bench.changed.emit()
 
     c.window, c.page, c.clicked, c.room = window, window.bench, clicked, room
@@ -129,7 +129,7 @@ def test_heroes_page_bench_rows_click_to_swap_and_cancel(qapp, window, mini_dir)
     qapp.processEvents()
 
     def select(mine: int, bench: int) -> None:
-        cs = ChampSelectState(0, mine, (3,), (bench,), True, 1, "BAN_PICK")
+        cs = ChampSelectState(mine, (3,), (bench,), True, 1, "BAN_PICK")
         c.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
 
     select(2, bench=1)

@@ -115,7 +115,6 @@ class DatasetMeta:
     valid_matches: int
     seq: int | None = None
     excluded_augments: dict[int, str] = field(default_factory=dict)
-    regions: tuple[str, ...] = ()
     low_sample_threshold: int = 3000
 
 
@@ -235,7 +234,6 @@ class Dataset:
             valid_matches=int((meta_raw.get("matches") or {}).get("valid", manifest.get("matches", 0)) or 0),
             seq=manifest.get("seq"),
             excluded_augments={int(k): str(v) for k, v in (meta_raw.get("excluded_augments") or {}).items()},
-            regions=tuple(meta_raw.get("regions") or ()),
             low_sample_threshold=int(meta_raw.get("low_sample_threshold") or 3000),
         )
 
@@ -389,10 +387,6 @@ class Dataset:
 
     def augment_names(self) -> dict[int, str]:
         return {a.id: a.name for a in self.augments.values()}
-
-    @property
-    def total_participations(self) -> int:
-        return sum(c.games for c in self.champions.values())
 
     def describe(self) -> str:
         from grandmaster.config import BANDS

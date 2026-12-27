@@ -108,10 +108,6 @@ class BuildAdvice:
     full_build: tuple[BuildItem, ...] = field(default=())  # 推荐的完整六件：三件套 + 鞋 + 后两件
     route_index: int = 0  # 完整六件用的是第几条三件套
 
-    @property
-    def has_routes(self) -> bool:
-        return bool(self.routes)
-
 
 def _base_item_id(item_id: int) -> int:
     """局内升级过的装备 ID（6 位）尽量还原成基础装备 ID。"""

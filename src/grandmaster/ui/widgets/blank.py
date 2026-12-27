@@ -114,7 +114,6 @@ class Blank(QWidget):
         super().__init__()
         self.theme, self.lines = theme, lines
         self.frame: Frame = REST
-        self._action_name = ""
         self._queue: list[Frame] = []
         self._last_action = ""
         self.setMinimumHeight(H)
@@ -148,7 +147,6 @@ class Blank(QWidget):
             return
         self._idle.stop()
         self._step.stop()
-        self._action_name = name
         self._last_action = name
         self._queue = list(frames)
         self._next_frame()
@@ -156,7 +154,6 @@ class Blank(QWidget):
     def _next_frame(self) -> None:
         if not self._queue:
             self.frame = REST
-            self._action_name = ""
             self.update()
             self._schedule_idle()
             return
@@ -169,7 +166,6 @@ class Blank(QWidget):
         self._idle.stop()
         self._step.stop()
         self._queue.clear()
-        self._action_name = ""
         self.frame = REST
         self.update()
 

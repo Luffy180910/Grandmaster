@@ -122,7 +122,6 @@ def _image(folder: str, value: object) -> str:
 def _unit(row: dict) -> Unit:
     return Unit(
         id=_need(row, "hero_EN_name"),
-        planner_id=_need(row, "chessId"),
         name=_need(row, "displayName"),
         cost=int(float(_need(row, "price"))),
         traits=_ids(row.get("raceIds")) + _ids(row.get("jobIds")),

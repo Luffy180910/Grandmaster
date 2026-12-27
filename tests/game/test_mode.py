@@ -21,5 +21,5 @@ def test_snapshot_mode_and_status():
     snap = ClientSnapshot(lcu_connected=True, lcu_message="客户端已连接", phase="Matchmaking", queue_id=1100)
     snap.mode = snap.detect(s.queue_ids, s.tft_queue_ids)
     assert snap.mode == "tft" and snap.status_text == "客户端已连接，云顶排队中"
-    live = ClientSnapshot(live=LiveState("TFT", 60.0, "", "", 1, (), False))
+    live = ClientSnapshot(live=LiveState("TFT", 60.0, "", 1, (), False))
     assert live.detect(s.queue_ids, s.tft_queue_ids) == "tft" and not live.is_mayhem(s.queue_ids)

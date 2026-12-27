@@ -16,7 +16,7 @@ from grandmaster.services.aram.players import DONE, Found  # noqa: E402
 from grandmaster.services.models import ClientSnapshot  # noqa: E402
 from tests.helpers import wait_for  # noqa: E402
 
-LIVE = LiveState("KIWI", 300.0, "强英雄", "", 9, (3157,), True)
+LIVE = LiveState("KIWI", 300.0, "强英雄", 9, (3157,), True)
 SECRET_ID, SECRET_NAME = "puuid-of-someone-else", "别人的名字"
 
 

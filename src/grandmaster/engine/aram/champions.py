@@ -21,7 +21,6 @@ class ChampionOption:
     name: str
     source: str  # current | bench | teammate
     win_rate: float  # 收缩后
-    raw_win_rate: float | None
     games: int
     delta_pp: float  # 相对当前英雄
     interval: tuple[float, float]
@@ -66,7 +65,6 @@ class ChampionAdvisor:
             name=self.ds.champion_name(cid),
             source=source,
             win_rate=wr,
-            raw_win_rate=(wins / games) if games else None,
             games=games,
             delta_pp=(wr - ref) * 100.0,
             interval=posterior_interval(wins, games, self.global_rate, self.strength),

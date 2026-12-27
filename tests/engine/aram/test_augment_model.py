@@ -11,7 +11,6 @@ def test_ordering_and_delta(model):
     assert 3.5 < s101.delta_pp < 5.5
     assert s101.tier == "S"
     assert s101.games == 20000
-    assert s101.raw_win_rate == pytest.approx(0.65)
 
 
 def test_baseline_shrinks_small_champion(model):

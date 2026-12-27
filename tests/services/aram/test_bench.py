@@ -183,7 +183,7 @@ def test_newly_dropped_champion_tracks_its_own_cooldown_without_slowing_retries(
 
 def test_syncs_immediately_from_client_snapshot(rig):
     """GameWatcher 已经读到选人快照时，不等 Bench 自己的第一次轮询就能直接点换。"""
-    cs = ChampSelectState(0, 1, (), (22, 99), True, 1, FIRST)
+    cs = ChampSelectState(1, (), (22, 99), True, 1, FIRST)
     rig.game.apply(ClientSnapshot(lcu_connected=True, phase="ChampSelect", queue_id=2400, champ_select=cs))
     assert rig.session == cs and rig.cooling(99) == 0
     click(rig, 99)
