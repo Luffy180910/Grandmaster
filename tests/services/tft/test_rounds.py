@@ -99,6 +99,20 @@ def test_stops_after_being_knocked_out():
     assert [r.stage for r in p.rounds] == ["1-1"]
 
 
+def test_current_is_the_latest_round_with_settled_numbers():
+    p = Play()
+    assert p.log.current is None
+    p.show("3-1", 40, 6, 88)
+    began, now = p.log.current
+    assert now == Round("3-1", 40, 40, 6, 88)
+    p.show("3-1", 12, 7, 88).show("3-1", 99, 1, 88, times=1)  # 最后这一眼是看错的
+    assert p.log.current == (began, Round("3-1", 12, 40, 7, 88))
+    p.show("3-2", 20, 7, 0).show("3-3", 70, 9, 66)  # 出局以后看的是别人的
+    assert p.log.current == (began, Round("3-2", 20, 20, 7, 0))
+    p.show("1-1", 0, 1, 100)
+    assert p.log.current[0] > began and p.log.current[1] == Round("1-1", 0, 0, 1, 100)
+
+
 def test_asks_for_another_look_when_one_more_would_settle_it():
     p = Play().show("3-1", 30, 6, 90)
     assert not p.log.unsure

@@ -152,6 +152,33 @@ def test_numbers_are_not_read_while_choosing(rec, quick):
     assert rec.calls["look"] > 3 and rec.calls["numbers"] == 0
 
 
+def test_tells_the_pet_what_it_saw(rec, quick):
+    """桌宠不自己截屏，每看一眼把看到的递给它。云顶不在最前面时是 None。"""
+    from grandmaster.services.tft.recorder import Look
+
+    looks, hud = [], rec.calls["hud"]
+    rec.seen.connect(looks.append)
+    hud.seen = Hud("3-1", 40, 6, 88)
+    settled = Round("3-1", 40, 40, 6, 88)
+    run(rec, 2, until=lambda: looks and looks[-1].now == settled)
+    assert looks[0] == Look(WINDOW) and looks[-1] == Look(WINDOW, now=settled, began=looks[-1].began)  # 还没认准的数字不给
+    assert looks[-1].began > 0
+    hud.seen = Hud("3-2", 45, 6, 80)
+    before = len(looks)
+    run(rec, 2, until=lambda: len(looks) > before)
+    assert looks[before] == Look(WINDOW)  # 回合号刚变，手上还是上一回合的数字
+    rec.calls["scanner"].choice = Choice(WINDOW, (0, 1, None), "3-2")
+    run(rec, 2, until=lambda: looks[-1].choosing)
+    assert looks[-1] == Look(WINDOW, True)
+    rec.calls["front"] = 8
+    run(rec, 2, until=lambda: looks[-1] is None)
+    assert looks[-1] is None
+    rec.settings.tft_record = False
+    before = len(looks)
+    run(rec, 0.2)
+    assert len(looks) == before
+
+
 def test_reads_my_history_and_reports_problems(rec):
     rec.read_history()
     assert wait_for(lambda: not rec._reading) and "没有返回战绩" in rec.status
