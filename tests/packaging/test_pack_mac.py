@@ -3,11 +3,11 @@
 import hashlib
 import json
 import sys
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
+from tests.helpers import start_server
 from tests.packaging.fakes import ROOT
 
 
@@ -40,8 +40,7 @@ def test_download_continues_and_never_keeps_a_wrong_file(tools, tmp_path, monkey
         def log_message(self, *args):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Flaky)
-    threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+    server = start_server(Flaky)
     monkeypatch.setenv("no_proxy", "127.0.0.1")
     base, sha = f"http://127.0.0.1:{server.server_port}", hashlib.sha256(good).hexdigest()
     try:

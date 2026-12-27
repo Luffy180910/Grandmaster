@@ -13,6 +13,7 @@ from grandmaster.system.update_ask import Answer, NoAnswer, pick
 from grandmaster.system.update_sources import UpdateSource
 from grandmaster.system.updater import AppUpdater, AvailableUpdate, UpdateCheckFailed, UpdaterUnavailable, summarize
 from grandmaster.version import version_key
+from tests.helpers import start_server
 
 
 def source(url, name="GitHub", mirror=False):
@@ -67,8 +68,7 @@ def installed_app(tmp_path, version):
 def serve():
     """本机服务器：serve(内容) → 地址。delay 是过几秒才回应。"""
     import json
-    import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.server import BaseHTTPRequestHandler
 
     servers = []
 
@@ -85,10 +85,8 @@ def serve():
             def log_message(self, *args):
                 pass
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        servers.append(server)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        return f"http://127.0.0.1:{server.server_port}"
+        servers.append(start_server(Handler))
+        return f"http://127.0.0.1:{servers[-1].server_port}"
 
     yield start
     for server in servers:
@@ -234,11 +232,11 @@ def test_download_stall_is_reported():
     class Manager:
         def download_updates(self, info, progress):
             for pct in (10, 20, 30):
-                time.sleep(0.4)
+                time.sleep(0.15)
                 progress(pct)
             time.sleep(30)
 
-    u = AppUpdater([source("")], stall_timeout=0.8)
+    u = AppUpdater([source("")], stall_timeout=0.4)
     u._managers[0] = Manager()
     seen = []
     with pytest.raises(TimeoutError):  # 有进展就一直等，没进展才算卡住

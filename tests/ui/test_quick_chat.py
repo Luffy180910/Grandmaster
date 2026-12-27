@@ -220,6 +220,7 @@ def test_settings_start_enabled_and_hide_details_when_off(app, monkeypatch):
 
 def test_editing_phrases(app):
     group = app.group
+    group._timer.setInterval(1)  # 平时停下来不打字一会儿才存
     assert group.lines.toPlainText().splitlines() == list(CHAT_LINES)
     group.lines.setPlainText("  上  \n\n撤")
     assert wait_for(lambda: app.settings.chat_lines == ["上", "撤"])

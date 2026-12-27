@@ -65,8 +65,15 @@ def wait_for(cond, timeout=5.0):
         QApplication.processEvents()
         if cond():
             return True
-        time.sleep(0.02)
+        time.sleep(0.005)
     return False
+
+
+def start_server(handler: type[BaseHTTPRequestHandler]) -> ThreadingHTTPServer:
+    """在本机开一个假服务器，用完 ``shutdown()``。默认每半秒才看一次要不要停，每个测试收尾都会白等，这里改成 10 毫秒。"""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+    return server
 
 
 def _mouse(bars, row: int, press: bool) -> None:
@@ -121,8 +128,7 @@ class FakeClient:
             def log_message(self, *args) -> None:
                 pass
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = start_server(Handler)
         (folder / "lockfile").write_text(f"LeagueClient:{os.getpid()}:{self.server.server_port}:secret:http",
                                          encoding="utf-8")
 

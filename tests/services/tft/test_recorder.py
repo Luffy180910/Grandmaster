@@ -73,7 +73,7 @@ def run(rec, seconds=0.0, until=lambda: False):
     while time.time() < end and not until():
         rec.tick()
         wait_for(lambda: not rec._busy and not rec._reading, timeout=1)
-        time.sleep(0.02)
+        time.sleep(0.005)
 
 
 def test_does_nothing_until_turned_on(rec):

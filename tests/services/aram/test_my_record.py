@@ -23,7 +23,7 @@ SUMMONER, MATCHES = "/lol-summoner/v1/current-summoner", f"/lol-match-history/v1
 def rig(qapp, tmp_path, monkeypatch):
     """假的客户端开着真的端口；客户端状态直接喂。等的时间都缩短。"""
     monkeypatch.setattr(mod, "AFTER_CONNECT_S", (0.02, 0.5))
-    monkeypatch.setattr(mod, "AFTER_GAME_S", (0.02, 0.05, 0.5, 0.5))
+    monkeypatch.setattr(mod, "AFTER_GAME_S", (0.02, 0.05, 0.2, 0.2))
     client = FakeClient(tmp_path)
     client.routes[SUMMONER] = {"puuid": ME, "gameName": "我"}
     client.routes[MATCHES] = payload(match(1, 1), match(2, 2))
