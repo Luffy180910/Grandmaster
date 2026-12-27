@@ -36,7 +36,11 @@ def grab(rect: Rect):
     try:
         shot = _sct().grab(box)
     except Exception:
-        # 显示器变化等情况下旧实例可能失效，重建一次
-        _local.sct = None
-        shot = _sct().grab(box)
+        from mss.exception import ScreenShotError
+
+        _local.sct = None  # 显示器变化等情况下旧实例可能失效，重建一次
+        try:
+            shot = _sct().grab(box)
+        except ScreenShotError as exc:  # 锁屏、系统在问要不要用管理员身份时截不了，和连不上一样不算程序出错
+            raise OSError(f"截屏没成功：{exc}") from exc
     return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")

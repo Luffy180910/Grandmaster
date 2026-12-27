@@ -1,4 +1,4 @@
-"""记问题时云顶这边的状态。"""
+"""出错时云顶这边的状态。"""
 
 from __future__ import annotations
 

@@ -10,12 +10,15 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from grandmaster.config import Settings, app_data_dir
 from grandmaster.services.aram import scan_policy as policy
 from grandmaster.services.aram.card_tracker import CardTracker, Gone, Show, Waiting
+from grandmaster.services.aram.lasting import Lasting
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.workers import Workers
+from grandmaster.system.log import log, unexpected
 from grandmaster.vision.aram.scanner import CardScanner, ScanResult
 from grandmaster.vision.matcher import AugmentMatcher
 
 DEBUG_GAP_S = 30  # 同一种原因的排查截图至少隔这么久
+UNREAD_S = 2.0  # 卡摆着这么久还没认全，就是真的认不出来
 
 
 class ScanService(QObject):
@@ -32,9 +35,9 @@ class ScanService(QObject):
         super().__init__(parent)
         self.settings, self.workers, self.game = settings, workers, game
         self.scanner: CardScanner | None = None
-        self.tracker = CardTracker()
+        self.tracker, self._unread = CardTracker(), Lasting(UNREAD_S)
         self.ocr_error = ""
-        self.latest: ScanResult | None = None  # 上一次看到的，记问题时用
+        self.latest: ScanResult | None = None  # 上一次看到的，出错时存下来
         self._names: dict[int, str] = {}
 
         self._busy = False
@@ -93,6 +96,7 @@ class ScanService(QObject):
         self.ocr_error = error
         if backend is None:
             self.scanner = None
+            log.error("文字识别用不了：%s", error)
             self.status.emit("ocr", "OCR 不可用，详情见「设置 → 大乱斗」")
             self.ocrErrorChanged.emit(error)
             return
@@ -148,6 +152,7 @@ class ScanService(QObject):
             try:
                 result = scanner.scan(deep=deep, require_window=not manual)
             except Exception as exc:  # noqa: BLE001
+                unexpected("截屏识别", exc)
                 self.status.emit("scan", f"识别出错：{exc.__class__.__name__}: {exc}")
                 result = None
             self._scanned.emit(result, manual)
@@ -161,6 +166,7 @@ class ScanService(QObject):
                 self.status.emit("scan", "没有找到游戏窗口")
             return
         self.latest, self._last_ms = result, result.elapsed_ms
+        self._check_unread(result)
         event = self.tracker.update(result.slots, time.time())
         if isinstance(event, Show):
             missing = f"，还有 {event.missing} 张没认出来" if event.missing else ""
@@ -181,6 +187,12 @@ class ScanService(QObject):
                 self.status.emit("scan", "现在没有看到选海克斯的界面，接下来 20 秒会一直看着")
             self._save_debug(result, "manual")
 
+    def _check_unread(self, result: ScanResult) -> None:
+        """卡摆在那里却一直读不出来，算出错。刚翻开时读不出来是正常的，等一会儿再说。"""
+        unread = [s for s in result.slots if s.card is None] if all(s.visible for s in result.slots) else []
+        if self._unread.see(bool(unread), time.time()):
+            log.error("有 %s 张海克斯没认出来，读到的是：%s", len(unread), "；".join(" / ".join(s.texts) or "没有字" for s in unread))
+
     # ------------------------------------------------------------------ 排查用的截图
     @staticmethod
     def debug_dir() -> Path:
@@ -199,7 +211,7 @@ class ScanService(QObject):
 
             try:
                 save_scan_debug(directory, result, *scanner.snapshot(result.window), reason)
-            except Exception:  # noqa: BLE001  存不下来不影响识别
-                pass
+            except Exception as exc:  # noqa: BLE001  存不下来不影响识别
+                unexpected("存排查截图", exc)
 
         self.workers.ocr.submit(job)
