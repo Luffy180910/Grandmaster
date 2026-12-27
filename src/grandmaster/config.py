@@ -68,6 +68,15 @@ def app_data_dir() -> Path:
     return _moved_here(base / _OLD_OTHER_DIR_NAME, base / _OTHER_DIR_NAME)
 
 
+def own_dirs() -> list[Path]:
+    """软件自己建的文件夹，卸载时玩家选了一起删才用。玩家自己指定的数据目录（``data_dir``）不算。
+
+    改名前的也算上：当时没搬成、只复制了一份的话它还在，留着的话重新安装时又会搬回来。
+    """
+    old = OLD_DIR_NAME if sys.platform == "win32" else _OLD_OTHER_DIR_NAME
+    return [d for new in (app_config_dir(), app_data_dir()) for d in (new, new.with_name(old))]
+
+
 def _moved_here(old: Path, new: Path) -> Path:
     """新文件夹还没有、旧文件夹在：把旧的整个搬过来。返回新文件夹。
 

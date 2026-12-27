@@ -75,6 +75,16 @@ vpk 1.2 自带的 zstd 打不开中文名的文件，这种文件一变，整个
 - 换了频道，以前的版本就都接不上了。新频道的第一版发布之前，国内同步会跳过（`mirror_cnb.OLD_FEED`）；发布以后没有上一版可装，演练改成装着更早的免安装版、下完整包（`try_update.py`）。
 - 演练不会真的上传，也打不出「新频道里前后两版」的增量包。要改这两个名字或者上传那条命令，得另外验：开一个 `probe/` 开头的临时分支，写一个只给只读权限的任务，真的运行上传命令（GitHub 拒绝写入，就说明包找到了），再接着已有的包往下打两版，用 `try_update.attempt` 从本机的服务器更新。0.30 是 2026-12-26 这样验过的：下一版的增量包 0.6 MB，试用版换过去、换回来都对。
 
+## 卸载
+
+软件里的入口在「设置 → 通用」最下面（`ui/pages/settings_uninstall.py`），真正动手的是 Velopack 的 `Update.exe --uninstall`，和 Windows 设置的「应用」里是同一条路（`system/uninstall.py`）。
+
+- 顺序：软件自己先退出（下载好的新版本这时不装，不然装和卸会撞上）→ `Update.exe` 关掉还开着的程序 → 带 `--veloapp-uninstall` 运行一次程序 → 删快捷方式、安装目录和注册表里的卸载项。
+- 设置（`%APPDATA%\Grandmaster`）和记录（`%LOCALAPPDATA%\GrandmasterData`）在安装目录外面，默认留着。玩家选了一起删，才用环境变量 `GRANDMASTER_REMOVE_DATA` 告诉那一次运行去删，改名前的 `HexAram` 也算在内。以后软件在别处新建文件夹，要加进 `config.own_dirs`；玩家自己指定的数据目录不能删。
+- **免安装版不能调它**：`Update.exe` 会把程序所在的整个文件夹删掉，玩家可能就解压在桌面上。
+- 启动 `Update.exe` 时工作目录不能停在安装目录里，不然 Windows 不让删。
+- 2026-12-26 用 `pack_mac.py` 打的包在 Wine 里真的装上、卸载过三次：程序开着时从「应用」里卸载、软件里卸载（一起删、不一起删），该删的都删了，该留的都在。Wine 里点不到最后那个「卸载完成」的窗口，点掉以后 `Update.exe` 删掉自己这一步，还没有在真的 Windows 上看过。
+
 ## 国内的 CNB
 
 CNB（cnb.cool）是腾讯的代码托管，不登录就能下载，也能断点续传。`packaging/mirror_cnb.py` 用它的接口（https://api.cnb.cool）把文件传上去。
