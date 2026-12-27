@@ -12,6 +12,7 @@ from grandmaster.game.live import LiveClient
 from grandmaster.game.tft_client import LAUNCHER_EXE
 from grandmaster.services.models import IN_GAME_PHASES, PRE_GAME_PHASES, READY_CHECK, ClientSnapshot
 from grandmaster.services.workers import Workers
+from grandmaster.system.log import unexpected
 from grandmaster.system.process import process_ids
 
 POLL_IDLE_MS = 1000
@@ -79,7 +80,8 @@ class GameWatcher(QObject):
             if self._lcu is not None:
                 try:
                     self._read_client(self._lcu, snap)
-                except Exception:  # noqa: BLE001
+                except Exception as exc:  # noqa: BLE001  多半是客户端刚好关了
+                    unexpected("读客户端", exc)
                     self._lcu = None
                     snap.lcu_message = "客户端连接断开，重新查找中"
             # 游戏内数据不依赖 LCU（客户端被关掉时游戏仍可能在运行）

@@ -42,7 +42,7 @@
 | 大乱斗的数据、评分、识别、战绩、赛后小结，快捷发话 | `docs/dev/aram.md` |
 | 云顶的资料、统计、读屏、自己的对局、桌宠 | `docs/dev/tft.md` |
 | 界面 | `docs/dev/ui.md` |
-| 记问题、运行日志、上传；要分析作者记下的问题 | `docs/dev/feedback.md` |
+| 出错记录、运行日志、哪些情况算出错；要分析作者发来的出错记录 | `docs/dev/feedback.md` |
 | 打包、发布、试用版、程序更新、依赖版本、程序图标 | `docs/dev/release.md` |
 | 新的推荐思路、新的数据来源 | `docs/dev/tried.md`（试过、没合并的），`docs/ROADMAP.md` |
 

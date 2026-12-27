@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.load()
     if settings.run_as_admin and sys.platform == "win32" and not is_admin() and reopen_as_admin(single):
         return 0
-    log.start(log_dir())  # 确定只有这一个在跑以后才开始写，免得两个写同一个文件
+    crashed = log.start(log_dir())  # 确定只有这一个在跑以后才开始写，免得两个写同一个文件
     log.log.info("打开了 %s", version_text())
     theme = Theme.create(settings.accent, settings.appearance)
     theme.apply(app)
@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     window = MainWindow(controller, theme)
     ingame = InGameLayer(controller, theme, window.icons)
     window.attach(ingame)
+    controller.feedback.watch(crashed)  # 界面都建好了再开始，出错时才画得出自己的窗口
 
     hotkeys, in_game = GameHotkeys(), (GAME_WINDOW_CLASS,)
     for spec, action, windows in (
@@ -102,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     code = app.exec()
     hotkeys.stop()
     ingame.close()
-    log.log.info("关掉了")
+    log.stop()
     controller.shutdown(install)  # 有下载好的更新时，这里让 Velopack 在本程序退出后安装
     if removing is not None and not uninstall.start(removing):
         QMessageBox.warning(None, "没有卸载成", "卸载程序打不开。可以在 Windows 设置的「应用」里找到 Grandmaster 再卸载")

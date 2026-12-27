@@ -3,7 +3,7 @@
 - ``game``     读客户端和游戏（:class:`~grandmaster.services.game_watcher.GameWatcher`）
 - ``updates``  程序更新（:class:`~grandmaster.services.update_service.UpdateService`）
 - ``chat``     快捷发话（:class:`~grandmaster.services.quick_chat.QuickChat`），打开了才占用按键
-- ``feedback``  自己碰到的问题（:class:`~grandmaster.services.feedback.Feedback`），按了热键或点了才记
+- ``feedback``  出错时存一份画面和状态（:class:`~grandmaster.services.feedback.Feedback`），打开了 ``watch`` 才盯着
 
 大乱斗（``services/aram/``）：
 
@@ -110,6 +110,7 @@ class Controller(QObject):
 
     def shutdown(self, install: bool = True) -> None:
         """install：有下载好的新版本时，退出后装上。换成管理员身份重新打开时先不装，免得两边撞上。"""
+        self.feedback.stop()
         for service in (self.game, self.chat, self.bench, self.scan, self.record, self.players, self.post_game, self.journal):
             service.stop()
         self.updates.stop(install)
@@ -121,7 +122,7 @@ class Controller(QObject):
             self.data.refresh()
             self.tft.refresh()
 
-    # ================================================================== 记问题时要的状态，和运行日志
+    # ================================================================== 出错时要存的状态，和运行日志
     def _describe(self) -> dict:
         return feedback_state.read({**feedback_state.parts(self), **aram_state.parts(self), **tft_state.parts(self)})
 

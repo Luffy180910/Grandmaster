@@ -1,4 +1,4 @@
-"""记问题时大乱斗这边的状态，和平时写进运行日志的。别人的名字、编号、战绩不写（``services/feedback_state.py``）。"""
+"""出错时大乱斗这边的状态，和平时写进运行日志的。别人的名字、编号、战绩不写（``services/feedback_state.py``）。"""
 
 from __future__ import annotations
 
