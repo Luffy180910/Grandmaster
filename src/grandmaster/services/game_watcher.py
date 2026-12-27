@@ -79,7 +79,7 @@ class GameWatcher(QObject):
             if self._lcu is not None:
                 try:
                     self._read_client(self._lcu, snap)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     self._lcu = None
                     snap.lcu_message = "客户端连接断开，重新查找中"
             # 游戏内数据不依赖 LCU（客户端被关掉时游戏仍可能在运行）

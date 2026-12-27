@@ -120,7 +120,7 @@ class Bench(QObject):
         session = None
         try:
             session = self._client(creds).champ_select()
-        except Exception:  # 客户端刚好关了
+        except Exception:  # noqa: BLE001  客户端刚好关了
             self._lcu = None
         self._looked.emit(session, time.monotonic())
 
@@ -198,7 +198,7 @@ class Bench(QObject):
         """后台线程。"""
         try:
             reply = self._client(creds).swap_bench(champion)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             reply, self._lcu = SwapReply(False, message=exc.__class__.__name__), None
         self._answered.emit(champion, reply)
 

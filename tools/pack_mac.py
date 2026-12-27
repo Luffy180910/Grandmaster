@@ -31,8 +31,8 @@ from mac_toolbox import ROOT, Download, PackError, Toolbox, fetch, fresh, read, 
 
 sys.path.insert(0, str(ROOT / "src"))
 
-from grandmaster.system.update_sources import CHANNEL, CNB_RELEASES, GITHUB_RELEASES, package_version
-from grandmaster.version import version_key
+from grandmaster.system.update_sources import CHANNEL, CNB_RELEASES, GITHUB_RELEASES, package_version  # noqa: E402
+from grandmaster.version import version_key  # noqa: E402
 
 DIST = ROOT / "dist"
 APP = DIST / "Grandmaster"

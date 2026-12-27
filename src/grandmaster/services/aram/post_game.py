@@ -107,7 +107,7 @@ class PostGame(QObject):
                 state = DONE if battle else READING
             except NotPlayedOut:
                 state = SKIPPED
-            except Exception as exc:  # 客户端刚好关了、太久没回应：过一会儿再看
+            except Exception as exc:  # noqa: BLE001  客户端刚好关了、太久没回应：过一会儿再看
                 why = f"客户端没有回应（{exc.__class__.__name__}）"
         self._done.emit(number, state, battle, why)
 
