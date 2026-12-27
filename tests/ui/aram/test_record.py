@@ -26,10 +26,10 @@ def test_explains_itself_when_empty(window):
     window.sidebar.buttons[page].click()
     assert window.page is page and window.champion_bar.isHidden()
     assert page.verdict.text() == "还没有海斗对局记录" and "自动记录" in page.blank.text.text()
-    assert page.columns.isHidden() and page.btn_clear.isHidden() and page.note.isHidden()
-    assert "没连上" in page.state.text() and page.btn_reload.isHidden()
+    assert page.columns.isHidden() and page.bar.btn_clear.isHidden() and page.note.isHidden()
+    assert "没连上" in page.bar.state.text() and page.bar.btn_reload.isHidden()
     window.c.game.apply(ClientSnapshot(lcu_connected=True, phase="None"))
-    assert not page.btn_reload.isHidden() and "自动记" in page.state.text()
+    assert not page.bar.btn_reload.isHidden() and "自动记" in page.bar.state.text()
 
 
 def test_lists_my_champions_and_augments(window, mini_dir):
@@ -69,19 +69,19 @@ def test_long_lists_show_the_most_played_first(window, mini_dir, monkeypatch):
 def test_clearing_needs_two_clicks(window):
     page = window.record
     fill(window, [game(1)])
-    page.btn_clear.click()
-    assert window.c.record.games and "再点一次" in page.btn_clear.text()
+    page.bar.btn_clear.click()
+    assert window.c.record.games and "再点一次" in page.bar.btn_clear.text()
     page.refresh()  # 中间刷新过，要重新确认
-    page.btn_clear.click()
+    page.bar.btn_clear.click()
     assert window.c.record.games
-    page.btn_clear.click()
+    page.bar.btn_clear.click()
     assert window.c.record.games == [] and page.verdict.text() == "还没有海斗对局记录" and page.columns.isHidden()
 
 
 def test_reload_reads_everything_again(window, monkeypatch):
     asked = []
     monkeypatch.setattr(window.c.record, "read", lambda everything=False: asked.append(everything))
-    window.record.btn_reload.click()
+    window.record.bar.btn_reload.click()
     assert asked == [True]
 
 

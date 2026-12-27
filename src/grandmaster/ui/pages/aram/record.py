@@ -10,8 +10,9 @@ from grandmaster.engine.aram.my_record import ENOUGH, by_augment, by_champion, t
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.base import Page
 from grandmaster.ui.widgets.aram.record import RecordColumn, RecordLine
-from grandmaster.ui.widgets.basic import COLUMN_GAP, Verdict, label, link_button
+from grandmaster.ui.widgets.basic import COLUMN_GAP, Verdict
 from grandmaster.ui.widgets.blank import Blank
+from grandmaster.ui.widgets.record_bar import RecordBar
 
 EMPTY = "还没有海斗对局记录"
 WHAT = "打开英雄联盟客户端并登录，会自动读你最近的海斗对局，以后每打完一局记一次，打得越多越看得出来。"
@@ -25,17 +26,8 @@ class RecordPage(Page):
         super().__init__(ctx, "战绩")
         self.verdict = Verdict(self.theme, EMPTY)
         self.add_head(self.verdict)
-        self.state = label("", "faint")
-        self.btn_reload = link_button("重新读战绩", lambda: self.c.record.read(everything=True))
-        self.btn_reload.setToolTip("把客户端里能看到的对局再读一遍，补上没记到的")
-        self.btn_clear = link_button("清空记录", self._clear)
-        bar = QHBoxLayout()
-        bar.setSpacing(18)
-        bar.addWidget(self.state)
-        bar.addStretch(1)
-        bar.addWidget(self.btn_reload)
-        bar.addWidget(self.btn_clear)
-        self.body.addLayout(bar)
+        self.bar = RecordBar(lambda: self.c.record.read(everything=True), "把客户端里能看到的对局再读一遍，补上没记到的", self.c.record.clear)
+        self.body.addLayout(self.bar)
         self.columns = QWidget()
         row = QHBoxLayout(self.columns)
         row.setContentsMargins(0, 0, 0, 0)
@@ -57,8 +49,8 @@ class RecordPage(Page):
         """对局、统计数据变了。"""
         games, ds, model = self.c.record.games, self.c.dataset, self.c.data.model
         self.show_client()
-        self._confirm_clear(False)
-        for w in (self.btn_clear, self.columns, self.note):
+        self.bar.btn_clear.reset()
+        for w in (self.bar.btn_clear, self.columns, self.note):
             w.setVisible(bool(games))
         self.blank.setVisible(not games)
         mine = total(games, model)
@@ -78,17 +70,5 @@ class RecordPage(Page):
 
     def show_client(self) -> None:
         """客户端连上或断开了：只改状态那一行。"""
-        self.state.setText(self.c.record.status)
-        self.btn_reload.setVisible(self.c.game.snapshot.lcu_connected)
-
-    # ------------------------------------------------------------------ 按钮
-    def _confirm_clear(self, asking: bool) -> None:
-        self._asking = asking
-        self.btn_clear.setText("再点一次，清空全部记录" if asking else "清空记录")
-
-    def _clear(self) -> None:
-        """清空以后，客户端里翻不到的那些就找不回来了，所以要点两次。"""
-        if self._asking:
-            self.c.record.clear()
-        else:
-            self._confirm_clear(True)
+        self.bar.state.setText(self.c.record.status)
+        self.bar.btn_reload.setVisible(self.c.game.snapshot.lcu_connected)

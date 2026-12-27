@@ -15,8 +15,9 @@ from grandmaster.engine.tft.review import AugmentRecord, Review, augment_records
 from grandmaster.engine.tft.table import build
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.tft.common import TftPage
-from grandmaster.ui.widgets.basic import Toggle, button, clear_layout, label, link_button
+from grandmaster.ui.widgets.basic import Toggle, button, clear_layout, link_button
 from grandmaster.ui.widgets.blank import Blank
+from grandmaster.ui.widgets.record_bar import RecordBar
 from grandmaster.ui.widgets.tft.games import AugmentScore, GameCard
 from grandmaster.ui.widgets.tft.table import GroupLabel
 from grandmaster.ui.widgets.tft.wording import game_text
@@ -47,17 +48,9 @@ class TftGamesPage(TftPage):
         self.btn_back = link_button("← 回到数据", self._go_back)
         self.body.addWidget(self.btn_back, 0, Qt.AlignLeft)
         self.add_head(self.verdict, self.toggle)
-        self.state = label("", "faint")
-        self.btn_reload = link_button("重新读战绩", lambda: self.c.journal.read_history(everything=True))
-        self.btn_reload.setToolTip("从客户端往前翻，把这个赛季没记到的对局补上。\n海克斯和每个回合的数字只有局中读得到，补不了。")
-        self.btn_clear = link_button("清空记录", self._clear)
-        bar = QHBoxLayout()
-        bar.setSpacing(18)
-        bar.addWidget(self.state)
-        bar.addStretch(1)
-        bar.addWidget(self.btn_reload)
-        bar.addWidget(self.btn_clear)
-        self.body.addLayout(bar)
+        self.bar = RecordBar(lambda: self.c.journal.read_history(everything=True),
+                             "从客户端往前翻，把这个赛季没记到的对局补上。\n海克斯和每个回合的数字只有局中读得到，补不了。", self.c.journal.clear)
+        self.body.addLayout(self.bar)
         self.body.addLayout(self.groups)
         self.blank = Blank(self.theme, BLANK)
         self.body.addWidget(self.blank)
@@ -83,11 +76,11 @@ class TftGamesPage(TftPage):
         if self.only not in {g.id for g in games}:
             self.only = ""
         self.btn_back.setVisible(bool(self.only))
-        for w in (self.toggle, self.state):
+        for w in (self.toggle, self.bar.state):
             w.setVisible(not self.only)
         self.show_client()
-        self._confirm_clear(False)
-        self.btn_clear.setVisible(bool(games) and not self.only)
+        self.bar.btn_clear.reset()
+        self.bar.btn_clear.setVisible(bool(games) and not self.only)
         self.btn_more.setVisible(len(games) > self.shown and not self.only)
         self.note.setVisible(bool(games))
         self.blank.setVisible(not games)
@@ -140,8 +133,8 @@ class TftGamesPage(TftPage):
 
     def show_client(self) -> None:
         """云顶客户端开了或关了：只改状态那一行，不用重排整页。"""
-        self.state.setText(self.c.journal.status)
-        self.btn_reload.setVisible(self.c.settings.tft_record and self.c.game.snapshot.tft_open and not self.only)
+        self.bar.state.setText(self.c.journal.status)
+        self.bar.btn_reload.setVisible(self.c.settings.tft_record and self.c.game.snapshot.tft_open and not self.only)
 
     # ------------------------------------------------------------------ 只看一局
     def show_only(self, game_id: str) -> None:
@@ -169,18 +162,6 @@ class TftGamesPage(TftPage):
     def _remember(self, game_id: str, on: bool) -> None:
         self.opened[game_id] = on
 
-    # ------------------------------------------------------------------ 按钮
     def _more(self) -> None:
         self.shown += PAGE
         self.refresh()
-
-    def _confirm_clear(self, asking: bool) -> None:
-        self._asking = asking
-        self.btn_clear.setText("再点一次，清空全部记录" if asking else "清空记录")
-
-    def _clear(self) -> None:
-        """清空以后找不回来，所以要点两次。"""
-        if self._asking:
-            self.c.journal.clear()
-        else:
-            self._confirm_clear(True)

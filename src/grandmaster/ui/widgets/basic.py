@@ -71,18 +71,36 @@ def rule() -> Rule:
 def button(text: str, on_click: Callable[[], object] | None = None, kind: str = "") -> QPushButton:
     """kind：空的是描边按钮，primary 是实心的（一个区域只放一个），link 是没有边的文字。"""
     b = QPushButton(text)
-    if kind:
-        b.setProperty("kind", kind)
-    b.setCursor(Qt.PointingHandCursor)
-    b.setFocusPolicy(Qt.TabFocus)
+    _dress(b, kind)
     if on_click is not None:
         b.clicked.connect(lambda: on_click())
     return b
 
 
+def _dress(b: QPushButton, kind: str) -> None:
+    if kind:
+        b.setProperty("kind", kind)
+    b.setCursor(Qt.PointingHandCursor)
+    b.setFocusPolicy(Qt.TabFocus)
+
+
 def link_button(text: str = "", on_click: Callable[[], object] | None = None) -> QPushButton:
     """没有边框的文字按钮。"""
     return button(text, on_click, "link")
+
+
+class SureButton(QPushButton):
+    """做了就找不回来的事：点一下先问，再点一下才做。没有边框的文字按钮。"""
+
+    def __init__(self, text: str, question: str, act: Callable[[], object]) -> None:
+        super().__init__(text)
+        _dress(self, "link")
+        self._text, self._question, self._act = text, question, act
+        self.clicked.connect(lambda: self._act() if self.text() == self._question else self.setText(self._question))
+
+    def reset(self) -> None:
+        """要清的东西变了，重新问。"""
+        self.setText(self._text)
 
 
 def combo_box() -> QComboBox:
