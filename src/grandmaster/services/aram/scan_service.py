@@ -64,6 +64,8 @@ class ScanService(QObject):
         self._boost_until = 0.0
         self.tracker.reset()
         self._debug_saved.clear()
+        if self.scanner is not None:
+            self.workers.ocr.submit(self.scanner.reset)
 
     def set_names(self, names: dict[int, str]) -> None:
         self._names = names
@@ -191,7 +193,7 @@ class ScanService(QObject):
         """卡摆在那里却一直读不出来，算出错。刚翻开时读不出来是正常的，等一会儿再说。"""
         unread = [s for s in result.slots if s.card is None] if all(s.visible for s in result.slots) else []
         if self._unread.see(bool(unread), time.time()):
-            log.error("有 %s 张海克斯没认出来，读到的是：%s", len(unread), "；".join(" / ".join(s.texts) or "没有字" for s in unread))
+            log.error("有 %s 张海克斯没认出来，读到的是：%s", len(unread), "；".join(_brief_texts(s.texts) for s in unread))
 
     # ------------------------------------------------------------------ 排查用的截图
     @staticmethod
@@ -215,3 +217,9 @@ class ScanService(QObject):
                 unexpected("存排查截图", exc)
 
         self.workers.ocr.submit(job)
+
+
+def _brief_texts(texts: tuple[str, ...]) -> str:
+    """去重、去空后再写进日志，避免 7 种变体的重复读数把报错塞满。"""
+    seen = list(dict.fromkeys(t.strip() for t in texts if t.strip()))
+    return " / ".join(seen) or "没有字"
