@@ -76,7 +76,7 @@ class Controller(QObject):
         self.record = MyRecord(settings, self.workers, self.game, self)
 
         self.tft = TftService(settings, self.workers, self.checks, self)
-        self.tft_sim = TftSimulator(self.workers, self.tft, self)
+        self.tft_sim = TftSimulator(settings, self.workers, self.tft, self.scan.backend, self)
         self.journal = TftRecorder(settings, self.workers, self.game, self.scan.backend, self.tft, self)
 
         self.feedback = Feedback(settings, self.workers, self.game, self._describe, self.scan.debug_dir, self)

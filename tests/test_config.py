@@ -67,6 +67,17 @@ def test_trial_builds_stay_off_after_upgrade(tmp_path):
     assert Settings.load(path).trial_builds is False
 
 
+def test_homepage_migrates_to_download_page(tmp_path):
+    """旧默认主页迁移到新的 Grandmaster 下载页；用户自己改过或已迁移过的不动。"""
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"homepage": "https://luffy180910.github.io", "profile_version": 8}), encoding="utf-8")
+    assert Settings.load(path).homepage == "https://luffy-d.me/projects/hex-aram-assistant/"
+    path.write_text(json.dumps({"homepage": "https://example.com", "profile_version": 8}), encoding="utf-8")
+    assert Settings.load(path).homepage == "https://example.com"
+    path.write_text(json.dumps({"homepage": "https://luffy180910.github.io", "profile_version": PROFILE_VERSION}), encoding="utf-8")
+    assert Settings.load(path).homepage == "https://luffy180910.github.io"
+
+
 def test_settings_roundtrip(tmp_path):
     path = tmp_path / "settings.json"
     Settings(nickname="Luffy", accent="#A48BE0").save(path)
