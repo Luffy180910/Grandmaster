@@ -45,7 +45,7 @@ a = Analysis(
     pathex=[str(ROOT / "src")],
     binaries=collect_dynamic_libs("winrt"),
     datas=[(str(ROOT / "src" / "grandmaster" / "ui" / "assets"), "grandmaster/ui/assets")],
-    hiddenimports=[f"winrt.windows.{name}" for name in WINRT] + collect_submodules("winrt"),
+    hiddenimports=[f"winrt.windows.{name}" for name in WINRT] + collect_submodules("winrt") + ["tft_sim"],
     excludes=EXCLUDES,
 )
 print("left out, not from Python or a pinned package:", sorted(source for _, source, _ in a.binaries if not ours(source)))

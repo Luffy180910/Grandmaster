@@ -13,6 +13,7 @@ from grandmaster.data.tft.local import load_local
 from grandmaster.data.tft.source import ATTRIBUTION
 from grandmaster.data.tft.stats import RANKS, StatsFormatError, TftStats
 from grandmaster.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
+from grandmaster.engine.tft.battle_sim import SimUnavailable, board_from_units, predict_battle
 from grandmaster.engine.tft.comps import rank_items, rate_builds, rate_comps, rate_items
 
 
@@ -172,6 +173,29 @@ def cmd_items(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_sim(args, settings: Settings) -> int:
+    """用 tft-sim 对两个盘面跑蒙特卡洛小局胜负预测。"""
+    c = _catalog(args, settings)
+
+    def resolve_board(spec: str):
+        ids = []
+        for raw in (p.strip() for p in spec.split(",") if p.strip()):
+            found = c.unit(raw) or (c.units_named(raw)[0] if c.units_named(raw) else None)
+            if found is None:
+                raise SystemExit(f"找不到弈子「{raw}」")
+            ids.append(found.id)
+        return board_from_units(c, ids, star=args.star)
+
+    try:
+        res = predict_battle(c, resolve_board(args.a), resolve_board(args.b), stage=args.stage, runs=args.runs, seed=args.seed)
+    except (SimUnavailable, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(f"己方胜率 {res.win_rate:.1%}  敌方 {res.loss_rate:.1%}  平局 {res.draw_rate:.1%}  "
+          f"（{res.runs:,} 局，{res.elapsed_ms:.1f} ms，平均 {res.avg_duration_s:.1f} 秒）")
+    print(f"预计扣血：对敌 {res.expected_damage_to_b:.1f} / 对己 {res.expected_damage_to_a:.1f}")
+    return 0
+
+
 def add_parser(sub) -> None:
     p: argparse.ArgumentParser = sub.add_parser("tft", help="云顶之弈资料")
     p.add_argument("--dir", help="资料缓存目录（默认在程序数据目录的 tft 下）")
@@ -196,3 +220,11 @@ def add_parser(sub) -> None:
     s.add_argument("--top", type=int, default=8)
     s.add_argument("--rank", choices=RANKS, default="master", help="段位，同 comps")
     s.set_defaults(func=cmd_items)
+    s = tft.add_parser("sim", help="蒙特卡洛预测小局胜负（需安装 tft_sim）")
+    s.add_argument("--a", required=True, help="己方弈子名或编号，逗号分隔，例如 阿狸,阿卡丽")
+    s.add_argument("--b", required=True, help="敌方弈子名或编号，逗号分隔")
+    s.add_argument("--star", type=int, default=2, choices=(1, 2, 3))
+    s.add_argument("--stage", default="4-2")
+    s.add_argument("--runs", type=int, default=1000)
+    s.add_argument("--seed", type=int, default=42)
+    s.set_defaults(func=cmd_sim)
