@@ -69,10 +69,13 @@ def test_update_flow_in_ui(reopen):
     assert w.sidebar.btn_update.isVisibleTo(w) and "0.5.29" in w.sidebar.btn_update.text()
     assert not w.settings_page.updates.btn_apply.isHidden()
 
+    restarted = []
+    c.updates.restartRequested.connect(lambda: restarted.append(True))
     c.updates.apply()
-    assert fake.calls[-1] == "restart"
-    c.shutdown()  # 已下载未安装：退出时静默安装
-    assert fake.calls[-1] == "exit"
+    c.updates.apply()  # 重复点不再起第二个 Update.exe
+    assert fake.calls == ["check", "download", "restart"] and restarted == [True]
+    c.shutdown()  # 已经安排过重启安装，退出收尾时不再重复调 apply_on_exit
+    assert fake.calls == ["check", "download", "restart"]
 
     # 手动检查：只提示，不自动下载
     c = reopen(FakeUpdater(upd))
@@ -252,3 +255,16 @@ def test_reopening_as_admin_leaves_the_update_for_later(controller, install, cal
     controller.updates._set_state({"state": "ready", "text": "", "update": object()})
     controller.shutdown(install)
     assert controller.updates.updater.calls == calls
+
+
+def test_apply_error_stays_open_and_shows_message(controller):
+    """启动 Update.exe 失败时不能退出，让玩家看到报错并能重试。"""
+    fake = FakeUpdater(None)
+    fake.apply_and_restart = lambda _upd: (_ for _ in ()).throw(OSError("Update.exe 找不到"))
+    controller.updates.updater = fake
+    controller.updates._set_state({"state": "ready", "text": "", "update": NEW})
+    restarted = []
+    controller.updates.restartRequested.connect(lambda: restarted.append(True))
+    controller.updates.apply()
+    assert restarted == [] and controller.updates.state["state"] == "error"
+    assert "安装更新失败" in controller.updates.state["text"]

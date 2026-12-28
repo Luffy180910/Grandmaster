@@ -96,11 +96,13 @@ def main(argv: list[str] | None = None) -> int:
         app.quit()
 
     window.settings_page.uninstall.requested.connect(leave_for_good)
+    controller.updates.restartRequested.connect(app.quit)
 
     # 先把窗口显示出来，再读数据、连客户端，打开程序时不会干等
     window.show()
     QTimer.singleShot(0, controller.start)
     code = app.exec()
+    single.release()
     hotkeys.stop()
     ingame.close()
     log.stop()
