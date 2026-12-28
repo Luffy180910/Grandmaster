@@ -161,7 +161,9 @@ class Sidebar(QWidget):
         self.motto_label.setText(self.s.motto)
         self.motto_label.setVisible(bool(self.s.motto.strip()))
         url = self.s.homepage.strip()
-        self.home_btn.setText(url.replace("https://", "").replace("http://", "").rstrip("/"))
+        host = QUrl(url).host() if "://" in url else ""
+        self.home_btn.setText(host or url.replace("https://", "").replace("http://", "").rstrip("/"))
+        self.home_btn.setToolTip(url)
         self.home_btn.setVisible(bool(url))
 
     def show_status(self, key: str, message: str) -> None:
