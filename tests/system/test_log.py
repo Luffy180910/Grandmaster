@@ -51,11 +51,14 @@ def test_the_same_error_is_written_once_a_minute(started, monkeypatch):
             {}["没有"]
         except KeyError as exc:
             mod.unexpected(doing, exc)
+    for text_read in ("甲", "乙"):
+        mod.log.error("没认出来：%s", text_read)
     mod.unexpected("读客户端", ConnectionError("https://127.0.0.1/别人的编号"))
     now[0] += mod.REPEAT_S
     mod.log.error("别的")
     text = mod.recent(started, 100_000)
-    assert text.count("KeyError") == 1 and "WARNING 读客户端：ConnectionError" in text and "编号" not in text and "ERROR 别的" in text
+    assert text.count("KeyError") == 1 and text.count("没认出来：") == 1
+    assert "WARNING 读客户端：ConnectionError" in text and "编号" not in text and "ERROR 别的" in text
 
 
 def test_a_normal_exit_is_not_a_crash(started):

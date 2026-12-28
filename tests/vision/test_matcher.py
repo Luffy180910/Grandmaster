@@ -50,6 +50,7 @@ def test_rejects_descriptions_and_short_fuzzy():
     assert m.match_text("获得泰坦的坚决效果后，每次受到伤害时获得护盾，持续3秒") is None
     assert m.match_text("力量") == (6, 100.0)
     assert m.match_text("力里") is None  # 两个字的名字只接受精确匹配
+    assert m.combine([("力里", False), ("力", False)]) is None  # 合并读数同样不对两字名做模糊匹配
     assert m.match_text("x") is None
 
 

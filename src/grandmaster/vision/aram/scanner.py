@@ -78,6 +78,11 @@ class CardScanner:
         self.reader = NameReader(self.backend, matcher)
         self._memory = [_Memory() for _ in self._memory]
 
+    def reset(self) -> None:
+        """新的一局：忘掉上一局找到的非标准位置和每张卡的记忆。"""
+        self._custom = None
+        self._forget()
+
     # ------------------------------------------------------------------ 看一眼
     def scan(self, deep: bool = False, require_window: bool = True) -> ScanResult | None:
         """没有游戏窗口时返回 None。deep：标准位置上没有时，再花几十毫秒到处找找。"""

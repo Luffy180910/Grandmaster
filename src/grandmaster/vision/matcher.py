@@ -207,7 +207,7 @@ class AugmentMatcher:
         scored = sorted(((sum(_ratio(n, name * 2 if rep else name) for n, rep in found) / len(found), name) for name in self._exact),
                         reverse=True)
         (best, name), second = scored[0], scored[1][0] if len(scored) > 1 else 0.0
-        if best < min_score or best - second < margin or name in self._exact_only:
+        if len(name) <= 2 or best < min_score or best - second < margin or name in self._exact_only:
             return None
         return self._pick(self._exact[name], next(t for t, _ in reads if self.key(t))), best
 
