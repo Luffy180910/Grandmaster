@@ -98,6 +98,11 @@ def _check_tft(checks: dict[str, object], app, tft) -> None:
         time.sleep(0.02)
     c = tft.catalog
     checks["tft_catalog"] = c is not None and len(c.units) > 40
+    if getattr(sys, "frozen", False):
+        from grandmaster.engine.tft.battle_sim import available, board_from_units, predict_battle
+
+        board = board_from_units(c, list(c.units)[:2]) if c is not None else None
+        checks["tft_sim"] = available() and board is not None and predict_battle(c, board, board, runs=20).runs == 20
     if (folder / "stats").is_dir():  # 国服先换了赛季时，打包脚本会只带资料
         checks["tft_stats"] = bool(tft.by_rank) and all(s.comps and s.items for s in tft.by_rank.values())
     if c is not None and icons is not None:
