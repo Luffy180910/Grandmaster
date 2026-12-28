@@ -46,6 +46,7 @@ from grandmaster.services.quick_chat import QuickChat
 from grandmaster.services.tft import feedback_state as tft_state
 from grandmaster.services.tft.recorder import TftRecorder
 from grandmaster.services.tft.service import TftService
+from grandmaster.services.tft.simulator import TftSimulator
 from grandmaster.services.update_service import UpdateService
 from grandmaster.services.workers import Workers
 from grandmaster.version import built_at
@@ -75,6 +76,7 @@ class Controller(QObject):
         self.record = MyRecord(settings, self.workers, self.game, self)
 
         self.tft = TftService(settings, self.workers, self.checks, self)
+        self.tft_sim = TftSimulator(self.workers, self.tft, self)
         self.journal = TftRecorder(settings, self.workers, self.game, self.scan.backend, self.tft, self)
 
         self.feedback = Feedback(settings, self.workers, self.game, self._describe, self.scan.debug_dir, self)

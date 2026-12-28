@@ -41,6 +41,10 @@ def _statistics(stage: Stage) -> None:
     stage.shot("9-tft-augments", augments)
     augments.search.setText("金币")
     stage.shot("9-tft-augments-search", augments)
+    if stage.c.tft_sim.is_available():
+        w.tft_sim.refresh()
+        stage.wait(lambda: stage.c.tft_sim.latest is not None)
+        stage.shot("9-tft-sim", w.tft_sim)
 
 
 def _my_games(stage: Stage) -> None:
