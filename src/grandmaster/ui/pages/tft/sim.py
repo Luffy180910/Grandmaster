@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 
 from grandmaster.data.tft.model import Catalog
 from grandmaster.engine.tft.battle_sim import (
@@ -15,6 +17,7 @@ from grandmaster.engine.tft.battle_sim import (
     UnitPrediction,
     board_from_units,
 )
+from grandmaster.engine.tft.board_infer import InferredMatch
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.tft.common import TftPage
 from grandmaster.ui.widgets.basic import Segmented, button, clear_layout, combo_box, label, link_button, rule
@@ -32,14 +35,18 @@ class TftSimPage(TftPage):
         self.stage = "4-2"
         self.runs = 1000
         self._seeded = False
+        self._scan_note = ""
 
         self.c.tft_sim.predicted.connect(self._on_predicted)
+        self.c.tft_sim.boardScanned.connect(self._on_scanned)
         self.c.tft_sim.failed.connect(self._on_failed)
 
         self.add_head(self.verdict)
         lay = self.body
         lay.addSpacing(8)
         lay.addLayout(self._toolbar())
+        lay.addSpacing(6)
+        lay.addLayout(self._scan_bar())
         lay.addSpacing(8)
         lay.addLayout(self.groups)
         lay.addSpacing(8)
@@ -64,6 +71,21 @@ class TftSimPage(TftPage):
         row.addWidget(link_button("互换", self.swap_teams))
         row.addWidget(link_button("清空", self.clear_boards))
         return row
+
+    def _scan_bar(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addWidget(label("离线读屏", "kicker"))
+        row.addWidget(button("识别当前画面", lambda: self.c.tft_sim.scan_screen("auto"), "primary"))
+        row.addWidget(button("识别为敌方", lambda: self.c.tft_sim.scan_screen("enemy")))
+        row.addWidget(link_button("从截图识别", self.pick_screenshot))
+        row.addStretch(1)
+        return row
+
+    def pick_screenshot(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "选择云顶对局截图", "", "图片 (*.png *.jpg *.jpeg *.bmp)")
+        if path:
+            self.c.tft_sim.scan_screen("auto", image_path=Path(path))
 
     def refresh(self) -> None:
         if not self.has_catalog():
@@ -258,9 +280,29 @@ class TftSimPage(TftPage):
         return w
 
     # ------------------------------------------------------------------ 预测结果
+    def _on_scanned(self, inferred: InferredMatch, target: str, note: str) -> None:
+        self._scan_note = note
+        if inferred.stage in STAGES:
+            self.stage = inferred.stage
+            self.stage_tabs.set_current(self.stage)
+        if target == "enemy":
+            units = inferred.team_a.units or inferred.team_b.units
+            self.team_b = list(units)
+        else:
+            if inferred.team_a.units:
+                self.team_a = list(inferred.team_a.units)
+            if inferred.team_b.units:
+                self.team_b = list(inferred.team_b.units)
+        self._rebuild()
+        if self.team_a and self.team_b:
+            self.run_prediction()
+        else:
+            self.verdict.set_text(note, "切到对手棋盘点「识别为敌方」，或点「镜像到敌方」即可立刻算出胜率。")
+
     def _on_predicted(self, pred: BattlePrediction) -> None:
         title = f"己方胜率 {pred.win_rate:.1%}"
-        sub = (f"{pred.runs:,} 局模拟 · {pred.elapsed_ms:.0f} ms · "
+        prefix = f"{self._scan_note} · " if self._scan_note else ""
+        sub = (f"{prefix}{pred.runs:,} 局模拟 · {pred.elapsed_ms:.0f} ms · "
                f"敌方 {pred.loss_rate:.1%} · 平均 {pred.avg_duration_s:.1f} 秒 · "
                f"预计对敌扣血 {pred.expected_damage_to_b:.1f} / 对己 {pred.expected_damage_to_a:.1f}")
         self.verdict.set_text(title, sub)

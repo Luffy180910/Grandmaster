@@ -7,14 +7,17 @@ from pathlib import Path
 
 from grandmaster.app.cli_tft_client import cmd_client, cmd_screen
 from grandmaster.config import Settings
-from grandmaster.data.bundled import bundled_tft_dir
+from grandmaster.data.bundled import bundled_icons_dir, bundled_tft_dir
+from grandmaster.data.icon_urls import icon_file_name
 from grandmaster.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, Item, TftDataError, TftSource, Trait, Unit
 from grandmaster.data.tft.local import load_local
 from grandmaster.data.tft.source import ATTRIBUTION
 from grandmaster.data.tft.stats import RANKS, StatsFormatError, TftStats
 from grandmaster.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
 from grandmaster.engine.tft.battle_sim import SimUnavailable, board_from_units, predict_battle
+from grandmaster.engine.tft.board_infer import RawPanelUnit, RawSlot, infer_match
 from grandmaster.engine.tft.comps import rank_items, rate_builds, rate_comps, rate_items
+from grandmaster.vision.tft.board import IconTemplates, scan_board
 
 
 def _root(args, settings: Settings) -> Path:
@@ -196,6 +199,56 @@ def cmd_sim(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_board(args, settings: Settings) -> int:
+    """离线识别一张云顶棋盘截图；双边都有弈子时自动跑蒙特卡洛预测胜率。"""
+    from PIL import Image
+
+    c = _catalog(args, settings)
+    by_rank = _local(args, settings)[1]
+    stats = by_rank.get("master") or next(iter(by_rank.values()), None)
+    icon_dirs = [d for d in (Path(args.icons) if args.icons else None, bundled_icons_dir(), settings.resolved_data_dir() / "icons") if d]
+
+    def resolve_icons(urls: dict[str, str]) -> dict[str, Path]:
+        out: dict[str, Path] = {}
+        for k, url in urls.items():
+            if not url:
+                continue
+            fn = icon_file_name(url)
+            for d in icon_dirs:
+                p = d / fn
+                if p.is_file():
+                    out[k] = p
+                    break
+        return out
+
+    tpl = IconTemplates(
+        resolve_icons({it.id: it.icon for it in c.items.values()}),
+        resolve_icons({u.id: u.icon for u in c.units.values()}),
+    )
+    with Image.open(args.image) as im:
+        raw = scan_board(im.convert("RGB"), tpl)
+    inferred = infer_match(
+        c, stats, stage=raw.stage,
+        slots_a=[RawSlot(s.row, s.col, s.star, s.items) for s in raw.team_a],
+        slots_b=[RawSlot(s.row, s.col, s.star, s.items) for s in raw.team_b],
+        panel_units=[RawPanelUnit(p.unit_id, p.star) for p in raw.panel_units],
+        raw_traits=raw.traits,
+    )
+    print(f"阶段 {raw.stage or '未知'} · 己方 {len(inferred.team_a.units)} 人 · 敌方 {len(inferred.team_b.units)} 人 · 伤害面板 {len(raw.panel_units)} 人")
+    for label_side, board in (("己方", inferred.team_a), ("敌方", inferred.team_b)):
+        for u in board.units:
+            uname = c.unit(u.unit_id).name if c.unit(u.unit_id) else u.unit_id
+            gear = " / ".join(c.item(i).name for i in u.items if c.item(i)) or "无装备"
+            print(f"  [{label_side}] ({u.row},{u.col}) {uname} {u.star}星  {gear}")
+    if inferred.team_a.units and inferred.team_b.units:
+        try:
+            res = predict_battle(c, inferred.team_a, inferred.team_b, stage=inferred.stage, runs=args.runs)
+            print(f"自动预测：己方胜率 {res.win_rate:.1%}  敌方 {res.loss_rate:.1%}（{res.runs:,} 局，{res.elapsed_ms:.1f} ms）")
+        except SimUnavailable as exc:
+            print(str(exc))
+    return 0
+
+
 def add_parser(sub) -> None:
     p: argparse.ArgumentParser = sub.add_parser("tft", help="云顶之弈资料")
     p.add_argument("--dir", help="资料缓存目录（默认在程序数据目录的 tft 下）")
@@ -228,3 +281,8 @@ def add_parser(sub) -> None:
     s.add_argument("--runs", type=int, default=1000)
     s.add_argument("--seed", type=int, default=42)
     s.set_defaults(func=cmd_sim)
+    s = tft.add_parser("board", help="离线识别一张云顶棋盘截图并自动预测胜率")
+    s.add_argument("image")
+    s.add_argument("--icons", help="图标目录（默认用内置或缓存的图标目录）")
+    s.add_argument("--runs", type=int, default=1000)
+    s.set_defaults(func=cmd_board)
