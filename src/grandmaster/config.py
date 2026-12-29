@@ -165,6 +165,7 @@ class Settings:
     hud_post_game: bool = True  # 打完在客户端旁边显示赛后小结：谁 C、谁坑
     hud_build: str = "dead"  # 局内出装面板：dead（开局和阵亡时显示）| always | off
     hud_build_hotkey: str = "ctrl+alt+b"
+    close_to_tray: bool = True  # 点关闭按钮时放进系统托盘（隐藏栏），右键点「退出」才彻底关闭
 
     # 个人
     nickname: str = "Luffy"
