@@ -361,3 +361,20 @@ def test_trial_downloads_come_from_the_trial_release(monkeypatch):
         u._active, u._managers[index] = index, Manager()
         u.download(AvailableUpdate("0.21.30", 1, False, "", object()))
     assert asked == [["https://cnb/download/trial-build"], ["https://github/download/v0.21.30"]]
+
+
+def test_apply_waits_for_exit_instead_of_forcing_c_exit():
+    """「立即重启更新」和退出时安装都只让 Update.exe 等待本进程退出，不由 Velopack 强行调 exit(0)。"""
+    calls = []
+
+    class Manager:
+        def wait_exit_then_apply_updates(self, info, silent, restart, args):
+            calls.append((info, silent, restart, args))
+
+    u = AppUpdater([source("https://github")])
+    u._managers[0] = Manager()
+    info = object()
+    upd = AvailableUpdate("0.31.30", 1, True, "", info)
+    u.apply_and_restart(upd)
+    u.apply_on_exit(upd)
+    assert calls == [(info, True, True, None), (info, True, False, None)]

@@ -25,6 +25,7 @@ class UpdateService(QObject):
     # 状态：dict(state, text, update[, percent])，state 为 idle / checking / none / available / downloading / ready /
     # error / unavailable
     changed = Signal(object)
+    restartRequested = Signal()  # 已经安排好退出后安装并重启，让主程序走统一的退出收尾
 
     _stateFromWorker = Signal(object)
 
@@ -35,6 +36,7 @@ class UpdateService(QObject):
         self.updater: AppUpdater | None = None  # 第一次检查时创建
         self.state: dict = {"state": "idle", "text": "", "update": None}
         self._failures = 0
+        self._applied = False  # 已经安排过一次安装，退出收尾时不要再起第二个 Update.exe
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.auto_check)
@@ -59,9 +61,10 @@ class UpdateService(QObject):
     def stop(self, install: bool = True) -> None:
         """程序退出：已经下载好但还没安装的更新，退出后静默安装，下次打开就是新版本。"""
         self._timer.stop()
-        if install and self.state.get("state") == "ready" and self.updater is not None:
+        if install and not self._applied and self.state.get("state") == "ready" and self.updater is not None:
             try:
                 self.updater.apply_on_exit(self.state["update"])
+                self._applied = True
             except Exception:  # noqa: BLE001
                 pass
 
@@ -97,14 +100,17 @@ class UpdateService(QObject):
         self.workers.net.submit(self._download_job, self.updater, update)
 
     def apply(self) -> None:
-        """立即重启并安装。"""
+        """安排退出后静默安装并重启，再由主程序走统一的退出收尾立刻退出。"""
         update = self.state.get("update")
-        if update is None or self.state.get("state") != "ready":
+        if self._applied or update is None or self.state.get("state") != "ready":
             return
         try:
             self.updater.apply_and_restart(update)
         except Exception as exc:  # noqa: BLE001
             self._set_state({"state": "error", "text": f"安装更新失败：{exc}", "update": update})
+            return
+        self._applied = True
+        self.restartRequested.emit()
 
     def auto_check(self) -> None:
         if not self.settings.auto_update_app:

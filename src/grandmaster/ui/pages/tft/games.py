@@ -89,7 +89,8 @@ class TftGamesPage(TftPage):
             return
         if not self.has_catalog():
             return
-        rows = reviews(games, journal.journal.offers, self.c.tft.ratings, catalog, journal.journal.tracks, journal.details.games)
+        rows = reviews(games, journal.journal.offers, self.c.tft.ratings, catalog,
+                       journal.journal.tracks, journal.details.games, journal.shots.items)
         if self.only:
             self._show_one(next(r for r in rows if r.game.id == self.only), catalog)
             return

@@ -1,6 +1,7 @@
 """桌宠走到哪：哪里能站、下一步去哪、什么时候钻进地里换个地方。只有规则，不碰 Qt。
 
-位置都按 1920×1080 的画面量：云顶的界面跟着窗口等比缩放。窗口更宽时，两个下角跟着窗口的边走。
+位置都按 1920×1080 的画面量：游戏界面跟着窗口等比缩放。云顶窗口更宽时，两个下角跟着窗口的边走；
+大乱斗时贴着右侧小地图上方走动，不压技能栏、聊天框和小地图。
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ SHOP_TOP, SHOP_LEFT, SHOP_RIGHT = 868, 262, 408
 SIDE = 250  # 左边的装备和羁绊、右边的玩家列表，各占多宽
 HEAD = 130  # 头顶上要留给回合条和气泡的
 EDGE = 12  # 脚离窗口底边多远
+ARAM_MAP_CLEAR = 360  # 大乱斗右下角小地图与计分板留空
 
 SPEED = 55  # 一秒走多远
 STRIDE = 10  # 走多远换一只脚
@@ -41,7 +43,7 @@ class Area:
 
 @dataclass(frozen=True)
 class Ground:
-    """能站的几块地方，和走路时不能穿过去的一块（商店）。"""
+    """能站的几块地方，和走路时不能穿过去的一块（云顶商店）。"""
 
     areas: tuple[Area, ...]
     wall: Area
@@ -54,8 +56,10 @@ class Ground:
         return (0.0, SHOP_LEFT) if x <= self.wall.left else (self.width - SHOP_RIGHT, self.width)
 
     def clear(self, a: tuple[float, float], b: tuple[float, float]) -> bool:
-        """从 a 直着走到 b，碰不碰得到商店。"""
-        start, end, w = 0.0, 1.0, self.wall  # 走到几分之几时，左右和上下都在商店那一块里
+        """从 a 直着走到 b，碰不碰得到禁区。"""
+        start, end, w = 0.0, 1.0, self.wall
+        if w.left >= w.right or w.top >= w.bottom:
+            return True
         for p, q, low, high in ((a[0], b[0], w.left, w.right), (a[1], b[1], w.top, w.bottom)):
             if p == q:
                 if not low <= p <= high:
@@ -67,8 +71,15 @@ class Ground:
 
 
 def ground(place: str, width: float, height: float, body: tuple[float, float]) -> Ground:
-    """place：free 自由走 | shop 沿着商店上沿 | corners 只在两个下角。width、height：窗口有多大；body：它自己多宽、多高。"""
+    """place：free 自由走 | shop 沿着商店上沿 | corners 只在两个下角 | aram 大乱斗右侧小地图上方。"""
     half, tall = body[0] / 2, body[1]
+    if place == "aram":
+        no_wall = Area(0.0, height + 10.0, 0.0, height + 10.0)
+        right = max(half, width - half - EDGE)
+        left = max(half, right - 120)
+        top = min(height - tall, HEAD + tall + 40)
+        bottom = max(top, height - ARAM_MAP_CLEAR)
+        return Ground((Area(left, top, right, bottom),), no_wall, width)
     left, right, floor = SHOP_LEFT - half, width - SHOP_RIGHT + half, height - EDGE  # 脚站到这两条线中间，身子就压到商店了
     top = height - (1080 - SHOP_TOP)
     wall = Area(left, top + 1, right, height + 1)
@@ -125,7 +136,7 @@ class Walker:
             self.mode, self._leaving = "down", True
 
     def hold(self, seconds: float) -> None:
-        """站住这么久，说话时用。正钻着的钻完再站。"""
+        """站住这么久，说话或开菜单时用。正钻着的钻完再站。"""
         if self.mode == "walk":
             self.mode = "rest"
         self._wait = max(seconds, self._wait if self.mode == "rest" else 0.0)
@@ -183,7 +194,7 @@ class Walker:
     def _go(self) -> None:
         """挑下一个地方，大的那块去得多。"""
         areas = self._ground.areas
-        area = self._rng.choices(areas, [a.right - a.left + a.bottom - a.top for a in areas])[0]
+        area = self._rng.choices(areas, [max(1.0, a.right - a.left + a.bottom - a.top) for a in areas])[0]
         goal = self._find(area)
         if goal is None and not area.holds(*self.here):
             if self._rng.random() < DIG:

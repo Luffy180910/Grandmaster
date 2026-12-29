@@ -101,7 +101,7 @@ def check(image, region: Rect, window: Rect, layout: Layout) -> list[bool]:
         frame = [_mean(r, a, a + (FRAME_W - 8) * s) for r in rows for a in (x0 + 4 * s, x1 - (FRAME_W - 4) * s)]
         inner = [_mean(r, a, a + 16 * s) for r in rows for a in (x0 + (FRAME_W + 5) * s, x1 - (FRAME_W + 21) * s)]
         out.append(x0 > -4 * s and x1 < region.width + 4 * s
-                   and min(frame) >= 60 and max(inner) <= 75 and min(frame) - max(inner) >= 40)
+                   and min(frame) >= 60 and max(inner) <= 125 and min(frame) - max(inner) >= 40)
     return out
 
 
@@ -135,7 +135,9 @@ def _pairs(row: bytes, s: float) -> list[tuple[int, int]]:
             if r1 - l0 > CARD_W * 1.2 * s:
                 break
             side = round(20 * s)
-            if r1 - l0 >= CARD_W * 0.65 * s and max(row[l1 + 3:l1 + side] + row[r0 - side:r0 - 3], default=255) < 70:
+            inner = max(row[l1 + 3:l1 + side] + row[r0 - side:r0 - 3], default=255)
+            frame = min(_mean(row, l0, l1), _mean(row, r0, r1))
+            if r1 - l0 >= CARD_W * 0.65 * s and inner <= 125 and frame - inner >= 40:
                 out.append((l0, r1))
                 break
     # 一张卡的右框和下一张的右框也会配成对，互相重叠时留窄的

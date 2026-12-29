@@ -18,7 +18,7 @@ OLD_DIR_NAME = "HexAram"
 _OLD_OTHER_DIR_NAME = "hexaram"
 
 # 设置默认值的版本。默认值变化时，把旧默认值迁移成新的（用户自己改过的不动）。
-PROFILE_VERSION = 8
+PROFILE_VERSION = 9
 _OLD_PROFILE_DEFAULTS = {
     1: {"nickname": "Luffy180910", "motto": "期望值优先，方差随缘"},
     2: {"auto_update_data": True},
@@ -27,6 +27,7 @@ _OLD_PROFILE_DEFAULTS = {
     5: {"chat_key": "~"},  # 试用版原来按住 ~，游戏里它是「仅攻击英雄」，改成游戏没用到的键
     6: {"accent": "#58C4DD"},  # 换成 Paper Terminal 的样子以后，默认的强调色是墨蓝
     7: {"auto_accept": False, "lookup_players": False, "quick_chat": False, "tft_record": False},
+    8: {"homepage": "https://luffy180910.github.io"},  # 域名换成 luffy-d.me，直接指向 Grandmaster 下载页
 }
 
 # 快捷发话自带的短语。国服有屏蔽词，会拦下来甚至禁言，所以只写平常打配合的话
@@ -151,9 +152,13 @@ class Settings:
     tft_rank: str = "master"  # 云顶统计看哪个段位：master | gm | chal
     follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
     tft_record: bool = True  # 记录自己的云顶对局：局中读选海克斯的界面和回合数据，平时读自己的战绩
+    # 桌宠与截图
     tft_pet: bool = True  # 对局里有个桌宠走来走去，说几句刚发生的事。它看的是记录读到的数字，要先打开 tft_record
+    aram_pet: bool = True  # 大乱斗对局里也放出路飞小人，平时半透明，按住菜单键用快捷功能
     tft_pet_place: str = "free"  # 桌宠走哪里：free 自由走 | shop 沿着商店上沿 | corners 只在两个下角
     tft_pet_talk: str = "normal"  # 桌宠话多少：quiet | normal | chatty
+    pet_key: str = "f7"  # 按住呼出路飞功能菜单的键，松开触发滑选到的按钮
+    screenshot_dir: str = ""  # 局内截图存放目录，为空时使用 app_data_dir()/screenshots
 
     # 界面
     overlay_enabled: bool = True  # 局内海克斯三选一提示
@@ -164,6 +169,7 @@ class Settings:
     hud_post_game: bool = True  # 打完在客户端旁边显示赛后小结：谁 C、谁坑
     hud_build: str = "dead"  # 局内出装面板：dead（开局和阵亡时显示）| always | off
     hud_build_hotkey: str = "ctrl+alt+b"
+    close_to_tray: bool = True  # 点关闭按钮时放进系统托盘（隐藏栏），右键点「退出」才彻底关闭
 
     # 个人
     nickname: str = "Luffy"
@@ -171,12 +177,15 @@ class Settings:
     avatar_path: str = ""  # 空：程序自带头像；"monogram"：昵称的第一个字；其他：图片路径
     accent: str = "#7198CA"
     appearance: str = "light"  # 界面深浅：light / dark（游戏画面上的提示始终是深色）
-    homepage: str = "https://luffy180910.github.io"
+    homepage: str = "https://luffy-d.me/projects/hex-aram-assistant/"
     fan_group: str = "1012710508"  # QQ 粉丝群
     profile_version: int = PROFILE_VERSION
 
     def resolved_data_dir(self) -> Path:
         return Path(self.data_dir) if self.data_dir else app_data_dir() / "data"
+
+    def resolved_screenshot_dir(self) -> Path:
+        return Path(self.screenshot_dir) if self.screenshot_dir else app_data_dir() / "screenshots"
 
     @classmethod
     def path(cls) -> Path:

@@ -34,9 +34,11 @@ def unexpected(doing: str, exc: BaseException) -> None:
 
 
 def same(record: logging.LogRecord) -> str:
-    """认是不是同一个错误：报错看是哪一行，别的看写了什么。"""
+    """认是不是同一个错误：报错看是哪一行，带参数的 ERROR 看模板和行号，别的看写了什么。"""
     error, tb = record.exc_info[1:] if record.exc_info else (None, None)
     if error is None:
+        if record.levelno >= logging.ERROR and record.args:
+            return f"{Path(record.pathname).name}:{record.lineno} {record.msg}"
         return record.getMessage()
     while tb is not None and tb.tb_next is not None:
         tb = tb.tb_next

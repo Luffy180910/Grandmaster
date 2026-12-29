@@ -33,7 +33,9 @@ from grandmaster.ui.pages.tft.comps import TftCompsPage
 from grandmaster.ui.pages.tft.data import TftDataPage
 from grandmaster.ui.pages.tft.games import TftGamesPage
 from grandmaster.ui.pages.tft.items import TftItemsPage
+from grandmaster.ui.pages.tft.odds import TftRollPage
 from grandmaster.ui.pages.tft.settings import TftSettings
+from grandmaster.ui.pages.tft.sim import TftSimPage
 from grandmaster.ui.pages.tft.units import TftUnitsPage
 from grandmaster.ui.shell.look_fade import LookFade
 from grandmaster.ui.shell.sidebar import Sidebar
@@ -74,11 +76,13 @@ class MainWindow(QMainWindow):
         self.tft_augments = TftAugmentsPage(ctx)
         self.tft_games = TftGamesPage(ctx)
         self.tft_data = TftDataPage(ctx)
+        self.tft_sim = TftSimPage(ctx)
+        self.tft_odds = TftRollPage(ctx)
         self.aram_settings, self.tft_settings = AramSettings(ctx), TftSettings(ctx)
         self.settings_page = SettingsPage(ctx, {ARAM: self.aram_settings, TFT: self.tft_settings})
         self.pages: dict[str, tuple[Page, ...]] = {  # 按侧栏里的先后；第一个是切过来时打开的
             ARAM: (self.heroes, self.augments, self.builds, self.players, self.post_game, self.record, self.bench),
-            TFT: (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_games, self.tft_data),
+            TFT: (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_sim, self.tft_odds, self.tft_games, self.tft_data),
         }
         self.sidebar = Sidebar(ctx, self.pages, self.settings_page)
         self.champion_bar = ChampionBar(ctx)
@@ -139,9 +143,22 @@ class MainWindow(QMainWindow):
         """接上叠在客户端和游戏上的那一层：外观、昵称和开关跟着设置走，关窗口时一起关。"""
         self.ingame = ingame
         self.aram_settings.hudChanged.connect(ingame.aram.apply)
+        self.aram_settings.petChanged.connect(ingame.pet.apply)
         self.tft_settings.petChanged.connect(ingame.pet.apply)
         self.tft_settings.petTried.connect(ingame.pet.demo)
+        ingame.showWindowRequested.connect(self.bring_to_front)
         self.apply_profile()
+
+    def bring_to_front(self, target: str = "") -> None:
+        """从路飞菜单唤起主窗口，必要时切到对应模式或对局预测页。"""
+        if target == "tft_sim":
+            self.set_game_mode(TFT)
+            self.show_page(self.tft_sim)
+        elif target in self.pages:
+            self.set_game_mode(target)
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
 
     # ================================================================== 模式
     def set_game_mode(self, mode: str) -> None:

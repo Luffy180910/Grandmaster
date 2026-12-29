@@ -82,6 +82,8 @@ def test_other_sizes_are_found_by_searching(matcher):
     assert scanner.scan().slots == ()
     assert names(scanner.scan(deep=True)) == screen.names
     assert names(scanner.scan()) == screen.names  # 记住了位置，之后不用再找
+    scanner.reset()
+    assert scanner.scan().slots == ()  # 新的一局忘掉上一局的非标准位置和记忆
 
 
 def test_row_moved_up_or_down_is_relocated(matcher):

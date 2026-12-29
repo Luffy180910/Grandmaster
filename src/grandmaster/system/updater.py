@@ -321,7 +321,13 @@ class AppUpdater:
         run_limited(lambda: manager.download_updates(update.info, on_progress), self.stall_timeout, lambda: beat[0])
 
     def apply_and_restart(self, update: AvailableUpdate) -> None:
-        self.manager().apply_updates_and_restart(update.info)
+        """安排程序退出后静默安装并自动重启。
+
+        不直接调 Velopack 的 ``apply_updates_and_restart``：它会在 Qt 事件循环和后台线程还跑着时
+        调用 C 运行时的 ``exit(0)``，在 Windows 上容易在卸载 Qt/Python 时卡死或弹出系统报错。
+        这里先启动 ``Update.exe`` 等待本进程退出，再由主程序走统一的退出收尾并用 ``os._exit`` 立刻结束。
+        """
+        self.manager().wait_exit_then_apply_updates(update.info, True, True, None)
 
     def apply_on_exit(self, update: AvailableUpdate) -> None:
         """程序退出后静默安装，下次打开就是新版本。"""

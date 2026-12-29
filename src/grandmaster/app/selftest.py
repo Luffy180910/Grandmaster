@@ -83,8 +83,8 @@ def _run(checks: dict[str, object]) -> None:
 
 
 def _check_tft(checks: dict[str, object], app, tft) -> None:
-    """云顶的资料、统计和图标都在安装包里，不联网就能显示。"""
-    from grandmaster.data.bundled import bundled_icons_dir, bundled_tft_dir
+    """云顶的资料、统计、图标和视觉模型都在安装包里，不联网就能显示。"""
+    from grandmaster.data.bundled import bundled_icons_dir, bundled_tft_dir, bundled_tft_vision_model
     from grandmaster.data.icon_urls import icon_file_name
 
     folder, icons = bundled_tft_dir(), bundled_icons_dir()
@@ -98,6 +98,25 @@ def _check_tft(checks: dict[str, object], app, tft) -> None:
         time.sleep(0.02)
     c = tft.catalog
     checks["tft_catalog"] = c is not None and len(c.units) > 40
+    if getattr(sys, "frozen", False):
+        from grandmaster.engine.tft.battle_sim import available, board_from_units, predict_battle, replay_available, simulate_replay
+
+        board = board_from_units(c, list(c.units)[:2]) if c is not None else None
+        checks["tft_sim"] = (
+            available()
+            and replay_available()
+            and board is not None
+            and predict_battle(c, board, board, runs=20).runs == 20
+            and bool(simulate_replay(c, board, board).frames)
+        )
+        model = bundled_tft_vision_model()
+        if model is not None:
+            from PIL import Image
+
+            from grandmaster.vision.tft.embedder import EMBED_DIM, FG_PATCHES, BoardEmbedder
+
+            feat = BoardEmbedder(model).embed_one(Image.new("RGB", (64, 72), (80, 120, 160)))
+            checks["tft_vision"] = feat is not None and feat.cls_vec.shape == (EMBED_DIM,) and feat.patches.shape == (FG_PATCHES, EMBED_DIM)
     if (folder / "stats").is_dir():  # 国服先换了赛季时，打包脚本会只带资料
         checks["tft_stats"] = bool(tft.by_rank) and all(s.comps and s.items for s in tft.by_rank.values())
     if c is not None and icons is not None:

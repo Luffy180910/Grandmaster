@@ -51,6 +51,7 @@ class Keys:
         self._name = ctypes.create_unicode_buffer(64)
         u.GetForegroundWindow.restype = wintypes.HWND
         u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
         u.GetAsyncKeyState.argtypes = [ctypes.c_int]
         u.GetAsyncKeyState.restype = ctypes.c_short
 
@@ -58,6 +59,17 @@ class Keys:
         """最前面那个窗口的类名；没有窗口时为空。"""
         window = self._user32.GetForegroundWindow()
         return self._name.value if window and self._user32.GetClassNameW(window, self._name, len(self._name)) else ""
+
+    def front_pid(self) -> int:
+        """最前面那个窗口所属的进程号；没有窗口时为 0。"""
+        from ctypes import byref, wintypes
+
+        window = self._user32.GetForegroundWindow()
+        if not window:
+            return 0
+        pid = wintypes.DWORD()
+        self._user32.GetWindowThreadProcessId(window, byref(pid))
+        return int(pid.value)
 
     def is_down(self, vk: int) -> bool:
         return bool(self._user32.GetAsyncKeyState(vk) & 0x8000)

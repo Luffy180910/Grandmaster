@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     from grandmaster.system.single_instance import SingleInstance
     from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, TFT_WINDOW_CLASS
     from grandmaster.ui.ingame.layer import InGameLayer
+    from grandmaster.ui.shell.tray import Tray
     from grandmaster.ui.theme import Theme
     from grandmaster.ui.window import MainWindow
     from grandmaster.version import version_text
@@ -58,6 +59,10 @@ def main(argv: list[str] | None = None) -> int:
     window = MainWindow(controller, theme)
     ingame = InGameLayer(controller, theme, window.icons)
     window.attach(ingame)
+    tray = Tray(window, settings, app.quit)
+    if tray.available:
+        app.setQuitOnLastWindowClosed(False)
+    app.aboutToQuit.connect(tray.prepare_quit)
     controller.feedback.watch(crashed)  # 界面都建好了再开始，出错时才画得出自己的窗口
 
     hotkeys, in_game = GameHotkeys(), (GAME_WINDOW_CLASS,)
@@ -71,19 +76,14 @@ def main(argv: list[str] | None = None) -> int:
             QMessageBox.warning(window, "热键设置有误", str(exc))
     hotkeys.start()
 
-    def bring_to_front() -> None:
-        window.showNormal()
-        window.raise_()
-        window.activateWindow()
-
-    single.on_activate(bring_to_front)
+    single.on_activate(tray.show_window)
     install = True  # 退出时装下载好的新版本
 
     def switch_to_admin() -> None:
         nonlocal install
         if reopen_as_admin(single):
             install = False  # 新开的那个已经在跑了，这时换文件会撞上；它打开时 Velopack 会自己装
-            app.quit()
+            tray.quit_app()
         else:
             window.statusBar().showMessage("没有换成管理员身份", 5000)
 
@@ -93,14 +93,17 @@ def main(argv: list[str] | None = None) -> int:
     def leave_for_good(remove_data: bool) -> None:
         nonlocal install, removing
         install, removing = False, remove_data  # 下载好的新版本也不装了，一边装一边卸会撞上
-        app.quit()
+        tray.quit_app()
 
     window.settings_page.uninstall.requested.connect(leave_for_good)
+    controller.updates.restartRequested.connect(tray.quit_app)
 
     # 先把窗口显示出来，再读数据、连客户端，打开程序时不会干等
     window.show()
     QTimer.singleShot(0, controller.start)
     code = app.exec()
+    tray.prepare_quit()
+    single.release()
     hotkeys.stop()
     ingame.close()
     log.stop()

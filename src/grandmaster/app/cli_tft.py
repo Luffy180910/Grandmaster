@@ -6,6 +6,9 @@ import argparse
 from pathlib import Path
 
 from grandmaster.app.cli_tft_client import cmd_client, cmd_screen
+from grandmaster.app.cli_tft_pos import cmd_pos as _cmd_pos
+from grandmaster.app.cli_tft_vision import cmd_board as _cmd_board
+from grandmaster.app.cli_tft_vision import cmd_vision_learn, cmd_vision_status
 from grandmaster.config import Settings
 from grandmaster.data.bundled import bundled_tft_dir
 from grandmaster.data.tft import AUGMENT_TIERS, ITEM_KINDS, Catalog, Item, TftDataError, TftSource, Trait, Unit
@@ -13,7 +16,9 @@ from grandmaster.data.tft.local import load_local
 from grandmaster.data.tft.source import ATTRIBUTION
 from grandmaster.data.tft.stats import RANKS, StatsFormatError, TftStats
 from grandmaster.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
+from grandmaster.engine.tft.battle_sim import SimUnavailable, board_from_units, predict_battle
 from grandmaster.engine.tft.comps import rank_items, rate_builds, rate_comps, rate_items
+from grandmaster.engine.tft.roll_odds import DEFAULT_POOL_KINDS, RollQuery, analyze_roll, catalog_pool_kinds
 
 
 def _root(args, settings: Settings) -> Path:
@@ -172,6 +177,75 @@ def cmd_items(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_sim(args, settings: Settings) -> int:
+    """用 tft-sim 对两个盘面跑蒙特卡洛小局胜负预测。"""
+    c = _catalog(args, settings)
+
+    def resolve_board(spec: str):
+        ids = []
+        for raw in (p.strip() for p in spec.split(",") if p.strip()):
+            found = c.unit(raw) or (c.units_named(raw)[0] if c.units_named(raw) else None)
+            if found is None:
+                raise SystemExit(f"找不到弈子「{raw}」")
+            ids.append(found.id)
+        return board_from_units(c, ids, star=args.star)
+
+    try:
+        res = predict_battle(c, resolve_board(args.a), resolve_board(args.b), stage=args.stage, runs=args.runs, seed=args.seed)
+    except (SimUnavailable, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(f"己方胜率 {res.win_rate:.1%}  敌方 {res.loss_rate:.1%}  平局 {res.draw_rate:.1%}  "
+          f"（{res.runs:,} 局，{res.elapsed_ms:.1f} ms，平均 {res.avg_duration_s:.1f} 秒）")
+    print(f"预计扣血：对敌 {res.expected_damage_to_b:.1f} / 对己 {res.expected_damage_to_a:.1f}")
+    return 0
+
+
+def cmd_pos(args, settings: Settings) -> int:
+    """两阶段自动站位寻优（不传 --b 时自动对阵当前段位热门阵容池）。"""
+    c = _catalog(args, settings)
+    by_rank = _local(args, settings)[1]
+    stats = by_rank.get(args.rank) or next(iter(by_rank.values()), None)
+    return _cmd_pos(args, c, stats)
+
+
+def cmd_board(args, settings: Settings) -> int:
+    """离线识别一张云顶棋盘截图；双边都有弈子时自动跑蒙特卡洛预测胜率。"""
+    c = _catalog(args, settings)
+    by_rank = _local(args, settings)[1]
+    stats = by_rank.get("master") or next(iter(by_rank.values()), None)
+    return _cmd_board(args, settings, c, stats)
+
+
+def cmd_vision(args, settings: Settings) -> int:
+    c = _catalog(args, settings)
+    if args.vision_cmd == "status":
+        return cmd_vision_status(args, settings, c)
+    by_rank = _local(args, settings)[1]
+    stats = by_rank.get("master") or next(iter(by_rank.values()), None)
+    return cmd_vision_learn(args, settings, c, stats)
+
+
+def cmd_odds(args, settings: Settings) -> int:
+    """精确计算云顶 D 牌数学期望、预算命中率、升级盈亏与同行博弈。"""
+    kinds = catalog_pool_kinds(_local(args, settings)[0]) if args.season_pool else DEFAULT_POOL_KINDS
+    a = analyze_roll(RollQuery(
+        cost=args.cost, level=args.level, target=args.target, owned=args.owned,
+        contested=args.contested, diluted=args.diluted, budget=args.budget, pool_kinds=kinds[args.cost],
+    ))
+    print(a.headline)
+    print(a.advice)
+    if a.exact_roll_gold is not None:
+        print(f"卡池：目标剩 {a.remaining_target} 张 / 同费剩 {a.remaining_total} 张 | "
+              f"精确期望 {a.exact_roll_gold:.1f}g（闭式 {a.closed_roll_gold:.1f}g），含买牌 {a.total_gold:.1f}g | "
+              f"P50={a.p50_gold}g / P80={a.p80_gold}g / P90={a.p90_gold}g")
+    for r in a.level_rows:
+        g = f"{r.roll_gold:.1f}g" if r.roll_gold is not None else "无法凑齐"
+        tot = f"{r.total_gold:.1f}g" if r.total_gold is not None else "—"
+        mark = " *" if r.is_current else ""
+        print(f"  {r.level}级 ({r.odds:4.0%})  纯D {g:>7}  升级+{r.upgrade_gold:<2d}g  合计 {tot:>7}{mark}")
+    return 0
+
+
 def add_parser(sub) -> None:
     p: argparse.ArgumentParser = sub.add_parser("tft", help="云顶之弈资料")
     p.add_argument("--dir", help="资料缓存目录（默认在程序数据目录的 tft 下）")
@@ -196,3 +270,45 @@ def add_parser(sub) -> None:
     s.add_argument("--top", type=int, default=8)
     s.add_argument("--rank", choices=RANKS, default="master", help="段位，同 comps")
     s.set_defaults(func=cmd_items)
+    s = tft.add_parser("sim", help="蒙特卡洛预测小局胜负（需安装 tft_sim）")
+    s.add_argument("--a", required=True, help="己方弈子名或编号，逗号分隔，例如 阿狸,阿卡丽")
+    s.add_argument("--b", required=True, help="敌方弈子名或编号，逗号分隔")
+    s.add_argument("--star", type=int, default=2, choices=(1, 2, 3))
+    s.add_argument("--stage", default="4-2")
+    s.add_argument("--runs", type=int, default=1000)
+    s.add_argument("--seed", type=int, default=42)
+    s.set_defaults(func=cmd_sim)
+    ps = tft.add_parser("pos", help="两阶段自动站位寻优（不传 --b 时对阵热门阵容池）")
+    ps.add_argument("--a", required=True, help="己方弈子名或编号，逗号分隔")
+    ps.add_argument("--b", default="", help="可选敌方弈子名或编号，逗号分隔")
+    ps.add_argument("--star", type=int, default=2, choices=(1, 2, 3))
+    ps.add_argument("--stage", default="4-2")
+    ps.add_argument("--rank", choices=RANKS, default="master")
+    ps.add_argument("--seed", type=int, default=1337)
+    ps.add_argument("--heuristic-only", action="store_true", help="仅跑第一阶段启发式搜索，跳过蒙特卡洛终审")
+    ps.set_defaults(func=cmd_pos)
+    s = tft.add_parser("board", help="离线识别一张云顶棋盘截图并自动预测胜率")
+    s.add_argument("image")
+    s.add_argument("--icons", help="图标目录（默认用内置或缓存的图标目录）")
+    s.add_argument("--runs", type=int, default=1000)
+    s.set_defaults(func=cmd_board)
+    v = tft.add_parser("vision", help="云顶棋盘 3D 视觉 Few-shot 样本库（查看状态、从录像批量抽库）")
+    vsub = v.add_subparsers(dest="vision_cmd", required=True)
+    vsub.add_parser("status", help="查看视觉模型和当前赛季样本库").set_defaults(func=cmd_vision)
+    vl = vsub.add_parser("learn", help="从对局录像（.mp4）或截图目录批量抽取高置信 3D 弈子样本")
+    vl.add_argument("source", help="录像文件或截图目录")
+    vl.add_argument("--fps", type=float, default=0.5, help="录像抽帧频率（默认每 2 秒 1 帧）")
+    vl.add_argument("--icons", help="图标目录")
+    vl.add_argument("--out", help="输出样本库 .npz 路径（默认写入当前赛季用户样本库）")
+    vl.add_argument("--reset", action="store_true", help="抽库前清空已有用户样本")
+    vl.set_defaults(func=cmd_vision)
+    o = tft.add_parser("odds", help="精确计算 D 牌数学期望、命中率与升级/同行博弈")
+    o.add_argument("--cost", type=int, default=4, choices=(1, 2, 3, 4, 5))
+    o.add_argument("--level", type=int, default=8, choices=(4, 5, 6, 7, 8, 9, 10))
+    o.add_argument("--target", type=int, default=3, help="目标总张数（1=一星，3=两星，9=三星）")
+    o.add_argument("--owned", type=int, default=0, help="已持有张数")
+    o.add_argument("--contested", type=int, default=0, help="同行已拿走张数")
+    o.add_argument("--diluted", type=int, default=30, help="其他同费非目标卡已抽走张数")
+    o.add_argument("--budget", type=int, default=50, help="纯 D 牌预算金币")
+    o.add_argument("--season-pool", action="store_true", help="按当前赛季资料实际弈子种类数计算")
+    o.set_defaults(func=cmd_odds)

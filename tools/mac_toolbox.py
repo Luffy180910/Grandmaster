@@ -125,7 +125,14 @@ def fit(name: str) -> int:
 
 
 def wheel(pin: str, folder: Path) -> Download:
-    """constraints.txt 里的一行 → 要下载的文件。地址和校验值问 PyPI，下载先走国内的镜像。"""
+    """constraints.txt 里的一行 → 要下载的文件。支持 PyPI 的 ``==``，也支持直链 ``name @ url  # sha256=...``。"""
+    if " @ " in pin:
+        raw_url, _, comment = pin.partition(" @ ")[2].partition("#")
+        url = raw_url.strip()
+        sha = comment.split("sha256=")[1].strip().split()[0] if "sha256=" in comment else ""
+        if not sha:
+            raise PackError(f"{pin} 缺少 sha256 校验值")
+        return Download(url.rsplit("/", 1)[-1], (url,), sha)
     name, _, version = pin.partition("==")
     asked = folder / f"{pin}.json"  # 问到的先记下来，中途断了下次不用重新问
     if not asked.exists():
@@ -140,7 +147,7 @@ def wheel(pin: str, folder: Path) -> Download:
 
 def pins() -> list[str]:
     lines = (ROOT / "packaging" / "constraints.txt").read_text(encoding="utf-8").splitlines()
-    return [line.strip() for line in lines if "==" in line and not line.startswith("#")]
+    return [line.strip() for line in lines if ("==" in line or " @ " in line) and not line.startswith("#")]
 
 
 # ---------------------------------------------------------------------- 解开、安装

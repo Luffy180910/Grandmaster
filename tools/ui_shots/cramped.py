@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QWidget
 
+from grandmaster.ui.ingame.pet_menu import ActionList
 from grandmaster.ui.widgets.aram.augments import RankList
 from grandmaster.ui.widgets.aram.players import PlayerList, PlayerTable
 from grandmaster.ui.widgets.aram.post_game import GradeList, GradeTable
@@ -84,9 +85,17 @@ def _group(w: GroupLabel) -> Iterator[Text]:
         yield "组名", line, "fig-meta", w.W - 8, None
 
 
+def _action_list(w: ActionList) -> Iterator[Text]:
+    for a in w.actions:
+        yield "路飞菜单动作", a.label, "cell", w.width() - 2 * w.PAD, None
+        if a.hint:
+            yield "路飞菜单提示", a.hint, "micro", w.width() - 2 * w.PAD, None
+
+
 # 自己画字的控件：每种怎么知道有没有地方。新写了这样的控件就加一行
 DRAWN = {RankList: _ranks, RecordList: _record, PlayerList: _player_list, PlayerTable: _player_table, GradeTable: _grade_table,
-         GradeList: _grade_list, CompRow: _comp, GearRow: _gear, StrengthRow: _strength, DataRow: _data, GroupLabel: _group}
+         GradeList: _grade_list, CompRow: _comp, GearRow: _gear, StrengthRow: _strength, DataRow: _data, GroupLabel: _group,
+         ActionList: _action_list}
 
 
 def _labels(root: QWidget) -> Iterator[str]:
