@@ -1,11 +1,11 @@
-"""云顶小局对局胜负预测页：快速编排双方盘面，每次改动实时跑蒙特卡洛模拟。"""
+"""云顶小局对局胜负预测页：快速编排双方盘面，离线读屏联合 3D 视觉检索，低置信标黄可一键纠正并入库。"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from grandmaster.data.tft.model import Catalog
 from grandmaster.engine.tft.battle_sim import (
@@ -17,14 +17,29 @@ from grandmaster.engine.tft.battle_sim import (
     UnitPrediction,
     board_from_units,
 )
-from grandmaster.engine.tft.board_infer import InferredMatch
+from grandmaster.engine.tft.board_infer import InferredMatch, SlotMeta
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.tft.common import TftPage
+from grandmaster.ui.theme.palette import BRANDS
 from grandmaster.ui.widgets.basic import Segmented, button, clear_layout, combo_box, label, link_button, rule
 from grandmaster.ui.widgets.tft.table import GroupLabel
 
 ROW_LABELS = {0: "前排", 1: "次前", 2: "次后", 3: "后排"}
 NOTE = "基于 tft-sim 30Hz 确定性六角格引擎蒙特卡洛批量模拟；未单独建模的技能与装备按基础属性和通用模板估算。"
+AMBER = BRANDS["黄铜"]
+
+
+class _WarnTag(QLabel):
+    """低置信槽位的直角琥珀色提醒标（随深浅外观自动换色）。"""
+
+    def __init__(self, theme) -> None:
+        super().__init__("待确认")
+        self._theme = theme
+        self.recolor()
+
+    def recolor(self) -> None:
+        fg = AMBER.dark if self._theme.mode == "dark" else AMBER.light
+        self.setStyleSheet(f"color: {fg}; border: 1px solid {fg}; padding: 0 5px;")
 
 
 class TftSimPage(TftPage):
@@ -32,6 +47,8 @@ class TftSimPage(TftPage):
         super().__init__(ctx, "对局预测")
         self.team_a: list[SimUnit] = []
         self.team_b: list[SimUnit] = []
+        self.meta_a: list[SlotMeta | None] = []
+        self.meta_b: list[SlotMeta | None] = []
         self.stage = "4-2"
         self.runs = 1000
         self._seeded = False
@@ -39,6 +56,7 @@ class TftSimPage(TftPage):
 
         self.c.tft_sim.predicted.connect(self._on_predicted)
         self.c.tft_sim.boardScanned.connect(self._on_scanned)
+        self.c.tft_sim.galleryChanged.connect(self._update_vision_label)
         self.c.tft_sim.failed.connect(self._on_failed)
 
         self.add_head(self.verdict)
@@ -80,7 +98,18 @@ class TftSimPage(TftPage):
         row.addWidget(button("识别为敌方", lambda: self.c.tft_sim.scan_screen("enemy")))
         row.addWidget(link_button("从截图识别", self.pick_screenshot))
         row.addStretch(1)
+        self.vision_label = label("", "faint")
+        row.addWidget(self.vision_label)
         return row
+
+    def _update_vision_label(self) -> None:
+        ready, units, samples = self.c.tft_sim.vision_status()
+        if not ready:
+            self.vision_label.setText("")
+        elif units:
+            self.vision_label.setText(f"视觉库：已记 {units} 个弈子（{samples} 张）")
+        else:
+            self.vision_label.setText("视觉库：待学习（点选待确认即可记住）")
 
     def pick_screenshot(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "选择云顶对局截图", "", "图片 (*.png *.jpg *.jpeg *.bmp)")
@@ -91,6 +120,7 @@ class TftSimPage(TftPage):
         if not self.has_catalog():
             clear_layout(self.groups)
             return
+        self._update_vision_label()
         if not self.c.tft_sim.is_available():
             clear_layout(self.groups)
             self.verdict.set_placeholder("未安装模拟内核", "请先在 tft-sim 仓库执行 maturin develop --release。")
@@ -113,6 +143,11 @@ class TftSimPage(TftPage):
             sample = [u.id for u in sorted(catalog.units.values(), key=lambda x: (-x.cost, x.id))[:4]]
             self.team_a = list(board_from_units(catalog, sample).units)
             self.team_b = list(board_from_units(catalog, sample).units)
+        self.meta_a = [None] * len(self.team_a)
+        self.meta_b = [None] * len(self.team_b)
+
+    def _pair(self, side: str) -> tuple[list[SimUnit], list[SlotMeta | None]]:
+        return (self.team_a, self.meta_a) if side == "a" else (self.team_b, self.meta_b)
 
     # ------------------------------------------------------------------ 快捷操作
     def load_featured(self) -> None:
@@ -122,17 +157,21 @@ class TftSimPage(TftPage):
 
     def mirror_to_b(self) -> None:
         self.team_b = list(self.team_a)
+        self.meta_b = [None] * len(self.team_b)
         self._rebuild()
         self.run_prediction()
 
     def swap_teams(self) -> None:
         self.team_a, self.team_b = self.team_b, self.team_a
+        self.meta_a, self.meta_b = self.meta_b, self.meta_a
         self._rebuild()
         self.run_prediction()
 
     def clear_boards(self) -> None:
         self.team_a.clear()
         self.team_b.clear()
+        self.meta_a.clear()
+        self.meta_b.clear()
         self.c.tft_sim.latest = None
         self._rebuild()
         self.verdict.set_placeholder("请添加双方弈子", "点「载入热门对阵」或在下方分别添加己方与敌方弈子。")
@@ -145,27 +184,41 @@ class TftSimPage(TftPage):
         self.runs = int(raw)
         self.run_prediction()
 
-    # ------------------------------------------------------------------ 盘面编辑
+    # ------------------------------------------------------------------ 盘面编辑与纠错入库
     def _add_unit(self, side: str, unit_id: str, star: int, row_idx: int, item_id: str) -> None:
-        roster = self.team_a if side == "a" else self.team_b
+        roster, metas = self._pair(side)
         used = {(u.row, u.col) for u in roster}
         col = next((c for c in (3, 2, 4, 1, 5, 0, 6) if (row_idx, c) not in used), None)
         if col is None:
             return
-        items = (item_id,) if item_id else ()
-        roster.append(SimUnit(unit_id, star=star, row=row_idx, col=col, items=items))
+        roster.append(SimUnit(unit_id, star=star, row=row_idx, col=col, items=(item_id,) if item_id else ()))
+        metas.append(None)
+        self._rebuild()
+        self.run_prediction()
+
+    def _confirm_slot(self, side: str, idx: int, unit_id: str) -> None:
+        """点选 Top-3 候选或手动改对弈子：替换槽位、去掉黄标，并把该格 3D 特征记入本地视觉库。"""
+        roster, metas = self._pair(side)
+        if not (0 <= idx < len(roster)):
+            return
+        u = roster[idx]
+        roster[idx] = SimUnit(unit_id, star=u.star, row=u.row, col=u.col, items=u.items)
+        if idx < len(metas):
+            metas[idx] = SlotMeta(confident=True, source="manual", score=1.0)
+        self.c.tft_sim.confirm_unit(side, u.row, u.col, unit_id)
+        self._update_vision_label()
         self._rebuild()
         self.run_prediction()
 
     def _cycle_star(self, side: str, idx: int) -> None:
-        roster = self.team_a if side == "a" else self.team_b
+        roster, _ = self._pair(side)
         u = roster[idx]
         roster[idx] = SimUnit(u.unit_id, star=(u.star % 3) + 1, row=u.row, col=u.col, items=u.items)
         self._rebuild()
         self.run_prediction()
 
     def _toggle_row(self, side: str, idx: int) -> None:
-        roster = self.team_a if side == "a" else self.team_b
+        roster, _ = self._pair(side)
         u = roster[idx]
         target_row = 3 if u.row == 0 else 0
         used = {(x.row, x.col) for i, x in enumerate(roster) if i != idx}
@@ -175,9 +228,11 @@ class TftSimPage(TftPage):
         self.run_prediction()
 
     def _remove_unit(self, side: str, idx: int) -> None:
-        roster = self.team_a if side == "a" else self.team_b
+        roster, metas = self._pair(side)
         if 0 <= idx < len(roster):
             roster.pop(idx)
+            if idx < len(metas):
+                metas.pop(idx)
         self._rebuild()
         self.run_prediction()
 
@@ -194,19 +249,20 @@ class TftSimPage(TftPage):
         if catalog is None:
             return
         shown_pred = pred if pred is not None else (self.c.tft_sim.latest if (self.team_a and self.team_b) else None)
-        self.add_group(GroupLabel(self.theme, [f"{len(self.team_a)} 人"], title="己方"), self._team_box("a", self.team_a, catalog), spare=10)
-        self.add_group(GroupLabel(self.theme, [f"{len(self.team_b)} 人"], title="敌方"), self._team_box("b", self.team_b, catalog), spare=10)
+        self.add_group(GroupLabel(self.theme, [f"{len(self.team_a)} 人"], title="己方"), self._team_box("a", catalog), spare=10)
+        self.add_group(GroupLabel(self.theme, [f"{len(self.team_b)} 人"], title="敌方"), self._team_box("b", catalog), spare=10)
         if shown_pred is not None:
             self.add_group(GroupLabel(self.theme, [f"{shown_pred.runs} 局"], title="表现"), self._stats_box(shown_pred), spare=10)
 
-    def _team_box(self, side: str, roster: list[SimUnit], catalog: Catalog) -> QVBoxLayout:
+    def _team_box(self, side: str, catalog: Catalog) -> QVBoxLayout:
+        roster, metas = self._pair(side)
         col = QVBoxLayout()
         col.setSpacing(6)
         col.addLayout(self._adder_bar(side, catalog))
         if not roster:
             col.addWidget(label("尚未添加弈子", "muted"))
             return col
-        rows = [self._unit_row(side, i, u, catalog) for i, u in enumerate(roster)]
+        rows = [self._unit_row(side, i, u, metas[i] if i < len(metas) else None, catalog) for i, u in enumerate(roster)]
         col.addLayout(self.ruled(rows))
         return col
 
@@ -238,20 +294,45 @@ class TftSimPage(TftPage):
         bar.addWidget(button("添加", add_now))
         return bar
 
-    def _unit_row(self, side: str, idx: int, u: SimUnit, catalog: Catalog) -> QWidget:
+    def _unit_row(self, side: str, idx: int, u: SimUnit, meta: SlotMeta | None, catalog: Catalog) -> QWidget:
         w = QWidget()
-        lay = QHBoxLayout(w)
-        lay.setContentsMargins(0, 4, 0, 4)
-        lay.setSpacing(10)
+        outer = QVBoxLayout(w)
+        outer.setContentsMargins(0, 4, 0, 4)
+        outer.setSpacing(4)
+
+        top = QHBoxLayout()
+        top.setSpacing(10)
         found = catalog.unit(u.unit_id)
         name = found.name if found else u.unit_id
         gear = " / ".join(it.name if (it := catalog.item(iid)) else iid for iid in u.items) or "无装备"
-        lay.addWidget(label(f"{name} {u.star}星", "body"))
-        lay.addWidget(label(f"{ROW_LABELS.get(u.row, f'第{u.row + 1}排')} · 第{u.col + 1}列", "mono"))
-        lay.addWidget(label(gear, "muted"), 1)
-        lay.addWidget(link_button("升星", lambda s=side, i=idx: self._cycle_star(s, i)))
-        lay.addWidget(link_button("换排", lambda s=side, i=idx: self._toggle_row(s, i)))
-        lay.addWidget(link_button("移除", lambda s=side, i=idx: self._remove_unit(s, i)))
+        if meta is not None and not meta.confident:
+            top.addWidget(_WarnTag(self.theme))
+        top.addWidget(label(f"{name} {u.star}星", "body"))
+        top.addWidget(label(f"{ROW_LABELS.get(u.row, f'第{u.row + 1}排')} · 第{u.col + 1}列", "mono"))
+        top.addWidget(label(gear, "muted"), 1)
+        top.addWidget(link_button("升星", lambda s=side, i=idx: self._cycle_star(s, i)))
+        top.addWidget(link_button("换排", lambda s=side, i=idx: self._toggle_row(s, i)))
+        top.addWidget(link_button("移除", lambda s=side, i=idx: self._remove_unit(s, i)))
+        outer.addLayout(top)
+
+        if meta is not None and not meta.confident:
+            fix = QHBoxLayout()
+            fix.setSpacing(8)
+            fix.addWidget(label("快捷修正", "faint"))
+            for cid, _sc in meta.candidates[:3]:
+                cu = catalog.unit(cid)
+                cname = cu.name if cu else cid
+                fix.addWidget(button(cname, lambda s=side, i=idx, uid=cid: self._confirm_slot(s, i, uid)))
+            picker = combo_box()
+            for cu in sorted(catalog.units.values(), key=lambda x: (x.cost, x.name)):
+                picker.addItem(f"{cu.cost}费 {cu.name}", cu.id)
+            cur = picker.findData(u.unit_id)
+            if cur >= 0:
+                picker.setCurrentIndex(cur)
+            fix.addWidget(picker)
+            fix.addWidget(link_button("确认", lambda s=side, i=idx, p=picker: self._confirm_slot(s, i, str(p.currentData()))))
+            fix.addStretch(1)
+            outer.addLayout(fix)
         return w
 
     def _stats_box(self, pred: BattlePrediction) -> QVBoxLayout:
@@ -287,12 +368,17 @@ class TftSimPage(TftPage):
             self.stage_tabs.set_current(self.stage)
         if target == "enemy":
             units = inferred.team_a.units or inferred.team_b.units
+            metas = inferred.meta_a if inferred.team_a.units else inferred.meta_b
             self.team_b = list(units)
+            self.meta_b = list(metas)
         else:
             if inferred.team_a.units:
                 self.team_a = list(inferred.team_a.units)
+                self.meta_a = list(inferred.meta_a)
             if inferred.team_b.units:
                 self.team_b = list(inferred.team_b.units)
+                self.meta_b = list(inferred.meta_b)
+        self._update_vision_label()
         self._rebuild()
         if self.team_a and self.team_b:
             self.run_prediction()

@@ -16,6 +16,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
 import shutil
 import sys
 import time
@@ -30,6 +32,7 @@ from grandmaster.data.tft import Catalog, TftDataError, TftSource  # noqa: E402
 from grandmaster.data.tft.source import load_catalog  # noqa: E402
 from grandmaster.data.tft.stats import SOURCE_LABEL, StatsFormatError  # noqa: E402
 from grandmaster.data.tft.stats_source import BASE_URL, ByRank, StatsSource, StatsUnavailable  # noqa: E402
+from grandmaster.vision.tft.embedder import MODEL_FILE, MODEL_MIRROR_URL, MODEL_SHA256, MODEL_URL  # noqa: E402
 
 UNIT_PX, ITEM_PX, AUGMENT_PX = 128, 72, 80  # 界面里最大画到 68、36、46 逻辑像素，留出高分屏的余量
 WAITS = (1, 3, 10)  # 没下载下来，隔几秒再试。多半是超时，已经等了十几秒，不用再等很久
@@ -95,6 +98,56 @@ def bundle_icons(dest: Path, previous: Path | None, catalog: Catalog) -> None:
             raise SystemExit(f"{name}不完整，先不打包。多半是腾讯的站点暂时连不上，重新运行一次即可")
 
 
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def bundle_vision_model(dest: Path, previous: Path | None, session=None) -> Path | None:
+    """把量化 DINOv2-small ONNX 模型放进 data/tft/models/，优先复用上一版或本机缓存，校验 SHA-256。"""
+    target = dest / "tft" / "models" / MODEL_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    candidates = [
+        previous / "tft" / "models" / MODEL_FILE if previous else None,
+        Path(env) if (env := os.environ.get("GRANDMASTER_TFT_VISION_MODEL")) else None,
+        Path.home() / "Library" / "Caches" / "grandmaster-pack" / "models" / MODEL_FILE,
+    ]
+    for src in candidates:
+        if src is not None and src.is_file() and _sha256(src) == MODEL_SHA256:
+            shutil.copy2(src, target)
+            print(f"云顶视觉模型：复用 {src.name}（{target.stat().st_size / 1e6:.1f} MB）")
+            return target
+    if session is None:
+        import requests
+
+        session = requests.Session()
+    tmp = target.with_suffix(".onnx.part")
+    for url in (MODEL_URL, MODEL_MIRROR_URL):
+        try:
+            with session.get(url, stream=True, timeout=(15.0, 120.0)) as resp:
+                if getattr(resp, "status_code", 200) != 200:
+                    continue
+                h = hashlib.sha256()
+                with tmp.open("wb") as f:
+                    for chunk in resp.iter_content(1 << 18):
+                        if chunk:
+                            f.write(chunk)
+                            h.update(chunk)
+                if h.hexdigest() == MODEL_SHA256:
+                    os.replace(tmp, target)
+                    print(f"云顶视觉模型：已下载 {MODEL_FILE}（{target.stat().st_size / 1e6:.1f} MB）")
+                    return target
+                tmp.unlink(missing_ok=True)
+        except Exception as exc:  # noqa: BLE001
+            tmp.unlink(missing_ok=True)
+            print(f"云顶视觉模型下载失败（{url}）：{exc}", flush=True)
+    print("::warning::未能获取云顶视觉模型，打包继续但棋盘 3D 视觉检索将不可用")
+    return None
+
+
 def main(argv: list[str] | None = None, session=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # GitHub 的 Windows 机器默认 cp1252，打印中文会报错
@@ -107,6 +160,7 @@ def main(argv: list[str] | None = None, session=None) -> int:
 
     catalog = bundle_catalog(args.dest, args.previous, session)
     bundle_icons(args.dest, args.previous, catalog)
+    bundle_vision_model(args.dest, args.previous, session)
     stats = bundle_stats(args.tftstats, args.dest, args.previous, catalog) if args.tftstats else {}
 
     info = f"S{catalog.set_no} 的弈子、装备、海克斯资料和图标（{catalog.patch} 版本，更新于 {catalog.updated[:10]}）"

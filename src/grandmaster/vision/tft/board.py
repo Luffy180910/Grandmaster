@@ -31,8 +31,12 @@ ROW_GEOM: tuple[tuple[float, float, bool], ...] = (
 )
 
 BOARD_X0, BOARD_X1 = 250, 1030
-BOARD_Y0, BOARD_Y1 = 55, 445  # y >= 445 为备战席，不计入上场弈子
+BOARD_Y0, BOARD_Y1 = 48, 445  # y >= 445 为备战席，不计入上场弈子
 MIN_BAR_W, MAX_BAR_W = 37, 49  # 720p 下弈子血条宽 40~43px，小小英雄约 64px
+MIN_DAMAGED_HP_W = 16  # 刚开打轻微掉血或带护盾时，纯绿/纯红段至少这么宽才尝试按护盾/空血槽补全
+
+BODY_HALF_W = 32  # 血条中心左右各裁 32px（720p 比例，共 64×72，避开血条和装备行）
+BODY_Y0, BODY_Y1 = 22, 94
 
 ITEM_SLOT_DX = (-6, 11, 28)  # 3 件装备在血条下方相对 bx 的偏移
 ITEM_DY = (8, 9)
@@ -55,6 +59,7 @@ class DetectedSlot:
     items: tuple[str, ...] = ()
     bar_x: int = 0
     bar_y: int = 0
+    body: object = None  # 原生分辨率下按比例裁出的 3D 弈子身体图（PIL.Image | None）
 
 
 @dataclass(frozen=True)
@@ -141,10 +146,8 @@ def _dot(a: tuple[float, ...], b: tuple[float, ...]) -> float:
     return sum(x * y for x, y in zip(a, b))
 
 
-def normalize_frame(image, window: Rect | None = None):
-    """按 16:9 游戏画面裁出并缩放到 1280×720 RGB。"""
-    from PIL import Image
-
+def extract_game_frame(image, window: Rect | None = None):
+    """按 16:9 裁出游戏画面并保持原生分辨率 RGB，避免高分屏先缩到 720p 糊掉装备与 3D 细节。"""
     if window is not None:
         game = cards.place(window, 0, 0, 1920, 1080)
         box = (
@@ -155,12 +158,36 @@ def normalize_frame(image, window: Rect | None = None):
         )
         if box[2] > box[0] and box[3] > box[1]:
             image = image.crop(box)
-    rgb = image.convert("RGB")
-    return rgb if rgb.size == (REF_W, REF_H) else rgb.resize((REF_W, REF_H), Image.BILINEAR)
+    return image.convert("RGB")
+
+
+def normalize_frame(image, window: Rect | None = None):
+    """按 16:9 游戏画面裁出并缩放到 1280×720 RGB。"""
+    from PIL import Image
+
+    rgb = extract_game_frame(image, window)
+    return rgb if rgb.size == (REF_W, REF_H) else rgb.resize((REF_W, REF_H), Image.LANCZOS)
+
+
+def crop_unit_body(native, bx: int, by: int, bar_w: int = 42):
+    """以 720p 血条位置为锚点，从原生高分屏画面按比例紧裁 3D 弈子身体（跳过血条和装备行）。"""
+    sx, sy = native.width / REF_W, native.height / REF_H
+    cx = bx + bar_w / 2.0
+    x0 = max(0, round((cx - BODY_HALF_W) * sx))
+    y0 = max(0, round((by + BODY_Y0) * sy))
+    x1 = min(native.width, round((cx + BODY_HALF_W) * sx))
+    y1 = min(native.height, round((by + BODY_Y1) * sy))
+    if x1 <= x0 + 4 or y1 <= y0 + 4:
+        return None
+    return native.crop((x0, y0, x1, y1))
+
+
+def _mana_dark_at(px, x: int, y: int) -> bool:
+    return any(max(px[x, y + dy]) < 75 for dy in (3, 4, 5, 6) if y + dy < REF_H)
 
 
 def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
-    """找棋盘区域内全部弈子血条：(team 'a'|'b', x0, y0, width)。"""
+    """找棋盘区域内全部弈子血条：(team 'a'|'b', x0, y0, width)，兼容刚开打时的护盾与微掉血。"""
     px = frame.load()
     cands: list[tuple[str, int, int, int]] = []
     for y in range(BOARD_Y0, BOARD_Y1):
@@ -168,7 +195,7 @@ def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
         while x < BOARD_X1:
             r, g, b = px[x, y]
             is_g = g >= 120 and g - r >= 45 and g - b >= 65 and b <= 95
-            is_r = r >= 130 and r - g >= 50 and r - b >= 50 and g <= 105
+            is_r = r >= 115 and r - g >= 65 and r - b >= 60 and g <= 85
             if not (is_g or is_r):
                 x += 1
                 continue
@@ -177,7 +204,7 @@ def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
             while x < BOARD_X1:
                 r2, g2, b2 = px[x, y]
                 ok = (g2 >= 105 and g2 - r2 >= 35 and g2 - b2 >= 50 and b2 <= 105) if team == "a" else (
-                    r2 >= 115 and r2 - g2 >= 40 and r2 - b2 >= 40 and g2 <= 115
+                    r2 >= 105 and r2 - g2 >= 55 and r2 - b2 >= 50 and g2 <= 95
                 )
                 if ok:
                     gap = 0
@@ -188,12 +215,27 @@ def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
                 else:
                     x -= gap
                     break
-            bw = x - x0
+            hp_w = x - x0
+            end_x = x
+            # 刚开打时血条右侧可能出现白色护盾或深色空血槽：只要下方蓝条槽连续存在，就按外框延展回完整宽度
+            if MIN_DAMAGED_HP_W <= hp_w < MIN_BAR_W - 1:
+                probe = end_x
+                limit = min(BOARD_X1, x0 + MAX_BAR_W + 4)
+                while probe < limit:
+                    r3, g3, b3 = px[probe, y]
+                    is_shield = min(r3, g3, b3) >= 150 and max(r3, g3, b3) - min(r3, g3, b3) <= 60
+                    is_empty = max(r3, g3, b3) < 68
+                    if (is_shield or is_empty) and _mana_dark_at(px, probe, y):
+                        probe += 1
+                    else:
+                        break
+                if MIN_BAR_W - 1 <= probe - x0 <= MAX_BAR_W - 1:
+                    end_x = probe
+                    x = max(x, probe)
+            bw = end_x - x0
             if MIN_BAR_W - 1 <= bw <= MAX_BAR_W - 1:
-                cols = range(x0 + 2, x - 2, 3)
-                dark = sum(
-                    1 for bx in cols if min(max(px[bx, y + dy]) for dy in (3, 4, 5, 6) if y + dy < REF_H) < 75
-                )
+                cols = range(x0 + 2, end_x - 2, 3)
+                dark = sum(1 for bx in cols if _mana_dark_at(px, bx, y))
                 if cols and dark / len(cols) >= 0.70:
                     cands.append((team, x0, y, bw))
     merged: list[list] = []
@@ -206,12 +248,13 @@ def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
                 break
         else:
             merged.append([team, x0, y, x0 + bw, y])
-    return [(t, x0, y0, x1 - x0) for t, x0, y0, x1, _y1 in merged if MIN_BAR_W <= x1 - x0 <= MAX_BAR_W]
+    return [(t, x0, y0, x1 - x0) for t, x0, y0, x1, y1 in merged if MIN_BAR_W <= x1 - x0 <= MAX_BAR_W and y1 - y0 >= 1]
 
 
-def snap_hex(team: str, cx: float, by: float, used: set[tuple[int, int]]) -> tuple[int, int]:
-    """把 720p 血条中心投影回己方视角 4×7 格（敌方按 180° 旋转还原为敌方局部视角）。"""
-    rows_range = range(4, 8) if team == "a" else range(0, 4)
+def snap_hex(team: str, cx: float, by: float, used: set[tuple[int, int]], *, bottom_half: bool | None = None) -> tuple[int, int]:
+    """把 720p 血条中心投影回 4×7 格（常规敌方按 180° 旋转还原；备战切去侦查对手时红条在下半盘）。"""
+    in_bottom = (team == "a") if bottom_half is None else bottom_half
+    rows_range = range(4, 8) if in_bottom else range(0, 4)
     scored: list[tuple[float, int, int]] = []
     for gy in rows_range:
         ry, pitch, shifted = ROW_GEOM[gy]
@@ -219,7 +262,7 @@ def snap_hex(team: str, cx: float, by: float, used: set[tuple[int, int]]) -> tup
             hx = CENTER_X + (gx - 3.0 + (0.5 if shifted else 0.0)) * pitch
             dx = (cx - hx) / pitch
             dy = (by - ry) / 46.0
-            local_row, local_col = (gy - 4, gx) if team == "a" else (3 - gy, 6 - gx)
+            local_row, local_col = (gy - 4, gx) if in_bottom else (3 - gy, 6 - gx)
             scored.append((dx * dx + dy * dy, local_row, local_col))
     scored.sort(key=lambda item: item[0])
     for _dist, r, c in scored:
@@ -267,10 +310,12 @@ def _border_darkness(frame, x0: int, y0: int, sz: int) -> float:
     return sum(1 for r, g, b in pts if max(r, g, b) < 70) / max(1, len(pts))
 
 
-def _detect_items(frame, bx: int, by: int, templates: IconTemplates) -> tuple[str, ...]:
-    """识别血条下方 0~3 件装备图标。"""
+def _detect_items(frame, bx: int, by: int, templates: IconTemplates, native=None) -> tuple[str, ...]:
+    """识别血条下方 0~3 件装备图标；高分屏时直接从原生画面裁切以保清晰度。"""
     if not templates.items or by + 26 >= REF_H:
         return ()
+    src = native if native is not None and native.size != (REF_W, REF_H) else frame
+    sx, sy = src.width / REF_W, src.height / REF_H
     found: list[str] = []
     for slot, base_dx in enumerate(ITEM_SLOT_DX):
         dxs = (base_dx - 2, base_dx - 1, base_dx, base_dx + 1, -1, 0) if slot == 0 else (base_dx - 1, base_dx, base_dx + 1)
@@ -284,7 +329,8 @@ def _detect_items(frame, bx: int, by: int, templates: IconTemplates) -> tuple[st
                 dark = _border_darkness(frame, x0, y0, ITEM_SZ)
                 if dark < 0.12:
                     continue
-                v = _rgb_vec(frame.crop((x0, y0, x0 + ITEM_SZ, y0 + ITEM_SZ)), size=14, trim=0.10)
+                box = (round(x0 * sx), round(y0 * sy), round((x0 + ITEM_SZ) * sx), round((y0 + ITEM_SZ) * sy))
+                v = _rgb_vec(src.crop(box), size=14, trim=0.10)
                 for iid, tv in templates.items:
                     sc = _dot(v, tv)
                     if sc > best_sc:
@@ -366,13 +412,21 @@ def scan_board(
     window: Rect | None = None,
     ocr=None,
 ) -> BoardScan:
-    """分析一张云顶截屏，提取回合号、双方盘面槽位（站位/星级/装备）、伤害面板头像与左侧羁绊。"""
-    frame = normalize_frame(image, window)
+    """分析一张云顶截屏，提取回合号、双方盘面槽位（站位/星级/装备/3D身体裁图）、伤害面板头像与左侧羁绊。"""
+    from PIL import Image
+
+    native = extract_game_frame(image, window)
+    frame = native if native.size == (REF_W, REF_H) else native.resize((REF_W, REF_H), Image.LANCZOS)
     win720 = Rect(0, 0, REF_W, REF_H)
     parsed_hud = hud.HudReader(lambda r: frame.crop((r.left, r.top, r.right, r.bottom))).look(win720)
     stage = parsed_hud.stage if parsed_hud else ""
 
     raw_bars = _detect_bars(frame)
+    has_a = any(t == "a" for t, *_ in raw_bars)
+    b_ys = [by for t, _, by, _ in raw_bars if t == "b"]
+    # 备战切去侦查对手棋盘时，只有敌方红条且位于屏幕下半盘（y >= 215）
+    scouting_enemy = (not has_a) and bool(b_ys) and (sum(b_ys) / len(b_ys) >= 215.0)
+
     used_a: set[tuple[int, int]] = set()
     used_b: set[tuple[int, int]] = set()
     slots_a: list[DetectedSlot] = []
@@ -380,11 +434,13 @@ def scan_board(
 
     for team, bx, by, bw in sorted(raw_bars, key=lambda t: (t[0], t[2], t[1])):
         used = used_a if team == "a" else used_b
-        row, col = snap_hex(team, bx + bw / 2.0, float(by), used)
+        bottom = True if (team == "a" or scouting_enemy) else False
+        row, col = snap_hex(team, bx + bw / 2.0, float(by), used, bottom_half=bottom)
         used.add((row, col))
         star = _detect_star(frame, bx, by)
-        items = _detect_items(frame, bx, by, templates)
-        slot = DetectedSlot(team, row, col, star, items, bx, by)
+        items = _detect_items(frame, bx, by, templates, native=native)
+        body = crop_unit_body(native, bx, by, bw)
+        slot = DetectedSlot(team, row, col, star, items, bx, by, body=body)
         (slots_a if team == "a" else slots_b).append(slot)
 
     panel_units = _read_damage_panel(frame, templates)

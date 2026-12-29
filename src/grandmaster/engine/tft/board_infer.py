@@ -1,4 +1,4 @@
-"""从离线读屏结果推断完整的双方云顶盘面（将站位、星级、装备、羁绊与伤害面板头像拼成 SimBoard）。"""
+"""从离线读屏结果推断完整的双方云顶盘面（联合融合 3D 视觉 Few-shot、伤害面板、左侧羁绊、装备与站位）。"""
 
 from __future__ import annotations
 
@@ -16,12 +16,24 @@ class RawSlot:
     col: int
     star: int
     items: tuple[str, ...] = ()
+    visual: tuple[tuple[str, float], ...] = ()  # 3D 视觉检索 Top-K: ((unit_id, score), ...)
+    visual_confident: bool = False  # 视觉检索达到高置信阈值，直接锁定
 
 
 @dataclass(frozen=True)
 class RawPanelUnit:
     unit_id: str
     star: int
+
+
+@dataclass(frozen=True)
+class SlotMeta:
+    """单个槽位的识别来源、置信度与 Top-3 快捷候选（供界面标黄修正与防污染自动入库）。"""
+
+    confident: bool = False
+    source: str = "fallback"  # visual / panel+visual / panel / traits+visual / traits / visual_low / fallback
+    score: float = 0.0
+    candidates: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -32,6 +44,8 @@ class InferredMatch:
     exact_a: bool
     exact_b: bool
     traits_matched: tuple[tuple[str, int], ...] = ()
+    meta_a: tuple[SlotMeta, ...] = ()
+    meta_b: tuple[SlotMeta, ...] = ()
 
 
 def _trait_key(text: str) -> str:
@@ -85,14 +99,48 @@ def _popularity(catalog: Catalog, stats: TftStats | None) -> dict[str, float]:
     return {uid: rec.place.n / peak for uid, rec in stats.units.items()}
 
 
+def _visual_map(slot: RawSlot, catalog: Catalog) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for uid, sc in slot.visual:
+        u = catalog.unit(uid)
+        if u is not None:
+            out[u.id] = max(out.get(u.id, -1.0), float(sc))
+    return out
+
+
+def _top_visual(slot: RawSlot, catalog: Catalog) -> tuple[Unit | None, float]:
+    for uid, sc in slot.visual:
+        u = catalog.unit(uid)
+        if u is not None:
+            return u, float(sc)
+    return None, 0.0
+
+
+def _merge_candidates(slot: RawSlot, catalog: Catalog, ranked_extra: Sequence[tuple[str, float]], picked: str) -> tuple[tuple[str, float], ...]:
+    """生成给界面展示的 Top-3 快捷候选：优先视觉候选，再用综合推断补齐到 3 个且去重。"""
+    seen: set[str] = set()
+    out: list[tuple[str, float]] = []
+    for uid, sc in (*slot.visual, (picked, 0.0), *ranked_extra):
+        u = catalog.unit(uid)
+        if u is None or u.id in seen:
+            continue
+        seen.add(u.id)
+        out.append((u.id, float(sc)))
+        if len(out) >= 3:
+            break
+    return tuple(out)
+
+
 def solve_units_from_traits(
     n: int,
     want_traits: dict[str, int],
     emblem_items: Sequence[str],
     catalog: Catalog,
     stats: TftStats | None,
+    visual_priors: dict[str, float] | None = None,
+    exclude_ids: set[str] | None = None,
 ) -> list[Unit]:
-    """贪心 + 局部替换：根据激活羁绊计数和转职纹章反推场上最可能的 N 个弈子。"""
+    """贪心反推场上最可能的 N 个弈子，融合激活羁绊、纹章、热度与 3D 视觉先验分。"""
     rem = dict(want_traits)
     for iid in emblem_items:
         it = catalog.item(iid)
@@ -100,16 +148,17 @@ def solve_units_from_traits(
             rem[it.trait] = max(0, rem[it.trait] - 1)
 
     pop = _popularity(catalog, stats)
-    pool = sorted(catalog.units.values(), key=lambda u: (-pop.get(u.id, 0.0), u.id))
+    vis = visual_priors or {}
+    pool = sorted(catalog.units.values(), key=lambda u: (-vis.get(u.id, 0.0), -pop.get(u.id, 0.0), u.id))
     picked: list[Unit] = []
-    used: set[str] = set()
+    used: set[str] = set(exclude_ids or ())
 
     for _ in range(n):
         best_score, best_unit = -1e9, None
         for u in pool:
             if u.id in used:
                 continue
-            sc = 0.25 * pop.get(u.id, 0.0)
+            sc = 0.25 * pop.get(u.id, 0.0) + 2.8 * max(0.0, vis.get(u.id, 0.0))
             for tid in u.traits:
                 need = rem.get(tid, 0)
                 tdef = catalog.trait(tid)
@@ -131,64 +180,170 @@ def solve_units_from_traits(
     return picked
 
 
-def _assign_units_to_slots(
+def _assign_candidates_to_slots(
     slots: Sequence[RawSlot],
     candidates: Sequence[tuple[Unit, int | None]],
+    catalog: Catalog,
     stats: TftStats | None,
-) -> tuple[SimUnit, ...]:
-    """把候选弈子列表按星级、装备亲和度、前后排射程分配到识别出的具体六角格。"""
+    *,
+    source_tag: str,
+) -> tuple[tuple[SimUnit, ...], tuple[SlotMeta, ...]]:
+    """按视觉相似度、星级、装备亲和度与前后排射程，把候选弈子精准匹配到每个槽位。"""
+    vis_maps = [_visual_map(s, catalog) for s in slots]
     remaining = list(candidates)
-    assigned: list[tuple[int, SimUnit]] = []
-    # 先给带装备的槽位匹配最契合的主 C / 主坦，再配白板槽位
-    order = sorted(range(len(slots)), key=lambda i: (-len(slots[i].items), slots[i].row, slots[i].col))
-    for si in order:
+    slot_order = sorted(
+        range(len(slots)),
+        key=lambda i: (
+            0 if slots[i].visual_confident else 1,
+            -max(vis_maps[i].values(), default=0.0),
+            -len(slots[i].items),
+            slots[i].row,
+            slots[i].col,
+        ),
+    )
+    star_counts_slots = {st: sum(1 for s in slots if s.star == st) for st in (1, 2, 3)}
+    star_counts_cands = {st: sum(1 for _, cst in candidates if cst == st) for st in (1, 2, 3)}
+
+    assigned: dict[int, tuple[SimUnit, SlotMeta]] = {}
+    for si in slot_order:
         slot = slots[si]
         if not remaining:
             break
-        best_idx = max(
-            range(len(remaining)),
-            key=lambda ci: (
-                (4.0 if remaining[ci][1] == slot.star else 0.0)
-                + 2.5 * _item_affinity(remaining[ci][0].id, slot.items, stats)
-                + _row_affinity(remaining[ci][0], slot.row)
-            ),
+        vmap = vis_maps[si]
+        top_u, _ = _top_visual(slot, catalog)
+
+        def pair_score(ci: int) -> float:
+            u, star_hint = remaining[ci]
+            vsc = vmap.get(u.id, 0.0)
+            lock_bonus = 20.0 if (slot.visual_confident and top_u is not None and u.id == top_u.id) else 0.0
+            star_bonus = 4.0 if star_hint == slot.star else (-1.5 if star_hint is not None else 0.0)
+            return lock_bonus + 18.0 * vsc + star_bonus + 2.5 * _item_affinity(u.id, slot.items, stats) + _row_affinity(u, slot.row)
+
+        scored = sorted(((pair_score(ci), ci) for ci in range(len(remaining))), reverse=True)
+        best_ci = scored[0][1]
+        unit, star_hint = remaining.pop(best_ci)
+        vsc = vmap.get(unit.id, 0.0)
+        vis_agreed = top_u is not None and top_u.id == unit.id
+        unique_star = source_tag == "panel" and star_hint == slot.star and star_counts_slots.get(slot.star) == 1 and star_counts_cands.get(slot.star) == 1
+        confident = bool(slot.visual_confident and vis_agreed) or unique_star or (source_tag == "panel" and vis_agreed and vsc >= 0.42)
+        src = f"{source_tag}+visual" if (vis_agreed and vsc > 0.0) else source_tag
+        extra = [(remaining[ci][0].id, sc) for sc, ci in scored[1:4] if ci < len(remaining)]
+        cands = _merge_candidates(slot, catalog, extra, unit.id)
+        assigned[si] = (
+            SimUnit(unit.id, star=slot.star, row=slot.row, col=slot.col, items=slot.items),
+            SlotMeta(confident=confident, source=src, score=vsc, candidates=cands),
         )
-        unit, _star_hint = remaining.pop(best_idx)
-        assigned.append((si, SimUnit(unit.id, star=slot.star, row=slot.row, col=slot.col, items=slot.items)))
-    assigned.sort(key=lambda pair: pair[0])
-    return tuple(u for _, u in assigned)
+
+    units = tuple(assigned[i][0] for i in range(len(slots)) if i in assigned)
+    metas = tuple(assigned[i][1] for i in range(len(slots)) if i in assigned)
+    return units, metas
 
 
-def _infer_fallback_board(
+def _infer_with_visual_and_fallback(
     slots: Sequence[RawSlot],
     catalog: Catalog,
     stats: TftStats | None,
     stage: str,
-) -> tuple[SimUnit, ...]:
-    """无伤害面板也无羁绊栏时（例如实战截屏中的敌方），按站位射程、装备亲和度和阶段费用挑最贴近的弈子。"""
+) -> tuple[tuple[SimUnit, ...], tuple[SlotMeta, ...]]:
+    """无伤害面板也无羁绊栏时：高置信视觉直接锁定，其余槽位融合低置信视觉、装备、站位与阶段费用。"""
     stage_no = int(stage.split("-")[0]) if stage and stage[0].isdigit() else 4
     pref_cost = min(5, max(1, stage_no - 1))
     pop = _popularity(catalog, stats)
+
+    assigned: dict[int, tuple[SimUnit, SlotMeta]] = {}
     used: set[str] = set()
-    out: list[SimUnit] = []
-    for slot in slots:
-        best_sc, best_u = -1e9, None
-        for u in catalog.units.values():
-            if u.id in used and len(used) < len(catalog.units):
-                continue
-            cost_fit = -0.35 * abs(u.cost - pref_cost)
-            sc = (
-                3.0 * _item_affinity(u.id, slot.items, stats)
-                + 1.5 * _row_affinity(u, slot.row)
-                + 0.8 * pop.get(u.id, 0.0)
-                + cost_fit
+
+    # 1) 高置信视觉直接锁定（支持场上多个同名弈子，如追三星七费或多个分身）
+    for i, slot in enumerate(slots):
+        top_u, top_sc = _top_visual(slot, catalog)
+        if slot.visual_confident and top_u is not None:
+            cands = _merge_candidates(slot, catalog, (), top_u.id)
+            assigned[i] = (
+                SimUnit(top_u.id, star=slot.star, row=slot.row, col=slot.col, items=slot.items),
+                SlotMeta(confident=True, source="visual", score=top_sc, candidates=cands),
             )
-            if sc > best_sc:
-                best_sc, best_u = sc, u
-        if best_u is not None:
-            used.add(best_u.id)
-            out.append(SimUnit(best_u.id, star=slot.star, row=slot.row, col=slot.col, items=slot.items))
-    return tuple(out)
+            used.add(top_u.id)
+
+    # 2) 未锁定的槽位：融合视觉候选分数 + 装备亲和度 + 射程 + 热度
+    rem_order = sorted(
+        (i for i in range(len(slots)) if i not in assigned),
+        key=lambda i: (-max((sc for _, sc in slots[i].visual), default=0.0), -len(slots[i].items), i),
+    )
+    for i in rem_order:
+        slot = slots[i]
+        vmap = _visual_map(slot, catalog)
+        scored: list[tuple[float, Unit]] = []
+        for u in catalog.units.values():
+            dup_pen = -0.8 if (u.id in used and u.id not in vmap) else 0.0
+            cost_fit = -0.35 * abs(u.cost - pref_cost)
+            # 视觉观测到 3D 外观时的权重远高于盲猜先验，避免「近战站后排/某装备别人常带」推翻已认出的弈子
+            sc = (
+                20.0 * vmap.get(u.id, 0.0)
+                + 2.2 * _item_affinity(u.id, slot.items, stats)
+                + 1.0 * _row_affinity(u, slot.row)
+                + 0.6 * pop.get(u.id, 0.0)
+                + cost_fit
+                + dup_pen
+            )
+            scored.append((sc, u))
+        scored.sort(key=lambda pair: -pair[0])
+        if not scored:
+            continue
+        best_u = scored[0][1]
+        used.add(best_u.id)
+        vsc = vmap.get(best_u.id, 0.0)
+        src = "visual_low" if vsc > 0.0 else "fallback"
+        extra = [(u.id, vmap.get(u.id, 0.0)) for _, u in scored[:4]]
+        cands = _merge_candidates(slot, catalog, extra, best_u.id)
+        assigned[i] = (
+            SimUnit(best_u.id, star=slot.star, row=slot.row, col=slot.col, items=slot.items),
+            SlotMeta(confident=False, source=src, score=vsc, candidates=cands),
+        )
+
+    units = tuple(assigned[i][0] for i in range(len(slots)) if i in assigned)
+    metas = tuple(assigned[i][1] for i in range(len(slots)) if i in assigned)
+    return units, metas
+
+
+def _infer_with_traits(
+    slots: Sequence[RawSlot],
+    resolved_traits: dict[str, int],
+    catalog: Catalog,
+    stats: TftStats | None,
+) -> tuple[tuple[SimUnit, ...], tuple[SlotMeta, ...]]:
+    """先锁高置信视觉槽位并扣除其羁绊，剩余槽位用羁绊 + 视觉先验联合反推。"""
+    assigned: dict[int, tuple[SimUnit, SlotMeta]] = {}
+    rem_traits = dict(resolved_traits)
+    locked_ids: set[str] = set()
+    for i, slot in enumerate(slots):
+        top_u, top_sc = _top_visual(slot, catalog)
+        if slot.visual_confident and top_u is not None:
+            assigned[i] = (
+                SimUnit(top_u.id, star=slot.star, row=slot.row, col=slot.col, items=slot.items),
+                SlotMeta(confident=True, source="visual", score=top_sc, candidates=_merge_candidates(slot, catalog, (), top_u.id)),
+            )
+            if top_u.id not in locked_ids:  # 同名弈子只计一次羁绊
+                locked_ids.add(top_u.id)
+                for tid in top_u.traits:
+                    if tid in rem_traits:
+                        rem_traits[tid] = max(0, rem_traits[tid] - 1)
+
+    open_idxs = [i for i in range(len(slots)) if i not in assigned]
+    if open_idxs:
+        open_slots = [slots[i] for i in open_idxs]
+        emblems = [iid for s in slots for iid in s.items]
+        vis_priors: dict[str, float] = {}
+        for s in open_slots:
+            for uid, sc in _visual_map(s, catalog).items():
+                vis_priors[uid] = max(vis_priors.get(uid, 0.0), sc)
+        solved = solve_units_from_traits(len(open_slots), rem_traits, emblems, catalog, stats, visual_priors=vis_priors, exclude_ids=locked_ids)
+        sub_units, sub_metas = _assign_candidates_to_slots(open_slots, [(u, None) for u in solved], catalog, stats, source_tag="traits")
+        for idx, u, m in zip(open_idxs, sub_units, sub_metas):
+            assigned[idx] = (u, m)
+
+    units = tuple(assigned[i][0] for i in range(len(slots)) if i in assigned)
+    metas = tuple(assigned[i][1] for i in range(len(slots)) if i in assigned)
+    return units, metas
 
 
 def infer_match(
@@ -201,25 +356,36 @@ def infer_match(
     panel_units: Sequence[RawPanelUnit] = (),
     raw_traits: Sequence[tuple[str, int]] = (),
 ) -> InferredMatch:
-    """综合读屏结果推断双方 SimBoard。"""
+    """综合读屏结果推断双方 SimBoard，并输出每个槽位的置信度与 Top-3 候选。"""
     resolved_traits = resolve_traits(catalog, raw_traits)
     exact_a = False
     units_a: tuple[SimUnit, ...] = ()
+    meta_a: tuple[SlotMeta, ...] = ()
 
     if slots_a:
         valid_panel = [(u, p.star) for p in panel_units if (u := catalog.unit(p.unit_id)) is not None]
         if len(valid_panel) >= len(slots_a):
-            units_a = _assign_units_to_slots(slots_a, valid_panel, stats)
+            units_a, meta_a = _assign_candidates_to_slots(slots_a, valid_panel, catalog, stats, source_tag="panel")
             exact_a = True
         elif resolved_traits:
-            emblems = [iid for s in slots_a for iid in s.items]
-            solved = solve_units_from_traits(len(slots_a), resolved_traits, emblems, catalog, stats)
-            units_a = _assign_units_to_slots(slots_a, [(u, None) for u in solved], stats)
-            exact_a = len(resolved_traits) >= 3
+            units_a, meta_a = _infer_with_traits(slots_a, resolved_traits, catalog, stats)
+            exact_a = len(resolved_traits) >= 3 or all(m.confident for m in meta_a)
         else:
-            units_a = _infer_fallback_board(slots_a, catalog, stats, stage)
+            units_a, meta_a = _infer_with_visual_and_fallback(slots_a, catalog, stats, stage)
+            exact_a = bool(meta_a) and all(m.confident for m in meta_a)
 
-    units_b = _infer_fallback_board(slots_b, catalog, stats, stage) if slots_b else ()
+    units_b: tuple[SimUnit, ...] = ()
+    meta_b: tuple[SlotMeta, ...] = ()
+    exact_b = False
+    if slots_b:
+        # 备战切去侦查对手棋盘时，只有敌方槽位，此时左侧羁绊栏属于对手，可直接参与对手盘面联合求解
+        if not slots_a and resolved_traits:
+            units_b, meta_b = _infer_with_traits(slots_b, resolved_traits, catalog, stats)
+            exact_b = len(resolved_traits) >= 3 or all(m.confident for m in meta_b)
+        else:
+            units_b, meta_b = _infer_with_visual_and_fallback(slots_b, catalog, stats, stage)
+            exact_b = bool(meta_b) and all(m.confident for m in meta_b)
+
     traits_named = tuple(
         (catalog.trait(tid).name if catalog.trait(tid) else tid, cnt)
         for tid, cnt in sorted(resolved_traits.items(), key=lambda kv: -kv[1])
@@ -229,6 +395,8 @@ def infer_match(
         team_a=SimBoard(units=units_a),
         team_b=SimBoard(units=units_b),
         exact_a=exact_a,
-        exact_b=False,
+        exact_b=exact_b,
         traits_matched=traits_named,
+        meta_a=meta_a,
+        meta_b=meta_b,
     )
