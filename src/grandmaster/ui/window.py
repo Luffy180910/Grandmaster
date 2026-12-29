@@ -33,6 +33,7 @@ from grandmaster.ui.pages.tft.comps import TftCompsPage
 from grandmaster.ui.pages.tft.data import TftDataPage
 from grandmaster.ui.pages.tft.games import TftGamesPage
 from grandmaster.ui.pages.tft.items import TftItemsPage
+from grandmaster.ui.pages.tft.odds import TftRollPage
 from grandmaster.ui.pages.tft.settings import TftSettings
 from grandmaster.ui.pages.tft.sim import TftSimPage
 from grandmaster.ui.pages.tft.units import TftUnitsPage
@@ -76,11 +77,12 @@ class MainWindow(QMainWindow):
         self.tft_games = TftGamesPage(ctx)
         self.tft_data = TftDataPage(ctx)
         self.tft_sim = TftSimPage(ctx)
+        self.tft_odds = TftRollPage(ctx)
         self.aram_settings, self.tft_settings = AramSettings(ctx), TftSettings(ctx)
         self.settings_page = SettingsPage(ctx, {ARAM: self.aram_settings, TFT: self.tft_settings})
         self.pages: dict[str, tuple[Page, ...]] = {  # 按侧栏里的先后；第一个是切过来时打开的
             ARAM: (self.heroes, self.augments, self.builds, self.players, self.post_game, self.record, self.bench),
-            TFT: (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_sim, self.tft_games, self.tft_data),
+            TFT: (self.tft_comps, self.tft_units, self.tft_items, self.tft_augments, self.tft_sim, self.tft_odds, self.tft_games, self.tft_data),
         }
         self.sidebar = Sidebar(ctx, self.pages, self.settings_page)
         self.champion_bar = ChampionBar(ctx)

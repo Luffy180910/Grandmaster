@@ -17,6 +17,7 @@ from grandmaster.data.tft.stats import RANKS, StatsFormatError, TftStats
 from grandmaster.data.tft.stats_source import ByRank, StatsSource, StatsUnavailable
 from grandmaster.engine.tft.battle_sim import SimUnavailable, board_from_units, predict_battle
 from grandmaster.engine.tft.comps import rank_items, rate_builds, rate_comps, rate_items
+from grandmaster.engine.tft.roll_odds import DEFAULT_POOL_KINDS, RollQuery, analyze_roll, catalog_pool_kinds
 
 
 def _root(args, settings: Settings) -> Path:
@@ -215,6 +216,27 @@ def cmd_vision(args, settings: Settings) -> int:
     return cmd_vision_learn(args, settings, c, stats)
 
 
+def cmd_odds(args, settings: Settings) -> int:
+    """精确计算云顶 D 牌数学期望、预算命中率、升级盈亏与同行博弈。"""
+    kinds = catalog_pool_kinds(_local(args, settings)[0]) if args.season_pool else DEFAULT_POOL_KINDS
+    a = analyze_roll(RollQuery(
+        cost=args.cost, level=args.level, target=args.target, owned=args.owned,
+        contested=args.contested, diluted=args.diluted, budget=args.budget, pool_kinds=kinds[args.cost],
+    ))
+    print(a.headline)
+    print(a.advice)
+    if a.exact_roll_gold is not None:
+        print(f"卡池：目标剩 {a.remaining_target} 张 / 同费剩 {a.remaining_total} 张 | "
+              f"精确期望 {a.exact_roll_gold:.1f}g（闭式 {a.closed_roll_gold:.1f}g），含买牌 {a.total_gold:.1f}g | "
+              f"P50={a.p50_gold}g / P80={a.p80_gold}g / P90={a.p90_gold}g")
+    for r in a.level_rows:
+        g = f"{r.roll_gold:.1f}g" if r.roll_gold is not None else "无法凑齐"
+        tot = f"{r.total_gold:.1f}g" if r.total_gold is not None else "—"
+        mark = " *" if r.is_current else ""
+        print(f"  {r.level}级 ({r.odds:4.0%})  纯D {g:>7}  升级+{r.upgrade_gold:<2d}g  合计 {tot:>7}{mark}")
+    return 0
+
+
 def add_parser(sub) -> None:
     p: argparse.ArgumentParser = sub.add_parser("tft", help="云顶之弈资料")
     p.add_argument("--dir", help="资料缓存目录（默认在程序数据目录的 tft 下）")
@@ -262,3 +284,13 @@ def add_parser(sub) -> None:
     vl.add_argument("--out", help="输出样本库 .npz 路径（默认写入当前赛季用户样本库）")
     vl.add_argument("--reset", action="store_true", help="抽库前清空已有用户样本")
     vl.set_defaults(func=cmd_vision)
+    o = tft.add_parser("odds", help="精确计算 D 牌数学期望、命中率与升级/同行博弈")
+    o.add_argument("--cost", type=int, default=4, choices=(1, 2, 3, 4, 5))
+    o.add_argument("--level", type=int, default=8, choices=(4, 5, 6, 7, 8, 9, 10))
+    o.add_argument("--target", type=int, default=3, help="目标总张数（1=一星，3=两星，9=三星）")
+    o.add_argument("--owned", type=int, default=0, help="已持有张数")
+    o.add_argument("--contested", type=int, default=0, help="同行已拿走张数")
+    o.add_argument("--diluted", type=int, default=30, help="其他同费非目标卡已抽走张数")
+    o.add_argument("--budget", type=int, default=50, help="纯 D 牌预算金币")
+    o.add_argument("--season-pool", action="store_true", help="按当前赛季资料实际弈子种类数计算")
+    o.set_defaults(func=cmd_odds)

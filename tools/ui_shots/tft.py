@@ -45,6 +45,8 @@ def _statistics(stage: Stage) -> None:
         w.tft_sim.refresh()
         stage.wait(lambda: stage.c.tft_sim.latest is not None)
         stage.shot("9-tft-sim", w.tft_sim)
+    w.tft_odds.refresh()
+    stage.shot("9-tft-odds", w.tft_odds)
 
 
 def _my_games(stage: Stage) -> None:
