@@ -73,3 +73,31 @@ def test_snap_hex_avoids_duplicate_cells():
     used.add(p1)
     p2 = snap_hex("a", 645.0, 392.0, used)
     assert p1 != p2 and 0 <= p2[0] <= 3 and 0 <= p2[1] <= 6
+
+
+def test_scouting_enemy_in_bottom_half_maps_rows_without_squashing():
+    """备战切去侦查对手棋盘时，敌方红条在屏幕下半盘，不应被硬压到前排第 0 行。"""
+    tpl = IconTemplates({})
+    frame = Image.new("RGB", (1280, 720), (60, 165, 155))
+    _draw_unit(frame, 664, 240, "b", star=2)  # 对手前排 row=0
+    _draw_unit(frame, 644, 392, "b", star=1)  # 对手后排 row=3
+    scan = scan_board(frame, tpl)
+    assert len(scan.team_a) == 0 and len(scan.team_b) == 2
+    assert {s.row for s in scan.team_b} == {0, 3}
+
+
+def test_detects_shielded_bar_and_crops_hi_res_native_body():
+    """刚开打带白色护盾的血条不漏检；高分屏（1080p）下身体裁图保持原生高分辨尺寸。"""
+    tpl = IconTemplates({})
+    frame = Image.new("RGB", (1280, 720), (60, 165, 155))
+    d = ImageDraw.Draw(frame)
+    bx, by = 664, 238
+    d.rectangle((bx - 1, by - 1, bx + 42, by + 8), fill=(12, 20, 24))
+    d.rectangle((bx, by, bx + 23, by + 3), fill=(40, 195, 45))      # 24px 绿血
+    d.rectangle((bx + 24, by, bx + 41, by + 3), fill=(225, 225, 225))  # 18px 白色护盾
+    d.rectangle((bx, by + 5, bx + 41, by + 7), fill=(15, 25, 35))
+    hi = frame.resize((1920, 1080), Image.NEAREST)
+    scan = scan_board(hi, tpl)
+    assert len(scan.team_a) == 1
+    body = scan.team_a[0].body
+    assert body is not None and body.size == (96, 108)  # 64*1.5 x 72*1.5 原生裁图

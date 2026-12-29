@@ -25,3 +25,32 @@ def test_tft_sim_page_predicts_and_updates_live(window):
     assert page.team_a[0].star == (before_star % 3) + 1
     page.clear_boards()
     assert not page.team_a and not page.team_b
+
+
+def test_tft_sim_uncertain_slot_confirm_updates_unit_and_teaches_gallery(window, monkeypatch):
+    from grandmaster.engine.tft.battle_sim import SimBoard, SimUnit
+    from grandmaster.engine.tft.board_infer import InferredMatch, SlotMeta
+
+    catalog = parse_catalog(raw.files())
+    window.c.tft.catalog = catalog
+    window.set_game_mode("tft")
+    page = window.tft_sim
+    ids = list(catalog.units)[:3]
+    confirmed = []
+    monkeypatch.setattr(window.c.tft_sim, "confirm_unit", lambda side, r, c, uid: confirmed.append((side, r, c, uid)) or True)
+
+    match = InferredMatch(
+        stage="4-2",
+        team_a=SimBoard((SimUnit(ids[0], star=2, row=0, col=3),)),
+        team_b=SimBoard(),
+        exact_a=False,
+        exact_b=False,
+        meta_a=(SlotMeta(confident=False, source="visual_low", score=0.40, candidates=((ids[1], 0.40), (ids[2], 0.35))),),
+    )
+    page._on_scanned(match, "auto", "已识别")
+    assert page.meta_a[0] is not None and page.meta_a[0].confident is False
+
+    page._confirm_slot("a", 0, ids[1])
+    assert page.team_a[0].unit_id == ids[1]
+    assert page.meta_a[0] is not None and page.meta_a[0].confident is True
+    assert confirmed == [("a", 0, 3, ids[1])]

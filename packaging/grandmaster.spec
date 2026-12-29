@@ -43,9 +43,9 @@ def ours(source):
 a = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],
     pathex=[str(ROOT / "src")],
-    binaries=collect_dynamic_libs("winrt"),
+    binaries=collect_dynamic_libs("winrt") + collect_dynamic_libs("onnxruntime"),
     datas=[(str(ROOT / "src" / "grandmaster" / "ui" / "assets"), "grandmaster/ui/assets")],
-    hiddenimports=[f"winrt.windows.{name}" for name in WINRT] + collect_submodules("winrt") + ["tft_sim"],
+    hiddenimports=[f"winrt.windows.{name}" for name in WINRT] + collect_submodules("winrt") + ["tft_sim", "onnxruntime", "numpy"],
     excludes=EXCLUDES,
 )
 print("left out, not from Python or a pinned package:", sorted(source for _, source, _ in a.binaries if not ours(source)))

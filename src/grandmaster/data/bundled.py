@@ -69,6 +69,24 @@ def bundled_tft_dir() -> Path | None:
     return _bundled("tft")
 
 
+def bundled_tft_vision_model() -> Path | None:
+    """安装包自带的云顶棋盘视觉特征模型（ONNX），没有时返回 None。"""
+    tft = bundled_tft_dir()
+    if tft is None:
+        return None
+    path = tft / "models" / "dinov2_small_q8.onnx"
+    return path if path.is_file() else None
+
+
+def bundled_tft_gallery(set_no: int | None) -> Path | None:
+    """安装包自带的同赛季棋盘 3D 样本底库（可选）。"""
+    tft = bundled_tft_dir()
+    if tft is None or not set_no:
+        return None
+    path = tft / "vision" / f"gallery_s{set_no}.npz"
+    return path if path.is_file() else None
+
+
 def _bundled(name: str) -> Path | None:
     root = bundled_data_root()
     return root / name if root is not None and (root / name).is_dir() else None
