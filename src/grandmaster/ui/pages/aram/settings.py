@@ -20,6 +20,7 @@ HUD_BUILD_MODES = {"dead": "开局和阵亡时显示", "always": "一直显示",
 
 class AramSettings(SettingsGroup):
     hudChanged = Signal()  # 叠在客户端和游戏上的几块：开关、放哪边
+    petChanged = Signal()  # 大乱斗桌宠开关
 
     def __init__(self, ctx: UiContext) -> None:
         super().__init__(ctx)
@@ -92,6 +93,7 @@ class AramSettings(SettingsGroup):
                                 label(f"按 {self.s.hud_build_hotkey.upper()} 可以随时显示或隐藏", "faint")), spacing=12)
         form.row("加载界面", self.toggle("两边显示队友和对手的战绩，要先在「队友对手」页打开", "hud_loading", changed))
         form.row("赛后小结", self.toggle("打完在客户端旁边显示谁 C、谁坑", "hud_post_game", changed))
+        form.row("路飞桌宠", self.toggle("大乱斗里也放出路飞小人，按住菜单键截屏、识别海克斯、开关出装", "aram_pet", self.petChanged.emit))
         spin = QDoubleSpinBox()
         spin.setRange(0.0, 10.0)
         spin.setDecimals(1)

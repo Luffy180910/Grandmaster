@@ -13,6 +13,7 @@ from typing import Mapping, Sequence
 from grandmaster.data.tft.details import NOTHING, Details
 from grandmaster.data.tft.journal import Game, Offer, Round, Track, stage_order
 from grandmaster.data.tft.model import Catalog
+from grandmaster.data.tft.shots import Shot
 from grandmaster.engine.tft.comps import PLACE_SD, CompRating
 
 EARLY_S, LATE_S = 120, 180  # 两边的时钟对不齐，开局前、结束后多算一点
@@ -27,6 +28,7 @@ class Review:
     offers: tuple[Offer, ...]
     comp: CompRating | None  # 打的是统计里的哪套阵容
     rounds: tuple[Round, ...] = ()  # 每个回合的金币、等级、血量，没记到时为空
+    shots: tuple[Shot, ...] = ()  # 局内通过路飞截下的画面，没截时为空
 
 
 @dataclass(frozen=True)
@@ -97,19 +99,22 @@ def _newer(old: int | None, new: int | None) -> int | None:
 
 
 def reviews(games: Sequence[Game], offers: Sequence[Offer], ratings: Sequence[CompRating], catalog: Catalog,
-            tracks: Sequence[Track] = (), details: Mapping[str, Details] | None = None) -> list[Review]:
-    """把读屏记下的选择和回合按时间配到对局上。对局新的在前。"""
-    chosen, played = {}, {}
+            tracks: Sequence[Track] = (), details: Mapping[str, Details] | None = None,
+            shots: Sequence[Shot] = ()) -> list[Review]:
+    """把读屏记下的选择、回合和局内截图按时间配到对局上。对局新的在前。"""
+    chosen, played, snapped = {}, {}, {}
     spans = [_span(g, (details or {}).get(g.id, NOTHING).alive) for g in games]
     for o in offers:
         chosen.setdefault(_playing(spans, o.at), []).append(o)
     for t in tracks:
         played.setdefault(_playing(spans, t.end), []).append(t)
+    for s in shots:
+        snapped.setdefault(_playing(spans, s.at), []).append(s)
     out = []
     for g in games:
         same_set = g.set_no in (0, catalog.set_no)
         out.append(Review(g, tuple(chosen.get(g.id, ())), closest_comp(g, ratings, catalog) if same_set else None,
-                          merge_rounds(played.get(g.id, ()))))
+                          merge_rounds(played.get(g.id, ())), tuple(snapped.get(g.id, ()))))
     return out
 
 

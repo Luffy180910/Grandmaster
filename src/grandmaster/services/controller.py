@@ -30,6 +30,7 @@ from PySide6.QtCore import QObject, Signal
 from grandmaster.config import Settings
 from grandmaster.data.aram import Dataset
 from grandmaster.data.freshness import CheckLog
+from grandmaster.game.tft_client import GAME_EXE
 from grandmaster.services import feedback_state
 from grandmaster.services.aram import feedback_state as aram_state
 from grandmaster.services.aram.bench import Bench
@@ -42,6 +43,7 @@ from grandmaster.services.aram.scan_service import ScanService
 from grandmaster.services.feedback import Feedback
 from grandmaster.services.game_watcher import GameWatcher
 from grandmaster.services.models import ClientSnapshot
+from grandmaster.services.pet import PetService
 from grandmaster.services.quick_chat import QuickChat
 from grandmaster.services.tft import feedback_state as tft_state
 from grandmaster.services.tft.recorder import TftRecorder
@@ -49,6 +51,7 @@ from grandmaster.services.tft.service import TftService
 from grandmaster.services.tft.simulator import TftSimulator
 from grandmaster.services.update_service import UpdateService
 from grandmaster.services.workers import Workers
+from grandmaster.system.process import process_ids
 from grandmaster.version import built_at
 
 
@@ -66,6 +69,7 @@ class Controller(QObject):
         self.game = GameWatcher(settings, self.workers, self)
         self.updates = UpdateService(settings, self.workers, self.game, self.checks, self)
         self.chat = QuickChat(settings, self.workers, self.game, self)
+        self.pet = PetService(settings, self.workers, self.game, self, tft_pids=lambda: process_ids(GAME_EXE))
 
         self.data = DataService(settings, self.workers, self.checks, self)
         self.scan = ScanService(settings, self.workers, self.game, self)
@@ -88,6 +92,7 @@ class Controller(QObject):
         self.coach.status.connect(self.statusChanged)
         self.tft.status.connect(lambda message: self.statusChanged.emit("tft", message))
         self.tft.localRead.connect(self._refresh_data)
+        self.pet.tftShotCaptured.connect(self.journal.record_shot)
         self.updates.changed.connect(lambda _state: self._refresh_data())
         self.hotkeyPressed.connect(lambda: self.scan.scan())
 
@@ -108,12 +113,13 @@ class Controller(QObject):
         self.scan.start()
         self.game.start()
         self.chat.start()
+        self.pet.start()
         self.journal.start()
 
     def shutdown(self, install: bool = True) -> None:
         """install：有下载好的新版本时，退出后装上。换成管理员身份重新打开时先不装，免得两边撞上。"""
         self.feedback.stop()
-        for service in (self.game, self.chat, self.bench, self.scan, self.record, self.players, self.post_game, self.journal):
+        for service in (self.game, self.chat, self.pet, self.bench, self.scan, self.record, self.players, self.post_game, self.journal):
             service.stop()
         self.updates.stop(install)
         self.workers.shutdown()
