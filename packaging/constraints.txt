@@ -27,7 +27,7 @@ rapidfuzz==4.0.1
 requests==2.34.2
 setuptools==84.2.1
 shiboken6==6.12.1
-tft-sim @ https://github.com/Luffy180910/tft-sim/releases/download/v0.1.0/tft_sim-0.1.0-cp312-cp312-win_amd64.whl  # sha256=89cfeb6e73879e5b992ae2b5d7e40671f6312bc17dca9b7ed5c8b8367cdae163
+tft-sim @ https://github.com/Luffy180910/tft-sim/releases/download/v0.2.0/tft_sim-0.2.0-cp312-cp312-win_amd64.whl  # sha256=fca3e47d55feca1dfb7d528e24fc1f0a05f379530a8364957fa39739cd09d23e
 typing_extensions==4.16.0
 urllib3==2.8.1
 velopack==1.2.161
