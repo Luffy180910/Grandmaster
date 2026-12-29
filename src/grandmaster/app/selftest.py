@@ -99,10 +99,16 @@ def _check_tft(checks: dict[str, object], app, tft) -> None:
     c = tft.catalog
     checks["tft_catalog"] = c is not None and len(c.units) > 40
     if getattr(sys, "frozen", False):
-        from grandmaster.engine.tft.battle_sim import available, board_from_units, predict_battle
+        from grandmaster.engine.tft.battle_sim import available, board_from_units, predict_battle, replay_available, simulate_replay
 
         board = board_from_units(c, list(c.units)[:2]) if c is not None else None
-        checks["tft_sim"] = available() and board is not None and predict_battle(c, board, board, runs=20).runs == 20
+        checks["tft_sim"] = (
+            available()
+            and replay_available()
+            and board is not None
+            and predict_battle(c, board, board, runs=20).runs == 20
+            and bool(simulate_replay(c, board, board).frames)
+        )
         model = bundled_tft_vision_model()
         if model is not None:
             from PIL import Image

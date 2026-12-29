@@ -1,4 +1,4 @@
-"""云顶小局实时胜负预测与离线读屏服务：在后台线程调用 tft-sim、棋盘识别与 3D 视觉 Few-shot 检索。"""
+"""云顶小局实时胜负预测、帧级回放与离线读屏服务：后台调用 tft-sim、棋盘识别与 3D 视觉 Few-shot 检索。"""
 
 from __future__ import annotations
 
@@ -13,13 +13,16 @@ from grandmaster.data.icon_urls import icon_file_name
 from grandmaster.data.tft.model import Catalog
 from grandmaster.engine.tft.battle_sim import (
     BattlePrediction,
+    BattleReplay,
     SimBoard,
     SimUnavailable,
     available,
     catalog_ruleset_json,
     predict_battle,
+    simulate_replay,
 )
 from grandmaster.engine.tft.board_infer import InferredMatch, RawPanelUnit, RawSlot, infer_match
+from grandmaster.services.tft.pos_optimizer import TftPosOptimizer
 from grandmaster.services.tft.service import TftService
 from grandmaster.services.workers import Workers
 from grandmaster.system.windows import find_game_window
@@ -29,14 +32,24 @@ from grandmaster.vision.tft.embedder import MODEL_FILE, BoardEmbedder, UnitFeatu
 from grandmaster.vision.tft.gallery import UnitGallery, VisualMatch
 
 
+def _pick_replay_seed(pred: BattlePrediction, mode: str) -> tuple[int, str]:
+    if mode == "team_a" and pred.seeds.team_a_win is not None:
+        return pred.seeds.team_a_win, "team_a"
+    if mode == "team_b" and pred.seeds.team_b_win is not None:
+        return pred.seeds.team_b_win, "team_b"
+    return pred.seeds.representative, "representative"
+
+
 class TftSimulator(QObject):
     predicted = Signal(object)  # BattlePrediction
+    replayChanged = Signal(object, str)  # BattleReplay | None, mode("representative"|"team_a"|"team_b")
     boardScanned = Signal(object, str, str)  # InferredMatch, target("auto"|"enemy"), summary
     galleryChanged = Signal()  # Few-shot 样本库更新（自动入库或人工修正确认）
     failed = Signal(str)
     busyChanged = Signal(bool)
 
-    _done = Signal(int, object, str)  # seq, BattlePrediction | None, error
+    _done = Signal(int, object, object, str, str)  # seq, BattlePrediction | None, BattleReplay | None, mode, error
+    _replay_done = Signal(int, object, str)  # replay_seq, BattleReplay | None, mode
     _scanned = Signal(int, object, str, str, object)  # scan_seq, InferredMatch | None, target, message, feature_map
 
     def __init__(
@@ -50,6 +63,7 @@ class TftSimulator(QObject):
         super().__init__(parent)
         self.settings, self.workers, self.tft, self._ocr_backend = settings, workers, tft, ocr_backend
         self._seq = 0
+        self._replay_seq = 0
         self._scan_seq = 0
         self._busy = False
         self._ruleset_key: tuple[str, str, int] | None = None
@@ -59,10 +73,15 @@ class TftSimulator(QObject):
         self._embedder: BoardEmbedder | None = None
         self._gallery_set: int | None = None
         self._gallery: UnitGallery | None = None
-        self._slot_features: dict[tuple[str, int, int], UnitFeature] = {}  # 最近一次扫描的槽位 3D 特征，供人工纠错入库
+        self._slot_features: dict[tuple[str, int, int], UnitFeature] = {}
+        self._last_boards: tuple[SimBoard, SimBoard, str] | None = None
         self.latest: BattlePrediction | None = None
+        self.latest_replay: BattleReplay | None = None
+        self.replay_mode: str = "representative"
         self._done.connect(self._on_done)
+        self._replay_done.connect(self._on_replay_done)
         self._scanned.connect(self._on_scanned)
+        self.pos = TftPosOptimizer(workers, tft, self._ruleset_for, self)
 
     @staticmethod
     def is_available() -> bool:
@@ -91,8 +110,17 @@ class TftSimulator(QObject):
             self.galleryChanged.emit()
         return changed
 
-    def predict(self, team_a: SimBoard, team_b: SimBoard, *, stage: str = "4-2", runs: int = 1000, seed: int = 42) -> None:
-        """提交一次预测；如果用户正在连续调整站位或星级，旧的后台计算会自动忽略。"""
+    def predict(
+        self,
+        team_a: SimBoard,
+        team_b: SimBoard,
+        *,
+        stage: str = "4-2",
+        runs: int = 1000,
+        seed: int = 42,
+        replay_mode: str = "representative",
+    ) -> None:
+        """提交一次蒙特卡洛预测，并同步导出所选模式（默认代表局）的单局可视化回放。"""
         catalog = self.tft.catalog
         if catalog is None:
             self.failed.emit("云顶资料尚未就绪")
@@ -102,20 +130,44 @@ class TftSimulator(QObject):
             return
         if not team_a.units or not team_b.units:
             self.latest = None
+            self.latest_replay = None
+            self._last_boards = None
             self.failed.emit("双方至少各上阵 1 个弈子")
             return
 
         self._seq += 1
         seq = self._seq
+        self._last_boards = (team_a, team_b, stage)
         ruleset = self._ruleset_for(catalog)
         self._set_busy(True)
 
         def job() -> None:
             try:
                 res = predict_battle(catalog, team_a, team_b, stage=stage, runs=runs, seed=seed, ruleset_json=ruleset)
-                self._done.emit(seq, res, "")
+                rep_seed, actual_mode = _pick_replay_seed(res, replay_mode)
+                rep = simulate_replay(catalog, team_a, team_b, stage=stage, seed=rep_seed, sample_ticks=2, ruleset_json=ruleset)
+                self._done.emit(seq, res, rep, actual_mode, "")
             except (SimUnavailable, ValueError) as exc:
-                self._done.emit(seq, None, str(exc))
+                self._done.emit(seq, None, None, "representative", str(exc))
+
+        self.workers.net.submit(job)
+
+    def request_replay(self, mode: str = "representative") -> None:
+        """在不重跑 1000 局统计的前提下，秒切代表局 / 己方胜局 / 敌方胜局的可视化回放。"""
+        catalog = self.tft.catalog
+        pred = self.latest
+        boards = self._last_boards
+        if catalog is None or pred is None or boards is None:
+            return
+        team_a, team_b, stage = boards
+        rep_seed, actual_mode = _pick_replay_seed(pred, mode)
+        self._replay_seq += 1
+        rseq = self._replay_seq
+        ruleset = self._ruleset_for(catalog)
+
+        def job() -> None:
+            rep = simulate_replay(catalog, team_a, team_b, stage=stage, seed=rep_seed, sample_ticks=2, ruleset_json=ruleset)
+            self._replay_done.emit(rseq, rep, actual_mode)
 
         self.workers.net.submit(job)
 
@@ -168,7 +220,6 @@ class TftSimulator(QObject):
                     raw_traits=raw.traits,
                 )
 
-                # 通道 ①（防污染自动养库）：仅当右侧伤害面板完整且单个槽位高置信确认时自动入库，纯盲猜绝不入库
                 learned = self._auto_learn_from_panel(catalog, gallery, raw.panel_units, inferred, feats_a)
                 feat_map = self._build_feature_map(target, inferred, feats_a, feats_b)
 
@@ -279,7 +330,14 @@ class TftSimulator(QObject):
             self._ruleset_json = catalog_ruleset_json(catalog)
         return self._ruleset_json
 
-    def _on_done(self, seq: int, result: BattlePrediction | None, error: str) -> None:
+    def _on_done(
+        self,
+        seq: int,
+        result: BattlePrediction | None,
+        replay: BattleReplay | None,
+        mode: str,
+        error: str,
+    ) -> None:
         if seq != self._seq:
             return
         self._set_busy(False)
@@ -287,7 +345,17 @@ class TftSimulator(QObject):
             self.failed.emit(error)
             return
         self.latest = result
+        self.latest_replay = replay
+        self.replay_mode = mode
         self.predicted.emit(result)
+        self.replayChanged.emit(replay, mode)
+
+    def _on_replay_done(self, rseq: int, replay: BattleReplay | None, mode: str) -> None:
+        if rseq != self._replay_seq:
+            return
+        self.latest_replay = replay
+        self.replay_mode = mode
+        self.replayChanged.emit(replay, mode)
 
     def _on_scanned(self, seq: int, inferred: InferredMatch | None, target: str, message: str, feat_map: dict) -> None:
         if seq != self._scan_seq:

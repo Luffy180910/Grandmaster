@@ -1,13 +1,14 @@
-"""云顶小局对局胜负预测适配层：将 Grandmaster 的盘面与资料转成 tft-sim 蒙特卡洛引擎的输入。"""
+"""云顶小局对局胜负预测与单局帧级回放适配层：将 Grandmaster 的盘面与资料转成 tft-sim 引擎输入。"""
 
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from grandmaster.data.tft.model import Catalog, Unit
+from grandmaster.data.tft.model import Catalog
+from grandmaster.engine.tft.sim_items_traits import compile_augments, compile_item, compile_trait
+from grandmaster.engine.tft.sim_skills import compile_unit
 
 try:
     import tft_sim as _tft_sim
@@ -16,39 +17,6 @@ except ImportError:  # pragma: no cover - 未安装 Rust 扩展时优雅降级
 
 STAGES = ("2-1", "3-2", "4-2", "5-2", "6-2")
 RUN_COUNTS = (500, 1000, 2000)
-
-_ITEM_HOOKS: dict[str, str] = {
-    "guinsoosrageblade": "guinsoos_rageblade",
-    "jeweledgauntlet": "jeweled_gauntlet",
-    "spearofshojin": "spear_of_shojin",
-    "bluebuff": "blue_buff",
-    "warmogsarmor": "warmogs_armor",
-    "gargoylestoneplate": "gargoyle_stoneplate",
-    "infinityedge": "infinity_edge",
-}
-
-_COMPONENT_STATS: dict[str, dict[str, float]] = {
-    "bfsword": {"ad_pct": 0.10},
-    "chainvest": {"armor": 20.0},
-    "giantsbelt": {"max_hp": 150.0},
-    "needlesslylargerod": {"ap": 10.0},
-    "negatroncloak": {"mr": 20.0},
-    "recurvebow": {"attack_speed_pct": 0.10},
-    "sparringgloves": {"crit_chance": 0.20},
-    "tearofthegoddess": {"mana_start": 15.0},
-}
-
-_EFFECT_PATTERNS = (
-    (r"获得\s*(\d+(?:\.\d+)?)%\s*最大生命值", "hp_pct", 0.01),
-    (r"\+\s*(\d+(?:\.\d+)?)\s*生命值", "max_hp", 1.0),
-    (r"获得\s*(\d+(?:\.\d+)?)%\s*(?:额外)?物理加成", "ad_pct", 0.01),
-    (r"获得\s*(\d+(?:\.\d+)?)%\s*(?:额外)?法术加成", "ap", 1.0),
-    (r"获得\s*(\d+(?:\.\d+)?)\s*护甲", "armor", 1.0),
-    (r"获得\s*(\d+(?:\.\d+)?)\s*魔抗", "mr", 1.0),
-    (r"战斗开始时[：:]\s*获得\s*(\d+(?:\.\d+)?)\s*法力值", "mana_start", 1.0),
-    (r"获得\s*(\d+(?:\.\d+)?)%\s*(?:额外)?全能吸血", "omnivamp", 0.01),
-    (r"获得\s*(\d+(?:\.\d+)?)%\s*(?:额外)?伤害增幅", "damage_amp", 0.01),
-)
 
 
 class SimUnavailable(RuntimeError):
@@ -71,6 +39,21 @@ class SimBoard:
 
 
 @dataclass(frozen=True)
+class ActiveTrait:
+    id: str
+    name: str
+    count: int
+    active_breakpoint: int
+
+
+@dataclass(frozen=True)
+class RepresentativeSeeds:
+    representative: int = 42
+    team_a_win: int | None = None
+    team_b_win: int | None = None
+
+
+@dataclass(frozen=True)
 class UnitPrediction:
     slot_index: int
     unit_id: str
@@ -81,6 +64,11 @@ class UnitPrediction:
     damage_taken: float
     shield_heal: float
     casts: float
+    physical_damage: float = 0.0
+    magic_damage: float = 0.0
+    true_damage: float = 0.0
+    first_cast_s: float | None = None
+    death_time_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -98,8 +86,93 @@ class BattlePrediction:
     expected_damage_to_b: float
     team_a_units: tuple[UnitPrediction, ...]
     team_b_units: tuple[UnitPrediction, ...]
+    team_a_traits: tuple[ActiveTrait, ...] = ()
+    team_b_traits: tuple[ActiveTrait, ...] = ()
+    seeds: RepresentativeSeeds = field(default_factory=RepresentativeSeeds)
     unknown_units: tuple[str, ...] = ()
     unknown_items: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ReplayUnitMeta:
+    uid: int
+    team: str  # "a" | "b"
+    slot_index: int
+    unit_id: str
+    name: str
+    star: int
+    cost: int
+    role: str
+    range: int
+    max_hp: float
+    mana_max: float
+    start_y: int
+    start_x: int
+    items: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ReplayUnitState:
+    uid: int
+    alive: bool
+    y: int
+    x: int
+    to_y: int
+    to_x: int
+    move_progress: float
+    hp: float
+    max_hp: float
+    shield: float
+    mana: float
+    mana_max: float
+    state: str
+    target_uid: int | None = None
+    status_bits: int = 0
+
+
+@dataclass(frozen=True)
+class ReplayVisualCue:
+    kind: str
+    src_uid: int
+    dst_uid: int | None
+    y: int
+    x: int
+    radius: int
+    damage_type: str
+    amount: float
+    is_crit: bool = False
+
+
+@dataclass(frozen=True)
+class ReplayKeyEvent:
+    tick: int
+    time_s: float
+    kind: str
+    actor_uid: int
+    target_uid: int | None
+    value: float
+
+
+@dataclass(frozen=True)
+class ReplayFrame:
+    tick: int
+    time_s: float
+    overtime: bool
+    units: tuple[ReplayUnitState, ...]
+    cues: tuple[ReplayVisualCue, ...] = ()
+
+
+@dataclass(frozen=True)
+class BattleReplay:
+    seed: int
+    winner: str  # "team_a" | "team_b" | "draw"
+    duration_s: float
+    total_ticks: int
+    tick_hz: int
+    overtime_tick: int
+    units: tuple[ReplayUnitMeta, ...]
+    frames: tuple[ReplayFrame, ...]
+    key_events: tuple[ReplayKeyEvent, ...]
 
 
 def available() -> bool:
@@ -107,102 +180,31 @@ def available() -> bool:
     return _tft_sim is not None
 
 
+def replay_available() -> bool:
+    """本地 tft_sim 是否支持 v0.2+ 帧级可视化回放导出。"""
+    return _tft_sim is not None and hasattr(_tft_sim, "simulate_replay_json")
+
+
 def engine_version() -> str:
     """模拟内核版本号；未安装时返回空字符串。"""
     return _tft_sim.version() if _tft_sim is not None and hasattr(_tft_sim, "version") else ""
 
 
-def _zero_stats() -> dict[str, float]:
-    return {
-        "max_hp": 0.0, "hp_pct": 0.0, "ad": 0.0, "ad_pct": 0.0, "ap": 0.0,
-        "armor": 0.0, "mr": 0.0, "attack_speed_pct": 0.0, "crit_chance": 0.0,
-        "crit_damage": 0.0, "mana_start": 0.0, "mana_per_attack": 0.0,
-        "damage_amp": 0.0, "durability": 0.0, "omnivamp": 0.0,
-    }
-
-
-def _norm_suffix(item_id: str) -> str:
-    s = re.sub(r"[^0-9a-z]", "", item_id.lower())
-    for prefix in ("dacomponent", "tftitem", "da"):
-        if s.startswith(prefix):
-            s = s[len(prefix):]
-    return s
-
-
-def _stars3(vals: tuple[float, ...], fallback: float) -> list[float]:
-    if len(vals) >= 3:
-        return [float(vals[0]), float(vals[1]), float(vals[2])]
-    base = float(vals[0]) if vals else fallback
-    return [round(base, 2), round(base * 1.8, 2), round(base * 3.24, 2)]
-
-
-def _default_skill(unit: Unit) -> dict:
-    text = unit.skill_text or ""
-    cost = max(1, min(5, int(unit.cost or 1)))
-    dmg_scale = (140.0, 180.0, 230.0, 290.0, 380.0)[cost - 1]
-    base = [round(dmg_scale, 1), round(dmg_scale * 1.5, 1), round(dmg_scale * 2.5, 1)]
-    is_phys = "物理伤害" in text and "魔法伤害" not in text
-    dmg_type = "physical" if is_phys else "magic"
-
-    if "护盾" in text:
-        sh = [round(dmg_scale * 1.4, 1), round(dmg_scale * 2.0, 1), round(dmg_scale * 3.2, 1)]
-        return {
-            "kind": "self_shield_and_hit", "shield_base": sh, "shield_ap_ratio": 1.2,
-            "shield_duration_ticks": 120, "damage_type": dmg_type,
-            "damage_base": [round(x * 0.7, 1) for x in base], "damage_ap_ratio": 0.8,
-        }
-    if any(k in text for k in ("治疗", "回复生命")) and "造成" not in text:
-        return {"kind": "heal_lowest_ally", "heal_base": [round(x * 1.2, 1) for x in base], "ap_ratio": 1.2}
-    if any(k in text for k in ("附近", "格内", "范围", "所有敌人", "沿途")):
-        return {
-            "kind": "aoe_damage", "damage_type": dmg_type, "radius": 1,
-            "base": [round(x * 0.85, 1) for x in base],
-            "ap_ratio": 0.0 if is_phys else 1.2, "ad_ratio": 1.4 if is_phys else 0.0,
-        }
-    return {
-        "kind": "single_target_damage", "damage_type": dmg_type, "base": base,
-        "ap_ratio": 0.0 if is_phys else 1.5, "ad_ratio": 1.6 if is_phys else 0.0,
-        "stun_ticks": 30 if ("晕眩" in text or "眩晕" in text) else 0,
-    }
-
-
 def catalog_to_ruleset(catalog: Catalog) -> dict:
-    """将当前赛季的 Catalog 转为 tft-sim 的 Ruleset 字典。"""
-    units = [{
-        "id": u.id, "name": u.name, "cost": max(1, int(u.cost)), "traits": list(u.traits),
-        "health": _stars3(u.stats.health, 700.0), "attack": _stars3(u.stats.attack, 50.0),
-        "armor": float(u.stats.armor or 30.0), "magic_resist": float(u.stats.magic_resist or 30.0),
-        "attack_speed": float(u.stats.attack_speed or 0.7), "attack_range": max(1, int(u.stats.attack_range or 1)),
-        "mana_start": float(u.stats.mana_start or 0.0), "mana_max": float(u.stats.mana_max or 0.0),
-        "cast_ticks": 15, "skill": _default_skill(u) if (u.stats.mana_max or 0.0) > 0 else None,
-    } for u in sorted(catalog.units.values(), key=lambda x: (x.cost, x.id))]
-
-    items = []
-    for it in sorted(catalog.items.values(), key=lambda x: (x.kind, x.id)):
-        stats = _zero_stats()
-        suffix = _norm_suffix(it.id)
-        if it.kind == 1 and suffix in _COMPONENT_STATS:
-            for k, v in _COMPONENT_STATS[suffix].items():
-                stats[k] = round(stats[k] + v, 4)
-        else:
-            for comp_id in it.recipe:
-                for k, v in _COMPONENT_STATS.get(_norm_suffix(comp_id), {}).items():
-                    stats[k] = round(stats[k] + v, 4)
-            for pat, key, scale in _EFFECT_PATTERNS:
-                if m := re.search(pat, it.text):
-                    stats[key] = round(stats[key] + float(m.group(1)) * scale, 4)
-        items.append({
-            "id": it.id, "name": it.name, "stats": stats,
-            "hook": _ITEM_HOOKS.get(suffix, "none"), "grants_trait": it.trait or None,
-        })
-
-    traits = [{
-        "id": tr.id, "name": tr.name,
-        "breakpoints": [{"count": int(lv.count), "team_stats": _zero_stats(), "trait_unit_stats": _zero_stats()}
-                        for lv in tr.levels],
-    } for tr in sorted(catalog.traits.values(), key=lambda x: x.id)]
-
-    return {"season": catalog.season, "season_no": catalog.set_no, "units": units, "items": items, "traits": traits}
+    """将当前赛季的 Catalog 转为 tft-sim v2 Ruleset 字典（同时保留 v1 兼容字段）。"""
+    set_no = catalog.set_no
+    units = [compile_unit(u, set_no) for u in sorted(catalog.units.values(), key=lambda x: (x.cost, x.id))]
+    items = [compile_item(it) for it in sorted(catalog.items.values(), key=lambda x: (x.kind, x.id))]
+    traits = [compile_trait(tr, set_no) for tr in sorted(catalog.traits.values(), key=lambda x: x.id)]
+    augments = compile_augments(catalog)
+    return {
+        "season": catalog.season,
+        "season_no": set_no,
+        "units": units,
+        "items": items,
+        "traits": traits,
+        "augments": augments,
+    }
 
 
 def catalog_ruleset_json(catalog: Catalog) -> str:
@@ -251,23 +253,56 @@ def _pick_cell(prefer_row: int, col_order: tuple[int, ...], used: set[tuple[int,
     return None
 
 
+def _serialize_request(catalog: Catalog, team_a: SimBoard, team_b: SimBoard, stage: str, runs: int, seed: int) -> str:
+    def ser(board: SimBoard) -> dict:
+        return {
+            "units": [
+                {"unit_id": u.unit_id, "star": u.star, "row": u.row, "col": u.col, "items": list(u.items)}
+                for u in board.units
+            ],
+            "augments": list(board.augments),
+        }
+
+    return json.dumps({
+        "season": catalog.season,
+        "stage": stage,
+        "team_a": ser(team_a),
+        "team_b": ser(team_b),
+        "config": {"runs": max(1, int(runs)), "seed": int(seed), "rotate_team_b": True},
+    }, ensure_ascii=False)
+
+
 def _parse_units(raw_units: list[dict], catalog: Catalog) -> tuple[UnitPrediction, ...]:
     out = []
     for u in raw_units:
         found = catalog.unit(u["unit_id"])
         dmg = u["avg_damage_dealt"]
+        phys, mag, tru = float(dmg["physical"]), float(dmg["magic"]), float(dmg["true_dmg"])
+        fc, dt = u.get("avg_first_cast_s"), u.get("avg_death_time_s")
         out.append(UnitPrediction(
             slot_index=int(u["slot_index"]),
             unit_id=str(u["unit_id"]),
             name=found.name if found else str(u["unit_id"]),
             star=int(u["star"]),
             survival_rate=float(u["survival_rate"]),
-            damage_dealt=float(dmg["physical"]) + float(dmg["magic"]) + float(dmg["true_dmg"]),
+            damage_dealt=phys + mag + tru,
             damage_taken=float(u["avg_damage_taken"]),
             shield_heal=float(u["avg_shield_heal"]),
             casts=float(u["avg_casts"]),
+            physical_damage=phys,
+            magic_damage=mag,
+            true_damage=tru,
+            first_cast_s=float(fc) if fc is not None else None,
+            death_time_s=float(dt) if dt is not None else None,
         ))
     return tuple(out)
+
+
+def _parse_traits(raw_traits: list[dict]) -> tuple[ActiveTrait, ...]:
+    return tuple(
+        ActiveTrait(str(t["id"]), str(t["name"]), int(t["count"]), int(t["active_breakpoint"]))
+        for t in raw_traits
+    )
 
 
 def predict_battle(
@@ -285,26 +320,19 @@ def predict_battle(
         raise SimUnavailable("未安装 tft_sim 模拟引擎，请先在 tft-sim 仓库执行 maturin develop --release")
     if not team_a.units or not team_b.units:
         raise ValueError("双方至少各上阵 1 个弈子才能预测胜负")
+    if runs <= 0:
+        raise ValueError("模拟局数必须大于 0")
 
-    def serialize(board: SimBoard) -> dict:
-        return {
-            "units": [
-                {"unit_id": u.unit_id, "star": u.star, "row": u.row, "col": u.col, "items": list(u.items)}
-                for u in board.units
-            ],
-            "augments": list(board.augments),
-        }
-
-    req = {
-        "season": catalog.season,
-        "stage": stage,
-        "team_a": serialize(team_a),
-        "team_b": serialize(team_b),
-        "config": {"runs": int(runs), "seed": int(seed), "rotate_team_b": True},
-    }
+    req_json = _serialize_request(catalog, team_a, team_b, stage, runs, seed)
     rules = ruleset_json if ruleset_json is not None else catalog_ruleset_json(catalog)
-    raw = json.loads(_tft_sim.simulate_json(json.dumps(req, ensure_ascii=False), rules))
+    raw = json.loads(_tft_sim.simulate_json(req_json, rules))
     unknown = raw.get("unknown_ids", {})
+    rep = raw.get("representative_seeds") or {}
+    seeds = RepresentativeSeeds(
+        representative=int(rep.get("representative", seed)),
+        team_a_win=int(rep["team_a_win"]) if rep.get("team_a_win") is not None else None,
+        team_b_win=int(rep["team_b_win"]) if rep.get("team_b_win") is not None else None,
+    )
     return BattlePrediction(
         runs=int(raw["runs"]),
         elapsed_ms=float(raw["elapsed_ms"]),
@@ -319,6 +347,79 @@ def predict_battle(
         expected_damage_to_b=float(raw["expected_player_damage"]["to_b"]),
         team_a_units=_parse_units(raw["team_a_units"], catalog),
         team_b_units=_parse_units(raw["team_b_units"], catalog),
+        team_a_traits=_parse_traits(raw.get("team_a_traits", [])),
+        team_b_traits=_parse_traits(raw.get("team_b_traits", [])),
+        seeds=seeds,
         unknown_units=tuple(unknown.get("units", ())),
         unknown_items=tuple(unknown.get("items", ())),
+    )
+
+
+def simulate_replay(
+    catalog: Catalog,
+    team_a: SimBoard,
+    team_b: SimBoard,
+    *,
+    stage: str = "4-2",
+    seed: int | None = None,
+    sample_ticks: int = 2,
+    ruleset_json: str | None = None,
+) -> BattleReplay | None:
+    """调用 tft-sim 导出单局帧级回放（含 8×7 棋盘位置、移动插值、血蓝护盾、攻击连线与关键事件）。"""
+    if not replay_available() or not team_a.units or not team_b.units:
+        return None
+    req_json = _serialize_request(catalog, team_a, team_b, stage, 1, seed if seed is not None else 42)
+    rules = ruleset_json if ruleset_json is not None else catalog_ruleset_json(catalog)
+    raw = json.loads(_tft_sim.simulate_replay_json(req_json, rules, seed, max(1, int(sample_ticks))))
+
+    units = tuple(
+        ReplayUnitMeta(
+            uid=int(u["uid"]), team=str(u["team"]), slot_index=int(u["slot_index"]),
+            unit_id=str(u["unit_id"]),
+            name=found.name if (found := catalog.unit(u["unit_id"])) else str(u["name"]),
+            star=int(u["star"]), cost=int(u["cost"]), role=str(u["role"]), range=int(u["range"]),
+            max_hp=float(u["max_hp"]), mana_max=float(u["mana_max"]),
+            start_y=int(u["start_y"]), start_x=int(u["start_x"]), items=tuple(u.get("items", ())),
+        )
+        for u in raw["units"]
+    )
+    frames = tuple(
+        ReplayFrame(
+            tick=int(fr["tick"]), time_s=float(fr["time_s"]), overtime=bool(fr["overtime"]),
+            units=tuple(
+                ReplayUnitState(
+                    uid=int(s["uid"]), alive=bool(s["alive"]), y=int(s["y"]), x=int(s["x"]),
+                    to_y=int(s["to_y"]), to_x=int(s["to_x"]), move_progress=float(s["move_progress"]),
+                    hp=float(s["hp"]), max_hp=float(s["max_hp"]), shield=float(s["shield"]),
+                    mana=float(s["mana"]), mana_max=float(s["mana_max"]), state=str(s["state"]),
+                    target_uid=int(s["target_uid"]) if s.get("target_uid") is not None else None,
+                    status_bits=int(s.get("status_bits", 0)),
+                )
+                for s in fr["units"]
+            ),
+            cues=tuple(
+                ReplayVisualCue(
+                    kind=str(c["kind"]), src_uid=int(c["src_uid"]),
+                    dst_uid=int(c["dst_uid"]) if c.get("dst_uid") is not None else None,
+                    y=int(c["y"]), x=int(c["x"]), radius=int(c["radius"]),
+                    damage_type=str(c["damage_type"]), amount=float(c["amount"]), is_crit=bool(c.get("is_crit", False)),
+                )
+                for c in fr.get("cues", ())
+            ),
+        )
+        for fr in raw["frames"]
+    )
+    events = tuple(
+        ReplayKeyEvent(
+            tick=int(ev["tick"]), time_s=float(ev["time_s"]), kind=str(ev["kind"]),
+            actor_uid=int(ev["actor_uid"]),
+            target_uid=int(ev["target_uid"]) if ev.get("target_uid") is not None else None,
+            value=float(ev["value"]),
+        )
+        for ev in raw.get("key_events", ())
+    )
+    return BattleReplay(
+        seed=int(raw["seed"]), winner=str(raw["winner"]), duration_s=float(raw["duration_s"]),
+        total_ticks=int(raw["total_ticks"]), tick_hz=int(raw["tick_hz"]), overtime_tick=int(raw["overtime_tick"]),
+        units=units, frames=frames, key_events=events,
     )
