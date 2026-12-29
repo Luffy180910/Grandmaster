@@ -9,8 +9,9 @@ import pytest
 pytest.importorskip("PySide6")
 
 from grandmaster.data.tft.journal import Round
+from grandmaster.engine.tft.pet import Chatter, last_place
 from grandmaster.geometry import Rect
-from grandmaster.ui.ingame.tft.pet_walk import SHOP_LEFT, SHOP_RIGHT, SHOP_TOP, Walker, ground
+from grandmaster.ui.ingame.pet_walk import SHOP_LEFT, SHOP_RIGHT, SHOP_TOP, Walker, ground
 
 BODY = (64.0, 96.0)  # 1080 高的画面上，路飞多宽多高
 
@@ -19,7 +20,7 @@ BODY = (64.0, 96.0)  # 1080 高的画面上，路飞多宽多高
 def test_pictures_are_the_same_size_and_stand_on_the_ground(qapp):
     from PySide6.QtGui import QImage
 
-    from grandmaster.ui.ingame.tft.pet_art import Art
+    from grandmaster.ui.ingame.pet_art import Art
     from grandmaster.ui.theme import ASSETS
 
     art = Art()
@@ -32,7 +33,7 @@ def test_pictures_are_the_same_size_and_stand_on_the_ground(qapp):
 
 def test_one_picture_is_enough(qapp, tmp_path):
     """换角色只要一张站着的，上一个角色剩下的图不会混进来。"""
-    from grandmaster.ui.ingame.tft.pet_art import Art
+    from grandmaster.ui.ingame.pet_art import Art
     from grandmaster.ui.theme import ASSETS
 
     for f in ASSETS.glob("pet-*.png"):
@@ -45,7 +46,7 @@ def test_one_picture_is_enough(qapp, tmp_path):
 
 
 def test_wears_my_gold_and_blood(qapp):
-    from grandmaster.ui.ingame.tft.pet_art import Art
+    from grandmaster.ui.ingame.pet_art import Art
 
     art = Art()
     assert art.draw("stand", gold=9, hp=41) == art.draw("stand")
@@ -72,6 +73,15 @@ def test_never_walks_over_the_shop(place, width, height):
         assert beside or walker.y <= height - (1080 - SHOP_TOP) + 1, (walker.x, walker.y)
         went.add((walker.x > width / 2, walker.y > height - 212))
     assert len(went) == {"free": 4, "shop": 2, "corners": 2}[place]  # 左右都会去
+
+
+def test_aram_stays_above_minimap_on_right():
+    walker = Walker(random.Random(3))
+    walker.set_ground(ground("aram", 1920, 1080, BODY))
+    walker.enter()
+    for _ in range(3000):
+        walker.tick(0.1)
+        assert walker.x + BODY[0] / 2 <= 1920 and walker.y <= 1080 - 350
 
 
 def test_faces_where_it_goes_and_stops_to_talk():
@@ -111,7 +121,7 @@ class World:
         from PySide6.QtCore import QObject, QPoint, Signal
 
         from grandmaster.config import Settings
-        from grandmaster.ui.ingame.tft.pet import PetHud
+        from grandmaster.ui.ingame.pet import PetHud
         from grandmaster.ui.theme import Theme
 
         class Recorder(QObject):
@@ -121,8 +131,14 @@ class World:
         self.settings, self.recorder = Settings(**settings), Recorder()
         self.now, self.mouse = 1000.0, QPoint(-500, -500)
         self.began, self.round, self.choosing, self.front = 500.0, None, False, True
-        self.hud = PetHud(SimpleNamespace(settings=self.settings, journal=self.recorder), Theme.create(),
-                          clock=lambda: self.now, mouse=lambda: self.mouse)
+        self.hud = PetHud(
+            SimpleNamespace(settings=self.settings, journal=self.recorder),
+            Theme.create(),
+            chatter=Chatter(self.settings.tft_pet_talk),
+            last_place_fn=last_place,
+            clock=lambda: self.now,
+            mouse=lambda: self.mouse,
+        )
 
     def run(self, seconds, looking=True):
         from grandmaster.services.tft.recorder import Look
@@ -197,16 +213,22 @@ def test_can_be_turned_off_in_the_middle_of_a_game(world):
     assert world.run(1).shown
 
 
-def test_fades_under_the_mouse(world):
+def test_fades_under_the_mouse_and_stays_semi_transparent_when_idle(world):
+    from grandmaster.ui.ingame.pet import FAINT, IDLE_OPACITY, TALK_OPACITY
+
     world.round = Round("3-1", 30, 30, 6, 80)
     world.run(1)
     assert world.line and not world.hud.pet.pose.faint and not world.hud.bubble.faint
+    assert world.hud.pet.pose.opacity == TALK_OPACITY
     world.mouse = world.hud.pet.geometry().center()
     world.hud.tick()
-    assert world.hud.pet.pose.faint
+    assert world.hud.pet.pose.faint and world.hud.pet.pose.opacity == FAINT
     world.mouse = world.hud.bubble.geometry().center()
     world.hud.tick()
     assert world.hud.bubble.faint and not world.hud.pet.pose.faint
+    world.mouse = world.mouse.__class__(-500, -500)
+    world.run(8)  # 气泡收起后，平时大部分时候保持半透明
+    assert not world.line and world.hud.pet.pose.opacity == IDLE_OPACITY
 
 
 def test_stands_still_when_the_system_turns_motion_off(world, monkeypatch):
@@ -220,7 +242,7 @@ def test_stands_still_when_the_system_turns_motion_off(world, monkeypatch):
 
 
 def test_can_be_tried_without_the_game(world):
-    from grandmaster.ui.ingame.tft.pet import DEMO, DEMO_MS
+    from grandmaster.ui.ingame.pet import DEMO, DEMO_MS
 
     world.settings.tft_pet = world.front = False
     world.hud.demo()

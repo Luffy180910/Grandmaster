@@ -18,7 +18,8 @@ from grandmaster.config import Settings, app_data_dir
 from grandmaster.data.tft import Catalog
 from grandmaster.data.tft.details import DetailStore
 from grandmaster.data.tft.history import Found, read_history
-from grandmaster.data.tft.journal import Journal, Round, Track
+from grandmaster.data.tft.journal import MAX_GAMES, Journal, Round, Track
+from grandmaster.data.tft.shots import Shot, ShotStore
 from grandmaster.game.lcu import LcuClient
 from grandmaster.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
 from grandmaster.geometry import Rect
@@ -64,6 +65,7 @@ class TftRecorder(QObject):
         self.settings, self.workers, self.game, self.ocr, self.tft = settings, workers, game, ocr, tft
         self.journal = Journal(path or app_data_dir() / "tft-journal.json")
         self.details = DetailStore(self.journal.path.with_name("tft-details.json"))  # 伤害、羁绊这些，按对局编号找
+        self.shots = ShotStore(self.journal.path.with_name("tft-shots.json"))  # 局内通过路飞截下的画面，按时间配对局
         self.problem = ""  # 战绩读不到的原因，正常时为空
         self.digging = False  # 玩家点了重新读，正在往前翻
         self.tracker = ChoiceTracker()
@@ -230,12 +232,27 @@ class TftRecorder(QObject):
         if found is not None:
             new = self.journal.add_games(found.games)
             more = self.details.put(found.details, {g.id for g in self.journal.games})
+            if len(self.journal.games) == MAX_GAMES:
+                self.shots.prune(self.journal.games[-1].start)
         if asked:
             self.digging = False
         if new or more or asked or before != problem:
             self.changed.emit()
 
     # ------------------------------------------------------------------ 玩家的操作
+    @property
+    def current_stage(self) -> str:
+        """当前这一局读到的最新回合号；没有时为空。"""
+        cur = self.rounds.current
+        return cur[1].stage if cur is not None else ""
+
+    def record_shot(self, at: float, path: Path, stage: str = "") -> Shot:
+        """把局内截下的画面挂到云顶记录里，赛后按时间自动归到这一局。"""
+        shot = Shot(at, str(path), stage or self.current_stage)
+        self.shots.add(shot)
+        self.changed.emit()
+        return shot
+
     def pick(self, at: float, augment: str) -> None:
         self.journal.pick(at, augment)
         self.changed.emit()
@@ -243,6 +260,7 @@ class TftRecorder(QObject):
     def clear(self) -> None:
         self.journal.clear(time.time())
         self.details.clear()
+        self.shots.clear()
         self.rounds = RoundLog()
         self.changed.emit()
 

@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QFontMetrics, QPainter
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QFontMetrics, QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from grandmaster.data.tft import Catalog
 from grandmaster.data.tft.journal import Offer
+from grandmaster.data.tft.shots import Shot
 from grandmaster.engine.tft.review import AugmentRecord, Review
 from grandmaster.engine.tft.table import queue_name
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.theme.pixels import CHECK, paint_pixels
-from grandmaster.ui.theme.shapes import paint_arrow, paint_focus, paint_row_focus
+from grandmaster.ui.theme.shapes import fill, frame, paint_arrow, paint_focus, paint_row_focus
 from grandmaster.ui.widgets.basic import label
 from grandmaster.ui.widgets.icons import IconWidget, Portrait
 from grandmaster.ui.widgets.prose import fold
@@ -176,6 +178,77 @@ class OfferLine(QWidget):
         return catalog.augments[augment].name if augment in catalog.augments else augment
 
 
+class ShotThumb(QPushButton):
+    """局内截下的一张小缩略图：角标写回合号，点一下用系统看图打开。"""
+
+    W, H = 96, 54
+
+    def __init__(self, theme: Theme, shot: Shot) -> None:
+        super().__init__()
+        self.theme = theme
+        self.shot = shot
+        self.path = Path(shot.file)
+        self._pix = QPixmap(str(self.path)) if self.path.is_file() else QPixmap()
+        if not self._pix.isNull():
+            self._pix = self._pix.scaled(self.W, self.H, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        self.setFixedSize(self.W, self.H)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        when = time.strftime("%H:%M:%S", time.localtime(shot.at))
+        tip = f"{shot.stage} 截于 {when}" if shot.stage else f"截于 {when}"
+        self.setToolTip(f"{tip}，点击打开原图" if self.path.is_file() else f"{tip}（图片已移走或删掉）")
+        self.clicked.connect(self._open)
+
+    def _open(self) -> None:
+        if self.path.is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.path)))
+
+    def paintEvent(self, event) -> None:
+        t = self.theme
+        p = QPainter(self)
+        box = QRectF(0, 0, self.W, self.H)
+        if not self._pix.isNull():
+            sx = max(0, (self._pix.width() - self.W) // 2)
+            sy = max(0, (self._pix.height() - self.H) // 2)
+            p.drawPixmap(0, 0, self._pix, sx, sy, self.W, self.H)
+        else:
+            fill(p, 0, 0, self.W, self.H, t.color("panel-2"))
+            p.setFont(t.font("micro"))
+            p.setPen(t.color("fig-cap-ink"))
+            p.drawText(box, Qt.AlignCenter, "图已移走")
+        tag = self.shot.stage or time.strftime("%H:%M", time.localtime(self.shot.at))
+        p.setFont(t.font("micro"))
+        tw = QFontMetrics(p.font()).horizontalAdvance(tag) + 8
+        badge = QRectF(2, self.H - 17, tw, 15)
+        fill(p, badge.x(), badge.y(), badge.width(), badge.height(), t.color("bg", 220))
+        p.setPen(t.color("ink"))
+        p.drawText(badge, Qt.AlignCenter, tag)
+        frame(p, box, t.color("ink" if self.underMouse() or self.hasFocus() else "line"))
+        p.end()
+
+
+class ShotLine(QWidget):
+    """这一局里通过路飞截下的几张画面，和上面的海克斯行左边对齐。"""
+
+    MAX_SHOWN = 6
+
+    def __init__(self, theme: Theme, shots: tuple[Shot, ...]) -> None:
+        super().__init__()
+        self.shots = shots
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 6, 0, 0)
+        lay.setSpacing(10)
+        title = label(f"局内截图（{len(shots)}）", "faint")
+        title.setFixedWidth(GameLine.NAME_W - lay.spacing())
+        lay.addWidget(title, 0, Qt.AlignTop)
+        self.thumbs = [ShotThumb(theme, s) for s in shots[:self.MAX_SHOWN]]
+        for thumb in self.thumbs:
+            lay.addWidget(thumb)
+        if len(shots) > self.MAX_SHOWN:
+            lay.addWidget(label(f"+{len(shots) - self.MAX_SHOWN}", "faint"), 0, Qt.AlignVCenter)
+        lay.addStretch(1)
+
+
 class GameCard(QWidget):
     picked = Signal(float, str)
     toggled = Signal(str, bool)  # 哪一局、展开还是收起来
@@ -197,6 +270,9 @@ class GameCard(QWidget):
         for line in self.offers:
             line.picked.connect(self.picked)
             lay.addWidget(line)
+        self.shot_line = ShotLine(theme, review.shots) if review.shots else None
+        if self.shot_line is not None:
+            lay.addWidget(self.shot_line)
 
     def _show_chart(self, on: bool) -> None:
         self.chart.setVisible(on)

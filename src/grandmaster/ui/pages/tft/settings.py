@@ -5,14 +5,16 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 
 from grandmaster.ui.context import UiContext
-from grandmaster.ui.pages.settings.group import SettingsGroup, in_row
+from grandmaster.ui.pages.settings.chat import KEYS as HOLD_KEYS
+from grandmaster.ui.pages.settings.group import SettingsGroup, in_row, open_folder
 from grandmaster.ui.widgets.basic import button, label
 
 PET_PLACES = {"free": "自由走", "shop": "沿着商店上沿", "corners": "只在两个下角"}
 PET_TALKS = {"quiet": "安静", "normal": "正常", "chatty": "话多"}
 PET_NOTE = (
-    "它只说已经发生的事，比如掉了多少血、升到几级，不教你下一步怎么打。这些数字来自「对局」页的记录，关掉记录它就不出来。<br>"
-    "游戏要用无边框或窗口模式。鼠标点不到它，指着它会变淡；选海克斯时它会让开；截图和录屏里没有它。"
+    "它平时半透明且点不到，只说已经发生的事（比如掉了多少血、升到几级），不教你下一步怎么打；数字来自「对局」页的记录。<br>"
+    "游戏里按住菜单按键，在鼠标旁展开路飞功能菜单，滑到按钮上松开即用（一键截游戏画面并自动挂到本局记录、识盘预测己方/敌方、打开主窗口等）。"
+    "截图和录屏里没有它；游戏要用无边框或窗口模式。"
 )
 SOURCES = (
     "弈子、羁绊、装备和海克斯来自国服官网 lol.qq.com/tft。阵容和装备的名次来自 tftstats（stats.tftsimulator.app），"
@@ -36,7 +38,12 @@ class TftSettings(SettingsGroup):
         form.row("放出来", self.toggle("对局里有个小家伙走来走去，说几句刚发生的事", "tft_pet", changed))
         form.row("走哪里", self.choice(PET_PLACES, "tft_pet_place", changed))
         form.row("话多少", self.choice(PET_TALKS, "tft_pet_talk", changed))
-        form.row("", in_row(button("放出来看看", self.petTried.emit), label("不用开云顶，在桌面上走一分钟", "faint")))
+        form.row("菜单按键", self.choice(HOLD_KEYS, "pet_key", lambda: self.c.pet.set_key(self.s.pet_key)))
+        form.row("", in_row(
+            button("放出来看看", self.petTried.emit),
+            button("打开截图文件夹", lambda: open_folder(self.s.resolved_screenshot_dir())),
+            label("演示时也能按住菜单键试用功能", "faint"),
+        ))
         form.note(PET_NOTE)
         self.section("来源").note(SOURCES)
         self.c.statusChanged.connect(self._on_status)

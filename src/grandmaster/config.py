@@ -152,9 +152,13 @@ class Settings:
     tft_rank: str = "master"  # 云顶统计看哪个段位：master | gm | chal
     follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
     tft_record: bool = True  # 记录自己的云顶对局：局中读选海克斯的界面和回合数据，平时读自己的战绩
+    # 桌宠与截图
     tft_pet: bool = True  # 对局里有个桌宠走来走去，说几句刚发生的事。它看的是记录读到的数字，要先打开 tft_record
+    aram_pet: bool = True  # 大乱斗对局里也放出路飞小人，平时半透明，按住菜单键用快捷功能
     tft_pet_place: str = "free"  # 桌宠走哪里：free 自由走 | shop 沿着商店上沿 | corners 只在两个下角
     tft_pet_talk: str = "normal"  # 桌宠话多少：quiet | normal | chatty
+    pet_key: str = "f7"  # 按住呼出路飞功能菜单的键，松开触发滑选到的按钮
+    screenshot_dir: str = ""  # 局内截图存放目录，为空时使用 app_data_dir()/screenshots
 
     # 界面
     overlay_enabled: bool = True  # 局内海克斯三选一提示
@@ -179,6 +183,9 @@ class Settings:
 
     def resolved_data_dir(self) -> Path:
         return Path(self.data_dir) if self.data_dir else app_data_dir() / "data"
+
+    def resolved_screenshot_dir(self) -> Path:
+        return Path(self.screenshot_dir) if self.screenshot_dir else app_data_dir() / "screenshots"
 
     @classmethod
     def path(cls) -> Path:
