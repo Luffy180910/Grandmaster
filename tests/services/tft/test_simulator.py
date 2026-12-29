@@ -39,3 +39,25 @@ def test_simulator_reports_error_when_board_empty(controller):
     controller.tft_sim.failed.connect(errors.append)
     controller.tft_sim.predict(SimBoard(), SimBoard(), runs=100)
     assert errors
+
+
+@pytest.mark.skipif(not available(), reason="未安装 tft_sim 模拟内核")
+def test_pos_optimizer_emits_result_on_main_thread(controller):
+    from grandmaster.engine.tft.pos_search import PositioningOptions
+
+    catalog = parse_catalog(raw.files())
+    controller.tft.catalog = catalog
+    ids = list(catalog.units)[:6]
+    board_a = board_from_units(catalog, ids[:4], star=2)
+    board_b = board_from_units(catalog, ids[2:6], star=2)
+
+    got = []
+    controller.tft_sim.pos.optimized.connect(got.append)
+    controller.tft_sim.pos.optimize(
+        board_a,
+        board_b,
+        options=PositioningOptions(sa_iterations=40, top_k=6, crn_stage1_runs=16, crn_stage2_runs=32, seed=11),
+    )
+    assert wait_for(lambda: bool(got), timeout=5.0)
+    assert got[0].mode == "vs_enemy"
+    assert controller.tft_sim.pos.latest is got[0]

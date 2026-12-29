@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from grandmaster.app.cli_tft_client import cmd_client, cmd_screen
+from grandmaster.app.cli_tft_pos import cmd_pos as _cmd_pos
 from grandmaster.app.cli_tft_vision import cmd_board as _cmd_board
 from grandmaster.app.cli_tft_vision import cmd_vision_learn, cmd_vision_status
 from grandmaster.config import Settings
@@ -199,6 +200,14 @@ def cmd_sim(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_pos(args, settings: Settings) -> int:
+    """两阶段自动站位寻优（不传 --b 时自动对阵当前段位热门阵容池）。"""
+    c = _catalog(args, settings)
+    by_rank = _local(args, settings)[1]
+    stats = by_rank.get(args.rank) or next(iter(by_rank.values()), None)
+    return _cmd_pos(args, c, stats)
+
+
 def cmd_board(args, settings: Settings) -> int:
     """离线识别一张云顶棋盘截图；双边都有弈子时自动跑蒙特卡洛预测胜率。"""
     c = _catalog(args, settings)
@@ -269,6 +278,15 @@ def add_parser(sub) -> None:
     s.add_argument("--runs", type=int, default=1000)
     s.add_argument("--seed", type=int, default=42)
     s.set_defaults(func=cmd_sim)
+    ps = tft.add_parser("pos", help="两阶段自动站位寻优（不传 --b 时对阵热门阵容池）")
+    ps.add_argument("--a", required=True, help="己方弈子名或编号，逗号分隔")
+    ps.add_argument("--b", default="", help="可选敌方弈子名或编号，逗号分隔")
+    ps.add_argument("--star", type=int, default=2, choices=(1, 2, 3))
+    ps.add_argument("--stage", default="4-2")
+    ps.add_argument("--rank", choices=RANKS, default="master")
+    ps.add_argument("--seed", type=int, default=1337)
+    ps.add_argument("--heuristic-only", action="store_true", help="仅跑第一阶段启发式搜索，跳过蒙特卡洛终审")
+    ps.set_defaults(func=cmd_pos)
     s = tft.add_parser("board", help="离线识别一张云顶棋盘截图并自动预测胜率")
     s.add_argument("image")
     s.add_argument("--icons", help="图标目录（默认用内置或缓存的图标目录）")

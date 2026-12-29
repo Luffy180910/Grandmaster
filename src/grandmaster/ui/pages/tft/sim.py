@@ -16,10 +16,12 @@ from grandmaster.engine.tft.battle_sim import (
     board_from_units,
 )
 from grandmaster.engine.tft.board_infer import InferredMatch, SlotMeta
+from grandmaster.engine.tft.pos_search import PositioningCandidate
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.tft.common import TftPage
 from grandmaster.ui.widgets.basic import Segmented, button, clear_layout, label, link_button, rule
 from grandmaster.ui.widgets.tft.sim_controls import SimReplayPanel, build_unit_inspector, format_active_traits
+from grandmaster.ui.widgets.tft.sim_pos_bar import SimPosBar
 from grandmaster.ui.widgets.tft.sim_roster import build_stats_box, build_team_box
 from grandmaster.ui.widgets.tft.table import GroupLabel
 
@@ -47,7 +49,18 @@ class TftSimPage(TftPage):
         self.c.tft_sim.boardScanned.connect(self._on_scanned)
         self.c.tft_sim.galleryChanged.connect(self._update_vision_label)
         self.c.tft_sim.failed.connect(self._on_failed)
+        pos_svc = self.c.tft_sim.pos
+        pos_svc.busyChanged.connect(lambda b: self.pos_bar.set_busy(b))
+        pos_svc.progress.connect(lambda bd, note: self.pos_bar.push_progress(bd, note))
+        pos_svc.optimized.connect(lambda res: self.pos_bar.show_result(res))
+        pos_svc.failed.connect(lambda msg: self.pos_bar.show_error(msg))
 
+        self.pos_bar = SimPosBar(
+            self.theme,
+            on_optimize=self.optimize_positions,
+            on_preview_board=self._preview_pos_board,
+            on_pick_candidate=self._apply_pos_candidate,
+        )
         self.replay_panel = SimReplayPanel(self.theme, self.icons, self._on_board_cell_clicked, self.c.tft_sim.request_replay)
 
         self.add_head(self.verdict)
@@ -56,6 +69,8 @@ class TftSimPage(TftPage):
         lay.addLayout(self._toolbar())
         lay.addSpacing(4)
         lay.addLayout(self._scan_bar())
+        lay.addSpacing(4)
+        lay.addWidget(self.pos_bar)
         lay.addSpacing(6)
         lay.addWidget(rule())
         lay.addWidget(self.replay_panel)
@@ -150,19 +165,40 @@ class TftSimPage(TftPage):
         return (self.team_a, self.meta_a) if side == "a" else (self.team_b, self.meta_b)
 
     def _sync_board_canvas(self) -> None:
-        if self.selected is not None:
-            roster, _ = self._pair(self.selected[0])
-            if not (0 <= self.selected[1] < len(roster)):
-                self.selected = None
+        if self.selected is not None and not (0 <= self.selected[1] < len(self._pair(self.selected[0])[0])):
+            self.selected = None
         self.replay_panel.set_boards(
-            self.c.tft.catalog,
-            self.team_a,
-            self.team_b,
-            self.meta_a,
-            self.meta_b,
-            self.selected,
-            self.target_cell,
+            self.c.tft.catalog, self.team_a, self.team_b, self.meta_a, self.meta_b, self.selected, self.target_cell,
         )
+
+    def _reset_pos(self) -> None:
+        self.c.tft_sim.pos.cancel()
+        self.pos_bar.clear_result()
+
+    def _after_edit(self, *, reset_pos: bool = True, predict: bool = True) -> None:
+        if reset_pos:
+            self._reset_pos()
+        self._sync_board_canvas()
+        self._rebuild()
+        if predict:
+            self.run_prediction()
+
+    def optimize_positions(self) -> None:
+        if not self.team_a:
+            self.pos_bar.show_error("请先添加至少 1 名己方弈子")
+            return
+        team_a = SimBoard(tuple(self.team_a), tuple(self.augments_a))
+        team_b = SimBoard(tuple(self.team_b), tuple(self.augments_b)) if self.team_b else None
+        self.c.tft_sim.pos.optimize(team_a, team_b, stage=self.stage)
+
+    def _preview_pos_board(self, board: SimBoard) -> None:
+        self.replay_panel.set_boards(
+            self.c.tft.catalog, list(board.units), self.team_b, self.meta_a, self.meta_b, self.selected, None,
+        )
+
+    def _apply_pos_candidate(self, cand: PositioningCandidate) -> None:
+        self.team_a = list(cand.board.units)
+        self._after_edit(reset_pos=False, predict=bool(self.team_a and self.team_b))
 
     # ------------------------------------------------------------------ 棋盘点选与快捷操作
     def _on_board_cell_clicked(self, side: str, row: int, col: int) -> None:
@@ -177,64 +213,40 @@ class TftSimPage(TftPage):
                     u1, u2 = roster[sel_i], roster[hit_idx]
                     roster[sel_i] = SimUnit(u1.unit_id, u1.star, u2.row, u2.col, u1.items)
                     roster[hit_idx] = SimUnit(u2.unit_id, u2.star, u1.row, u1.col, u2.items)
-                    self._sync_board_canvas()
-                    self._rebuild()
-                    self.run_prediction()
+                    self._after_edit()
                     return
                 else:
                     u1 = roster[sel_i]
                     roster[sel_i] = SimUnit(u1.unit_id, u1.star, row, col, u1.items)
                     self.target_cell = None
-                    self._sync_board_canvas()
-                    self._rebuild()
-                    self.run_prediction()
+                    self._after_edit()
                     return
-        if hit_idx is not None:
-            self.selected = (side, hit_idx)
-            self.target_cell = None
-        else:
-            self.selected = None
-            self.target_cell = (side, row, col)
-        self._sync_board_canvas()
-        self._rebuild()
+        self.selected, self.target_cell = ((side, hit_idx), None) if hit_idx is not None else (None, (side, row, col))
+        self._after_edit(reset_pos=False, predict=False)
 
     def load_featured(self) -> None:
         self._fill_initial_boards()
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def mirror_to_b(self) -> None:
-        self.team_b = list(self.team_a)
-        self.augments_b = list(self.augments_a)
+        self.team_b, self.augments_b = list(self.team_a), list(self.augments_a)
         self.meta_b = [None] * len(self.team_b)
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def swap_teams(self) -> None:
         self.team_a, self.team_b = self.team_b, self.team_a
         self.augments_a, self.augments_b = self.augments_b, self.augments_a
         self.meta_a, self.meta_b = self.meta_b, self.meta_a
         self.selected = None
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def clear_boards(self) -> None:
-        self.team_a.clear()
-        self.team_b.clear()
-        self.augments_a.clear()
-        self.augments_b.clear()
-        self.meta_a.clear()
-        self.meta_b.clear()
-        self.selected = None
-        self.target_cell = None
-        self.c.tft_sim.latest = None
-        self.c.tft_sim.latest_replay = None
-        self._sync_board_canvas()
+        for lst in (self.team_a, self.team_b, self.augments_a, self.augments_b, self.meta_a, self.meta_b):
+            lst.clear()
+        self.selected = self.target_cell = None
+        self.c.tft_sim.latest = self.c.tft_sim.latest_replay = None
         self.replay_panel.set_replay(None, "representative")
-        self._rebuild()
+        self._after_edit(predict=False)
         self.verdict.set_placeholder("请添加双方弈子", "点「载入热门对阵」或在下方分别添加己方与敌方弈子。")
 
     def _set_stage(self, stage: str) -> None:
@@ -260,23 +272,18 @@ class TftSimPage(TftPage):
         roster.append(SimUnit(unit_id, star=star, row=r_use, col=col, items=(item_id,) if item_id else ()))
         metas.append(None)
         self.selected = (side, len(roster) - 1)
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def _set_unit_items(self, side: str, idx: int, items: tuple[str, ...]) -> None:
         roster, _ = self._pair(side)
-        if not (0 <= idx < len(roster)):
+        if not (0 <= idx < len(roster)) or roster[idx].items == items:
             return
         u = roster[idx]
-        if u.items == items:
-            return
         roster[idx] = SimUnit(u.unit_id, star=u.star, row=u.row, col=u.col, items=items[:3])
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def _set_augments(self, side: str, augs: list[str]) -> None:
+        self._reset_pos()
         if side == "a":
             self.augments_a = augs[:3]
         else:
@@ -293,17 +300,13 @@ class TftSimPage(TftPage):
             metas[idx] = SlotMeta(confident=True, source="manual", score=1.0)
         self.c.tft_sim.confirm_unit(side, u.row, u.col, unit_id)
         self._update_vision_label()
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def _cycle_star(self, side: str, idx: int) -> None:
         roster, _ = self._pair(side)
         u = roster[idx]
         roster[idx] = SimUnit(u.unit_id, star=(u.star % 3) + 1, row=u.row, col=u.col, items=u.items)
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def _toggle_row(self, side: str, idx: int) -> None:
         roster, _ = self._pair(side)
@@ -312,9 +315,7 @@ class TftSimPage(TftPage):
         used = {(x.row, x.col) for i, x in enumerate(roster) if i != idx}
         col = next((c for c in (u.col, 3, 2, 4, 1, 5, 0, 6) if (target_row, c) not in used), u.col)
         roster[idx] = SimUnit(u.unit_id, star=u.star, row=target_row, col=col, items=u.items)
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def _remove_unit(self, side: str, idx: int) -> None:
         roster, metas = self._pair(side)
@@ -324,9 +325,7 @@ class TftSimPage(TftPage):
                 metas.pop(idx)
         if self.selected == (side, idx):
             self.selected = None
-        self._sync_board_canvas()
-        self._rebuild()
-        self.run_prediction()
+        self._after_edit()
 
     def _select_unit(self, side: str, idx: int) -> None:
         self.selected = (side, idx)
@@ -358,17 +357,10 @@ class TftSimPage(TftPage):
             if 0 <= s_idx < len(s_roster):
                 insp_lay = QVBoxLayout()
                 insp_lay.addWidget(build_unit_inspector(
-                    self.theme,
-                    catalog,
-                    s_side,
-                    s_idx,
-                    s_roster[s_idx],
+                    self.theme, catalog, s_side, s_idx, s_roster[s_idx],
                     s_metas[s_idx] if s_idx < len(s_metas) else None,
-                    on_star=self._cycle_star,
-                    on_row=self._toggle_row,
-                    on_items=self._set_unit_items,
-                    on_confirm=self._confirm_slot,
-                    on_remove=self._remove_unit,
+                    on_star=self._cycle_star, on_row=self._toggle_row, on_items=self._set_unit_items,
+                    on_confirm=self._confirm_slot, on_remove=self._remove_unit,
                 ))
                 self.add_group(GroupLabel(self.theme, ["三装与站位"], title="选中"), insp_lay, spare=8)
 
@@ -380,22 +372,9 @@ class TftSimPage(TftPage):
             self.add_group(
                 GroupLabel(self.theme, [f"{len(roster)} 人"], title=title),
                 build_team_box(
-                    self.theme,
-                    side,
-                    roster,
-                    metas,
-                    augs,
-                    self.selected,
-                    tr_txt,
-                    catalog,
-                    self.ruled,
-                    on_add=self._add_unit,
-                    on_augments=self._set_augments,
-                    on_select=self._select_unit,
-                    on_star=self._cycle_star,
-                    on_row=self._toggle_row,
-                    on_remove=self._remove_unit,
-                    on_confirm=self._confirm_slot,
+                    self.theme, side, roster, metas, augs, self.selected, tr_txt, catalog, self.ruled,
+                    on_add=self._add_unit, on_augments=self._set_augments, on_select=self._select_unit,
+                    on_star=self._cycle_star, on_row=self._toggle_row, on_remove=self._remove_unit, on_confirm=self._confirm_slot,
                 ),
                 spare=10,
             )
@@ -404,6 +383,7 @@ class TftSimPage(TftPage):
 
     # ------------------------------------------------------------------ 预测与回放信号
     def _on_scanned(self, inferred: InferredMatch, target: str, note: str) -> None:
+        self._reset_pos()
         self._scan_note = note
         if inferred.stage in STAGES:
             self.stage = inferred.stage

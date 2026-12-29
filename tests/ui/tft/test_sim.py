@@ -78,3 +78,26 @@ def test_tft_sim_uncertain_slot_confirm_updates_unit_and_teaches_gallery(window,
     assert page.team_a[0].unit_id == ids[1]
     assert page.meta_a[0] is not None and page.meta_a[0].confident is True
     assert confirmed == [("a", 0, 3, ids[1])]
+
+
+@pytest.mark.skipif(not available(), reason="未安装 tft_sim 模拟内核")
+def test_tft_sim_page_optimize_positions_and_restore_baseline(window):
+    catalog = parse_catalog(raw.files())
+    window.c.tft.catalog = catalog
+    window.set_game_mode("tft")
+    page = window.tft_sim
+    page.refresh()
+    assert wait_for(lambda: window.c.tft_sim.latest is not None, timeout=5.0)
+
+    orig_coords = [(u.row, u.col) for u in page.team_a]
+    page.optimize_positions()
+    assert wait_for(lambda: page.pos_bar.tabs is not None, timeout=6.0)
+    assert "base" in page.pos_bar.tabs.buttons
+
+    # 切回原站位必须完整还原初始坐标；手动改盘面后自动清空过期方案条
+    page.pos_bar.tabs.set_current("base")
+    page.pos_bar._on_tab_changed("base")
+    assert [(u.row, u.col) for u in page.team_a] == orig_coords
+
+    page._cycle_star("a", 0)
+    assert page.pos_bar.tabs is None
