@@ -22,6 +22,7 @@ from grandmaster.engine.tft.battle_sim import (
     simulate_replay,
 )
 from grandmaster.engine.tft.board_infer import InferredMatch, RawPanelUnit, RawSlot, infer_match
+from grandmaster.services.tft.pos_optimizer import TftPosOptimizer
 from grandmaster.services.tft.service import TftService
 from grandmaster.services.workers import Workers
 from grandmaster.system.windows import find_game_window
@@ -80,6 +81,7 @@ class TftSimulator(QObject):
         self._done.connect(self._on_done)
         self._replay_done.connect(self._on_replay_done)
         self._scanned.connect(self._on_scanned)
+        self.pos = TftPosOptimizer(workers, tft, self._ruleset_for, self)
 
     @staticmethod
     def is_available() -> bool:
