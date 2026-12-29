@@ -55,7 +55,7 @@ python tools/release_mac.py             # 正式发布，上传前会再问一�
 
 - **会停下**：不在 `main` 上（`--any-branch` 放过）、有没提交的改动、本机和 GitHub 上的不一致、这个版本已经发过、发布仓库看不到或是私有的（使用者的软件不登录下不到更新）。
 - **增量包不能用时停下**，不像云端那样退回只发完整包：先查清原因（`AGENTS.md` 第 6 节第 1 条）。真要发加 `--allow-no-delta`。
-- **令牌**：GitHub 的读 `GH_TOKEN`，没有就用 `gh auth token`，再没有当场输入；CNB 的读 `CNB_TOKEN`，没有就当场输入，回车这次不同步国内。都不写进文件。CNB 没同步成，补一次：`python tools/release_mac.py --mirror-only`，上次没传完的接着传。
+- **令牌**：GitHub 的读 `GH_TOKEN`，没有就用 `gh auth token`，再没有当场输入；CNB 的读 `CNB_TOKEN`，没有就从这台 Mac 的钥匙串里取（名字 `grandmaster-cnb`，过期了用 `security add-generic-password -U -s grandmaster-cnb -a cnb -w` 换，会让你粘贴新的），再没有就当场输入，回车这次不同步国内。都不写进文件。CNB 没同步成，补一次：`python tools/release_mac.py --mirror-only`，上次没传完的接着传。
 - **传到别的仓库**：`--github 组织/仓库`、`--cnb 组织/仓库`，默认是 `update_sources.py` 里软件更新用的。只换这里，装好的软件收不到，要先改 `update_sources.py` 发一版（动到更新代码，照第 6 节演练）。单独的发行版仓库里要先有一个提交，GitHub 才能在上面建 Release；标签还是推回源码仓库，下次的版本号看它算。发到别的仓库时不接试用版：`trial_line.py` 只认软件里写的仓库。CNB 首页的下载说明写着「源码见 GitHub」，闭源以后要改 `mirror_cnb.README`。
 - 上传这几步在 Linux 上只拿假的 GitHub 测过判断（`tests/packaging/test_release_mac.py`）；`vpk [win] upload github` 认得这些参数，但还没真的从 Mac 传过。第一次发先跑 `--dry-run`。
 
