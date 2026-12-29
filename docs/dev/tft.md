@@ -67,7 +67,12 @@
 
 ## 棋盘离线读屏与小局预测
 
-代码：`vision/tft/board.py`（血条/星级/装备图标/伤害面板头像/左侧羁绊/原生 3D 身体裁图）、`vision/tft/embedder.py`（DINOv2-small int8 ONNX 前景特征提取）、`vision/tft/gallery.py`（按赛季 Few-shot 3D 样本库与均值去背景检索）、`engine/tft/board_infer.py`（视觉 + 面板 + 羁绊 + 装备联合求解）、`engine/tft/battle_sim.py`（`tft-sim` 适配）、`services/tft/simulator.py`、`ui/pages/tft/sim.py`、`app/cli_tft_vision.py`。
+代码：`vision/tft/board.py`（血条/星级/装备图标/伤害面板头像/左侧羁绊/原生 3D 身体裁图）、`vision/tft/embedder.py`（DINOv2-small int8 ONNX 前景特征提取）、`vision/tft/gallery.py`（按赛季 Few-shot 3D 样本库与均值去背景检索）、`engine/tft/board_infer.py`（视觉 + 面板 + 羁绊 + 装备联合求解）、`engine/tft/battle_sim.py`、`engine/tft/sim_items_traits.py`、`engine/tft/sim_skills.py`、`engine/tft/sim_s19_units.py`（`tft-sim` v2 规则编译与帧级回放适配）、`services/tft/simulator.py`、`ui/widgets/tft/sim_board.py`、`ui/widgets/tft/sim_controls.py`、`ui/widgets/tft/sim_roster.py`、`ui/pages/tft/sim.py`、`app/cli_tft_vision.py`。
+
+- **小局战斗引擎与 S19 全量规则（`tft-sim 0.2`）**：
+  - 底层 Rust 内核（`sim-core`）采用 30Hz 确定性 8×7 even-r 六角格状态机（180° 点对称旋转 + 每帧随机打乱遍历顺序消除先后手偏置，Rayon 并行 1,000 局约 15～45 ms），完整建模现代定位回蓝（坦克受击回蓝、术师自然回蓝、战士全能吸血、刺客暴击）、通用状态槽（33% 重伤减疗、30% 护甲/魔抗击碎、每秒灼烧真伤、缓速、弱化、易损、眩晕、不可选中脱战与无敌凝滞）、可组合技能动作序列（治疗/护盾/位移切后排/多目标分摊/直线穿透/弹射/强化普攻/每第 N 次施法爆发/无蓝周期或三环被动）与参数化装备/羁绊/强化符文机制。
+  - 规则编译层从 `Catalog` 自动提取弈子真实一/二/三星 `X/Y/Z` 技能数值（并兜底提伯斯/洛克/希瓦娜/娑娜等 `chess.js` 基础生命为 0 的特殊条目），叠加 S19 全量 49 个羁绊阶梯、172 件装备（含成装、光明装、神器、纹章与辅助装）与 41 个战力强化符文；同时保留 v1 `skill` 与 `hook` 字段向后兼容 `tft-sim 0.1` 二进制包。
+  - 批跑自动筛出代表局、己方胜局与敌方胜局种子，按需单跑 1 局（`simulate_replay_json`，约 0.1 ms）导出帧级站位插值、生命/护盾/法力、攻击与技能指示线及关键事件，在 `TftSimPage` 的 Paper Terminal 8×7 交错直角方格棋盘上支持点选三装备、点格挪位与播放/拖动回放。
 
 - 位置和色值照国服 S19 真机对局录像实测校准（录像与截图含其他玩家名，不提交仓库）：高分屏（1080p/2K/4K）先在 16:9 缩放 1280×720（`LANCZOS`）上定位血条与 HUD，装备图标与 3D 弈子身体直接从原生高分屏按比例裁切。
 - **弈子血条**：720p 下宽 40～43 px（小小英雄约 64 px，靠宽度直接过滤；备战席 `y >= 445` 不计入上场）；己方亮绿、敌方亮红（收紧红条 `g <= 85, r - g >= 65` 避免粘上 1★ 铜徽章），并兼容刚开打带白色护盾或轻微掉血的延展外框；备战切去侦查对手棋盘时，红条位于下半盘（均值 `y >= 215`），直接按己方视角下半盘映射到对手 4×7 格，不压扁到前排。
