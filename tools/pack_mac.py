@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -138,10 +139,34 @@ def selftest(env: dict[str, str]) -> None:
         raise PackError("自检没通过：\n" + "\n".join(f"{k}：{v}" for k, v in bad.items()))
 
 
+def _match_previous_case(app_dir: Path, previous_pkg: Path) -> None:
+    """对齐上一版完整包里的文件名大小写：Wine 下 PyInstaller 会把 vcruntime140.dll 写成大写，
+    Windows 更新程序在大小写不敏感磁盘上打增量包时不会改名，导致拼回校验报文件不一致。
+    """
+    with zipfile.ZipFile(previous_pkg) as z:
+        prev = {
+            name.removeprefix("lib/app/").lower(): name.removeprefix("lib/app/")
+            for name in z.namelist()
+            if name.startswith("lib/app/") and not name.endswith("/")
+        }
+    for path in list(app_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(app_dir).as_posix()
+        want = prev.get(rel.lower())
+        if want and want != rel:
+            target = app_dir / want
+            if path.parent == target.parent:
+                tmp = path.with_name(path.name + ".case_tmp")
+                path.rename(tmp)
+                tmp.rename(target)
+
+
 def build(env: dict[str, str], package: Path, version: str, seq: int, built_at: int, notes: str = "") -> None:
     """打包、自检、做安装包、试装增量包，云端也是这几步。notes 是发布说明的开头，正式发布（release_mac.py）才有。"""
     with stamped(version, seq, built_at):
         run("打包程序", sys.executable, "packaging/build_app.py", env=env)
+    _match_previous_case(APP, package)
     shutil.rmtree(RELEASES, ignore_errors=True)
     RELEASES.mkdir()
     shutil.copy2(package, RELEASES)  # vpk 会和目录里的上一个版本比着做增量包
