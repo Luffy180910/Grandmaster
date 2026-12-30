@@ -39,6 +39,8 @@ class BuildsPage(Page):
         lay.addWidget(self.blank)
         self.strip = BuildStrip(self.theme, self.icons, size=64, captions=True)
         lay.addWidget(self.strip)
+        self.hints_label = label("", "strong", wrap=True)
+        lay.addWidget(self.hints_label)
         self.enemy_label = label("", "lead", wrap=True)
         lay.addWidget(self.enemy_label)
         lay.addSpacing(16)
@@ -53,9 +55,6 @@ class BuildsPage(Page):
         self.next_title, self.next_box = _section(right, "第四到六件可以补", first=True)
         self.boots_title, self.boots_box = _section(left, "鞋")
         self.destiny_title, self.destiny_box = _section(left, "拿到「命运之武器」时先做哪件")
-        self.hints_label = label("", "muted", wrap=True)
-        self.hints_label.setContentsMargins(0, 18, 0, 0)
-        left.addWidget(self.hints_label)
         left.addStretch(1)
         right.addStretch(1)
         cols.addLayout(left, 11)
@@ -107,11 +106,14 @@ class BuildsPage(Page):
             wr = "" if d.win_rate is None else f"胜率 {d.win_rate:.1%}，"
             delta = "" if d.delta_pp is None else f"比本英雄平均 {d.delta_pp:+.1f}%，"
             self.destiny_box.addWidget(label(f"{d.name}：{wr}{delta}{games_text(d.games)}", "muted"))
-        self.hints_label.setText("\n".join(advice.hints))
-        self.hints_label.setVisible(bool(advice.hints))
+        hints = list(advice.hints)
+        if not hints and len({r.archetype for r in advice.routes if r.archetype}) >= 2:
+            hints.append("多流派英雄：在海克斯页点「我选了这张」自动切换流派")
+        self.hints_label.setText("\n".join(hints))
+        self.hints_label.setVisible(bool(hints))
 
     def _show_enemy(self, advice: BuildAdvice) -> None:
         if advice.enemy is not None:
             adjusted = any(o.reason for o in advice.next_items + advice.boots)
-            self.enemy_label.setText(advice.enemy.label + ("，已把对应的防装提前" if adjusted else ""))
+            self.enemy_label.setText(advice.enemy.label + (" → 已置顶针对装" if adjusted else ""))
         self.enemy_label.setVisible(advice.enemy is not None)

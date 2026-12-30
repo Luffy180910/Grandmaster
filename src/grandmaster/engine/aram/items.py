@@ -195,7 +195,9 @@ def _against(options: list[ItemOption], enemy: EnemyProfile | EnemyThreatProfile
     if not fits:
         return options
     best = max(fits, key=lambda o: o.delta_pp)
-    return [replace(best, reason=enemy.label), *(o for o in options if o is not best)]
+    pct = round(enemy.magic_share * 100)
+    why = f"优先补魔抗（敌方偏法术 {pct}%）" if enemy.lean == "magic" else f"优先补护甲（敌方偏物理）"
+    return [replace(best, reason=why), *(o for o in options if o is not best)]
 
 
 def first_buys(dataset: Dataset, item_id: int, gold: float, owned: Iterable[int] = ()) -> list[int]:
@@ -367,11 +369,11 @@ def _hints(
     if switch_reason:
         hints.append(switch_reason)
     if destiny:
-        hints.append("已拿「命运之武器」：首件传说装备参考 " + "、".join(d.name for d in destiny))
+        hints.append("命运之武器首件：" + " / ".join(d.name for d in destiny[:3]))
     for augment_id in sorted(owned_augments) if model is not None else ():
         augment = dataset.augments.get(augment_id)
         if augment is not None and (item := model.upgrade_item_name(augment)):
-            hints.append(f"已拿「{augment.name}」→ 优先做「{item}」")
+            hints.append(f"联动「{augment.name}」→ 优先做「{item}」")
     return tuple(hints)
 
 

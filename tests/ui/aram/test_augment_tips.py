@@ -40,3 +40,31 @@ def test_every_place_explains_the_augment(window, mini_dir):
 
     c.record.changed.emit()
     assert w.record.augments.list.lines[0].tip.startswith(f"金色甲\n{EFFECT}\n\n1 胜 0 负")
+
+
+def test_linkage_cue_shows_on_card_and_overlay(window):
+    """海克斯联动简标同时出现在卡片正文和游戏内叠层徽章上。"""
+    from dataclasses import replace
+
+    from grandmaster.data.aram import Augment
+    from grandmaster.engine.aram.augments import AugmentScore
+    from grandmaster.engine.aram.reroll import CardAdvice, SelectionAdvice
+    from grandmaster.ui.ingame.aram.overlay import badges_from_advice
+
+    score = AugmentScore(
+        Augment(101, "金色甲", "gold"), 1, 0.56, 0.50, 0.50, 5000, (0.54, 0.58), "S",
+        links=("联动「大法师」+4.2%", "联动法术流派"),
+    )
+    card = CardAdvice(score, True, "pick", 0.0, "直接拿", 0.0)
+    advice = SelectionAdvice(1, "gold", False, (card,), 0, 10, 0.0, "推荐拿「金色甲」（S +6.0% · 联动「大法师」+4.2%）", 1)
+
+    window.augments.cards[0].set_card(card)
+    assert not window.augments.cards[0].link.isHidden()
+    assert window.augments.cards[0].link.text() == "联动「大法师」+4.2% · 联动法术流派"
+
+    badges = badges_from_advice(advice, [DetectedCard(101, "", 100, Box(100, 300, 150, 30), "")])
+    assert badges[0].link == "联动「大法师」+4.2%"
+    # 无联动时隐藏联动行
+    plain = replace(card, score=replace(score, links=()))
+    window.augments.cards[0].set_card(plain)
+    assert window.augments.cards[0].link.isHidden()

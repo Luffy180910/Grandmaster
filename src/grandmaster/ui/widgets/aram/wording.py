@@ -41,17 +41,17 @@ def band_text(gap) -> str:
 
 
 def round_text(advice: SelectionAdvice) -> str:
-    """「按第 2 轮会出的卡算重随」；不知道第几轮时为空。"""
-    return f"按第 {advice.round_no} 轮会出的卡算重随" if advice.round_no else ""
+    """「第 2 轮卡池」；不知道第几轮时为空。"""
+    return f"第 {advice.round_no} 轮卡池" if advice.round_no else ""
 
 
 def mixed_text(advice: SelectionAdvice) -> str:
-    """几张卡稀有度不同时，说明为什么不能直接比胜率。"""
+    """几张卡稀有度不同时，说明已按档位折算。"""
     if not advice.mixed:
         return ""
     if len({c.score.augment.rarity for c in advice.cards}) < 2:
-        return "这一局的卡会混着稀有度出，重随也可能换成别的稀有度"
-    return "几张卡稀有度不同，胜率不能直接比，已经按稀有度折算（估计值）"
+        return "混池局，重随可能换稀有度"
+    return "稀有度不同，已按档位折算"
 
 
 def edge_text(card: CardAdvice) -> str:

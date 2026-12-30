@@ -111,14 +111,14 @@ class EnemyThreatProfile:
     def label(self) -> str:
         pct = round(self.magic_share * 100)
         base = (
-            f"对面法术伤害为主（约 {pct}%）"
+            f"敌方偏法术（{pct}%）"
             if self.lean == "magic"
-            else f"对面物理伤害为主（法术约 {pct}%）"
+            else f"敌方偏物理（法术 {pct}%）"
             if self.lean == "physical"
-            else f"对面物理、法术都有（法术约 {pct}%）"
+            else f"敌方混伤（法术 {pct}%）"
         )
         top = self.top_threats()
-        return f"{base}，重点注意{'/'.join(top)}" if top else base
+        return f"{base} · 注意{'/'.join(top)}" if top else base
 
 
 def augment_archetype_weights(augment: Augment, roles: tuple[str, ...] = ()) -> dict[str, float]:
@@ -174,7 +174,7 @@ def pick_archetype_route(
     chosen_arch = routes[best].archetype
     if best != default_idx and chosen_arch and arch_scores.get(chosen_arch, 0.0) >= SWITCH_THRESHOLD:
         src = "、".join(drivers.get(chosen_arch, [])[:2])
-        reason = f"因已选「{src}」，切换为{chosen_arch}流派" if src else f"根据已选海克斯，切换为{chosen_arch}流派"
+        reason = f"联动「{src}」→ 切换为{chosen_arch}流派" if src else f"海克斯联动 → 切换为{chosen_arch}流派"
         return best, reason
     return best, ""
 
@@ -276,5 +276,4 @@ def rank_counter_options(options: list, threat: EnemyThreatProfile | None, datas
         return options
     scored.sort(key=lambda x: x[0], reverse=True)
     _, why, best = scored[0]
-    reason = f"{threat.label}（{why}）"
-    return [replace(best, reason=reason), *(o for o in options if o is not best)]
+    return [replace(best, reason=f"优先补：{why}"), *(o for o in options if o is not best)]

@@ -21,6 +21,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
 from grandmaster.data.aram import Augment, Dataset
+from grandmaster.engine.aram.linkage import SWITCH_THRESHOLD, augment_archetype_weights
 from grandmaster.engine.aram.stats import expit, logit, posterior_interval, shrink
 
 # Δ 胜率（百分点）分档阈值，按 16.24 国服数据的分布校准，见 tests/test_real_data.py
@@ -55,6 +56,7 @@ class AugmentScore:
     unreliable: str = ""  # 数据口径有偏差的原因（例如任务型海克斯）
     available: bool = True  # False：该英雄几乎没有这个海克斯的记录，大概率不在其卡池
     reasons: tuple[str, ...] = field(default=())
+    links: tuple[str, ...] = field(default=())  # 联动简标：双卡协同、流派适配、核心装升级
 
     @property
     def delta(self) -> float:
@@ -166,8 +168,8 @@ class AugmentModel:
         rec = (self.ds.overall_champion_augments.get(int(champion_id)) or {}).get(int(augment_id))
         return (rec.games if rec else 0) >= self._availability_threshold(champion_id)
 
-    def synergy_bonus(self, champion_id: int, augment_id: int, owned_ids: Iterable[int]) -> tuple[float, tuple[str, ...]]:
-        """计算候选海克斯与已选海克斯的 logit 超额正协同。
+    def synergy_bonus(self, champion_id: int, augment_id: int, owned_ids: Iterable[int]) -> tuple[float, tuple[str, ...], tuple[str, ...]]:
+        """计算候选海克斯与已选海克斯的 logit 超额正协同，返回 ``(logit_bonus, 详细理由, 简短联动标)``。
 
         注意：ARAMKit 的 ``augmentCombinations`` 并非按场次排序的高频 Top 10，而是偏向高胜率挑出的子集，
         因此只能用于给正协同加分（发现不了负协同），且数值经过较强收缩以防偏乐观。
@@ -175,17 +177,18 @@ class AugmentModel:
         cid, aid = int(champion_id), int(augment_id)
         pairs = self._synergy_index.get(cid)
         if not pairs:
-            return 0.0, ()
+            return 0.0, (), ()
         row = self.ds.champion_augments.get(cid) or {}
         base = self.baseline(cid)
         lb = logit(base)
         cand_rec = row.get(aid)
         if not cand_rec or cand_rec.games < SYNERGY_MIN_GAMES:
-            return 0.0, ()
+            return 0.0, (), ()
         p_cand = shrink(cand_rec.wins, cand_rec.games, base, self.strength)
 
         total_excess = 0.0
         notes: list[str] = []
+        links: list[str] = []
         for oid in sorted({int(x) for x in owned_ids if int(x) != aid}):
             key = (aid, oid) if aid < oid else (oid, aid)
             syn = pairs.get(key)
@@ -205,8 +208,9 @@ class AugmentModel:
             diff_pp = (obs_wr - expit(pred_logit)) * 100.0
             if diff_pp >= 1.5:
                 oname = self.ds.augments[oid].name if oid in self.ds.augments else f"#{oid}"
-                notes.append(f"与「{oname}」正协同（组合胜率 {obs_wr:.1%}，超预期 {diff_pp:+.1f}%）")
-        return min(SYNERGY_MAX_LOGIT, total_excess), tuple(notes)
+                notes.append(f"联动「{oname}」正协同 +{diff_pp:.1f}%（组合胜率 {obs_wr:.1%}）")
+                links.append(f"联动「{oname}」+{diff_pp:.1f}%")
+        return min(SYNERGY_MAX_LOGIT, total_excess), tuple(notes), tuple(links)
 
     def score(
         self,
@@ -231,7 +235,7 @@ class AugmentModel:
         owned = tuple(int(x) for x in owned_ids)
         if not owned:
             return base_score
-        bonus, syn_notes = self.synergy_bonus(champion_id, augment_id, owned)
+        bonus, syn_notes, syn_links = self.synergy_bonus(champion_id, augment_id, owned)
         if bonus == 0.0 and not syn_notes:
             return base_score
         new_wr = expit(logit(base_score.win_rate) + bonus)
@@ -241,6 +245,7 @@ class AugmentModel:
             win_rate=new_wr,
             tier=tier_for(new_delta_pp),
             reasons=(*syn_notes, *base_score.reasons),
+            links=(*syn_links, *base_score.links),
         )
 
     def _score(self, champion_id: int, aug: Augment, round_no: int | None = None) -> AugmentScore:
@@ -278,9 +283,13 @@ class AugmentModel:
         else:
             reasons.append(f"本英雄{stage_tag}无样本，按全英雄平均效应估计")
         reasons.append(f"全英雄{stage_tag}校正效应 {(prior - base) * 100:+.1f}%")
+        links: list[str] = []
         upgrade_item = self.upgrade_item_name(aug)
         if upgrade_item and self._in_core_builds(champion_id, upgrade_item):
             reasons.append(f"核心出装含「{upgrade_item}」")
+            links.append(f"联动出装「{upgrade_item}」")
+        if arch := self._matched_archetype(champion_id, aug):
+            links.append(f"联动{arch}流派")
 
         return AugmentScore(
             augment=aug,
@@ -294,6 +303,7 @@ class AugmentModel:
             unreliable=self.ds.meta.excluded_augments.get(aug.id, ""),
             available=available,
             reasons=tuple(reasons),
+            links=tuple(links),
         )
 
     def ranking(self, champion_id: int, rarity: str | None = None, round_no: int | None = None) -> list[AugmentScore]:
@@ -345,6 +355,16 @@ class AugmentModel:
             if any(self.ds.item_name(i) == item_name for i in route.items):
                 return True
         return False
+
+    def _matched_archetype(self, champion_id: int, aug: Augment) -> str:
+        """多流派英雄拿到强指向海克斯时返回对应流派名（如「特效」「暴击」），供卡片与叠层提示联动。"""
+        archs = {r.archetype for r in self.ds.core_builds.get(champion_id, []) if r.archetype}
+        if len(archs) < 2:
+            return ""
+        champ = self.ds.champions.get(champion_id)
+        weights = augment_archetype_weights(aug, champ.roles if champ else ())
+        hits = [(w, a) for a, w in weights.items() if a in archs and w >= SWITCH_THRESHOLD]
+        return max(hits)[1] if hits else ""
 
 
 def _fmt_games(n: int) -> str:

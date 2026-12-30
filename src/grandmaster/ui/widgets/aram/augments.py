@@ -60,6 +60,8 @@ class AugmentCardView(QWidget):
         self.delta = label()
         self.stats = label("", "faint")
         self.advice = label("", "strong", wrap=True)
+        self.link = label("", "small", wrap=True)  # 双卡协同 / 流派适配 / 核心装升级联动
+        self.link.hide()
         self.band = label("", "faint", wrap=True)  # 前 5% 和娱乐局差得明显时才显示
         self.band.hide()
         self.note = label("", "faint", wrap=True)  # 数据口径有偏差时的提醒
@@ -69,7 +71,7 @@ class AugmentCardView(QWidget):
         lay.addWidget(self.delta)
         lay.addWidget(self.stats)
         lay.addSpacing(8)
-        for w in (self.advice, self.band, self.note):
+        for w in (self.advice, self.link, self.band, self.note):
             lay.addWidget(w)
         lay.addStretch(1)
         lay.addSpacing(6)
@@ -88,8 +90,10 @@ class AugmentCardView(QWidget):
         self.rank.setText(f"本英雄第 {s.rank}/{s.rank_total}" if s.rank else "")
         self.name.setText(s.augment.name)
         self.delta.setText(f"{s.delta_pp:+.1f}%")
-        self.stats.setText(f"拿了之后胜率 {s.win_rate:.1%}，{games_text(s.games)}" if s.games else "本英雄还没有样本，按其他英雄估算")
+        self.stats.setText(f"胜率 {s.win_rate:.1%} · {games_text(s.games)}" if s.games else "无本英雄样本 · 按全英雄估算")
         self.advice.setText(card.label)
+        self.link.setText(" · ".join(s.links[:2]))
+        self.link.setVisible(bool(s.links))
         self.set_band_gap(band_gap)
         edge = edge_text(card)
         notes = [f"{edge}，按 {s.delta_pp + card.edge_pp:+.1f}% 比较" if edge else "", f"注意：{s.unreliable}" if s.unreliable else ""]
@@ -104,6 +108,7 @@ class AugmentCardView(QWidget):
             return
         t = self.theme
         self.delta.setStyleSheet(f"{t.font_css('stat')} font-size: 28px; color: {t.delta_color(self.card.score.delta_pp).name()};")
+        self.link.setStyleSheet(f"color: {t.color('accent' if self.card.is_best else 'ink-2').name()};")
 
     def set_band_gap(self, gap) -> None:
         """gap 为 grandmaster.engine.BandGap 或 None。"""
