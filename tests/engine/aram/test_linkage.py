@@ -89,3 +89,22 @@ def test_enemy_threat_profile_uses_balance_modifiers_and_promotes_counter_item()
     burst_prof = enemy_threat_profile(ds, [13, 14, 12], lambda d, c: 0.5)
     assert burst_prof is not None
     assert burst_prof.burst > burst_prof.sustain
+
+
+def test_archetype_route_tiebreaks_by_win_rate_and_promotes_two_counter_dimensions():
+    """流派分数接近时按胜率破平；面对多维威胁（偏法术+高回复）最多前置标注 2 件不同维度针对装。"""
+    ds = _make_dataset()
+    # 同流派或接近分数两条暴击路线：路线 1 胜率 52%、路线 2 胜率 59%，应选胜率更高者
+    ds.core_builds[1] = [
+        CoreBuild((100,), 15000, 7800, 0.45, ordered=True, archetype="AP"),
+        CoreBuild((102,), 8000, 4160, 0.25, ordered=True, archetype="暴击"),  # 52%
+        CoreBuild((101,), 6000, 3540, 0.20, ordered=True, archetype="暴击"),  # 59%
+    ]
+    crit_adv = build_advice(ds, 1, owned_augment_ids=[2001])
+    assert crit_adv.route_index == 2  # 胜率破平
+
+    # 5 法师 + 高回复（3 辅助/法术高回复）：应同时标注重伤(3033)与魔抗(3065)两件不同维度针对装
+    adv = build_advice(ds, 1, enemy_ids=[10, 11, 14, 10, 11])
+    promoted = [o for o in adv.next_items if o.reason.startswith("优先补")]
+    assert len(promoted) == 2
+    assert {o.item_id for o in promoted} == {3033, 3065}

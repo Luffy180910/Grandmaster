@@ -41,9 +41,15 @@ class BuildPanel(HudPanel):
         self.strip.set_items(advice.full_build, core=core)
         self.names.setText(" → ".join(i.name for i in advice.full_build))
         lines = [h for h in advice.hints if not h.startswith("命运之武器首件")]
+        if advice.skills is not None:
+            lines.append(advice.skills.text)
         if advice.enemy is not None:
-            counter = next((o for o in advice.next_items if o.reason), None)
-            extra_why = f" · {counter.name}（{counter.reason.removeprefix('优先补：')}）" if counter else ""
+            counters = [o for o in advice.next_items if o.reason.startswith("优先补")][:2]
+            extra_why = (
+                " · " + " / ".join(f"{c.name}（{c.reason.removeprefix('优先补：')}）" for c in counters)
+                if counters
+                else ""
+            )
             lines.append(f"{advice.enemy.label}{extra_why}")
         if advice.destiny:
             d = advice.destiny[0]

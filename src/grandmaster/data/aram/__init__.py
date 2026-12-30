@@ -8,6 +8,7 @@ from grandmaster.data.aram.model import (
     ArchetypeBuild,
     ArchetypeRoute,
     Augment,
+    AugmentItemLink,
     AugmentSynergy,
     Champion,
     CoreBuild,
@@ -17,6 +18,7 @@ from grandmaster.data.aram.model import (
     DestinyItem,
     Item,
     Record,
+    SkillOrder,
     StarterBuild,
 )
 from grandmaster.data.aram.source import DataSource, DataSourceError, LocalDataset
@@ -29,6 +31,7 @@ __all__ = [
     "ArchetypeBuild",
     "ArchetypeRoute",
     "Augment",
+    "AugmentItemLink",
     "AugmentSynergy",
     "Champion",
     "CoreBuild",
@@ -42,6 +45,7 @@ __all__ = [
     "Item",
     "LocalDataset",
     "Record",
+    "SkillOrder",
     "StarterBuild",
     "is_aramkit_dir",
     "load_aramkit",

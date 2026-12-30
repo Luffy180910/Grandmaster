@@ -41,6 +41,8 @@ class BuildsPage(Page):
         lay.addWidget(self.strip)
         self.hints_label = label("", "strong", wrap=True)
         lay.addWidget(self.hints_label)
+        self.skill_label = label("", "lead", wrap=True)
+        lay.addWidget(self.skill_label)
         self.enemy_label = label("", "lead", wrap=True)
         lay.addWidget(self.enemy_label)
         lay.addSpacing(16)
@@ -64,7 +66,7 @@ class BuildsPage(Page):
         self.note = self.add_note("前三件优先参考前 5% 玩家的顺序。其他装备的胜率是和本英雄常做的装备相比，只列至少 3% 的对局做过的。"
                                   "进游戏后会按对面英雄常出的装备判断法术多还是物理多，把对应的防装提前。")
         for w in (self.strip, self.routes_title, self.starters_title, self.next_title, self.boots_title,
-                  self.destiny_title, self.enemy_label, self.hints_label, self.note):
+                  self.destiny_title, self.skill_label, self.enemy_label, self.hints_label, self.note):
             w.hide()
         self.c.coach.buildChanged.connect(self.show_advice)
 
@@ -84,6 +86,7 @@ class BuildsPage(Page):
         if advice is None:
             self.blank.text.setText(EMPTY)
             self.hints_label.hide()
+            self.skill_label.hide()
             self.enemy_label.hide()
             return
         if has:
@@ -111,9 +114,11 @@ class BuildsPage(Page):
             hints.append("多流派英雄：在海克斯页点「我选了这张」自动切换流派")
         self.hints_label.setText("\n".join(hints))
         self.hints_label.setVisible(bool(hints))
+        self.skill_label.setText(advice.skills.text if advice.skills is not None else "")
+        self.skill_label.setVisible(advice.skills is not None)
 
     def _show_enemy(self, advice: BuildAdvice) -> None:
         if advice.enemy is not None:
-            adjusted = any(o.reason for o in advice.next_items + advice.boots)
+            adjusted = any(o.reason.startswith("优先补") for o in advice.next_items + advice.boots)
             self.enemy_label.setText(advice.enemy.label + (" → 已置顶针对装" if adjusted else ""))
         self.enemy_label.setVisible(advice.enemy is not None)

@@ -15,10 +15,8 @@ from typing import Iterable
 from grandmaster.data.aram import DESTINY_AUGMENT_ID, Dataset, Record
 from grandmaster.engine.aram.augments import AugmentModel
 from grandmaster.engine.aram.linkage import (
-    EnemyThreatProfile,
-    enemy_threat_profile,
-    pick_archetype_route,
-    rank_counter_options,
+    DAMAGE_TYPES, MAGIC_LEAN, PHYSICAL_LEAN, EnemyProfile, EnemyThreatProfile, SkillAdvice,
+    enemy_profile, enemy_threat_profile, magic_ratio, pick_archetype_route, rank_counter_options, skill_advice,
 )
 from grandmaster.engine.aram.stats import shrink
 
@@ -27,10 +25,10 @@ MIN_SHARE = 0.03  # 至少这么多比例的对局做过才进候选
 SLOT_MIN_GAMES = 300  # 分槽位/出门装最小样本门槛，过滤小样本噪声
 SLOT_MIN_SHARE = 0.005  # 分槽位最小选取占比
 STARTER_MIN_SHARE = 0.01  # 出门装最小选取占比
+BOOT_GAP_MIN_GAMES = 1000  # 鞋类胜率差提示的最小局数
+BOOT_GAP_MIN_SHARE = 0.05  # 鞋类胜率差提示的最小占比
+BOOT_GAP_MIN_PP = 2.0  # 鞋类胜率差达到此值才标出最优鞋
 REF_MIN_SHARE = 0.01  # 计算「成装平均胜率」时用的装备
-MAGIC_LEAN = 0.60  # 对面法术伤害占比高于这个算偏法术
-PHYSICAL_LEAN = 0.40  # 低于这个算偏物理
-DAMAGE_TYPES = ("Damage", "CriticalStrike", "AttackSpeed", "ArmorPenetration", "OnHit")
 DEFENSE_TAGS = (("Armor", "护甲"), ("SpellBlock", "魔抗"))
 
 
@@ -88,29 +86,6 @@ class ItemOption:
 
 
 @dataclass(frozen=True)
-class EnemyProfile:
-    magic_share: float  # 对面伤害里法术的比例（0~1），按对面英雄常做的装备估算
-    known: int  # 认出来几个对面英雄
-
-    @property
-    def lean(self) -> str:
-        if self.magic_share >= MAGIC_LEAN:
-            return "magic"
-        if self.magic_share <= PHYSICAL_LEAN:
-            return "physical"
-        return "mixed"
-
-    @property
-    def label(self) -> str:
-        pct = round(self.magic_share * 100)
-        if self.lean == "magic":
-            return f"对面法术伤害为主（约 {pct}%）"
-        if self.lean == "physical":
-            return f"对面物理伤害为主（法术约 {pct}%）"
-        return f"对面物理、法术都有（法术约 {pct}%）"
-
-
-@dataclass(frozen=True)
 class BuildAdvice:
     champion_id: int
     routes: tuple[BuildRoute, ...]
@@ -122,33 +97,13 @@ class BuildAdvice:
     full_build: tuple[BuildItem, ...] = field(default=())  # 推荐的完整六件：三件套 + 鞋 + 后两件
     route_index: int = 0  # 完整六件用的是第几条三件套
     starters: tuple[StarterOption, ...] = ()  # 实测出门装组合（有 ARAMKit 数据时提供）
+    skills: SkillAdvice | None = None  # 技能主加点与高胜率备选分支（有 ARAMKit 数据时提供）
 
 
 def _base_item_id(item_id: int) -> int:
     """局内升级过的装备 ID（6 位）尽量还原成基础装备 ID。"""
     item_id = int(item_id)
     return item_id % 10000 if item_id >= 100000 else item_id
-
-
-def magic_ratio(dataset: Dataset, champion_id: int) -> float | None:
-    """这个英雄的伤害偏法术的程度：常做装备里法强装和物理输出装的局数比例。"""
-    ap = ad = 0
-    for iid, rec in dataset.item_stats.get(int(champion_id), {}).items():
-        it = dataset.items.get(iid)
-        if it is None:
-            continue
-        if "SpellDamage" in it.types:
-            ap += rec.games
-        elif any(t in it.types for t in DAMAGE_TYPES):
-            ad += rec.games
-    return ap / (ap + ad) if ap + ad else None
-
-
-def enemy_profile(dataset: Dataset, enemy_ids: Iterable[int]) -> EnemyProfile | None:
-    ratios = [r for r in (magic_ratio(dataset, cid) for cid in enemy_ids) if r is not None]
-    if len(ratios) < 3:  # 认出来的太少，不下结论
-        return None
-    return EnemyProfile(sum(ratios) / len(ratios), len(ratios))
 
 
 def _options(
@@ -233,8 +188,17 @@ def _routes(dataset: Dataset, champion_id: int, owned: set[int]) -> tuple[BuildR
     )
 
 
-def _slot_next_items(dataset: Dataset, champion_id: int, owned: set[int], core: set[int]) -> list[ItemOption]:
-    """使用 4~6 槽位内中心化超额胜场做统一单次贝叶斯收缩（去掉槽位抬高并保持胜率与 Δ 口径一致）。"""
+def _match_route(dataset: Dataset, champion_id: int, core_ids: tuple[int, ...]):
+    archs = dataset.archetype_builds.get(champion_id)
+    if not archs:
+        return None
+    return next((r for a in archs for r in a.routes if r.items == core_ids), None)
+
+
+def _slot_next_items(
+    dataset: Dataset, champion_id: int, owned: set[int], core: set[int], slot_nos: tuple[int, ...] = (4, 5, 6),
+) -> list[ItemOption]:
+    """在指定槽位内中心化超额胜场做单次贝叶斯收缩（去掉槽位抬高并保持胜率与 Δ 口径一致）。"""
     slots = dataset.slot_item_stats.get(champion_id)
     if not slots:
         return []
@@ -242,7 +206,7 @@ def _slot_next_items(dataset: Dataset, champion_id: int, owned: set[int], core: 
     acc_ref: dict[int, float] = {}
     acc_games: dict[int, int] = {}
     total_slot_games = 0
-    for slot_no in (4, 5, 6):
+    for slot_no in slot_nos:
         s_row = slots.get(slot_no)
         if not s_row:
             continue
@@ -269,28 +233,48 @@ def _slot_next_items(dataset: Dataset, champion_id: int, owned: set[int], core: 
             continue
         it = dataset.items.get(iid)
         delta = acc_excess[iid] / (g + ITEM_PRIOR)
-        ref_avg = acc_ref[iid] / g
-        wr = max(0.0, min(1.0, ref_avg + delta))
+        wr = max(0.0, min(1.0, acc_ref[iid] / g + delta))
         tags = tuple(label for t, label in DEFENSE_TAGS if it is not None and t in it.types)
-        out.append(
-            ItemOption(
-                item_id=iid,
-                name=dataset.item_name(iid),
-                icon=it.icon if it else "",
-                share=share,
-                win_rate=wr,
-                delta_pp=delta * 100.0,
-                games=g,
-                owned=iid in owned,
-                tags=tags,
-            )
-        )
+        out.append(ItemOption(iid, dataset.item_name(iid), it.icon if it else "", share, wr, delta * 100.0, g, iid in owned, tags))
     return sorted(out, key=lambda o: o.delta_pp, reverse=True)
 
 
-def _next_items(dataset: Dataset, champion_id: int, owned: set[int], core: set[int]) -> list[ItemOption]:
-    """第四到六件：优先用分槽位中心化胜率，缺少槽位数据时退回成装总表。"""
-    if slotted := _slot_next_items(dataset, champion_id, owned, core):
+def _route_later_items(dataset: Dataset, champion_id: int, core_ids: tuple[int, ...], owned: set[int]) -> list[ItemOption]:
+    """优先使用当前三件套路线内的 later_items，避免多流派英雄被跨流派槽位混池推错装备。"""
+    rt = _match_route(dataset, champion_id, core_ids)
+    if rt is None or not rt.later_items:
+        return []
+    ref = rt.win_rate if rt.win_rate is not None else 0.5
+    core = set(core_ids)
+    out: list[ItemOption] = []
+    for iid, rec, pick in rt.later_items:
+        if iid in core or rec.games < SLOT_MIN_GAMES or pick < SLOT_MIN_SHARE:
+            continue
+        it = dataset.items.get(iid)
+        if it is not None and ("Boots" in it.types or it.category not in ("complete_equipment", "")):
+            continue
+        wr = shrink(rec.wins, rec.games, ref, ITEM_PRIOR)
+        tags = tuple(label for t, label in DEFENSE_TAGS if it is not None and t in it.types)
+        out.append(ItemOption(iid, dataset.item_name(iid), it.icon if it else "", pick, wr, (wr - ref) * 100.0, rec.games, iid in owned, tags))
+    return sorted(out, key=lambda o: o.delta_pp, reverse=True)
+
+
+def _next_items(dataset: Dataset, champion_id: int, owned: set[int], core_ids: tuple[int, ...]) -> list[ItemOption]:
+    """第四到六件：流派内 later_items 为主，不足时按已购成装数向下一槽位 slots 回退补齐。"""
+    core = set(core_ids)
+    primary = _route_later_items(dataset, champion_id, core_ids, owned)
+    owned_complete = sum(
+        1 for iid in owned
+        if (it := dataset.items.get(iid)) is not None and "Boots" not in it.types and it.category in ("complete_equipment", "")
+    )
+    next_slots = (min(6, owned_complete + 1),) if owned_complete >= 3 else (4, 5, 6)
+    slotted = _slot_next_items(dataset, champion_id, owned, core, next_slots)
+    if not slotted and next_slots != (4, 5, 6):
+        slotted = _slot_next_items(dataset, champion_id, owned, core, (4, 5, 6))
+    if primary:
+        seen = {o.item_id for o in primary}
+        return [*primary, *(o for o in slotted if o.item_id not in seen)]
+    if slotted:
         return slotted
     stats = {
         iid: r
@@ -332,10 +316,37 @@ def _starters(dataset: Dataset, champion_id: int, core_ids: tuple[int, ...], own
     return tuple(out[:3])
 
 
-def _boots(dataset: Dataset, champion_id: int, owned: set[int]) -> list[ItemOption]:
-    """最常做的在前：鞋更看个人习惯和对面阵容，不按胜率排。"""
-    options = _options(dataset, dataset.boot_stats.get(champion_id, {}), dataset.boot_games.get(champion_id), owned)
-    return sorted((o for o in options if o.share >= MIN_SHARE), key=lambda o: o.share, reverse=True)
+def _boots(dataset: Dataset, champion_id: int, core_ids: tuple[int, ...], owned: set[int]) -> list[ItemOption]:
+    """优先使用当前流派路线内的实测鞋（剔除 id=0 无鞋），小样本回退全局；鞋类胜率差大时标出最优鞋。"""
+    rt = _match_route(dataset, champion_id, core_ids)
+    out: list[ItemOption] = []
+    if rt is not None and rt.boots:
+        ref = rt.win_rate if rt.win_rate is not None else 0.5
+        for iid, rec, pick in rt.boots:
+            if iid <= 0 or rec.games < SLOT_MIN_GAMES or pick < MIN_SHARE:
+                continue
+            it = dataset.items.get(iid)
+            wr = shrink(rec.wins, rec.games, ref, ITEM_PRIOR)
+            tags = tuple(label for t, label in DEFENSE_TAGS if it is not None and t in it.types)
+            out.append(ItemOption(iid, dataset.item_name(iid), it.icon if it else "", pick, wr, (wr - ref) * 100.0, rec.games, iid in owned, tags))
+        out.sort(key=lambda o: o.share, reverse=True)
+    if not out:
+        options = _options(dataset, dataset.boot_stats.get(champion_id, {}), dataset.boot_games.get(champion_id), owned)
+        out = sorted((o for o in options if o.share >= MIN_SHARE), key=lambda o: o.share, reverse=True)
+    return out
+
+
+def _highlight_best_boot(boots: list[ItemOption]) -> list[ItemOption]:
+    """常见鞋之间胜率差显著（>= 2.0pp）时，标出胜率最高的那双鞋（不覆盖敌方针对理由）。"""
+    common = [o for o in boots if o.games >= BOOT_GAP_MIN_GAMES and o.share >= BOOT_GAP_MIN_SHARE]
+    if len(common) < 2:
+        return boots
+    best = max(common, key=lambda o: o.win_rate)
+    worst = min(common, key=lambda o: o.win_rate)
+    gap = (best.win_rate - worst.win_rate) * 100.0
+    if gap < BOOT_GAP_MIN_PP or best.reason:
+        return boots
+    return [replace(o, reason=f"胜率领先 +{gap:.1f}%") if o is best else o for o in boots]
 
 
 def _full_build(core: tuple[BuildItem, ...], boots: list[ItemOption], next_items: list[ItemOption]) -> tuple[BuildItem, ...]:
@@ -360,6 +371,7 @@ def _destiny(dataset: Dataset, champion_id: int) -> tuple[DestinyOption, ...]:
 
 def _hints(
     dataset: Dataset,
+    champion_id: int,
     owned_augments: set[int],
     destiny: tuple[DestinyOption, ...],
     model: AugmentModel | None,
@@ -370,10 +382,26 @@ def _hints(
         hints.append(switch_reason)
     if destiny:
         hints.append("命运之武器首件：" + " / ".join(d.name for d in destiny[:3]))
+    mentioned: set[str] = set()
     for augment_id in sorted(owned_augments) if model is not None else ():
         augment = dataset.augments.get(augment_id)
         if augment is not None and (item := model.upgrade_item_name(augment)):
             hints.append(f"联动「{augment.name}」→ 优先做「{item}」")
+            mentioned.add(item)
+    if owned_augments:
+        shown = 0
+        for lk in dataset.augment_items.get(champion_id, ()):
+            if lk.augment_id not in owned_augments:
+                continue
+            iname = dataset.item_name(lk.item_id)
+            if iname in mentioned:
+                continue
+            aname = dataset.augments[lk.augment_id].name if lk.augment_id in dataset.augments else f"#{lk.augment_id}"
+            hints.append(f"联动「{aname}」→ 专属核心装「{iname}」（+{lk.synergy_delta * 100:.1f}%）")
+            mentioned.add(iname)
+            shown += 1
+            if shown >= 2:
+                break
     return tuple(hints)
 
 
@@ -397,18 +425,12 @@ def build_advice(
     route_index, switch_reason = pick_archetype_route(routes, dataset, champion_id, owned_augments)
     core = routes[route_index].items if routes else ()
     core_ids = tuple(i.item_id for i in core)
-    next_items = _against(_next_items(dataset, champion_id, owned, set(core_ids)), enemy, dataset)
-    boots = _against(_boots(dataset, champion_id, owned), enemy, dataset)
+    next_items = _against(_next_items(dataset, champion_id, owned, core_ids), enemy, dataset)
+    boots = _highlight_best_boot(_against(_boots(dataset, champion_id, core_ids, owned), enemy, dataset))
     destiny = _destiny(dataset, champion_id) if DESTINY_AUGMENT_ID in owned_augments else ()
     return BuildAdvice(
-        champion_id,
-        routes,
-        destiny,
-        _hints(dataset, owned_augments, destiny, model, switch_reason),
-        next_items=tuple(next_items[:5]),
-        boots=tuple(boots[:3]),
-        enemy=enemy,
-        full_build=_full_build(core, boots, next_items),
-        route_index=route_index,
-        starters=_starters(dataset, champion_id, core_ids, owned),
+        champion_id, routes, destiny, _hints(dataset, champion_id, owned_augments, destiny, model, switch_reason),
+        next_items=tuple(next_items[:5]), boots=tuple(boots[:3]), enemy=enemy,
+        full_build=_full_build(core, boots, next_items), route_index=route_index,
+        starters=_starters(dataset, champion_id, core_ids, owned), skills=skill_advice(dataset, champion_id),
     )

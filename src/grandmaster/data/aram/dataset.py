@@ -15,6 +15,7 @@ from grandmaster.data.aram.files import Records
 from grandmaster.data.aram.model import (
     ArchetypeBuild,
     Augment,
+    AugmentItemLink,
     AugmentSynergy,
     Champion,
     CoreBuild,
@@ -23,6 +24,7 @@ from grandmaster.data.aram.model import (
     DestinyAdvice,
     Item,
     Record,
+    SkillOrder,
 )
 
 BASIC_BOOTS_ID = 1001  # 鞋子（没升级的基础鞋，不推荐）
@@ -56,6 +58,8 @@ class Dataset:
         archetype_builds: dict[int, tuple[ArchetypeBuild, ...]] | None = None,
         rarity_transitions: dict[str, dict[str, dict[str, float]]] | None = None,
         rarity_sequences: dict[str, int] | None = None,
+        skill_orders: dict[int, tuple[SkillOrder, ...]] | None = None,
+        augment_items: dict[int, tuple[AugmentItemLink, ...]] | None = None,
     ) -> None:
         self.meta = meta
         self.champions = champions
@@ -85,6 +89,8 @@ class Dataset:
         self.archetype_builds = archetype_builds or {}
         self.rarity_transitions = rarity_transitions or {}
         self.rarity_sequences = rarity_sequences or {}
+        self.skill_orders = skill_orders or {}
+        self.augment_items = augment_items or {}
         self._champion_by_name = {c.name: c for c in champions.values()}
         self._augment_by_name = {a.name: a for a in augments.values()}
 
