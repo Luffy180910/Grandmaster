@@ -6,7 +6,7 @@
 
 ## 数据和评分
 
-- **数据目录**：`meta.json`、`augments.json`、`heroes.json`、`hero_augments.json` 必需；`core_builds.json`、`hero_augment_items.json`、`item_metadata.json`、`bands/<casual|mid|high>/` 可选。
+- **数据目录**：`meta.json`、`augments.json`、`heroes.json`、`hero_augments.json` 必需；`core_builds.json`、`hero_augment_items.json`、`item_metadata.json`、`bands/<casual|mid|high>/` 可选。若数据包提供 `aramkit/stats.zip`（含 `resources-zh-CN.zip` 与 `client-data-state.json`，打包时可通过 `bundle_data.py --aramkit` 或 `release_mac.py --aramkit` 放入），`bundled_dataset_dir` 优先加载 ARAMKit 统计包（`data/aram/aramkit.py`），启用分轮次海克斯评分、双卡正协同、81 条完整 4 轮稀有度序列、分槽位（4～6 件）后期装、实测出门装与 P2 海克斯→流派/多特征敌方威胁联动（`engine/aram/linkage.py`）；`BandComparison.load` 同步支持由 `stats/high` 与 `stats/all - stats/high` 计算分段对比。
 - **海克斯评分**：以英雄胜率为基线，在 logit 空间估计每个海克斯跨英雄的平均效应作为先验，再做 Beta-Binomial 收缩，`Δ = 收缩胜率 − 英雄基线`。卡池阈值以下的稀疏组合不参与排名和重随期望。档位 S ≥ 3.5、A ≥ 1.5、B ≥ 0、C ≥ −3.5（百分点）。
 - **分段对比**（`engine/aram/bands.py`）：`Δ前5% − Δ娱乐局`，只显示两边各 ≥ 300 局、差值 ≥ 随机波动 3 倍、且 ≥ 2 个百分点的组合（16.24 约占 4%）。阈值放松会把大量运气当成规律。
 - **轮次和稀有度**（`engine/aram/rounds.py`、`services/aram/round_tracker.py`）：一局选四次（3、7、11、15 级）。哪几轮会出、各轮稀有度概率、稀有度差距都写在 `rounds.py`，新版本出了新海克斯要重新核对，没列出的当作四轮都会出。正常一轮里十个人稀有度相同，所以**不同稀有度的胜率不能直接比**，几张卡稀有度混着时先折算。现在是第几轮靠数选卡界面，用等级封顶、用屏幕上的卡校正。

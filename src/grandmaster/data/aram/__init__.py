@@ -1,10 +1,14 @@
+from grandmaster.data.aram.aramkit import is_aramkit_dir, load_aramkit, read_aramkit_band_records
 from grandmaster.data.aram.dataset import ATTRIBUTION, Dataset
 from grandmaster.data.aram.files import read_band_records
 from grandmaster.data.aram.model import (
     DESTINY_AUGMENT_ID,
     RARITIES,
     RARITY_LABELS,
+    ArchetypeBuild,
+    ArchetypeRoute,
     Augment,
+    AugmentSynergy,
     Champion,
     CoreBuild,
     DatasetError,
@@ -13,6 +17,7 @@ from grandmaster.data.aram.model import (
     DestinyItem,
     Item,
     Record,
+    StarterBuild,
 )
 from grandmaster.data.aram.source import DataSource, DataSourceError, LocalDataset
 
@@ -21,7 +26,10 @@ __all__ = [
     "DESTINY_AUGMENT_ID",
     "RARITIES",
     "RARITY_LABELS",
+    "ArchetypeBuild",
+    "ArchetypeRoute",
     "Augment",
+    "AugmentSynergy",
     "Champion",
     "CoreBuild",
     "DataSource",
@@ -34,5 +42,9 @@ __all__ = [
     "Item",
     "LocalDataset",
     "Record",
+    "StarterBuild",
+    "is_aramkit_dir",
+    "load_aramkit",
+    "read_aramkit_band_records",
     "read_band_records",
 ]

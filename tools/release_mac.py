@@ -132,7 +132,7 @@ def release(args: argparse.Namespace, box: Toolbox) -> str:
     if not args.dry_run:
         source = (github("GET", f"repos/{source}", token) or {}).get("full_name", source)  # origin 可能还是改名前的地址
 
-    package, env, data = inputs(box, fresh_data=True)
+    package, env, data = inputs(box, fresh_data=True, aramkit_dir=args.aramkit)
     latest = json.loads((data / "latest.json").read_text(encoding="utf-8-sig"))
     seq, patch = int(latest["seq"]), latest["patch"]
     plan = release_plan.make_plan("release", seq, forced=True)  # 本机发布就是作者说了要发，攒着的一起发
@@ -209,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mirror-only", action="store_true", help="不打包，只把 GitHub 上最新的版本同步到 CNB")
     ap.add_argument("--any-branch", action="store_true", help="允许从 main 以外的分支发布")
     ap.add_argument("--allow-no-delta", action="store_true", help="增量包不能用时只发完整包")
+    ap.add_argument("--aramkit", type=Path, help="本地 ARAMKit 数据目录（含 stats.zip、resources-zh-CN.zip）")
     ap.add_argument("-y", "--yes", action="store_true", help="上传前不再问")
     args = ap.parse_args(argv)
     if args.mirror_only:

@@ -94,24 +94,51 @@ def advise_selection(
     mixed: bool = False,
     round_no: int | None = None,
     seen_ids: Iterable[int] = (),
+    prev_rarity: str | None = None,
+    prev_rarities: tuple[str, ...] = (),
 ) -> SelectionAdvice | None:
     """
     :param mixed: 这一局已经出现过稀有度混着给的情况；这次几张卡稀有度不同时自动算作是。
-    :param round_no: 第几次选海克斯（1～4），决定重随的卡池；不知道时不按轮次筛。
+    :param round_no: 第几次选海克斯（1～4），决定重随的卡池与分轮次评分；不知道时不按轮次筛。
     :param seen_ids: 这一局出现过的海克斯，不会再出。
+    :param prev_rarity: 上一轮的稀有度（缺少更早历史时降级使用相邻转移）。
+    :param prev_rarities: 前面所有轮次的完整稀有度序列（优先用 81 条完整序列算条件概率）。
     """
-    scores = [s for s in (model.score(champion_id, aid) for aid in offered_ids) if s is not None]
+    owned = tuple(int(a) for a in owned_ids)
+    scores = [
+        s
+        for s in (model.score(champion_id, aid, round_no=round_no, owned_ids=owned) for aid in offered_ids)
+        if s is not None
+    ]
     if not scores:
         return None
     rarity = Counter(s.augment.rarity for s in scores).most_common(1)[0][0]
-    exclude = {s.augment.id for s in scores} | {int(a) for a in owned_ids} | {int(a) for a in seen_ids}
+    exclude = {s.augment.id for s in scores} | set(owned) | {int(a) for a in seen_ids}
     mixed = mixed or len({s.augment.rarity for s in scores}) > 1
     edge = rarity_edge(round_no) if mixed else dict.fromkeys(RARITIES, 0.0)
     lowest = min(edge.get(s.augment.rarity, 0.0) for s in scores)  # 以这次出现的最低稀有度为准
     edge = {r: v - lowest for r, v in edge.items()}
-    share = rarity_share(round_no) if mixed else {rarity: 1.0}
+    share = (
+        rarity_share(
+            round_no,
+            prev_rarity=prev_rarity,
+            transitions=model.ds.rarity_transitions,
+            prev_rarities=prev_rarities or None,
+            sequences=model.ds.rarity_sequences or None,
+        )
+        if mixed
+        else {rarity: 1.0}
+    )
+    aug_stages = model.ds.augment_stages or None
     pools: Pools = [
-        (w, [s.delta + edge.get(r, 0.0) for s in model.pool(champion_id, r, exclude) if appears(s.augment.id, round_no)])
+        (
+            w,
+            [
+                s.delta + edge.get(r, 0.0)
+                for s in model.pool(champion_id, r, exclude, round_no=round_no)
+                if appears(s.augment.id, round_no, augment_stages=aug_stages)
+            ],
+        )
         for r, w in share.items()
     ]
     deltas = [s.delta + edge.get(s.augment.rarity, 0.0) for s in scores]

@@ -169,10 +169,15 @@ class AramHud(QObject):
         self.refresh()
 
     def _first_names(self) -> list[str]:
-        """开局先买的配件：做第一件装备用得上、身上的钱又买得起的。"""
+        """开局先买的装备：优先用实测出门装组合，缺少时按第一件大件的配件价格推算。"""
         live, ds, advice = self.c.snapshot.live, self.c.dataset, self._advice
         if live is None or not live.opening or live.gold is None or ds is None or advice is None or not advice.full_build:
             return []
+        if not advice.destiny and advice.starters:
+            unowned = [i for i in advice.starters[0].items if not i.owned]
+            cost = sum((it.total_cost if (it := ds.items.get(i.item_id)) else 0) for i in unowned)
+            if unowned and cost <= live.gold:
+                return [i.name for i in unowned]
         first = advice.destiny[0].item_id if advice.destiny else advice.full_build[0].item_id
         return [ds.item_name(i) for i in first_buys(ds, first, live.gold, live.item_ids)]
 

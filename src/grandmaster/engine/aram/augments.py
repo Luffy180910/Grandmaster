@@ -1,4 +1,4 @@
-"""海克斯评分：英雄基线校正 + 贝叶斯收缩。
+"""海克斯评分：英雄基线校正 + 贝叶斯收缩 + 分轮次条件评分 + 双卡超额协同。
 
 原始的「英雄 × 海克斯胜率」有两个问题：
 
@@ -9,13 +9,15 @@
    ``expit(logit(本英雄基线) + e)`` 为先验做 Beta-Binomial 收缩。
    没有数据的组合直接等于先验，不会出现空白。
 
-注意：数据统计的是「对局结束时持有」，任务型、后期才给的海克斯会受对局时长影响，
-这里的 Δ 仍是相关关系，不是因果效应（见 README「统计口径」）。
+当数据集包含分轮次统计（``stage_augments``）或双卡组合（``augment_synergies``）时：
+- 按当前轮次 ``round_no`` 切换为轮次内中心化评分，去掉该轮整体的胜率抬高（但不同海克斯在长局里的选择偏差仍然存在）；
+- 对已选海克斯 ``owned_ids`` 计算超过独立 logit 叠加预期的正协同加分（数据本身偏向高胜率挑选，发现不了负协同）。
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
 from grandmaster.data.aram import Augment, Dataset
@@ -24,6 +26,9 @@ from grandmaster.engine.aram.stats import expit, logit, posterior_interval, shri
 # Δ 胜率（百分点）分档阈值，按 16.24 国服数据的分布校准，见 tests/test_real_data.py
 TIER_THRESHOLDS: tuple[tuple[str, float], ...] = (("S", 3.5), ("A", 1.5), ("B", 0.0), ("C", -3.5))
 TIER_FALLBACK = "D"
+SYNERGY_MIN_GAMES = 500
+SYNERGY_STRENGTH = 6000.0  # 组合表偏向高胜率筛选，采用更强收缩避免数值过度乐观
+SYNERGY_MAX_LOGIT = 0.6  # 仅允许正协同加分（该列表并非高频 Top 10，发现不了负协同）
 
 UPGRADE_PREFIX = re.compile(r"^(升级|質變|质变)[:：]\s*")
 
@@ -40,7 +45,7 @@ class AugmentScore:
     augment: Augment
     champion_id: int
     win_rate: float  # 收缩后的胜率
-    baseline: float  # 本英雄总体胜率（收缩后）
+    baseline: float  # 本英雄总体胜率（或该轮次基线胜率，收缩后）
     prior: float  # 先验：本英雄基线 + 全英雄平均效应
     games: int
     interval: tuple[float, float]
@@ -72,18 +77,11 @@ class AugmentModel:
         availability_ratio: float = 1e-4,
         pool_filter_min: int = 30,
     ) -> None:
-        """
-        :param strength: 英雄 × 海克斯收缩强度（等效局数）。
-        :param champion_strength: 英雄基线向全局胜率收缩的强度。
-        :param effect_smoothing: 计算全英雄平均效应时，单个格子向本英雄基线的轻度平滑。
-        :param effect_strength: 全英雄平均效应向 0 收缩的强度（按该海克斯总局数）。
-        :param availability_min_games / availability_ratio: 英雄 × 海克斯的局数低于
-            ``max(min_games, 英雄局数 × ratio)`` 时视为「不在该英雄卡池」。数据里这类格子
-            通常只有 1~5 局（来自随机授予海克斯的效果），真实可选的组合一般有上千局。
-        :param pool_filter_min: 某英雄达标的组合少于这个数时认为数据太稀疏，不做卡池过滤。
-        """
         self.ds = dataset
         self.strength = strength
+        self._champion_strength = champion_strength
+        self._effect_smoothing = effect_smoothing
+        self._effect_strength = effect_strength
         self.availability_min_games = availability_min_games
         self.availability_ratio = availability_ratio
         total_games = sum(c.games for c in dataset.champions.values())
@@ -97,7 +95,12 @@ class AugmentModel:
         self._filter_pool: set[int] = {
             cid for cid in dataset.overall_champions if self._count_available(cid) >= pool_filter_min
         }
-        self._ranking_cache: dict[tuple[int, str], list[AugmentScore]] = {}
+        self._ranking_cache: dict[tuple[int, str, int | None], list[AugmentScore]] = {}
+        self._stage_baselines: dict[int, dict[int, float]] = {}
+        self._stage_effects: dict[int, dict[int, float]] = {}
+        self._synergy_index: dict[int, dict[tuple[int, int], tuple[int, int]]] = {
+            cid: {s.pair: (s.games, s.wins) for s in syns} for cid, syns in dataset.augment_synergies.items()
+        }
 
     # ------------------------------------------------------------------ 模型
     def _augment_effects(self, smoothing: float, strength: float) -> dict[int, float]:
@@ -115,8 +118,38 @@ class AugmentModel:
                 den[aid] = den.get(aid, 0) + rec.games
         return {aid: total / (den[aid] + strength) for aid, total in num.items()}
 
-    def baseline(self, champion_id: int) -> float:
-        return self.baselines.get(int(champion_id), self.global_rate)
+    def _ensure_stage(self, round_no: int) -> None:
+        """按轮次懒加载该轮的英雄基线与全英雄平均效应，抵消第 4 轮提前结束局选择偏差。"""
+        if round_no in self._stage_baselines:
+            return
+        bases: dict[int, float] = {}
+        num: dict[int, float] = {}
+        den: dict[int, int] = {}
+        for cid, stages in self.ds.stage_augments.items():
+            row = stages.get(round_no)
+            if not row:
+                continue
+            tot_g = sum(r.games for r in row.values())
+            tot_w = sum(r.wins for r in row.values())
+            base = shrink(tot_w, tot_g, self.baseline(cid), self._champion_strength) if tot_g else self.baseline(cid)
+            bases[cid] = base
+            lb = logit(base)
+            for aid, rec in row.items():
+                if rec.games <= 0:
+                    continue
+                p = shrink(rec.wins, rec.games, base, self._effect_smoothing)
+                num[aid] = num.get(aid, 0.0) + rec.games * (logit(p) - lb)
+                den[aid] = den.get(aid, 0) + rec.games
+        self._stage_baselines[round_no] = bases
+        self._stage_effects[round_no] = {aid: total / (den[aid] + self._effect_strength) for aid, total in num.items()}
+
+    def baseline(self, champion_id: int, round_no: int | None = None) -> float:
+        cid = int(champion_id)
+        if round_no is not None and self.ds.stage_augments:
+            self._ensure_stage(int(round_no))
+            if cid in self._stage_baselines.get(int(round_no), {}):
+                return self._stage_baselines[int(round_no)][cid]
+        return self.baselines.get(cid, self.global_rate)
 
     def _availability_threshold(self, champion_id: int) -> float:
         champ = self.ds.overall_champions.get(int(champion_id))
@@ -133,22 +166,100 @@ class AugmentModel:
         rec = (self.ds.overall_champion_augments.get(int(champion_id)) or {}).get(int(augment_id))
         return (rec.games if rec else 0) >= self._availability_threshold(champion_id)
 
-    def score(self, champion_id: int, augment_id: int, with_rank: bool = True) -> AugmentScore | None:
+    def synergy_bonus(self, champion_id: int, augment_id: int, owned_ids: Iterable[int]) -> tuple[float, tuple[str, ...]]:
+        """计算候选海克斯与已选海克斯的 logit 超额正协同。
+
+        注意：ARAMKit 的 ``augmentCombinations`` 并非按场次排序的高频 Top 10，而是偏向高胜率挑出的子集，
+        因此只能用于给正协同加分（发现不了负协同），且数值经过较强收缩以防偏乐观。
+        """
+        cid, aid = int(champion_id), int(augment_id)
+        pairs = self._synergy_index.get(cid)
+        if not pairs:
+            return 0.0, ()
+        row = self.ds.champion_augments.get(cid) or {}
+        base = self.baseline(cid)
+        lb = logit(base)
+        cand_rec = row.get(aid)
+        if not cand_rec or cand_rec.games < SYNERGY_MIN_GAMES:
+            return 0.0, ()
+        p_cand = shrink(cand_rec.wins, cand_rec.games, base, self.strength)
+
+        total_excess = 0.0
+        notes: list[str] = []
+        for oid in sorted({int(x) for x in owned_ids if int(x) != aid}):
+            key = (aid, oid) if aid < oid else (oid, aid)
+            syn = pairs.get(key)
+            own_rec = row.get(oid)
+            if not syn or syn[0] < SYNERGY_MIN_GAMES or not own_rec or own_rec.games < SYNERGY_MIN_GAMES:
+                continue
+            games, wins = syn
+            p_own = shrink(own_rec.wins, own_rec.games, base, self.strength)
+            pred_logit = logit(p_cand) + logit(p_own) - lb
+            obs_wr = wins / games
+            raw_excess = logit(obs_wr) - pred_logit
+            if raw_excess <= 0.0:
+                continue  # 仅给正协同加分
+            shrunk = raw_excess * (games / (games + SYNERGY_STRENGTH))
+            clamped = min(SYNERGY_MAX_LOGIT, shrunk)
+            total_excess += clamped
+            diff_pp = (obs_wr - expit(pred_logit)) * 100.0
+            if diff_pp >= 1.5:
+                oname = self.ds.augments[oid].name if oid in self.ds.augments else f"#{oid}"
+                notes.append(f"与「{oname}」正协同（组合胜率 {obs_wr:.1%}，超预期 {diff_pp:+.1f}%）")
+        return min(SYNERGY_MAX_LOGIT, total_excess), tuple(notes)
+
+    def score(
+        self,
+        champion_id: int,
+        augment_id: int,
+        with_rank: bool = True,
+        round_no: int | None = None,
+        owned_ids: Iterable[int] = (),
+    ) -> AugmentScore | None:
         champion_id, augment_id = int(champion_id), int(augment_id)
         aug = self.ds.augments.get(augment_id)
         if aug is None:
             return None
+        base_score: AugmentScore | None = None
         if with_rank:
-            for s in self.ranking(champion_id, aug.rarity):
+            for s in self.ranking(champion_id, aug.rarity, round_no=round_no):
                 if s.augment.id == augment_id:
-                    return s
-        return self._score(champion_id, aug)  # 不在卡池的海克斯没有名次
+                    base_score = s
+                    break
+        if base_score is None:
+            base_score = self._score(champion_id, aug, round_no=round_no)
+        owned = tuple(int(x) for x in owned_ids)
+        if not owned:
+            return base_score
+        bonus, syn_notes = self.synergy_bonus(champion_id, augment_id, owned)
+        if bonus == 0.0 and not syn_notes:
+            return base_score
+        new_wr = expit(logit(base_score.win_rate) + bonus)
+        new_delta_pp = (new_wr - base_score.baseline) * 100.0
+        return replace(
+            base_score,
+            win_rate=new_wr,
+            tier=tier_for(new_delta_pp),
+            reasons=(*syn_notes, *base_score.reasons),
+        )
 
-    def _score(self, champion_id: int, aug: Augment) -> AugmentScore:
-        base = self.baseline(champion_id)
-        effect = self.effects.get(aug.id, 0.0)
+    def _score(self, champion_id: int, aug: Augment, round_no: int | None = None) -> AugmentScore:
+        stage_row = (
+            self.ds.stage_augments.get(champion_id, {}).get(int(round_no))
+            if round_no is not None and self.ds.stage_augments
+            else None
+        )
+        if stage_row is not None:
+            self._ensure_stage(int(round_no))
+            base = self.baseline(champion_id, round_no=round_no)
+            effect = self._stage_effects.get(int(round_no), {}).get(aug.id, self.effects.get(aug.id, 0.0))
+            rec = stage_row.get(aug.id)
+        else:
+            base = self.baseline(champion_id)
+            effect = self.effects.get(aug.id, 0.0)
+            rec = self.ds.champion_augments.get(champion_id, {}).get(aug.id)
+
         prior = expit(logit(base) + effect)
-        rec = self.ds.champion_augments.get(champion_id, {}).get(aug.id)
         games = rec.games if rec else 0
         wins = rec.wins if rec else 0
         post = shrink(wins, games, prior, self.strength)
@@ -157,15 +268,16 @@ class AugmentModel:
 
         available = self.is_available(champion_id, aug.id)
         reasons: list[str] = []
+        stage_tag = f"第 {round_no} 轮" if stage_row is not None else ""
         if not available:
             reasons.append("该英雄几乎没有这个海克斯的记录，可能不在其卡池")
         elif games >= self.ds.meta.low_sample_threshold:
-            reasons.append(f"本英雄持有时胜率 {wins / games:.1%}（{_fmt_games(games)}局）")
+            reasons.append(f"本英雄{stage_tag}持有时胜率 {wins / games:.1%}（{_fmt_games(games)}局）")
         elif games > 0:
-            reasons.append(f"本英雄样本少（{games} 局），部分参考全英雄平均效应")
+            reasons.append(f"本英雄{stage_tag}样本少（{games} 局），部分参考全英雄平均效应")
         else:
-            reasons.append("本英雄无样本，按全英雄平均效应估计")
-        reasons.append(f"全英雄校正效应 {(prior - base) * 100:+.1f}%")
+            reasons.append(f"本英雄{stage_tag}无样本，按全英雄平均效应估计")
+        reasons.append(f"全英雄{stage_tag}校正效应 {(prior - base) * 100:+.1f}%")
         upgrade_item = self.upgrade_item_name(aug)
         if upgrade_item and self._in_core_builds(champion_id, upgrade_item):
             reasons.append(f"核心出装含「{upgrade_item}」")
@@ -184,9 +296,10 @@ class AugmentModel:
             reasons=tuple(reasons),
         )
 
-    def ranking(self, champion_id: int, rarity: str | None = None) -> list[AugmentScore]:
+    def ranking(self, champion_id: int, rarity: str | None = None, round_no: int | None = None) -> list[AugmentScore]:
         """本英雄卡池内的海克斯排名（按 Δ 降序），rarity 为 None 时包含全部稀有度。"""
-        key = (int(champion_id), rarity or "*")
+        stage_key = int(round_no) if round_no is not None and self.ds.stage_augments else None
+        key = (int(champion_id), rarity or "*", stage_key)
         cached = self._ranking_cache.get(key)
         if cached is not None:
             return cached
@@ -195,16 +308,22 @@ class AugmentModel:
             for a in self.ds.augments.values()
             if (rarity is None or a.rarity == rarity) and self.is_available(champion_id, a.id)
         ]
-        scores = sorted((self._score(int(champion_id), a) for a in augs), key=lambda s: s.delta, reverse=True)
+        scores = sorted((self._score(int(champion_id), a, round_no=stage_key) for a in augs), key=lambda s: s.delta, reverse=True)
         total = len(scores)
         ranked = [replace(s, rank=i + 1, rank_total=total) for i, s in enumerate(scores)]
         self._ranking_cache[key] = ranked
         return ranked
 
-    def pool(self, champion_id: int, rarity: str, exclude: set[int] | frozenset[int] = frozenset()) -> list[AugmentScore]:
+    def pool(
+        self,
+        champion_id: int,
+        rarity: str,
+        exclude: set[int] | frozenset[int] = frozenset(),
+        round_no: int | None = None,
+    ) -> list[AugmentScore]:
         """重随时可能出现的同稀有度海克斯（排除当前卡、已拥有和口径有偏差的）。"""
         excluded = set(exclude) | set(self.ds.meta.excluded_augments)
-        return [s for s in self.ranking(champion_id, rarity) if s.augment.id not in excluded]
+        return [s for s in self.ranking(champion_id, rarity, round_no=round_no) if s.augment.id not in excluded]
 
     # ------------------------------------------------------------------ 出装联动
     def upgrade_item_name(self, aug: Augment) -> str | None:

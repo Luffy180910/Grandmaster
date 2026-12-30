@@ -71,12 +71,24 @@ class BuildStrip(IconWidget):
 
 
 class RouteRow(GearSetRow):
-    """一条三件套路线：右边是胜率和多少人这样出。"""
+    """一条三件套路线：右边是胜率和多少人这样出（有流派数据时附带流派标签）。"""
 
     def __init__(self, theme: Theme, icons: IconCache | None, route: BuildRoute, best: bool) -> None:
+        sub = f"{route.archetype} · {route.pick:.0%}" if route.archetype else f"{route.pick:.0%} 的人这样出"
         super().__init__(theme, icons, [Gear(i.name, i.icon, i.owned) for i in route.items],
-                         "-" if route.win_rate is None else f"{route.win_rate:.1%}", f"{route.pick:.0%} 的人这样出", best)
-        self.setToolTip(" → ".join(i.name for i in route.items))
+                         "-" if route.win_rate is None else f"{route.win_rate:.1%}", sub, best)
+        prefix = f"[{route.archetype}] " if route.archetype else ""
+        self.setToolTip(prefix + " → ".join(i.name for i in route.items))
+
+
+class StarterRow(GearSetRow):
+    """一条实测出门装组合：右边是收缩后胜率与出门占比。"""
+
+    def __init__(self, theme: Theme, icons: IconCache | None, starter, best: bool) -> None:
+        super().__init__(theme, icons, [Gear(i.name, i.icon, i.owned) for i in starter.items],
+                         f"{starter.win_rate:.1%}", f"{starter.share:.0%} 这样出门", best)
+        names = " + ".join(i.name for i in starter.items)
+        self.setToolTip(f"{names}：胜率 {starter.win_rate:.1%}（较路线均值 {starter.delta_pp:+.1f}%，{games_text(starter.games)}）")
 
 
 class ItemRow(GearRow):

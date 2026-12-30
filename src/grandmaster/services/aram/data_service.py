@@ -127,6 +127,9 @@ class DataService(QObject):
             self.status.emit("数据下载失败：" + first_line)
             return
         current_seq = self.dataset.meta.seq if self.dataset else None
+        if self.dataset is not None and self.dataset.meta.mode == "aramkit" and local.patch == self.dataset.meta.patch:
+            self.status.emit(self.dataset.describe() + "（已是最新）")
+            return
         if self.dataset is None or (local.seq or 0) > (current_seq or 0):
             self.load(local.directory, origin="在线更新")
         else:
