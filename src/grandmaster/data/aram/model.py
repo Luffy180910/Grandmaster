@@ -33,6 +33,8 @@ class Champion(_Winning):
     title: str
     games: int
     wins: int
+    roles: tuple[str, ...] = ()
+    balance: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,7 @@ class Augment:
     name: str
     rarity: str  # silver / gold / prismatic
     text: str = ""  # 游戏里的说明，可能有好几行；安装包里没有这个版本的就是空的
+    tags: tuple[str, ...] = ()  # 结构化 tooltip 语义标签（用于海克斯 → 流派映射）
 
     @property
     def rarity_label(self) -> str:
@@ -65,6 +68,44 @@ class CoreBuild(_Winning):
     wins: int
     pick: float
     ordered: bool = True
+    archetype: str = ""
+
+
+@dataclass(frozen=True)
+class AugmentSynergy(_Winning):
+    pair: tuple[int, int]
+    games: int
+    wins: int
+    pick: float
+
+
+@dataclass(frozen=True)
+class StarterBuild(_Winning):
+    items: tuple[int, ...]
+    games: int
+    wins: int
+    pick: float
+
+
+@dataclass(frozen=True)
+class ArchetypeRoute(_Winning):
+    archetype: str
+    items: tuple[int, ...]
+    games: int
+    wins: int
+    pick: float
+    starters: tuple[StarterBuild, ...] = ()
+    boots: tuple[tuple[int, Record, float], ...] = ()
+    later_items: tuple[tuple[int, Record, float], ...] = ()
+
+
+@dataclass(frozen=True)
+class ArchetypeBuild(_Winning):
+    archetype: str
+    games: int
+    wins: int
+    pick: float
+    routes: tuple[ArchetypeRoute, ...] = ()
 
 
 @dataclass(frozen=True)

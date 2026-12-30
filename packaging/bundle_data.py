@@ -53,6 +53,7 @@ def main() -> int:
     ap.add_argument("--strict-icons", action="store_true",
                     help="英雄或海克斯图标缺得多时中止打包，避免自动更新把已有的图标更新没了")
     ap.add_argument("--previous", type=Path, help="上一个版本的数据目录，下载失败的图标从这里拿")
+    ap.add_argument("--aramkit", type=Path, default=None, help="可选 ARAMKit 数据目录（含 stats.zip、resources-zh-CN.zip）")
     args = ap.parse_args()
 
     repo, dest = Path(args.repo), Path(args.dest)
@@ -89,6 +90,7 @@ def main() -> int:
                 if args.strict_icons and name != "装备图标":
                     raise SystemExit("图标不完整，先不打包。多半是图标站点暂时连不上，重新运行一次即可")
         bundle_texts(src / "augments.json", dest, manifest["patch"], args.previous)
+    aramkit_note = bundle_aramkit(args.aramkit, dest, manifest.get("patch"), args.previous)
     for name in ("LICENSE", "README.md"):
         if (repo / name).exists():
             shutil.copy2(repo / name, dest / name)
@@ -100,18 +102,20 @@ def main() -> int:
     info = (
         f"{label}，第 {manifest.get('seq')} 次更新，{int(matches) / 1e4:.0f} 万局，数据时间 {snapshot}"
     )
+    extra_note = f"\n附加增强数据：{aramkit_note}\n" if aramkit_note else ""
     (dest / NOTE_FILE).write_text(
         "大乱斗：打包时最新的国服统计数据\n"
-        f"{info}\n\n"
+        f"{info}{extra_note}\n\n"
         "来源：https://github.com/czgreat/aramhex-data\n"
         "协议：CC BY-NC 4.0（署名、非商业使用），协议全文见 LICENSE。\n"
         "英雄头像、海克斯的图标和说明来自 CommunityDragon（https://www.communitydragon.org），内容归 Riot Games。\n",
         encoding="utf-8",
     )
     if args.notes:
+        ak_md = f"\n- **大乱斗增强数据**：{aramkit_note}（来源 ARAMKit，提供分轮次海克斯、双卡协同、分槽位出装与流派出门装）" if aramkit_note else ""
         Path(args.notes).write_text(
             "\n### 自带数据\n"
-            f"- **大乱斗**：{info}。来源 github.com/czgreat/aramhex-data，协议 CC BY-NC 4.0，仅限非商业使用\n",
+            f"- **大乱斗**：{info}。来源 github.com/czgreat/aramhex-data，协议 CC BY-NC 4.0，仅限非商业使用{ak_md}\n",
             encoding="utf-8",
         )
     print(f"已打包 {len(files)} 个数据文件：{info}")
@@ -265,6 +269,45 @@ def bundle_texts(augments: Path, dest: Path, patch: str, previous: Path | None =
             print("::warning::这个安装包不带海克斯说明")
             return
     (dest / AUGMENT_TEXTS).write_text(json.dumps(out, ensure_ascii=False, indent=0), encoding="utf-8")
+
+
+ARAMKIT_FILES = ("stats.zip", "resources-zh-CN.zip", "client-data-state.json")
+
+
+def bundle_aramkit(explicit: Path | None, dest: Path, patch: str | None, previous: Path | None = None) -> str:
+    """将 ARAMKit 统计包（纯英文文件名）放入 ``dest/aramkit/``；未显式传入且上一版同版本已有时自动沿用。"""
+    import os
+
+    env_dir = os.environ.get("GRANDMASTER_ARAMKIT_DIR")
+    src = explicit or (Path(env_dir) if env_dir else None)
+    if src is None and previous is not None and (previous / "aramkit" / "stats.zip").is_file():
+        prev_state = _read(previous / "aramkit" / "client-data-state.json")
+        if not patch or not prev_state.get("gameVersion") or prev_state.get("gameVersion") == patch:
+            src = previous / "aramkit"
+    if src is None:
+        return ""
+    if not (src / "stats.zip").is_file():
+        raise SystemExit(f"ARAMKit 目录缺少 stats.zip：{src}")
+    out_dir = dest / "aramkit"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for name in ARAMKIT_FILES:
+        f = src / name
+        if f.is_file():
+            shutil.copy2(f, out_dir / name)
+            copied.append(name)
+    state = _read(out_dir / "client-data-state.json")
+    ver = state.get("gameVersion") or patch or "unknown"
+    matches = int(state.get("allMatches") or 0)
+    date = str(state.get("dataDate") or state.get("updatedAtUtc") or "")[:10]
+    parts = [f"{ver} ARAMKit"]
+    if matches:
+        parts.append(f"{matches / 1e4:.0f} 万局")
+    if date:
+        parts.append(f"数据时间 {date}")
+    summary = "，".join(parts)
+    print(f"已打包 ARAMKit 数据（{', '.join(copied)}）：{summary}")
+    return summary
 
 
 if __name__ == "__main__":

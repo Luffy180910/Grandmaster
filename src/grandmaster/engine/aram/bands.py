@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-from grandmaster.data.aram import Champion, Record, read_band_records
+from grandmaster.data.aram import Champion, Record, read_aramkit_band_records, read_band_records
 
 HIGH_BAND = "high"
 CASUAL_BAND = "casual"
@@ -104,7 +104,10 @@ class BandComparison:
         high = read_band_records(directory, HIGH_BAND)
         casual = read_band_records(directory, CASUAL_BAND)
         if high is None or casual is None:
-            return None
+            aramkit_pair = read_aramkit_band_records(directory)
+            if aramkit_pair is None:
+                return None
+            high, casual = aramkit_pair
         return cls(high, casual, excluded=excluded, **kwargs)
 
     def compute(self, champion_id: int, augment_id: int) -> BandGap | None:

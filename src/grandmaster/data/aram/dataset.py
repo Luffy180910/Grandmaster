@@ -10,8 +10,20 @@ from pathlib import Path
 
 from grandmaster.config import BANDS
 from grandmaster.data.aram import files
+from grandmaster.data.aram.aramkit import is_aramkit_dir, load_aramkit
 from grandmaster.data.aram.files import Records
-from grandmaster.data.aram.model import Augment, Champion, CoreBuild, DatasetError, DatasetMeta, DestinyAdvice, Item, Record
+from grandmaster.data.aram.model import (
+    ArchetypeBuild,
+    Augment,
+    AugmentSynergy,
+    Champion,
+    CoreBuild,
+    DatasetError,
+    DatasetMeta,
+    DestinyAdvice,
+    Item,
+    Record,
+)
 
 BASIC_BOOTS_ID = 1001  # 鞋子（没升级的基础鞋，不推荐）
 ATTRIBUTION = "海克斯大乱斗统计数据（github.com/czgreat/aramhex-data），CC BY-NC 4.0"
@@ -37,6 +49,13 @@ class Dataset:
         item_games: dict[int, Record] | None = None,
         boot_stats: Records | None = None,
         boot_games: dict[int, Record] | None = None,
+        stage_augments: dict[int, dict[int, dict[int, Record]]] | None = None,
+        augment_stages: dict[int, tuple[int, ...]] | None = None,
+        augment_synergies: dict[int, tuple[AugmentSynergy, ...]] | None = None,
+        slot_item_stats: dict[int, dict[int, dict[int, Record]]] | None = None,
+        archetype_builds: dict[int, tuple[ArchetypeBuild, ...]] | None = None,
+        rarity_transitions: dict[str, dict[str, dict[str, float]]] | None = None,
+        rarity_sequences: dict[str, int] | None = None,
     ) -> None:
         self.meta = meta
         self.champions = champions
@@ -58,6 +77,14 @@ class Dataset:
         self.item_games = item_games or {}
         self.boot_stats = boot_stats or {}
         self.boot_games = boot_games or {}
+        # ARAMKit 扩展维度（老数据源为空，引擎自动平滑回退）
+        self.stage_augments = stage_augments or {}
+        self.augment_stages = augment_stages or {}
+        self.augment_synergies = augment_synergies or {}
+        self.slot_item_stats = slot_item_stats or {}
+        self.archetype_builds = archetype_builds or {}
+        self.rarity_transitions = rarity_transitions or {}
+        self.rarity_sequences = rarity_sequences or {}
         self._champion_by_name = {c.name: c for c in champions.values()}
         self._augment_by_name = {a.name: a for a in augments.values()}
 
@@ -66,6 +93,8 @@ class Dataset:
     def load(cls, directory: str | Path, band: str = "all", manifest: dict | None = None, texts: dict | None = None) -> "Dataset":
         """texts：安装包自带的海克斯说明（``bundled_augment_texts``）。"""
         directory = Path(directory)
+        if not (directory / "heroes.json").exists() and is_aramkit_dir(directory):
+            return load_aramkit(directory, band=band, manifest=manifest)
         if not (directory / "heroes.json").exists():
             raise DatasetError(f"{directory} 不是有效的数据目录（缺少 heroes.json）")
         meta = files.read_meta(directory, files.read_optional(directory / "manifest.json") if manifest is None else manifest)

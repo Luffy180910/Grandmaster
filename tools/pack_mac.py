@@ -159,19 +159,21 @@ def build(env: dict[str, str], package: Path, version: str, seq: int, built_at: 
     print(run("试装增量包", sys.executable, "packaging/check_delta.py", RELEASES, env=env).strip())
 
 
-def inputs(box: Toolbox, fresh_data: bool) -> tuple[Path, dict[str, str], Path]:
+def inputs(box: Toolbox, fresh_data: bool, aramkit_dir: Path | None = None) -> tuple[Path, dict[str, str], Path]:
     """（上一个正式版的完整包，打包用的环境变量，这次用的数据目录）。"""
     package = last_release(box.home / "releases")
     data = data_of(package)
     env = {**box.env(), "GRANDMASTER_PREVIOUS_DATA": str(data)}
+    if aramkit_dir is not None:
+        env["GRANDMASTER_ARAMKIT_DIR"] = str(aramkit_dir.expanduser().resolve())
     if fresh_data:
         env.update(download_data(box.home / "data", env))
     return package, env, Path(env["GRANDMASTER_DATA_REPO"]) if fresh_data else data
 
 
-def pack(box: Toolbox, fresh_data: bool) -> str:
+def pack(box: Toolbox, fresh_data: bool, aramkit_dir: Path | None = None) -> str:
     """返回打好的版本号。"""
-    package, env, data = inputs(box, fresh_data)
+    package, env, data = inputs(box, fresh_data, aramkit_dir=aramkit_dir)
     seq = json.loads((data / "latest.json").read_text(encoding="utf-8-sig"))["seq"]
     version = next_version(package_version(package.name))
     # 数据是照搬的就把打包时间写成 0：不知道是哪天下的，软件会自己去查有没有新的
@@ -182,6 +184,7 @@ def pack(box: Toolbox, fresh_data: bool) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description="在 Mac 上打 Windows 安装包")
     ap.add_argument("--fresh-data", action="store_true", help="重新下载最新的数据和图标，默认用上一个正式版里的")
+    ap.add_argument("--aramkit", type=Path, help="本地 ARAMKit 数据目录（含 stats.zip、resources-zh-CN.zip）")
     args = ap.parse_args()
     if sys.platform != "darwin":
         print("这个只能在 Mac 上用。在 Windows 上打包运行 packaging\\build_windows.ps1")
@@ -196,7 +199,7 @@ def main() -> int:
     try:
         with box.busy():
             box.prepare()
-            version = pack(box, args.fresh_data)
+            version = pack(box, args.fresh_data or bool(args.aramkit), aramkit_dir=args.aramkit)
     except PackError as exc:
         print(exc)
         return 1

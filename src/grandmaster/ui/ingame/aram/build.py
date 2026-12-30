@@ -35,8 +35,9 @@ class BuildPanel(HudPanel):
     def set_advice(self, advice: BuildAdvice | None, champion_name: str) -> bool:
         if advice is None or not advice.routes:
             return False
-        self.title.setText(f"{champion_name}出装")
-        core = len(advice.routes[advice.route_index].items)
+        active = advice.routes[advice.route_index]
+        self.title.setText(f"{champion_name}出装 · {active.archetype}" if active.archetype else f"{champion_name}出装")
+        core = len(active.items)
         self.strip.set_items(advice.full_build, core=core)
         self.names.setText(" → ".join(i.name for i in advice.full_build))
         lines = []

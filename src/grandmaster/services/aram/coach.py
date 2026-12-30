@@ -130,18 +130,31 @@ class Coach(QObject):
         self._offered = (cards, window, missing)
         self._last_cards = self._cards_key()
         ids, live = [c.augment_id for c in cards], self.game.snapshot.live
+        ds = self.data.dataset
         round_no = None
         if window is not None:  # 手动输入的不算这一局的轮次
-            round_no = self._rounds.see(ids, live.level if live else 0)
+            aug_stages = ds.augment_stages if ds and ds.augment_stages else None
+            round_no = self._rounds.see(ids, live.level if live else 0, augment_stages=aug_stages)
         if not self.data.model:
             return
         if self.champion_id is None:
             self.status.emit("scan", "识别到海克斯，但还不知道你的英雄（请在主面板手动选择）")
             return
-        advice = advise_selection(self.data.model, self.champion_id, ids, self.owned_augments, mixed=self._mixed_rarity,
-                                  round_no=round_no, seen_ids=self._rounds.seen if round_no else ())
+        advice = advise_selection(
+            self.data.model,
+            self.champion_id,
+            ids,
+            self.owned_augments,
+            mixed=self._mixed_rarity,
+            round_no=round_no,
+            seen_ids=self._rounds.seen if round_no else (),
+            prev_rarity=self._rounds.prev_rarity(round_no),
+            prev_rarities=self._rounds.prev_rarities(round_no),
+        )
         if advice is None:
             return
+        if round_no is not None:
+            self._rounds.record_rarity(round_no, advice.rarity)
         self._mixed_rarity = advice.mixed
         view = SelectionView(advice, tuple(cards), window, missing, self._gaps(advice))
         # 计分板挡一下再关掉会重新认出同样的卡，不重复记

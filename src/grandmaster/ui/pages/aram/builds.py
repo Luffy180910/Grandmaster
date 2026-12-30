@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from grandmaster.engine.aram.items import BuildAdvice
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.base import Page
-from grandmaster.ui.widgets.aram.builds import BuildStrip, ItemRow, RouteRow
+from grandmaster.ui.widgets.aram.builds import BuildStrip, ItemRow, RouteRow, StarterRow
 from grandmaster.ui.widgets.basic import COLUMN_GAP, clear_layout, label, rule
 from grandmaster.ui.widgets.blank import Blank
 from grandmaster.ui.wording import games_text
@@ -49,6 +49,7 @@ class BuildsPage(Page):
         for col in (left, right):
             col.setSpacing(0)
         self.routes_title, self.routes_box = _section(left, "前三件的几种出法", first=True)
+        self.starters_title, self.starters_box = _section(left, "开局出门装")
         self.next_title, self.next_box = _section(right, "第四到六件可以补", first=True)
         self.boots_title, self.boots_box = _section(left, "鞋")
         self.destiny_title, self.destiny_box = _section(left, "拿到「命运之武器」时先做哪件")
@@ -63,13 +64,13 @@ class BuildsPage(Page):
         lay.addStretch(1)
         self.note = self.add_note("前三件优先参考前 5% 玩家的顺序。其他装备的胜率是和本英雄常做的装备相比，只列至少 3% 的对局做过的。"
                                   "进游戏后会按对面英雄常出的装备判断法术多还是物理多，把对应的防装提前。")
-        for w in (self.strip, self.routes_title, self.next_title, self.boots_title, self.destiny_title,
-                  self.enemy_label, self.hints_label, self.note):
+        for w in (self.strip, self.routes_title, self.starters_title, self.next_title, self.boots_title,
+                  self.destiny_title, self.enemy_label, self.hints_label, self.note):
             w.hide()
         self.c.coach.buildChanged.connect(self.show_advice)
 
     def show_advice(self, advice: BuildAdvice | None) -> None:
-        for box in (self.routes_box, self.destiny_box, self.next_box, self.boots_box):
+        for box in (self.routes_box, self.starters_box, self.destiny_box, self.next_box, self.boots_box):
             clear_layout(box)
         self.route_count = len(advice.routes) if advice is not None else 0
         has = self.route_count > 0
@@ -77,6 +78,7 @@ class BuildsPage(Page):
         self.routes_title.setVisible(has)
         self.blank.setVisible(not has)
         self.note.setVisible(has)
+        self.starters_title.setVisible(advice is not None and bool(advice.starters))
         self.next_title.setVisible(advice is not None and bool(advice.next_items))
         self.boots_title.setVisible(advice is not None and bool(advice.boots))
         self.destiny_title.setVisible(advice is not None and bool(advice.destiny))
@@ -94,6 +96,10 @@ class BuildsPage(Page):
             if i:
                 self.routes_box.addWidget(rule())
             self.routes_box.addWidget(RouteRow(self.theme, self.icons, route, best=i == advice.route_index))
+        for i, starter in enumerate(advice.starters):
+            if i:
+                self.starters_box.addWidget(rule())
+            self.starters_box.addWidget(StarterRow(self.theme, self.icons, starter, best=i == 0))
         for box, options in ((self.next_box, advice.next_items), (self.boots_box, advice.boots)):
             for o in options:
                 box.addWidget(ItemRow(self.theme, self.icons, o))

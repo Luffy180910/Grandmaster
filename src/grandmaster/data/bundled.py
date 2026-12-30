@@ -30,7 +30,7 @@ def bundled_data_root() -> Path | None:
         candidates.append(Path(sys.executable).resolve().parent / "data")
     candidates.append(REPO_ROOT / "bundled-data")  # 源码运行时可以手动放一份
     for c in candidates:
-        if (c / "latest.json").exists():
+        if (c / "latest.json").exists() or (c / "stats.zip").is_file() or (c / "aramkit" / "stats.zip").is_file():
             return c
     return None
 
@@ -43,7 +43,11 @@ def bundled_manifest(root: Path) -> dict:
 
 
 def bundled_dataset_dir(root: Path) -> Path | None:
-    """自带数据里最新一期的数据目录（直接读取，不复制）。"""
+    """自带数据里最新一期的数据目录（直接读取，不复制）；优先使用 ARAMKit 数据包。"""
+    if (root / "aramkit" / "stats.zip").is_file():
+        return root / "aramkit"
+    if (root / "stats.zip").is_file():
+        return root
     path = bundled_manifest(root).get("path")
     if not path:
         return None
