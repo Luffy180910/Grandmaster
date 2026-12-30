@@ -24,12 +24,15 @@ from grandmaster.data.aram import Augment, Dataset
 from grandmaster.engine.aram.linkage import SWITCH_THRESHOLD, augment_archetype_weights
 from grandmaster.engine.aram.stats import expit, logit, posterior_interval, shrink
 
-# Δ 胜率（百分点）分档阈值，按 16.24 国服数据的分布校准，见 tests/test_real_data.py
-TIER_THRESHOLDS: tuple[tuple[str, float], ...] = (("S", 3.5), ("A", 1.5), ("B", 0.0), ("C", -3.5))
+# Δ 胜率（百分点）分档阈值，按 ARAMKit 16.24 翻牌卡池分布校准，见 tools/calibrate_aramkit.py
+TIER_THRESHOLDS: tuple[tuple[str, float], ...] = (("S", 2.5), ("A", 1.0), ("B", -0.5), ("C", -3.5))
 TIER_FALLBACK = "D"
-SYNERGY_MIN_GAMES = 500
+SYNERGY_MIN_GAMES = 1000
 SYNERGY_STRENGTH = 6000.0  # 组合表偏向高胜率筛选，采用更强收缩避免数值过度乐观
 SYNERGY_MAX_LOGIT = 0.6  # 仅允许正协同加分（该列表并非高频 Top 10，发现不了负协同）
+SYNERGY_DISPLAY_MIN_PP = 0.8  # 收缩后协同增幅达到此值才展示联动标
+HIGH_HERO_PRIOR_STRENGTH = 1000.0  # high 英雄基线向独立 (all - high) 收缩强度
+HIGH_AUG_PRIOR_STRENGTH = 1500.0  # high 海克斯向独立 (all - high) 后验收缩强度
 
 UPGRADE_PREFIX = re.compile(r"^(升级|質變|质变)[:：]\s*")
 
@@ -78,12 +81,14 @@ class AugmentModel:
         availability_min_games: int = 30,
         availability_ratio: float = 1e-4,
         pool_filter_min: int = 30,
+        high_strength: float = HIGH_AUG_PRIOR_STRENGTH,
     ) -> None:
         self.ds = dataset
         self.strength = strength
         self._champion_strength = champion_strength
         self._effect_smoothing = effect_smoothing
         self._effect_strength = effect_strength
+        self._high_strength = high_strength
         self.availability_min_games = availability_min_games
         self.availability_ratio = availability_ratio
         total_games = sum(c.games for c in dataset.champions.values())
@@ -93,6 +98,9 @@ class AugmentModel:
             cid: shrink(c.wins, c.games, self.global_rate, champion_strength) for cid, c in dataset.champions.items()
         }
         self.effects = self._augment_effects(effect_smoothing, effect_strength)
+        self._rest_aug_delta: dict[int, dict[int, float]] = {}
+        if dataset.band == "high" and dataset.overall_champion_augments is not dataset.champion_augments:
+            self._init_high_hierarchy()
         # 数据太稀疏的英雄（可用组合很少）不做卡池过滤，避免把所有海克斯都判成「不在卡池」
         self._filter_pool: set[int] = {
             cid for cid in dataset.overall_champions if self._count_available(cid) >= pool_filter_min
@@ -103,6 +111,59 @@ class AugmentModel:
         self._synergy_index: dict[int, dict[tuple[int, int], tuple[int, int]]] = {
             cid: {s.pair: (s.games, s.wins) for s in syns} for cid, syns in dataset.augment_synergies.items()
         }
+        self._aug_items_index: dict[int, dict[int, list]] = {}
+        for cid, links in dataset.augment_items.items():
+            by_aug: dict[int, list] = {}
+            for lk in links:
+                by_aug.setdefault(lk.augment_id, []).append(lk)
+            self._aug_items_index[cid] = by_aug
+
+    def _init_high_hierarchy(self) -> None:
+        """high 分段以独立的 rest = all - high 后验作分层先验，降低冷门组合方差。"""
+        rest_c: dict[int, tuple[int, int]] = {}
+        for cid, ca in self.ds.overall_champions.items():
+            ch = self.ds.champions.get(cid)
+            g = max(0, ca.games - (ch.games if ch else 0))
+            w = max(0, min(g, ca.wins - (ch.wins if ch else 0)))
+            if g > 0:
+                rest_c[cid] = (g, w)
+        if not rest_c:
+            return
+        rg = sum(g for g, _ in rest_c.values())
+        rw = sum(w for _, w in rest_c.values())
+        r_glob = rw / rg if rg else 0.5
+        r_base = {cid: shrink(w, g, r_glob, self._champion_strength) for cid, (g, w) in rest_c.items()}
+        for cid, ch in self.ds.champions.items():
+            if cid in r_base:
+                self.baselines[cid] = shrink(ch.wins, ch.games, r_base[cid], HIGH_HERO_PRIOR_STRENGTH)
+        num: dict[int, float] = {}
+        den: dict[int, int] = {}
+        rest_rows: dict[int, dict[int, tuple[int, int]]] = {}
+        for cid, row_a in self.ds.overall_champion_augments.items():
+            if cid not in r_base:
+                continue
+            row_h = self.ds.champion_augments.get(cid, {})
+            lb = logit(r_base[cid])
+            r_row: dict[int, tuple[int, int]] = {}
+            for aid, ra in row_a.items():
+                rh = row_h.get(aid)
+                g = max(0, ra.games - (rh.games if rh else 0))
+                w = max(0, min(g, ra.wins - (rh.wins if rh else 0)))
+                if g <= 0:
+                    continue
+                r_row[aid] = (g, w)
+                p = shrink(w, g, r_base[cid], self._effect_smoothing)
+                num[aid] = num.get(aid, 0.0) + g * (logit(p) - lb)
+                den[aid] = den.get(aid, 0) + g
+            if r_row:
+                rest_rows[cid] = r_row
+        r_eff = {aid: t / (den[aid] + self._effect_strength) for aid, t in num.items()}
+        for cid, r_row in rest_rows.items():
+            lb = logit(r_base[cid])
+            self._rest_aug_delta[cid] = {
+                aid: logit(shrink(w, g, expit(lb + r_eff.get(aid, 0.0)), self.strength)) - lb
+                for aid, (g, w) in r_row.items()
+            }
 
     # ------------------------------------------------------------------ 模型
     def _augment_effects(self, smoothing: float, strength: float) -> dict[int, float]:
@@ -205,11 +266,11 @@ class AugmentModel:
             shrunk = raw_excess * (games / (games + SYNERGY_STRENGTH))
             clamped = min(SYNERGY_MAX_LOGIT, shrunk)
             total_excess += clamped
-            diff_pp = (obs_wr - expit(pred_logit)) * 100.0
-            if diff_pp >= 1.5:
+            shrunk_pp = (expit(pred_logit + clamped) - expit(pred_logit)) * 100.0
+            if shrunk_pp >= SYNERGY_DISPLAY_MIN_PP:
                 oname = self.ds.augments[oid].name if oid in self.ds.augments else f"#{oid}"
-                notes.append(f"联动「{oname}」正协同 +{diff_pp:.1f}%（组合胜率 {obs_wr:.1%}）")
-                links.append(f"联动「{oname}」+{diff_pp:.1f}%")
+                notes.append(f"联动「{oname}」正协同 +{shrunk_pp:.1f}%（组合胜率 {obs_wr:.1%}）")
+                links.append(f"联动「{oname}」+{shrunk_pp:.1f}%")
         return min(SYNERGY_MAX_LOGIT, total_excess), tuple(notes), tuple(links)
 
     def score(
@@ -264,11 +325,17 @@ class AugmentModel:
             effect = self.effects.get(aug.id, 0.0)
             rec = self.ds.champion_augments.get(champion_id, {}).get(aug.id)
 
-        prior = expit(logit(base) + effect)
+        rest_delta = self._rest_aug_delta.get(champion_id, {}).get(aug.id)
+        if rest_delta is not None:
+            prior = expit(logit(base) + rest_delta)
+            eff_strength = self._high_strength
+        else:
+            prior = expit(logit(base) + effect)
+            eff_strength = self.strength
         games = rec.games if rec else 0
         wins = rec.wins if rec else 0
-        post = shrink(wins, games, prior, self.strength)
-        interval = posterior_interval(wins, games, prior, self.strength)
+        post = shrink(wins, games, prior, eff_strength)
+        interval = posterior_interval(wins, games, prior, eff_strength)
         delta_pp = (post - base) * 100.0
 
         available = self.is_available(champion_id, aug.id)
@@ -288,6 +355,11 @@ class AugmentModel:
         if upgrade_item and self._in_core_builds(champion_id, upgrade_item):
             reasons.append(f"核心出装含「{upgrade_item}」")
             links.append(f"联动出装「{upgrade_item}」")
+        for lk in self._aug_items_index.get(champion_id, {}).get(aug.id, ())[:1]:
+            iname = self.ds.item_name(lk.item_id)
+            if iname != upgrade_item:
+                reasons.append(f"专属联动出装「{iname}」（协同 +{lk.synergy_delta * 100:.1f}%）")
+                links.append(f"联动出装「{iname}」")
         if arch := self._matched_archetype(champion_id, aug):
             links.append(f"联动{arch}流派")
 

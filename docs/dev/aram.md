@@ -7,7 +7,10 @@
 ## 数据和评分
 
 - **数据目录**：`meta.json`、`augments.json`、`heroes.json`、`hero_augments.json` 必需；`core_builds.json`、`hero_augment_items.json`、`item_metadata.json`、`bands/<casual|mid|high>/` 可选。若数据包提供 `aramkit/stats.zip`（含 `resources-zh-CN.zip` 与 `client-data-state.json`，打包时可通过 `bundle_data.py --aramkit` 或 `release_mac.py --aramkit` 放入），`bundled_dataset_dir` 优先加载 ARAMKit 统计包（`data/aram/aramkit.py`），启用分轮次海克斯评分、双卡正协同、81 条完整 4 轮稀有度序列、分槽位（4～6 件）后期装、实测出门装与 P2 海克斯→流派/多特征敌方威胁联动（`engine/aram/linkage.py`）；`BandComparison.load` 同步支持由 `stats/high` 与 `stats/all - stats/high` 计算分段对比。
-- **海克斯评分**：以英雄胜率为基线，在 logit 空间估计每个海克斯跨英雄的平均效应作为先验，再做 Beta-Binomial 收缩，`Δ = 收缩胜率 − 英雄基线`。卡池阈值以下的稀疏组合不参与排名和重随期望。档位 S ≥ 3.5、A ≥ 1.5、B ≥ 0、C ≥ −3.5（百分点）。
+- **海克斯评分**：以英雄胜率为基线，在 logit 空间估计每个海克斯跨英雄的平均效应作为先验，再做 Beta-Binomial 收缩，`Δ = 收缩胜率 − 英雄基线`。卡池阈值以下的稀疏组合不参与排名和重随期望。档位按 ARAMKit 16.24 翻牌卡池等权分布统一标定（1–4 轮上界 P90 接近，不拆分轮次）：S ≥ 2.5、A ≥ 1.0、B ≥ −0.5、C ≥ −3.5（百分点）。
+  - **高分段分层收缩**：`band == "high"` 时，由 `all - high` 构造独立非高分段后验作分层先验（`HIGH_AUG_PRIOR_STRENGTH = 1500`，英雄基线 `1000`），低样本（`n = 50~400`）高分段 RMSE 从 1.73–2.27pp 降至 ~0.90pp；`BandComparison` 仍用未收缩原始差分以免压扁差异信号。
+  - **双卡协同与蓝红方偏差**：`augmentCombinations` 存在小样本高胜率筛选偏差，门槛 `SYNERGY_MIN_GAMES = 1000`、`SYNERGY_STRENGTH = 6000` 且文案展示收缩后增幅（`>= 0.8pp`）。蓝红方胜率差存在长局收敛效应（全英雄 `+4.42pp`、第 1→4 轮 `+3.62 → +2.67pp`），中心化后单卡残差 ≤ `±1.2pp`，不接入评分。
+  - **离线复核脚本**：新版本 ARAMKit 到手后跑 `PYTHONPATH=src .venv/bin/python tools/calibrate_aramkit.py dist/Grandmaster/data/aramkit` 可一键复核 5 项指标与参数漂移。
 - **分段对比**（`engine/aram/bands.py`）：`Δ前5% − Δ娱乐局`，只显示两边各 ≥ 300 局、差值 ≥ 随机波动 3 倍、且 ≥ 2 个百分点的组合（16.24 约占 4%）。阈值放松会把大量运气当成规律。
 - **轮次和稀有度**（`engine/aram/rounds.py`、`services/aram/round_tracker.py`）：一局选四次（3、7、11、15 级）。哪几轮会出、各轮稀有度概率、稀有度差距都写在 `rounds.py`，新版本出了新海克斯要重新核对，没列出的当作四轮都会出。正常一轮里十个人稀有度相同，所以**不同稀有度的胜率不能直接比**，几张卡稀有度混着时先折算。现在是第几轮靠数选卡界面，用等级封顶、用屏幕上的卡校正。
 - **海克斯说明**（`data/aram/augment_texts.py`，程序里读 `Augment.text`，鼠标停在海克斯上时显示）：统计数据里没有，打包时从 CommunityDragon 上的游戏文件拼出来，按统计数据的版本号取（`/16.24/game/…`，下载 12 MB，拼好 35 KB）。有两段文字，优先用写了具体数字的详细说明，拼不出来再用卡片上那段；**有一个数拿不准，那一段就不用**。
@@ -34,7 +37,14 @@
 
 代码：`engine/aram/items.py`。
 
-`hero_items.json` 是对局结束时持有某件传说装备的局数，胜率只和本英雄其他成装比（向成装平均收缩），候选至少 3% 的对局做过；鞋从 `hero_item_holdings.json` 里挑，按最常做的排。对面伤害类型按对面英雄常做的法强装和物理输出装的局数比例估算，≥ 60% 偏法术、≤ 40% 偏物理时才把本英雄常做的对应防装提前。开局先买什么（`first_buys`）只按第一件装备的合成关系和身上的钱算：统计里没有出门装，不要写成「胜率高」。
+`hero_items.json` 是对局结束时持有某件传说装备的局数，胜率只和本英雄其他成装比（向成装平均收缩），候选至少 3% 的对局做过；鞋从 `hero_item_holdings.json` 里挑，按最常做的排。当使用 ARAMKit 统计包时：
+
+- **默认出装严格使用 `items.filtered`**：16.24 全量核对确认 `items.filtered` 剔除的 1,623 条商店装 100% 带 `augmentSpecific` 标签（86 张海克斯专属装）+ 4 件 `conditional` 特殊装，没有误伤正常核心装；同时 `items.unfiltered` 的 `augmentSpecific`（`n >= 1000, pick >= 15%, synergyDelta >= 1.5pp`）被解析进 `Dataset.augment_items`，在选到对应海克斯时显式联动提示专属核心装。
+- **4–6 件与鞋按流派优先**：优先读取当前三件套路线的 `route.later_items`（`n >= 300, share >= 0.5%`）与剔除 `id = 0`（局末无鞋）后的 `route.boots`，避免多流派英雄被跨流派混池推错装；样本不足时按已购成装数向下一槽位 `slot_item_stats` 回退。常见鞋之间胜率差 `>= 2.0pp` 时标出最优鞋。
+- **技能主加点**：解析 `skills`，主选之外若存在 `n >= 1000`、占比 `>= 10%` 且胜率高 `>= 1.5pp` 的备选加点，在出装页与游戏内面板一行标出。
+- **敌方针对装**：`linkage.py` 的威胁权重与 `balance.modifiers` 换算系数属于无明细对局时的启发式经验值，与统计胜率严格隔离；针对装最多标注并前置 2 件不同维度装备，用典型阵容单元测试回归守住行为。
+
+开局先买什么（`first_buys`）只按第一件装备的合成关系和身上的钱算：统计里没有出门装，不要写成「胜率高」。
 
 ## 自己的海斗对局
 

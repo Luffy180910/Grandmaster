@@ -236,3 +236,61 @@ def test_round_tracker_remembers_previous_rarity():
     rt.reset()
     assert rt.rarities == {}
 
+
+def test_high_band_hierarchical_shrinkage_uses_independent_rest_prior():
+    """high 分段以独立 rest = all - high 后验为先验，低样本高分段不被小样本波动带偏。"""
+    meta = DatasetMeta(patch="16.24", mode="aramkit", label="16.24 ARAMKit", snapshot_at="", valid_matches=100000)
+    hi_champs = {1: Champion(1, "亚索", "疾风剑豪", 10000, 5200)}
+    all_champs = {1: Champion(1, "亚索", "疾风剑豪", 60000, 31200)}
+    augs = {10: Augment(10, "强卡", "gold"), 11: Augment(11, "普通卡", "gold")}
+    # high 样本极少（50 局，凑巧只赢 18 局 = 36%），但 rest 有 10000 局胜率 62%
+    hi_augs = {1: {10: Record(50, 18), 11: Record(5000, 2600)}}
+    all_augs = {1: {10: Record(10050, 6218), 11: Record(30000, 15600)}}
+    ds_hi = Dataset(meta, hi_champs, augs, hi_augs, band="high", overall_champions=all_champs, overall_champion_augments=all_augs)
+    s = AugmentModel(ds_hi).score(1, 10)
+    assert s is not None
+    # 若只向全局收缩会被 36% 拉低到基线以下；向独立 rest (62%) 分层收缩后应稳健高于 58%
+    assert s.win_rate > 0.58 and s.tier == "S"
+
+
+def test_route_later_items_boots_skill_orders_and_augment_specific_linkage():
+    """流派内 later_items 优先于跨流派混池，过滤 id=0 无鞋并标出胜率领先鞋，输出加点与海克斯专属装联动。"""
+    from grandmaster.data.aram import AugmentItemLink, SkillOrder
+
+    ds = _synthetic_dataset()
+    ds.items[210] = Item(210, "流派专属后置装", category="complete_equipment", total_cost=3000)
+    ds.items[211] = Item(211, "霸王血铠", category="complete_equipment", total_cost=3300)
+    ds.items[3008] = Item(3008, "暴食胫甲", category="shop", types=("Boots",), total_cost=1100)
+    ds.items[3006] = Item(3006, "狂战士胫甲", category="shop", types=("Boots",), total_cost=1100)
+    # 路线内 later_items 含 210，boots 含 id=0（应被滤掉）以及胜率差 > 2pp 的两双鞋
+    rt = ArchetypeRoute(
+        "暴击", (100, 101, 102), games=12000, wins=7200, pick=0.35,
+        boots=(
+            (0, Record(6000, 3600), 0.50),
+            (3006, Record(3000, 1740), 0.25),  # 58%
+            (3008, Record(2400, 1584), 0.20),  # 66% -> 领先显著
+        ),
+        later_items=((210, Record(2000, 1320), 0.16),),
+    )
+    ds.archetype_builds = {1: (ArchetypeBuild("暴击", 20000, 12000, 0.6, (rt,)),)}
+    ds.skill_orders = {
+        1: (
+            SkillOrder("Q>E>W", 80000, 47600, 0.79),  # 59.5%
+            SkillOrder("E>Q>W", 18000, 11196, 0.18),  # 62.2% (+2.7pp)
+        )
+    }
+    ds.augment_items = {1: (AugmentItemLink(10, 211, 5000, 3100, 0.35, 0.08),)}
+
+    model = AugmentModel(ds)
+    score = model.score(1, 10)
+    assert score is not None and "联动出装「霸王血铠」" in score.links
+
+    adv = build_advice(ds, 1, owned_augment_ids=[10], model=model)
+    assert adv.next_items[0].item_id == 210  # 优先流派内 later_items，再用 slots 补齐
+    assert 200 in [o.item_id for o in adv.next_items]
+    assert all(b.item_id > 0 for b in adv.boots)  # id=0 已过滤
+    best_boot = next(b for b in adv.boots if b.item_id == 3008)
+    assert "胜率领先" in best_boot.reason
+    assert adv.skills is not None and adv.skills.alt == "E>Q>W" and "高胜率备选 E>Q>W" in adv.skills.text
+    assert any("专属核心装「霸王血铠」" in h for h in adv.hints)
+

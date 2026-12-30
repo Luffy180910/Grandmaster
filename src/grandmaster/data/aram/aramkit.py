@@ -11,29 +11,13 @@ import zipfile
 from pathlib import Path
 
 from grandmaster.data.aram.model import (
-    ArchetypeBuild,
-    ArchetypeRoute,
-    Augment,
-    AugmentSynergy,
-    Champion,
-    CoreBuild,
-    DatasetError,
-    DatasetMeta,
-    Item,
-    Record,
-    StarterBuild,
+    ArchetypeBuild, ArchetypeRoute, Augment, AugmentItemLink, AugmentSynergy,
+    Champion, CoreBuild, DatasetError, DatasetMeta, Item, Record, SkillOrder, StarterBuild,
 )
 
 ARCHETYPE_LABELS = {
-    "ad": "AD",
-    "ap": "AP",
-    "bruiser": "战士",
-    "crit": "暴击",
-    "hybrid": "混伤",
-    "lethality": "穿甲",
-    "on_hit": "特效",
-    "tank": "坦克",
-    "utility": "功能",
+    "ad": "AD", "ap": "AP", "bruiser": "战士", "crit": "暴击",
+    "hybrid": "混伤", "lethality": "穿甲", "on_hit": "特效", "tank": "坦克", "utility": "功能",
 }
 _RARITY_CODE = {"silver": "s", "gold": "g", "prismatic": "p"}
 _ITEM_ICON_URL = "https://game.gtimg.cn/images/lol/act/img/item/{id}.png"
@@ -69,11 +53,8 @@ class _SourceReader:
         if self._zf is not None:
             self._zf.close()
 
-    def __enter__(self) -> "_SourceReader":
-        return self
-
-    def __exit__(self, *_exc) -> None:
-        self.close()
+    def __enter__(self) -> "_SourceReader": return self
+    def __exit__(self, *_exc) -> None: self.close()
 
 
 def _record(games: int, win_rate: float) -> Record:
@@ -136,13 +117,8 @@ def _read_resources(res_zip: Path | None) -> tuple[dict[int, dict], dict[int, Au
         icon = raw_icon if isinstance(raw_icon, str) and raw_icon.startswith("http") else _ITEM_ICON_URL.format(id=iid)
         parts = tuple(int(p) for p in (v.get("from") or ()) if int(p) in known_item_ids)
         items[iid] = Item(
-            id=iid,
-            name=str(v.get("name") or f"#{iid}"),
-            icon=icon,
-            category=cat,
-            types=cats,
-            total_cost=int(v.get("priceTotal") or 0),
-            parts=parts,
+            iid, str(v.get("name") or f"#{iid}"), icon, cat, cats,
+            int(v.get("priceTotal") or 0), parts,
         )
     arch_labels = {
         **ARCHETYPE_LABELS,
@@ -315,6 +291,8 @@ def load_aramkit(
         slot_item_stats: dict[int, dict[int, dict[int, Record]]] = {}
         archetype_builds: dict[int, tuple[ArchetypeBuild, ...]] = {}
         core_builds: dict[int, list[CoreBuild]] = {}
+        skill_orders: dict[int, tuple[SkillOrder, ...]] = {}
+        augment_items: dict[int, tuple[AugmentItemLink, ...]] = {}
 
         for cid, champ in champions.items():
             path = f"{prefix}champion-details/{cid}.json"
@@ -366,6 +344,13 @@ def load_aramkit(
                 int(sk): {int(it["id"]): _record(it.get("sampleCount", 0), it.get("winRate", 0.5)) for it in s_rows}
                 for sk, s_rows in (items_f.get("slots") or {}).items()
             }
+            if aug_links := _parse_augment_items((detail.get("items") or {}).get("unfiltered") or {}, items):
+                augment_items[cid] = aug_links
+            if sk_rows := tuple(
+                SkillOrder(str(s["order"]), *_record_pair(s.get("sampleCount", 0), s.get("winRate", 0.5)), float(s.get("pickRate", 0.0)))
+                for s in (detail.get("skills") or ()) if s.get("order")
+            ):
+                skill_orders[cid] = sk_rows
 
             archs_out: list[ArchetypeBuild] = []
             flat_cores: list[CoreBuild] = []
@@ -390,8 +375,8 @@ def load_aramkit(
                             for st in (rt.get("starters") or ())
                         )
                         r_boots = tuple(
-                            (_entry_item_id(bt), _record(bt.get("sampleCount", 0), bt.get("winRate", 0.5)), float(bt.get("pickRate", 0.0)))
-                            for bt in (rt.get("boots") or ())
+                            (bid, _record(bt.get("sampleCount", 0), bt.get("winRate", 0.5)), float(bt.get("pickRate", 0.0)))
+                            for bt in (rt.get("boots") or ()) if (bid := _entry_item_id(bt)) > 0
                         )
                         r_later = tuple(
                             (_entry_item_id(lt), _record(lt.get("sampleCount", 0), lt.get("winRate", 0.5)), float(lt.get("pickRate", 0.0)))
@@ -412,18 +397,11 @@ def load_aramkit(
     matches = int(state.get("highMatches" if tier_dir == "high" else "allMatches") or 0)
     seq = (manifest or {}).get("seq")
     meta = DatasetMeta(
-        patch=patch,
-        mode="aramkit",
-        label=f"{patch} ARAMKit",
+        patch=patch, mode="aramkit", label=f"{patch} ARAMKit",
         snapshot_at=str(state.get("updatedAtUtc") or state.get("dataDate") or ""),
-        valid_matches=matches,
-        seq=int(seq) if seq is not None else None,
+        valid_matches=matches, seq=int(seq) if seq is not None else None,
     )
-    augment_stages = {
-        aid: tuple(sorted(sts))
-        for aid, sts in augment_stages_sets.items()
-        if sts and aid not in stage_agnostic_ids
-    }
+    augment_stages = {aid: tuple(sorted(sts)) for aid, sts in augment_stages_sets.items() if sts and aid not in stage_agnostic_ids}
     return Dataset(
         meta=meta, champions=champions, augments=augments, champion_augments=champ_augments,
         core_builds=core_builds, items=items, band=tier_dir, directory=base_dir,
@@ -432,7 +410,26 @@ def load_aramkit(
         stage_augments=stage_augments, augment_stages=augment_stages, augment_synergies=augment_synergies,
         slot_item_stats=slot_item_stats, archetype_builds=archetype_builds,
         rarity_transitions=rarity_transitions, rarity_sequences=rarity_sequences,
+        skill_orders=skill_orders, augment_items=augment_items,
     )
+
+
+def _parse_augment_items(items_u: dict, items: dict[int, Item]) -> tuple[AugmentItemLink, ...]:
+    """提取 items.unfiltered 中带 augmentSpecific 且具正协同的商店成装联动。"""
+    links: list[AugmentItemLink] = []
+    for entry in items_u.get("all") or ():
+        iid = int(entry["id"])
+        it = items.get(iid)
+        if it is not None and it.category not in ("complete_equipment", ""):
+            continue
+        for sp in entry.get("augmentSpecific") or ():
+            g = int(sp.get("sampleCount", 0))
+            pick = float(sp.get("pickRate", 0.0))
+            sd = float(sp.get("synergyDelta", 0.0))
+            if g >= 1000 and pick >= 0.15 and sd >= 0.015:
+                links.append(AugmentItemLink(int(sp["id"]), iid, *_record_pair(g, sp.get("winRate", 0.5)), pick, sd))
+    links.sort(key=lambda x: x.synergy_delta, reverse=True)
+    return tuple(links)
 
 
 def _entry_item_id(entry: dict) -> int:

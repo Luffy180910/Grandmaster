@@ -66,15 +66,101 @@ _ROLE_THREATS: dict[str, tuple[float, float, float, float, float]] = {
     "Support": (0.1, 0.2, 1.0, 0.3, 0.8),
 }
 
-# 针对装 ID 集合（来自 ARAMKit items.json）
-ANTI_HEAL_ITEMS = frozenset({3033, 3075, 3165, 3011, 6609, 3916})
+# 针对装 ID 集合（来自 ARAMKit 16.24 items.json，已清理大乱斗移除/禁出旧 ID）
+ANTI_HEAL_ITEMS = frozenset({3033, 3075, 3165, 6609, 3916})
 ANTI_TANK_ITEMS = frozenset({3036, 3033, 3135, 3071, 6694, 6653, 3153, 4645})
-ANTI_BURST_ITEMS = frozenset({3157, 3156, 3026, 3102, 3053, 3190, 3065, 4401})
+ANTI_BURST_ITEMS = frozenset({3157, 3156, 3102, 3053, 3190, 3065, 4401})
 ANTI_DPS_ITEMS = frozenset({3110, 3143, 3075, 3047, 6333})
-ANTI_CC_ITEMS = frozenset({3111, 3139, 6035, 3102, 3053})
+ANTI_CC_ITEMS = frozenset({3111, 3139, 3102, 3053})
 ANTI_SHIELD_ITEMS = frozenset({6695})
 
 SWITCH_THRESHOLD = 1.8  # 海克斯流派加权分达到此阈值时允许切换推荐流派
+SWITCH_TIE_EPS = 0.5  # 海克斯给两个流派打分接近时，用路线胜率打破平局
+SKILL_ALT_MIN_GAMES = 1000
+SKILL_ALT_MIN_PICK = 0.10
+SKILL_ALT_MIN_DIFF_PP = 1.5
+MAGIC_LEAN = 0.60  # 对面法术伤害占比高于这个算偏法术
+PHYSICAL_LEAN = 0.40  # 低于这个算偏物理
+DAMAGE_TYPES = ("Damage", "CriticalStrike", "AttackSpeed", "ArmorPenetration", "OnHit")
+
+
+@dataclass(frozen=True)
+class EnemyProfile:
+    magic_share: float  # 对面伤害里法术的比例（0~1），按对面英雄常做的装备估算
+    known: int  # 认出来几个对面英雄
+
+    @property
+    def lean(self) -> str:
+        return "magic" if self.magic_share >= MAGIC_LEAN else "physical" if self.magic_share <= PHYSICAL_LEAN else "mixed"
+
+    @property
+    def label(self) -> str:
+        pct = round(self.magic_share * 100)
+        if self.lean == "magic":
+            return f"对面法术伤害为主（约 {pct}%）"
+        if self.lean == "physical":
+            return f"对面物理伤害为主（法术约 {pct}%）"
+        return f"对面物理、法术都有（法术约 {pct}%）"
+
+
+def magic_ratio(dataset: Dataset, champion_id: int) -> float | None:
+    """这个英雄的伤害偏法术的程度：常做装备里法强装和物理输出装的局数比例。"""
+    ap = ad = 0
+    for iid, rec in dataset.item_stats.get(int(champion_id), {}).items():
+        it = dataset.items.get(iid)
+        if it is None:
+            continue
+        if "SpellDamage" in it.types:
+            ap += rec.games
+        elif any(t in it.types for t in DAMAGE_TYPES):
+            ad += rec.games
+    return ap / (ap + ad) if ap + ad else None
+
+
+def enemy_profile(dataset: Dataset, enemy_ids: Iterable[int]) -> EnemyProfile | None:
+    ratios = [r for r in (magic_ratio(dataset, cid) for cid in enemy_ids) if r is not None]
+    return EnemyProfile(sum(ratios) / len(ratios), len(ratios)) if len(ratios) >= 3 else None
+
+
+@dataclass(frozen=True)
+class SkillAdvice:
+    """技能主加点建议：最常见加点 + 当次选加点显著高胜率时的备选提示。"""
+
+    primary: str
+    primary_pick: float
+    primary_wr: float
+    alt: str = ""
+    alt_pick: float = 0.0
+    alt_wr: float = 0.0
+    diff_pp: float = 0.0
+
+    @property
+    def text(self) -> str:
+        if self.alt:
+            return f"加点：{self.primary} · 高胜率备选 {self.alt}（+{self.diff_pp:.1f}%）"
+        return f"加点：{self.primary}"
+
+
+def skill_advice(dataset: Dataset, champion_id: int) -> SkillAdvice | None:
+    """提取主加点及显著高胜率的次选加点分支（占比 >= 10% 且胜率高 >= 1.5pp）。"""
+    rows = dataset.skill_orders.get(int(champion_id))
+    if not rows:
+        return None
+    by_pick = sorted(rows, key=lambda s: s.pick, reverse=True)
+    primary = by_pick[0]
+    p_wr = primary.win_rate if primary.win_rate is not None else 0.5
+    alts = [
+        s for s in by_pick[1:]
+        if s.games >= SKILL_ALT_MIN_GAMES
+        and s.pick >= SKILL_ALT_MIN_PICK
+        and s.win_rate is not None
+        and (s.win_rate - p_wr) * 100.0 >= SKILL_ALT_MIN_DIFF_PP
+    ]
+    if alts:
+        best = max(alts, key=lambda s: s.win_rate or 0.0)
+        b_wr = best.win_rate or 0.5
+        return SkillAdvice(primary.order, primary.pick, p_wr, best.order, best.pick, b_wr, (b_wr - p_wr) * 100.0)
+    return SkillAdvice(primary.order, primary.pick, p_wr)
 
 
 @dataclass(frozen=True)
@@ -163,14 +249,20 @@ def pick_archetype_route(
             if val >= 1.5:
                 drivers.setdefault(arch, []).append(aug.name)
 
-    def key(idx: int) -> tuple[int, float, int]:
-        r = routes[idx]
-        owned_cnt = sum(i.owned for i in r.items)
-        a_score = arch_scores.get(r.archetype, 0.0) if r.archetype else 0.0
-        return (owned_cnt, a_score if a_score >= SWITCH_THRESHOLD else 0.0, -idx)
-
-    best = max(range(len(routes)), key=key)
-    default_idx = max(range(len(routes)), key=lambda idx: (sum(i.owned for i in routes[idx].items), -idx))
+    owned_counts = [sum(i.owned for i in r.items) for r in routes]
+    max_owned = max(owned_counts)
+    candidates = [idx for idx, c in enumerate(owned_counts) if c == max_owned]
+    matched = {
+        idx: (arch_scores.get(routes[idx].archetype, 0.0) if routes[idx].archetype else 0.0)
+        for idx in candidates
+    }
+    top_score = max(matched.values())
+    if top_score >= SWITCH_THRESHOLD:
+        near = [idx for idx in candidates if matched[idx] >= SWITCH_THRESHOLD and top_score - matched[idx] <= SWITCH_TIE_EPS]
+        best = max(near, key=lambda idx: (routes[idx].win_rate or 0.0, matched[idx], -idx))
+    else:
+        best = candidates[0]
+    default_idx = candidates[0]
     chosen_arch = routes[best].archetype
     if best != default_idx and chosen_arch and arch_scores.get(chosen_arch, 0.0) >= SWITCH_THRESHOLD:
         src = "、".join(drivers.get(chosen_arch, [])[:2])
@@ -236,10 +328,10 @@ def enemy_threat_profile(
 
 
 def rank_counter_options(options: list, threat: EnemyThreatProfile | None, dataset: Dataset) -> list:
-    """用多特征威胁画像对候选装备重排，将最契合的防装/针对装提到首位并附带理由。"""
+    """用多特征威胁画像对候选装备重排，最多前置并标注 2 件覆盖不同威胁维度的针对装。"""
     if threat is None or not options:
         return options
-    scored: list[tuple[float, str, object]] = []
+    scored: list[tuple[float, tuple[str, ...], object]] = []
     for o in options:
         it = dataset.items.get(o.item_id)
         if it is None:
@@ -271,9 +363,19 @@ def rank_counter_options(options: list, threat: EnemyThreatProfile | None, datas
             score += 1.5 * threat.cc
             tags.append("韧性/解控")
         if score > 0:
-            scored.append((score + max(-0.5, min(0.5, o.delta_pp / 10.0)), "、".join(tags[:2]), o))
+            scored.append((score + max(-0.5, min(0.5, o.delta_pp / 10.0)), tuple(tags), o))
     if not scored:
         return options
     scored.sort(key=lambda x: x[0], reverse=True)
-    _, why, best = scored[0]
-    return [replace(best, reason=f"优先补：{why}"), *(o for o in options if o is not best)]
+    picked: list[tuple[object, str]] = []
+    covered: set[str] = set()
+    for sc, tags, opt in scored:
+        new_tags = [t for t in tags if t not in covered]
+        if not picked or (len(picked) < 2 and sc >= 1.2 and new_tags):
+            show_tags = tags[:2] if not picked else new_tags[:2]
+            picked.append((opt, f"优先补：{'、'.join(show_tags)}"))
+            covered.update(show_tags)
+        if len(picked) >= 2:
+            break
+    picked_ids = {id(opt) for opt, _ in picked}
+    return [*(replace(opt, reason=why) for opt, why in picked), *(o for o in options if id(o) not in picked_ids)]

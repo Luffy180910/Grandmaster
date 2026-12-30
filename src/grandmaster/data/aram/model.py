@@ -80,6 +80,28 @@ class AugmentSynergy(_Winning):
 
 
 @dataclass(frozen=True)
+class AugmentItemLink(_Winning):
+    """海克斯专属商店装备联动（来自 ARAMKit ``items.unfiltered`` 的 ``augmentSpecific``）。"""
+
+    augment_id: int
+    item_id: int
+    games: int
+    wins: int
+    pick: float
+    synergy_delta: float
+
+
+@dataclass(frozen=True)
+class SkillOrder(_Winning):
+    """技能主加点顺序（如 ``E>Q>W``）。"""
+
+    order: str
+    games: int
+    wins: int
+    pick: float
+
+
+@dataclass(frozen=True)
 class StarterBuild(_Winning):
     items: tuple[int, ...]
     games: int
