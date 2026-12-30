@@ -93,7 +93,7 @@ class AugmentsPage(Page):
         col.addWidget(rule())
         self.owned_box = QVBoxLayout()
         self.owned_box.setSpacing(0)
-        self.owned_empty = label("在卡片上点「我选了这张」，出装建议会跟着调整。", "faint", wrap=True)
+        self.owned_empty = label("选完点「我选了这张」，自动联动下轮协同与出装流派。", "faint", wrap=True)
         self.owned_box.addWidget(self.owned_empty)
         col.addLayout(self.owned_box)
         col.addSpacing(14)

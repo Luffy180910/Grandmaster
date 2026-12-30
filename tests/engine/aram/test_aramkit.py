@@ -109,9 +109,12 @@ def test_synergy_bonus_boosts_paired_augment_and_advise_selection():
     assert alone is not None and paired is not None
     assert paired.win_rate > alone.win_rate + 0.08
     assert any("正协同" in r for r in paired.reasons)
+    assert any("联动「大法师」" in lnk for lnk in paired.links)
 
     adv = advise_selection(model, 1, [20, 22], owned_ids=[21])
     assert adv is not None and adv.best_index == 0
+    assert "联动「大法师」" in adv.summary
+    assert adv.cards[0].label == "直接拿"
 
 
 def test_synergy_ignores_negative_pairs():
@@ -201,8 +204,9 @@ def test_aramkit_fixes_first_buys_missing_part_synergy_cap_and_band_comparison(t
         )
     }
     model = AugmentModel(ds)
-    bonus, _ = model.synergy_bonus(1, 20, owned_ids=[21, 22])
+    bonus, _, links = model.synergy_bonus(1, 20, owned_ids=[21, 22])
     assert bonus <= 0.6 + 1e-9
+    assert len(links) == 2
 
     # 3) ARAMKit stats.zip 的高分段 vs 非高分段能被 BandComparison.load 正常读取
     stats_zip = tmp_path / "stats.zip"

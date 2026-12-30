@@ -57,17 +57,23 @@ def test_augment_to_archetype_weights():
 
 
 def test_selecting_augment_switches_archetype_route():
+    from grandmaster.engine.aram.augments import AugmentModel
+
     ds = _make_dataset()
     default_adv = build_advice(ds, 1)
     assert default_adv.route_index == 0 and default_adv.routes[0].archetype == "AP"
 
     onhit_adv = build_advice(ds, 1, owned_augment_ids=[1058])
     assert onhit_adv.route_index == 1 and onhit_adv.routes[1].archetype == "特效"
-    assert any("切换为特效流派" in h for h in onhit_adv.hints)
+    assert any("联动「秘术冲拳」" in h and "切换为特效流派" in h for h in onhit_adv.hints)
 
     crit_adv = build_advice(ds, 1, owned_augment_ids=[2001])
     assert crit_adv.route_index == 2 and crit_adv.routes[2].archetype == "暴击"
     assert any("切换为暴击流派" in h for h in crit_adv.hints)
+
+    # 海克斯评分卡片自带多流派联动简标
+    score = AugmentModel(ds).score(1, 1058)
+    assert score is not None and "联动特效流派" in score.links
 
 
 def test_enemy_threat_profile_uses_balance_modifiers_and_promotes_counter_item():

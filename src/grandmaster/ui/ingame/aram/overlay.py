@@ -31,6 +31,7 @@ class Badge:
     stats: str
     highlight: bool
     band: str = ""  # 分段对比，例如「高分段 +4.7」；不明显时为空
+    link: str = ""  # 联动简标，例如「联动「大法师」+6.2%」「联动特效流派」
 
 
 def badges_from_advice(advice: SelectionAdvice, cards: Sequence, band_gaps: list | None = None) -> list[Badge]:
@@ -41,13 +42,14 @@ def badges_from_advice(advice: SelectionAdvice, cards: Sequence, band_gaps: list
         s = card.score
         stats = f"胜率 {s.win_rate:.1%}"
         if s.games:
-            stats += f"，{_fmt_games(s.games)}局"
+            stats += f" · {_fmt_games(s.games)}局"
         if edge_text(card):
-            stats += f"，{edge_text(card)}"
+            stats += f" · {edge_text(card)}"
         gap = gaps[i] if i < len(gaps) else None
         out.append(Badge(
             s.augment.id, found.box, found.frame, s.tier, f"{s.delta_pp:+.1f}%", s.delta_pp, card.label, stats, card.is_best,
             gap.short if gap is not None else "",
+            s.links[0] if s.links else "",
         ))
     return out
 
@@ -118,7 +120,10 @@ class AugmentOverlay(PassthroughWindow):
         """一张卡的提示。推荐的那张：强调色的边框，档位放在强调色的方块上。"""
         t = self.theme
         lines = [(b.delta, t.font("stat"), t.delta_color(b.delta_pp)),
-                 (b.advice, t.font("strong", 13), t.color("ink")), (b.stats, t.font("small", 11), t.color("ink-2"))]
+                 (b.advice, t.font("strong", 13), t.color("ink"))]
+        if b.link:
+            lines.append((b.link, t.font("small", 11), t.color("accent" if b.highlight else "ink")))
+        lines.append((b.stats, t.font("small", 11), t.color("ink-2")))
         if b.band:
             lines.append((b.band, t.font("small", 11), t.color("ink-2")))
         metrics = [QFontMetrics(font) for _, font, _ in lines]

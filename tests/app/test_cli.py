@@ -12,7 +12,7 @@ def test_cli_commands(mini_dir, capsys):
 
     assert main(["--data", str(mini_dir), "pick", "强英雄", "金色乙", "金色甲", "金色丙"]) == 0
     out = capsys.readouterr().out
-    assert "推荐「金色甲」" in out
+    assert "推荐拿「金色甲」" in out
 
     assert main(["--data", str(mini_dir), "build", "强英雄", "--owned", "命运之武器"]) == 0
     out = capsys.readouterr().out

@@ -40,17 +40,18 @@ class BuildPanel(HudPanel):
         core = len(active.items)
         self.strip.set_items(advice.full_build, core=core)
         self.names.setText(" → ".join(i.name for i in advice.full_build))
-        lines = []
+        lines = [h for h in advice.hints if not h.startswith("命运之武器首件")]
         if advice.enemy is not None:
-            lines.append(advice.enemy.label)
-        later = [o.name for o in advice.next_items if o.item_id not in {i.item_id for i in advice.full_build}][:3]
-        if later:
-            lines.append("也可以换：" + "、".join(later))
+            counter = next((o for o in advice.next_items if o.reason), None)
+            extra_why = f" · {counter.name}（{counter.reason.removeprefix('优先补：')}）" if counter else ""
+            lines.append(f"{advice.enemy.label}{extra_why}")
         if advice.destiny:
             d = advice.destiny[0]
             wr = "" if d.win_rate is None else f" {d.win_rate:.1%}"
             lines.append(f"命运之武器首件：{d.name}{wr}")
-        lines += [h for h in advice.hints if not h.startswith("已拿「命运之武器」")]
+        later = [o.name for o in advice.next_items if o.item_id not in {i.item_id for i in advice.full_build}][:3]
+        if later:
+            lines.append("备选：" + " / ".join(later))
         self.extra.setText("\n".join(lines))
         self.extra.setVisible(bool(lines))
         self.adjustSize()

@@ -156,20 +156,21 @@ def advise_selection(
 
 def _what_to_do(score: AugmentScore, is_best: bool, gain_pp: float, min_gain_pp: float) -> tuple[str, str]:
     """这张卡该怎么办（pick / reroll / keep），卡上写什么。"""
-    warn = "（数据口径有偏差）" if score.unreliable else "" if score.available else "（该英雄少见，估计值）"
+    warn = "（口径偏差）" if score.unreliable else "" if score.available else "（估）"
     worth = gain_pp >= min_gain_pp
     if is_best:
-        return ("reroll", f"可赌重随 期望{gain_pp:+.1f}%{warn}") if worth else ("pick", f"推荐选择{warn}")
+        return ("reroll", f"可赌重随 (+{gain_pp:.1f}%){warn}") if worth else ("pick", f"直接拿{warn}")
     # 重随非最优卡没有损失，只是卡池里比最优卡更好的很少时，收益可以忽略
-    return ("reroll", f"无损重随 期望+{gain_pp:.1f}%{warn}") if worth else ("keep", f"重随收益很小{warn}")
+    return ("reroll", f"先重随 (+{gain_pp:.1f}%){warn}") if worth else ("keep", f"不必重随{warn}")
 
 
 def _summary(cards: list[CardAdvice], best: int) -> str:
     top = cards[best].score
     name = top.augment.name
-    text = f"推荐「{name}」（{top.tier} {top.delta_pp:+.1f}%）"
+    link = f" · {top.links[0]}" if top.links else ""
+    text = f"推荐拿「{name}」（{top.tier} {top.delta_pp:+.1f}%{link}）"
     if free := [c.score.augment.name for c in cards if c.action == "reroll" and not c.is_best]:
-        text += "；如果还能重随，先重随「" + "」「".join(free) + "」，不会有损失"
+        text += "；先重随「" + "」「".join(free) + "」（不会有损失）"
     if cards[best].action == "reroll":
-        text += f"；重随完其余卡后若「{name}」仍是最好，可考虑赌一下"
+        text += f"；其余重随完仍不满意再赌「{name}」"
     return text
