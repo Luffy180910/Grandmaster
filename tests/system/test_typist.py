@@ -5,7 +5,7 @@ import sys
 import pytest
 
 from grandmaster.system import typist
-from grandmaster.system.typist import KEYUP, UNICODE, enter, spell, type_line
+from grandmaster.system.typist import KEYUP, UNICODE, enter, format_all_chat, spell, type_line
 
 DOWN, UP = [enter(False)], [enter(True)]
 
@@ -31,6 +31,15 @@ def test_opens_the_box_types_and_sends():
     assert keys.sent == [DOWN, UP, spell("先退，gg"), DOWN, UP]  # 整句话一次送，中间插不进别的键
     assert all(pause > 0 for pause in keys.slept) and len(keys.slept) == 5  # 每一步都给游戏留时间，最后等聊天框收起来
     assert keys.slept[1] == typist.OPEN_S and keys.slept[4] == typist.SHUT_S > 0.065  # League Akari 两句之间默认留 65 毫秒
+
+
+def test_all_chat_prefixes_without_shift():
+    assert format_all_chat("对面打得好") == "/all 对面打得好"
+    assert format_all_chat("  /all 已经写了 ") == "/all 已经写了"
+    assert format_all_chat("/ALL 大写") == "/ALL 大写"
+    keys = FakeKeyboard()
+    assert type_line("对面打得好", lambda: True, keys, all_chat=True) == ""
+    assert keys.sent == [DOWN, UP, spell("/all 对面打得好"), DOWN, UP]
 
 
 def test_every_character_goes_down_and_up():

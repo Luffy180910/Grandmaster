@@ -4,8 +4,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import CHAT_LINES, Settings
+from grandmaster.config import CHAT_ALL_LINES, CHAT_LINES, Settings
 from grandmaster.geometry import Rect
+from grandmaster.services.quick_chat import ALL, TEAM
 from grandmaster.system.chat_keys import GAME, SELECT
 from grandmaster.system.windows import CLIENT_WINDOW_CLASS, GAME_WINDOW_CLASS, WindowInfo
 from tests.helpers import wait_for
@@ -46,8 +47,12 @@ def mouse(app):
             panel.follow()
 
         def over(self, row: int, dx: int = 60) -> None:
-            """移到第几行上，从 0 数。"""
-            self.to(panel.x() + dx, panel.y() + panel.phrases.y() + int((row + 0.5) * panel.phrases.ROW_H))
+            """移到左栏（发给队友）第几行上，从 0 数。"""
+            self.to(panel.x() + panel.phrases.x() + dx, panel.y() + panel.phrases.y() + int((row + 0.5) * panel.phrases.ROW_H))
+
+        def over_all(self, row: int, dx: int = 60) -> None:
+            """移到右栏（发给所有人）第几行上，从 0 数。"""
+            self.to(panel.x() + panel.all_phrases.x() + dx, panel.y() + panel.all_phrases.y() + int((row + 0.5) * panel.all_phrases.ROW_H))
 
     panel.mouse = lambda: Mouse.at
     return Mouse()
@@ -183,8 +188,37 @@ def test_an_open_list_stays_where_it_is(app, mouse):
     assert panel.geometry() == where and app.chat.pointed == panel.phrases.marked == 4
 
 
+def test_dual_column_all_chat_in_game_and_single_column_in_champ_select(app, mouse, monkeypatch):
+    out, panel = sent(app, monkeypatch), app.panel
+    # 对局里默认左右双栏：左栏发给队友，右栏发给所有人
+    app.chat._opened.emit(GAME)
+    assert panel.isVisible() and panel.all_phrases.isVisible() and panel.width() == panel.DUAL_WIDTH
+    assert panel.all_phrases.phrases == list(CHAT_ALL_LINES)
+    mouse.over_all(1)
+    assert app.chat.pointed == 1 and app.chat.pointed_channel == ALL
+    assert panel.all_phrases.marked == 1 and panel.phrases.marked == -1
+    panel.grab()
+    app.chat._released.emit()
+    assert wait_for(lambda: out == [f"/all {CHAT_ALL_LINES[1]}"])
+
+    # 从右栏移回左栏：右栏高亮清除，左栏高亮
+    app.chat._opened.emit(GAME)
+    mouse.over_all(0)
+    mouse.over(2)
+    assert app.chat.pointed == 2 and app.chat.pointed_channel == TEAM
+    assert panel.phrases.marked == 2 and panel.all_phrases.marked == -1
+    app.chat._released.emit()
+    assert wait_for(lambda: out == [f"/all {CHAT_ALL_LINES[1]}", CHAT_LINES[2]])
+
+    # 选人阶段自动收成单栏，不显示所有人
+    app.chat._opened.emit(SELECT)
+    assert not panel.all_phrases.isVisible() and panel.width() == 300
+    app.chat._released.emit()
+
+
 def test_no_phrases(app, mouse):
     app.chat.set_lines([])
+    app.chat.set_all_lines([])
     app.chat._opened.emit(GAME)
     assert "还没有短语" in app.panel.note.text()
 
@@ -200,22 +234,26 @@ def test_settings_start_enabled_and_hide_details_when_off(app, monkeypatch):
 
     monkeypatch.setattr(settings_chat, "is_admin", lambda: False)
     app.group.refresh()  # 页面建好时已经按真的身份排过一次，GitHub 的 Windows 机器是管理员
-    assert app.settings.quick_chat is True and rows(app) == [True] * 6
+    assert app.settings.quick_chat is True and rows(app) == [True] * 8
+    app.group.all_enabled.setChecked(False)
+    assert app.settings.chat_all_enabled is False and rows(app) == [True, True, True, True, True, True, False, True]
+    app.group.all_enabled.setChecked(True)
+    assert app.settings.chat_all_enabled is True and rows(app) == [True] * 8
     app.group.enabled.setChecked(False)
-    assert app.settings.quick_chat is False and app.chat._keys is None and rows(app) == [False] * 6
+    assert app.settings.quick_chat is False and app.chat._keys is None and rows(app) == [False] * 8
     app.group.enabled.setChecked(True)
     assert app.settings.quick_chat is True and app.chat._keys is not None
-    assert rows(app) == [True] * 6
+    assert rows(app) == [True] * 8
     assert app.group.admin.text() == settings_chat.NOT_ADMIN and app.group.last.text() == settings_chat.NEVER
     monkeypatch.setattr(settings_chat, "is_admin", lambda: True)
     app.chat._opened.emit(GAME)  # 用过一次，「最近一次」跟着变
     app.chat._released.emit()
-    assert rows(app) == [True, False, True, True, True, True] and app.group.admin.text() == settings_chat.IS_ADMIN
+    assert rows(app) == [True, False, True, True, True, True, True, True] and app.group.admin.text() == settings_chat.IS_ADMIN
     assert "收到了按键" in app.group.last.text()
     app.group.enabled.setChecked(False)
-    assert app.chat._keys is None and rows(app) == [False] * 6
+    assert app.chat._keys is None and rows(app) == [False] * 8
     app.group.always.setChecked(True)  # 选过「以后都用管理员身份」：关掉发话以后，也要找得到地方关它
-    assert rows(app) == [True, False, True, False, False, False]
+    assert rows(app) == [True, False, True, False, False, False, False, False]
 
 
 def test_editing_phrases(app):

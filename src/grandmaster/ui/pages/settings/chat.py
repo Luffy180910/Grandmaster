@@ -1,11 +1,13 @@
-"""设置「通用」里的「快捷发话」：开关、管理员身份、按哪个键、短语、最近一次用得怎么样。"""
+"""设置「通用」里的「快捷发话」：开关、管理员身份、按哪个键、队友/所有人短语、最近一次用得怎么样。"""
 
 from __future__ import annotations
+
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QPlainTextEdit, QVBoxLayout
 
-from grandmaster.config import CHAT_LINES
+from grandmaster.config import CHAT_ALL_LINES, CHAT_LINES
 from grandmaster.services.quick_chat import MAX_CHARS, MAX_LINES
 from grandmaster.system.elevation import is_admin
 from grandmaster.ui.context import UiContext
@@ -16,6 +18,7 @@ from grandmaster.ui.widgets.prose import line_height
 KEYS = {"f6": "F6", "f7": "F7", "f8": "F8", "mouse4": "鼠标侧键（后退）", "mouse5": "鼠标侧键（前进）", "~": "~（数字 1 左边那个）"}
 NOTE = (
     "游戏要用无边框或窗口模式，聊天框要先关着。松开一次发一句。<br>"
+    "打开「所有人互动」后，对局里右侧会多出一栏「发给所有人」，松开自动加 /all 发给对面（需在游戏「设置 → 界面」里开启所有人聊天）；选人时只显示队友短语。<br>"
     "按住的键游戏也收得到，所以要挑游戏里没用到的。F6 到 F8 和鼠标侧键默认都没用到；「~」默认是「仅攻击英雄」，会一起触发。"
 )
 HINT = f"一行一句，最多 {MAX_LINES} 句，每句最多 {MAX_CHARS} 个字"
@@ -33,59 +36,81 @@ class ChatSettings(SettingsGroup):
         super().__init__(ctx)
         self.chat = self.c.chat
         self.form = self.section("快捷发话")
-        self.enabled = self.toggle("按住一个键看短语，鼠标移到一句上再松开，替你打字发给队友", "quick_chat", self._switched)
+        self.enabled = self.toggle("按住一个键看短语，鼠标移到一句上再松开，替你打字发进聊天框", "quick_chat", self._switched)
         self.form.row("快捷发话", self.enabled)
         self.admin = label("", wrap=True)
         self.btn_admin = button("用管理员身份重新打开", self.adminRequested.emit)
         self.admin_row = in_row(self.btn_admin)
         self.always = self.toggle("以后打开时都用管理员身份，Windows 每次会问一下", "run_as_admin", self.refresh)
         self.key = self.choice(KEYS, "chat_key", lambda: self.chat.set_key(self.s.chat_key))
+        self.all_enabled = self.toggle("对局里右侧显示「发给所有人」，自动加 /all 和对面互动", "chat_all_enabled", self._all_switched)
+        self.lines, self.hint, self.btn_reset, self._timer, team_box = self._phrase_editor(
+            self.chat.lines, CHAT_LINES, self.chat.set_lines, rows=MAX_LINES,
+        )
+        self.all_lines, self.all_hint, self.btn_all_reset, self._all_timer, self._all_box = self._phrase_editor(
+            self.s.chat_all_lines, CHAT_ALL_LINES, self.chat.set_all_lines, rows=7,
+        )
         self.last = label("", "muted", wrap=True)
         self.fields: list = []  # 打开以后才显示的几行
-        for name, field in (("权限", self.admin), ("", self.admin_row), ("", self.always), ("按住的键", self.key),
-                            ("短语", self._phrases()), ("最近一次", self.last)):
+        for name, field in (
+            ("权限", self.admin), ("", self.admin_row), ("", self.always), ("按住的键", self.key),
+            ("队友短语", team_box), ("所有人互动", self.all_enabled), ("所有人短语", self._all_box), ("最近一次", self.last),
+        ):
             self.form.row(name, field)
             self.fields.append(field)
         self.form.note(NOTE)
         self.chat.changed.connect(self.refresh)
         self.refresh()
 
-    def _phrases(self) -> QVBoxLayout:
-        self.lines = QPlainTextEdit("\n".join(self.chat.lines))
-        self.lines.setLineWrapMode(QPlainTextEdit.NoWrap)
-        self.lines.setTabChangesFocus(True)
-        self.lines.setFixedHeight(MAX_LINES * line_height(self.theme.font("cell")) + 34)
-        self.hint = label(HINT, "faint", wrap=True)
-        self.btn_reset = button("恢复默认", lambda: self.lines.setPlainText("\n".join(CHAT_LINES)))
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(SAVE_MS)
-        self._timer.timeout.connect(self._save)
-        self.lines.textChanged.connect(self._timer.start)
+    def _phrase_editor(
+        self,
+        initial: Sequence[str],
+        defaults: Sequence[str],
+        on_save: Callable[[list[str]], None],
+        *,
+        rows: int,
+    ) -> tuple[QPlainTextEdit, object, object, QTimer, QVBoxLayout]:
+        editor = QPlainTextEdit("\n".join(initial))
+        editor.setLineWrapMode(QPlainTextEdit.NoWrap)
+        editor.setTabChangesFocus(True)
+        editor.setFixedHeight(rows * line_height(self.theme.font("cell")) + 34)
+        hint = label(HINT, "faint", wrap=True)
+        btn_reset = button("恢复默认", lambda: editor.setPlainText("\n".join(defaults)))
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(SAVE_MS)
+
+        def save() -> None:
+            raw = editor.toPlainText().splitlines()
+            on_save(raw)
+            hint.setText(TOO_MANY if sum(bool(x.strip()) for x in raw) > MAX_LINES else HINT)
+
+        timer.timeout.connect(save)
+        editor.textChanged.connect(timer.start)
         under = QHBoxLayout()
         under.setSpacing(12)
-        under.addWidget(self.hint, 1)
-        under.addWidget(self.btn_reset, 0, Qt.AlignTop)
+        under.addWidget(hint, 1)
+        under.addWidget(btn_reset, 0, Qt.AlignTop)
         box = QVBoxLayout()
         box.setSpacing(8)
-        box.addWidget(self.lines)
+        box.addWidget(editor)
         box.addLayout(under)
-        return box
+        return editor, hint, btn_reset, timer, box
 
     def _switched(self) -> None:
         self.chat.set_enabled(self.s.quick_chat)
         self.refresh()
 
-    def _save(self) -> None:
-        lines = self.lines.toPlainText().splitlines()
-        self.chat.set_lines(lines)
-        self.hint.setText(TOO_MANY if sum(bool(x.strip()) for x in lines) > MAX_LINES else HINT)
+    def _all_switched(self) -> None:
+        self.chat.set_all_enabled(self.s.chat_all_enabled)
+        self.refresh()
 
     def refresh(self) -> None:
         """没打开时只留开关和说明；选过「以后都用管理员身份」的，那几行一直留着，不然没有地方关。"""
         on, admin = self.s.quick_chat, is_admin()
         for field in self.fields:
             self.form.setRowVisible(field, on)
+        self.form.setRowVisible(self._all_box, on and self.s.chat_all_enabled)
         rights = on or self.s.run_as_admin
         self.form.setRowVisible(self.admin, rights)
         self.form.setRowVisible(self.admin_row, rights and not admin)

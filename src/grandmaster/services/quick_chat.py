@@ -21,9 +21,10 @@ from grandmaster.services.workers import Workers
 from grandmaster.system.chat_keys import GAME, SELECT, ChatKeys
 from grandmaster.system.elevation import is_admin
 from grandmaster.system.log import log, unexpected
-from grandmaster.system.typist import BLOCKED, type_line
+from grandmaster.system.typist import BLOCKED, format_all_chat, type_line
 from grandmaster.system.windows import GAME_WINDOW_CLASS, window_info
 
+TEAM, ALL = "team", "all"  # 发给队友 / 发给所有人（仅对局中）
 MAX_LINES = 9
 MAX_CHARS = 40
 NOTE_MS, REMIND_MS = 3000, 10_000  # 没发出去的原因、没有管理员身份的提醒，在画面上留多久
@@ -47,7 +48,8 @@ class QuickChat(QObject):
     _opened = Signal(str)
     _released = Signal()
     _cancelled = Signal()
-    _sent = Signal(str, str)
+    _sent = Signal(str, str)  # where, problem（发给队友）
+    _sent_all = Signal(str, str)  # where, problem（发给所有人）
 
     def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -55,6 +57,7 @@ class QuickChat(QObject):
         self.where = ""  # 面板开着时，是在对局里还是在选人；收起时为空
         self.holding = False  # 正按着，要列出短语。松开以后面板还开着，是有话要说
         self.pointed = -1  # 鼠标指着第几句，从 0 数；没指着是 -1。由界面告诉
+        self.pointed_channel = TEAM  # 鼠标指着哪一栏：TEAM 发给队友 | ALL 发给所有人
         self.note = ""  # 要说的话：没发出去的原因
         self.last = ""  # 最近一次按了以后怎么样，写在设置里，没反应时看得出卡在哪一步
         self._keys: ChatKeys | None = None
@@ -67,11 +70,17 @@ class QuickChat(QObject):
         self._released.connect(self._on_release)
         self._cancelled.connect(self._close)
         self._sent.connect(self._on_sent)
+        self._sent_all.connect(lambda w, p: self._on_sent(w, p, True))
         game.changed.connect(self._on_client)
 
     @property
     def lines(self) -> list[str]:
         return tidy(self.settings.chat_lines)
+
+    @property
+    def all_lines(self) -> list[str]:
+        """对局中「发给所有人」一栏的短语；关掉开关或不在对局时界面不列出来。"""
+        return tidy(self.settings.chat_all_lines) if self.settings.chat_all_enabled else []
 
     def start(self) -> None:
         if self.settings.quick_chat and self._keys is None:
@@ -102,6 +111,14 @@ class QuickChat(QObject):
         self._save("chat_lines", tidy(lines))
         self.changed.emit()
 
+    def set_all_enabled(self, on: bool) -> None:
+        self._save("chat_all_enabled", on)
+        self.changed.emit()
+
+    def set_all_lines(self, lines: Iterable[str]) -> None:
+        self._save("chat_all_lines", tidy(lines))
+        self.changed.emit()
+
     def _save(self, key: str, value) -> None:
         setattr(self.settings, key, value)
         self.settings.save()
@@ -129,37 +146,41 @@ class QuickChat(QObject):
 
     def _on_open(self, where: str) -> None:
         self._timer.stop()
-        self.where, self.holding, self.note, self.pointed = where, True, "", -1
+        self.where, self.holding, self.note, self.pointed, self.pointed_channel = where, True, "", -1, TEAM
         self._heard = self._heard or where == GAME
         self._log(where, "收到了按键，没有挑哪一句")
         self.changed.emit()
 
-    def point(self, index: int) -> None:
-        """界面告诉：鼠标指着第几句，从 0 数；没指着是 -1。"""
+    def point(self, index: int, channel: str = TEAM) -> None:
+        """界面告诉：鼠标指着哪一栏（TEAM/ALL）的第几句，从 0 数；没指着是 -1。"""
         self.pointed = index
+        self.pointed_channel = ALL if channel == ALL else TEAM
 
     def _on_release(self) -> None:
         if not self.holding:  # 按着的时候切走了，面板已经收起：不发
             return
-        where, index, lines = self.where, self.pointed, self.lines
+        where, index, channel = self.where, self.pointed, self.pointed_channel
+        all_chat = channel == ALL and where == GAME
+        lines = self.all_lines if all_chat else self.lines
         self._close()
         if not 0 <= index < len(lines):
             return
-        self.workers.chat.submit(self._send, where, lines[index], self.game.credentials)  # 只有一个线程，自然是一句一句来
+        self.workers.chat.submit(self._send, where, lines[index], self.game.credentials, all_chat)  # 只有一个线程，自然是一句一句来
 
     def _close(self) -> None:
         self._timer.stop()
         if self.where:
-            self.where, self.holding, self.note = "", False, ""
+            self.where, self.holding, self.note, self.pointed, self.pointed_channel = "", False, "", -1, TEAM
             self.changed.emit()
 
     # ------------------------------------------------------------------ 发
-    def _send(self, where: str, text: str, creds) -> None:
+    def _send(self, where: str, text: str, creds, all_chat: bool = False) -> None:
         """后台线程。"""
         problem = NO_ROOM
         try:
             if where == GAME:
-                problem = type_line(text, _game_in_front)
+                payload = format_all_chat(text) if all_chat else text
+                problem = type_line(payload, _game_in_front)
             elif creds is not None and LcuClient(creds).say_in_champ_select(text):
                 problem = ""
         except Exception as exc:  # 客户端刚好关了、系统不让
@@ -167,13 +188,20 @@ class QuickChat(QObject):
             problem = f"没发出去：{exc.__class__.__name__}"
         if problem == BLOCKED or (problem == NO_ROOM and creds is not None):
             log.error("快捷短语：%s", problem)
-        self._sent.emit(where, problem)
+        if all_chat:
+            self._sent_all.emit(where, problem)
+        else:
+            self._sent.emit(where, problem)
 
-    def _on_sent(self, where: str, problem: str) -> None:
+    def _on_sent(self, where: str, problem: str, all_chat: bool = False) -> None:
         if problem:
             self._say(where, problem)
             return
-        self._log(where, "收到了按键，字也打进去了" if where == GAME else "交给客户端发出去了")
+        if where == GAME:
+            msg = "收到了按键，已发给所有人" if all_chat else "收到了按键，字也打进去了"
+        else:
+            msg = "交给客户端发出去了"
+        self._log(where, msg)
         self.changed.emit()
 
     def _say(self, where: str, text: str, ms: int | None = None) -> None:

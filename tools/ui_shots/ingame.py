@@ -56,8 +56,8 @@ def _in_game(stage: Stage, hud) -> None:
 
 def _chat(stage: Stage) -> None:
     chat = stage.ingame.chat.panel
-    chat.open_menu(["长" * 40, *stage.c.chat.lines[1:]], SCREEN)
-    chat.phrases.mark(2)
+    chat.open_menu(["长" * 40, *stage.c.chat.lines[1:]], SCREEN, stage.c.chat.all_lines)
+    chat.all_phrases.mark(1)
     stage.shot_panel("hud-chat", chat)
     chat.show_note(NOT_ADMIN, SCREEN, None)
     stage.shot_panel("hud-chat-note", chat)
