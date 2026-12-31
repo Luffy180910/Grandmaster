@@ -50,6 +50,8 @@ class SimBoardCanvas(IconWidget):
     """
 
     cellClicked = Signal(str, int, int)  # side("a"|"b"), local_row(0..3), local_col(0..6)
+    cellDragged = Signal(str, int, int, str, int, int)  # src(side,r,c), dst(side,r,c)
+    cellRightClicked = Signal(str, int, int, object)  # side, local_row, local_col, global QPoint
 
     LEFT_LABEL_W = 36
     CELL_H = 44
@@ -70,6 +72,9 @@ class SimBoardCanvas(IconWidget):
         self.frame_index: int = 0
         self.in_replay_view: bool = False
         self._hover_global: tuple[int, int] | None = None
+        self._press_global: tuple[int, int] | None = None
+        self._press_pos: QPointF | None = None
+        self._dragging: bool = False
 
         self.setFixedHeight(self.BOARD_H)
         self.setMinimumWidth(460)
@@ -78,20 +83,12 @@ class SimBoardCanvas(IconWidget):
         self.setMouseTracking(True)
 
     def set_setup(
-        self,
-        catalog: Catalog | None,
-        team_a: list[SimUnit],
-        team_b: list[SimUnit],
-        meta_a: list[SlotMeta | None],
-        meta_b: list[SlotMeta | None],
-        selected: tuple[str, int] | None,
-        target_cell: tuple[str, int, int] | None = None,
+        self, catalog: Catalog | None, team_a: list[SimUnit], team_b: list[SimUnit],
+        meta_a: list[SlotMeta | None], meta_b: list[SlotMeta | None],
+        selected: tuple[str, int] | None, target_cell: tuple[str, int, int] | None = None,
     ) -> None:
-        self.catalog = catalog
-        self.team_a, self.team_b = list(team_a), list(team_b)
-        self.meta_a, self.meta_b = list(meta_a), list(meta_b)
-        self.selected = selected
-        self.target_cell = target_cell
+        self.catalog, self.selected, self.target_cell = catalog, selected, target_cell
+        self.team_a, self.team_b, self.meta_a, self.meta_b = list(team_a), list(team_b), list(meta_a), list(meta_b)
         self.update()
 
     def set_replay_frame(self, replay: BattleReplay | None, frame_index: int, active: bool) -> None:
@@ -122,25 +119,56 @@ class SimBoardCanvas(IconWidget):
                     return y, x
         return None
 
+    def _has_unit_at(self, y: int, x: int) -> bool:
+        side, r, c = global_to_local(y, x)
+        roster = self.team_a if side == "a" else self.team_b
+        return any((u.row, u.col) == (r, c) for u in roster)
+
     # ------------------------------------------------------------------ 交互
     def mouseMoveEvent(self, event) -> None:
         hit = self._hit_cell(event.position())
+        if (not self.in_replay_view and (event.buttons() & Qt.LeftButton)
+                and self._press_global is not None and self._press_pos is not None
+                and not self._dragging and self._has_unit_at(*self._press_global)):
+            delta = event.position() - self._press_pos
+            if delta.x() ** 2 + delta.y() ** 2 >= 36.0:
+                self._dragging = True
+                self.setCursor(Qt.ClosedHandCursor)
+                self.update()
         if hit != self._hover_global:
             self._hover_global = hit
             self.update()
-        self.setToolTip(self._tip_for(hit) if hit is not None else "")
+        self.setToolTip("" if self._dragging else (self._tip_for(hit) if hit is not None else ""))
 
     def leaveEvent(self, event) -> None:
         self._hover_global = None
         self.update()
 
     def mousePressEvent(self, event) -> None:
-        if event.button() != Qt.LeftButton:
-            return
         hit = self._hit_cell(event.position())
-        if hit is not None:
-            side, r, c = global_to_local(*hit)
-            self.cellClicked.emit(side, r, c)
+        if event.button() == Qt.RightButton:
+            if hit is not None:
+                side, r, c = global_to_local(*hit)
+                self.cellRightClicked.emit(side, r, c, event.globalPosition().toPoint())
+            return
+        if event.button() == Qt.LeftButton:
+            self._press_global = hit
+            self._press_pos = event.position()
+            self._dragging = False
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() != Qt.LeftButton or self._press_global is None:
+            return
+        src, was_drag = self._press_global, self._dragging
+        self._press_global = self._press_pos = None
+        self._dragging = False
+        self.setCursor(Qt.PointingHandCursor)
+        dst = self._hit_cell(event.position())
+        if was_drag and dst is not None and dst != src:
+            self.cellDragged.emit(*global_to_local(*src), *global_to_local(*dst))
+        elif not was_drag and dst is not None:
+            self.cellClicked.emit(*global_to_local(*dst))
+        self.update()
 
     def _tip_for(self, cell: tuple[int, int]) -> str:
         if self.catalog is None:
@@ -163,8 +191,8 @@ class SimBoardCanvas(IconWidget):
                 found = self.catalog.unit(u.unit_id)
                 uname = found.name if found else u.unit_id
                 gear = "、".join(it.name if (it := self.catalog.item(i)) else i for i in u.items) or "无装备"
-                return f"{'己方' if side == 'a' else '敌方'} · {uname} {u.star}星（第{r + 1}排·第{c + 1}列）\n装备：{gear}\n点击选中，再点同方其他格子即可移动站位"
-        return f"{'己方' if side == 'a' else '敌方'}空位（第{r + 1}排·第{c + 1}列）"
+                return f"{'己方' if side == 'a' else '敌方'} · {uname} {u.star}星（第{r + 1}排·第{c + 1}列）\n装备：{gear}\n点击选中快速修改 · 拖拽挪位或互换 · 右键快捷菜单"
+        return f"{'己方' if side == 'a' else '敌方'}空位（第{r + 1}排·第{c + 1}列）\n点击可直接放置弈子或移入已选弈子"
 
     # ------------------------------------------------------------------ 绘制
     def paintEvent(self, event) -> None:
@@ -184,15 +212,18 @@ class SimBoardCanvas(IconWidget):
         fill(p, self.LEFT_LABEL_W, round(mid_y), round(board_right - self.LEFT_LABEL_W), 1, t.color("line"))
 
         # 2) 56 个直角棋盘空位底格
+        drag_side = global_to_local(*self._press_global)[0] if (self._dragging and self._press_global) else None
         for y in range(BOARD_ROWS):
             for x in range(BOARD_COLS):
                 box = self.cell_rect(y, x)
                 hovered = self._hover_global == (y, x)
+                side, lr, lc = global_to_local(y, x)
+                drag_dst = hovered and drag_side == side and self._press_global != (y, x)
                 if hovered:
                     p.fillRect(box, t.color("hover-row"))
-                side, lr, lc = global_to_local(y, x)
                 is_target = not self.in_replay_view and self.target_cell == (side, lr, lc)
-                frame(p, box, t.color("ink-3" if (hovered or is_target) else "line-soft"))
+                bcol = "accent" if drag_dst else ("ink-3" if (hovered or is_target) else "line-soft")
+                frame(p, box, t.color(bcol))
 
         # 3) 按当前模式渲染静态布阵或动态帧快照
         if self.in_replay_view and self.replay and self.replay.frames:
@@ -247,14 +278,8 @@ class SimBoardCanvas(IconWidget):
                 p.drawText(b0, Qt.AlignCenter, f"× {short_name(meta.name)[:2]}")
                 continue
             if (st.to_y, st.to_x) != (st.y, st.x) and st.move_progress > 0.0:
-                b1 = self.cell_rect(st.to_y, st.to_x)
-                prog = max(0.0, min(1.0, st.move_progress))
-                box = QRectF(
-                    b0.x() + (b1.x() - b0.x()) * prog,
-                    b0.y() + (b1.y() - b0.y()) * prog,
-                    b0.width(),
-                    b0.height(),
-                )
+                b1, prog = self.cell_rect(st.to_y, st.to_x), max(0.0, min(1.0, st.move_progress))
+                box = QRectF(b0.x() + (b1.x() - b0.x()) * prog, b0.y() + (b1.y() - b0.y()) * prog, b0.width(), b0.height())
             else:
                 box = b0
             boxes[st.uid] = box

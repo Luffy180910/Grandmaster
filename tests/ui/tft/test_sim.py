@@ -29,12 +29,37 @@ def test_tft_sim_page_predicts_edits_board_and_plays_replay(window):
     page._set_unit_items("a", 0, ("DA_InfinityEdge", "DA_Arcanist19_Emblem"))
     assert page.team_a[0].items == ("DA_InfinityEdge", "DA_Arcanist19_Emblem")
 
-    # 2) 8×7 棋盘点选与空位挪动站位
-    u0 = page.team_a[0]
+    # 2) 8×7 棋盘点选切换目标（不误换位）、拖拽互换、空位挪动与原地快速修改
+    u0, u1 = page.team_a[0], page.team_a[1]
+    page.selected = ("a", 0)
+    page._on_board_cell_clicked("a", u1.row, u1.col)
+    assert page.selected == ("a", 1)
+    assert (page.team_a[0].row, page.team_a[0].col) == (u0.row, u0.col)  # 点另一棋子只切选中，不误换位
+
+    page._on_board_cell_dragged("a", u0.row, u0.col, "a", u1.row, u1.col)
+    assert (page.team_a[0].row, page.team_a[0].col) == (u1.row, u1.col)
+    assert (page.team_a[1].row, page.team_a[1].col) == (u0.row, u0.col)
+
     page.selected = ("a", 0)
     empty_col = next(c for c in range(7) if all((u.row, u.col) != (2, c) for u in page.team_a))
     page._on_board_cell_clicked("a", 2, empty_col)
     assert (page.team_a[0].row, page.team_a[0].col) == (2, empty_col) and page.team_a[0].unit_id == u0.unit_id
+
+    alt_uid = next(uid for uid in catalog.units if uid != page.team_a[0].unit_id)
+    page._change_unit("a", 0, alt_uid)
+    page._set_unit_star("a", 0, 3)
+    assert page.team_a[0].unit_id == alt_uid and page.team_a[0].star == 3
+
+    before_n = len(page.team_a)
+    page._duplicate_unit("a", 0)
+    assert len(page.team_a) == before_n + 1 and page.team_a[-1].unit_id == alt_uid
+
+    empty_b = next(c for c in range(7) if all((u.row, u.col) != (3, c) for u in page.team_b))
+    page.selected = None
+    page._on_board_cell_clicked("b", 3, empty_b)
+    assert page.target_cell == ("b", 3, empty_b)
+    page._place_at_cell("b", alt_uid, 2, 3, empty_b, "")
+    assert any((u.row, u.col, u.unit_id) == (3, empty_b, alt_uid) for u in page.team_b)
 
     # 3) 可视化回放帧步进、拖动跳帧与切回布阵
     if replay_available():
