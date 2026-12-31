@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from grandmaster.engine.tft.battle_sim import (
     simulate_replay,
 )
 from grandmaster.engine.tft.board_infer import InferredMatch, RawPanelUnit, RawSlot, infer_match
+from grandmaster.engine.tft.double_two_star import detect_double_two_star_on_board
 from grandmaster.services.tft.pos_optimizer import TftPosOptimizer
 from grandmaster.services.tft.service import TftService
 from grandmaster.services.workers import Workers
@@ -44,6 +46,7 @@ class TftSimulator(QObject):
     predicted = Signal(object)  # BattlePrediction
     replayChanged = Signal(object, str)  # BattleReplay | None, mode("representative"|"team_a"|"team_b")
     boardScanned = Signal(object, str, str)  # InferredMatch, target("auto"|"enemy"), summary
+    doubleTwoStarAlert = Signal(object)  # DoubleTwoStarAlert（敌方棋盘读屏发现双两星）
     galleryChanged = Signal()  # Few-shot 样本库更新（自动入库或人工修正确认）
     failed = Signal(str)
     busyChanged = Signal(bool)
@@ -377,6 +380,11 @@ class TftSimulator(QObject):
         self._slot_features.update(feat_map)
         self.boardScanned.emit(inferred, target, message)
         self.galleryChanged.emit()
+        if self.settings.tft_double_two_star_alert and self.tft.catalog is not None:
+            enemy_board = (inferred.team_a if inferred.team_a.units else inferred.team_b) if target == "enemy" else inferred.team_b
+            if enemy_board.units:
+                for alert in detect_double_two_star_on_board(self.tft.catalog, enemy_board, at=time.time()):
+                    self.doubleTwoStarAlert.emit(alert)
 
     def _set_busy(self, busy: bool) -> None:
         if self._busy != busy:

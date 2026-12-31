@@ -153,6 +153,8 @@ class Settings:
     follow_client: bool = True  # 客户端进了另一个模式的房间时，程序跟着切过去
     tft_record: bool = True  # 记录自己的云顶对局：局中读选海克斯的界面和回合数据，平时读自己的战绩
     tft_capture_battles: bool = False  # 自动采集每个回合的开打与结束画面（仅存本机，供后续校准模拟引擎用）
+    tft_double_two_star_alert: bool = True  # 发现对手持有两个两星同弈子时局内强提醒（追三预警）
+    tft_pos_overlay: bool = True  # 点击站位优化后自动在屏幕上投影/悬浮显示更优站位
     # 桌宠与截图
     tft_pet: bool = True  # 对局里有个桌宠走来走去，说几句刚发生的事。它看的是记录读到的数字，要先打开 tft_record
     aram_pet: bool = True  # 大乱斗对局里也放出路飞小人，平时半透明，按住菜单键用快捷功能

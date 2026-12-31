@@ -15,12 +15,15 @@ from typing import Callable
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from grandmaster.config import Settings, app_data_dir
+from grandmaster.data.bundled import bundled_icons_dir
+from grandmaster.data.icon_urls import icon_file_name
 from grandmaster.data.tft import Catalog
 from grandmaster.data.tft.battle_capture import BattleCaptureStore
 from grandmaster.data.tft.details import DetailStore
 from grandmaster.data.tft.history import Found, read_history
 from grandmaster.data.tft.journal import MAX_GAMES, Journal, Round, Track
 from grandmaster.data.tft.shots import Shot, ShotStore
+from grandmaster.engine.tft.double_two_star import DoubleTwoStarAlert, DoubleTwoStarTracker
 from grandmaster.game.lcu import LcuClient
 from grandmaster.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
 from grandmaster.geometry import Rect
@@ -37,9 +40,11 @@ from grandmaster.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_
 from grandmaster.vision.tft.board import _detect_bars, normalize_frame
 from grandmaster.vision.tft.cards import Choice, TftScanner, card_at
 from grandmaster.vision.tft.hud import Hud, HudReader
+from grandmaster.vision.tft.two_star_watch import ToastTemplates, detect_synthesis_toasts
 
 TICK_MS = 100
 IDLE_GAP_S = 0.5  # 没在选海克斯、数字也没变时，隔这么久看一眼
+TOAST_GAP_S = 0.9  # 扫描右侧二星播报的最小间隔（播报停留 4~5 秒，1 秒扫一次足够）
 HISTORY_GAP_S = 180
 PID_GAP_S = 5.0
 
@@ -57,9 +62,11 @@ class Look:
 class TftRecorder(QObject):
     changed = Signal()  # 多了对局或选择，或者状态变了
     seen = Signal(object)  # Look | None，每看一眼发一次。云顶不在最前面时是 None
+    doubleTwoStarAlert = Signal(object)  # DoubleTwoStarAlert，发现对手有两个两星同弈子
 
     _looked = Signal(object, object, object, object)  # Choice | None、鼠标位置、Hud | None、游戏窗口 Rect | None
     _captured = Signal()  # 后台采到一帧开打或结束画面后通知界面刷新计数
+    _alerted = Signal(object, object, float)  # tuple[SynthesisToast, ...]、Catalog、时间戳
     _history = Signal(object, str, bool)  # Found | None、出了什么问题、是不是玩家自己点的
 
     def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, ocr: Callable[[], object | None], tft: TftService,
@@ -74,18 +81,22 @@ class TftRecorder(QObject):
         self.digging = False  # 玩家点了重新读，正在往前翻
         self.tracker = ChoiceTracker()
         self.rounds = RoundLog()
+        self._toast_tracker = DoubleTwoStarTracker()
+        self._toast_tpl_key: tuple[str, str, int] | None = None
+        self._toast_templates: ToastTemplates | None = None
         self._scanner: TftScanner | None = None  # 没有识别组件或海克斯名单时没有，只记数字
         self._hud = HudReader()
         self._ids: list[str] = []  # 识别用的编号 → 海克斯编号
         self._made_for: tuple | None = None
         self._busy = self._reading = self._stopped = False
-        self._last_look = self._last_history = 0.0
+        self._last_look = self._last_toast = self._last_history = 0.0
         self._game_pids: tuple[float, list[int]] = (0.0, [])
         self._timer = QTimer(self)
         self._timer.setInterval(TICK_MS)
         self._timer.timeout.connect(self.tick)
         self._looked.connect(self._on_looked)
         self._captured.connect(self.changed.emit)
+        self._alerted.connect(self._on_toasts)
         self._history.connect(self._on_history)
 
     def start(self) -> None:
@@ -121,6 +132,27 @@ class TftRecorder(QObject):
         self.battle_captures.clear()
         self.changed.emit()
 
+    def preview_double_two_star_alert(self) -> None:
+        """在设置页点「试看提醒」时发出一条演示用的追三强提醒。"""
+        catalog = self.tft.catalog
+        unit = None
+        if catalog is not None:
+            for cost in (4, 3, 5, 2, 1):
+                unit = next((u for u in catalog.units.values() if u.cost == cost), None)
+                if unit is not None:
+                    break
+        alert = DoubleTwoStarAlert(
+            unit_id=unit.id if unit else "demo_unit",
+            unit_name=unit.name if unit else "阿狸",
+            cost=unit.cost if unit else 4,
+            icon=unit.icon if unit else "",
+            count=2,
+            source="demo",
+            player_tag="对手 #3",
+            at=time.time(),
+        )
+        self.doubleTwoStarAlert.emit(alert)
+
     @property
     def status(self) -> str:
         """现在能不能记，写给玩家看。"""
@@ -147,7 +179,18 @@ class TftRecorder(QObject):
             self._busy, self._last_look = True, now
             cur = self.rounds.current
             began = cur[0] if cur is not None else 0.0
-            self.workers.ocr.submit(self._look, self._scanner, self._hud, self.settings.tft_capture_battles, began)
+            toast_cat = None
+            if self.settings.tft_double_two_star_alert and self.tft.catalog is not None and now - self._last_toast >= TOAST_GAP_S:
+                self._last_toast = now
+                toast_cat = self.tft.catalog
+            self.workers.ocr.submit(
+                self._look,
+                self._scanner,
+                self._hud,
+                self.settings.tft_capture_battles,
+                began,
+                toast_cat,
+            )
 
     def _prepare(self) -> None:
         """识别引擎或海克斯名单变了，重新准备一个。"""
@@ -161,31 +204,71 @@ class TftRecorder(QObject):
             self._scanner, self._ids = make_scanner(backend, catalog)
             self.tracker = ChoiceTracker(catalog.set_no or 0)
 
+    def _toast_templates_for(self, catalog: Catalog) -> ToastTemplates:
+        key = (catalog.season, catalog.patch, len(catalog.units))
+        if key != self._toast_tpl_key or self._toast_templates is None:
+            dirs = [d for d in (bundled_icons_dir(), self.settings.resolved_data_dir() / "icons") if d is not None]
+            icons: dict[str, Path] = {}
+            for u in catalog.units.values():
+                if not u.icon:
+                    continue
+                fname = icon_file_name(u.icon)
+                for d in dirs:
+                    p = d / fname
+                    if p.is_file():
+                        icons[u.id] = p
+                        break
+            self._toast_tpl_key = key
+            self._toast_templates = ToastTemplates(icons)
+        return self._toast_templates
+
     # ------------------------------------------------------------------ 看屏幕（后台线程）
-    def _look(self, scanner: TftScanner | None, hud: HudReader, capture_battles: bool = False, began_hint: float = 0.0) -> None:
+    def _look(
+        self,
+        scanner: TftScanner | None,
+        hud: HudReader | None,
+        capture_battles: bool = False,
+        began_hint: float = 0.0,
+        toast_catalog: Catalog | None = None,
+    ) -> None:
         choice = cursor = numbers = rect = None
         captured = False
+        toasts = ()
         try:
             window = foreground_window()
             if window is not None and window.pid in self._pids():
                 rect = window.rect
                 cursor = cursor_position()
                 choice = scanner.look(window.rect) if scanner else None
-                numbers = None if choice else hud.look(window.rect)
-                if capture_battles and choice is None and numbers is not None and numbers.stage:
+                numbers = None if (choice or hud is None) else hud.look(window.rect)
+                need_capture = bool(capture_battles and choice is None and numbers is not None and numbers.stage)
+                tpls = self._toast_templates_for(toast_catalog) if (toast_catalog is not None and choice is None) else None
+                need_toast = bool(tpls is not None and tpls.units)
+                if need_capture or need_toast:
                     frame = grab(window.rect)
                     if frame is not None:
-                        bars = _detect_bars(normalize_frame(frame))
-                        ev = self.battle_captures.observe(
-                            frame, game_id=began_hint, stage=numbers.stage, bars=bars,
-                            hp=numbers.hp, gold=numbers.gold, level=numbers.level,
-                        )
-                        captured = ev is not None
+                        if need_capture:
+                            bars = _detect_bars(normalize_frame(frame))
+                            ev = self.battle_captures.observe(
+                                frame, game_id=began_hint, stage=numbers.stage, bars=bars,
+                                hp=numbers.hp, gold=numbers.gold, level=numbers.level,
+                            )
+                            captured = ev is not None
+                        if need_toast and tpls is not None:
+                            toasts = detect_synthesis_toasts(frame, tpls, window=window.rect)
         except Exception as exc:  # 截屏偶尔会失败，下次再看
             unexpected("看云顶的画面", exc)
         self._looked.emit(choice, cursor, numbers, rect)
         if captured:
             self._captured.emit()
+        if toasts and toast_catalog is not None:
+            self._alerted.emit(toasts, toast_catalog, time.time())
+
+    def _on_toasts(self, toasts, catalog: Catalog, at: float) -> None:
+        cur = self.rounds.current
+        game_id = cur[0] if cur is not None else 0.0
+        for alert in self._toast_tracker.observe(toasts, catalog, at, game_id=game_id):
+            self.doubleTwoStarAlert.emit(alert)
 
     def _pids(self) -> list[int]:
         at, pids = self._game_pids
@@ -295,6 +378,7 @@ class TftRecorder(QObject):
         self.details.clear()
         self.shots.clear()
         self.rounds = RoundLog()
+        self._toast_tracker.reset()
         self.changed.emit()
 
 

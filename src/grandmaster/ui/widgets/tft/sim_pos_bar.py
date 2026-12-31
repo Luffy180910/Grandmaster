@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from grandmaster.engine.tft.battle_sim import SimBoard
 from grandmaster.engine.tft.pos_search import PositioningCandidate, PositioningResult
 from grandmaster.ui.theme import Theme, motion
-from grandmaster.ui.widgets.basic import ElidedLabel, Segmented, button, clear_layout, label
+from grandmaster.ui.widgets.basic import ElidedLabel, Segmented, button, clear_layout, label, link_button
 
 
 class _DeltaLabel(QLabel):
@@ -45,12 +45,16 @@ class SimPosBar(QWidget):
         on_optimize: Callable[[], None],
         on_preview_board: Callable[[SimBoard], None],
         on_pick_candidate: Callable[[PositioningCandidate], None],
+        on_toggle_overlay: Callable[[PositioningResult, PositioningCandidate], None] | None = None,
     ) -> None:
         super().__init__()
         self._theme = theme
         self._on_preview_board = on_preview_board
         self._on_pick_candidate = on_pick_candidate
+        self._on_toggle_overlay = on_toggle_overlay
         self._result: PositioningResult | None = None
+        self._current_cand: PositioningCandidate | None = None
+        self._overlay_visible = False
         self._by_key: dict[str, PositioningCandidate] = {}
         self._frames: deque[tuple[SimBoard, str]] = deque()
         self._pending_result: PositioningResult | None = None
@@ -76,6 +80,9 @@ class SimPosBar(QWidget):
         self.delta_lbl = _DeltaLabel(theme)
         self.delta_lbl.hide()
         top.addWidget(self.delta_lbl)
+        self.btn_overlay = link_button("屏幕显示", self._click_overlay)
+        self.btn_overlay.hide()
+        top.addWidget(self.btn_overlay)
         top.addStretch(1)
         self.meta_lbl = ElidedLabel("")
         self.meta_lbl.setProperty("role", "faint")
@@ -100,15 +107,25 @@ class SimPosBar(QWidget):
             self.reason_lbl.setText("正在评估多套站位并通过战斗模拟终审…")
             self.reason_lbl.show()
 
+    def set_overlay_visible(self, visible: bool) -> None:
+        self._overlay_visible = visible
+        self.btn_overlay.setText("收起显示" if visible else "屏幕显示")
+
+    def _click_overlay(self) -> None:
+        if self._on_toggle_overlay is not None and self._result is not None and self._current_cand is not None:
+            self._on_toggle_overlay(self._result, self._current_cand)
+
     def clear_result(self) -> None:
         self._anim.stop()
         self._frames.clear()
         self._pending_result = None
         self._result = None
+        self._current_cand = None
         self._by_key.clear()
         self.tabs = None
         clear_layout(self._tabs_host)
         self.delta_lbl.set_delta("", 0)
+        self.btn_overlay.hide()
         self.meta_lbl.setText("")
         self.reason_lbl.setText("")
         self.reason_lbl.hide()
@@ -181,6 +198,8 @@ class SimPosBar(QWidget):
         res = self._result
         if res is None:
             return
+        self._current_cand = cand
+        self.btn_overlay.setVisible(self._on_toggle_overlay is not None)
         if cand.is_baseline:
             if not res.improved:
                 self.delta_lbl.set_delta("当前已是最优", 0)
