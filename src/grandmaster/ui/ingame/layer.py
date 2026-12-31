@@ -85,7 +85,7 @@ class InGameLayer(QObject):
         elif action_id == "tft_scan_enemy":
             self._pet_scan_pending = True
             self.c.tft.start()
-            self.c.tft_sim.scan_screen("enemy")
+            self.c.tft_sim.scan_screen("enemy_next")
             self.pet.announce("正在识别敌方棋盘", mood="wow")
         elif action_id == "aram_scan":
             self.c.scan.scan()

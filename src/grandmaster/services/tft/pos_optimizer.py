@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QObject, Signal
 
@@ -53,6 +53,7 @@ class TftPosOptimizer(QObject):
         team_a: SimBoard,
         team_b: SimBoard | None = None,
         *,
+        opponents: Sequence[tuple[str, SimBoard]] | None = None,
         stage: str = "4-2",
         options: PositioningOptions | None = None,
     ) -> None:
@@ -69,6 +70,7 @@ class TftPosOptimizer(QObject):
         stats = self._tft.stats
         ruleset = self._ruleset_fn(catalog)
         opts = options or PositioningOptions(stage=stage)
+        opp_list = tuple(opponents) if opponents else None
         self._set_busy(True)
 
         def job() -> None:
@@ -77,6 +79,7 @@ class TftPosOptimizer(QObject):
                     catalog,
                     team_a,
                     team_b if (team_b and team_b.units) else None,
+                    opponents=opp_list,
                     stats=stats,
                     options=opts,
                     ruleset_json=ruleset,

@@ -76,7 +76,7 @@ def test_hold_to_open_brightens_luffy_and_triggers_tft_scan(rig, monkeypatch):
 
     c.pet._released.emit()
     assert not pet.menu.isVisible() and not pet.pet.pose.active
-    assert scanned == ["enemy"]
+    assert scanned == ["enemy_next"]
     assert "识别敌方棋盘" in "".join(pet.bubble.lines)
 
     # 识别结果回来，路飞冒泡回报

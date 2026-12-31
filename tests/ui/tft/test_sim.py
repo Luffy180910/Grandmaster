@@ -126,3 +126,38 @@ def test_tft_sim_page_optimize_positions_and_restore_baseline(window):
 
     page._cycle_star("a", 0)
     assert page.pos_bar.tabs is None
+
+
+def test_tft_sim_audit_panel_and_three_scout_slots(window, monkeypatch):
+    from grandmaster.engine.tft.battle_sim import SimBoard, SimUnit
+    from grandmaster.engine.tft.board_infer import InferredMatch
+
+    catalog = parse_catalog(raw.files())
+    window.c.tft.catalog = catalog
+    window.set_game_mode("tft")
+    page = window.tft_sim
+    ids = list(catalog.units)[:4]
+    page.team_a = [SimUnit(ids[0], star=2, row=0, col=3), SimUnit(ids[1], star=2, row=3, col=0)]
+    page.meta_a = [None, None]
+    page._after_edit(predict=False)
+    assert page.audit_panel.latest is not None and len(page.audit_panel.latest.checks) == 4
+
+    # 连续通过 enemy_next 扫描 3 家对手，依次填入对手一、对手二、对手三
+    for k in range(3):
+        m = InferredMatch("4-2", SimBoard((SimUnit(ids[k % len(ids)], star=2, row=0, col=k),)), SimBoard(), False, False)
+        page._on_scanned(m, "enemy_next", f"已识别对手{k + 1}")
+        assert page.scout.active == k
+        assert len(page.scout.slots[k].units) == 1
+
+    assert len(page.scout.filled_boards()) == 3
+    page.select_scout_slot(0)
+    assert page.scout.active == 0 and page.team_b[0].col == 0
+
+    # 多对手侦查池已满 3 家时，点击优化站位自动传入 opponents 侦查池
+    captured = []
+    monkeypatch.setattr(window.c.tft_sim.pos, "optimize", lambda ta, tb=None, **kw: captured.append((ta, tb, kw)))
+    page.optimize_positions()
+    assert len(captured) == 1 and len(captured[0][2]["opponents"]) == 3
+
+    page.clear_current_scout()
+    assert len(page.scout.slots[0].units) == 0 and len(page.scout.filled_boards()) == 2

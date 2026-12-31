@@ -66,6 +66,7 @@ class PositioningCandidate:
     damage_delta: float
     reason: str
     is_baseline: bool = False
+    opponent_win_rates: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,7 @@ class PositioningResult:
     best: PositioningCandidate
     improved: bool
     archetype: str
-    mode: str  # "vs_enemy" | "vs_meta_pool"
+    mode: str  # "vs_enemy" | "vs_scout_pool" | "vs_meta_pool"
     opponent_labels: tuple[str, ...]
     elapsed_ms: float
     evaluated_layouts: int
@@ -156,17 +157,22 @@ def _eval_crn(
     ruleset_json: str,
     damage_weight: float,
     sim_fn: SimFn,
-) -> tuple[float, float, float, float]:
+    opp_labels: Sequence[str] = (),
+) -> tuple[float, float, float, float, tuple[tuple[str, float], ...]]:
     n_opp = len(enemy_boards)
     per_opp = max(12, total_runs // max(1, n_opp))
     wr_s = dmg_s = surv_s = 0.0
+    per_rates: list[tuple[str, float]] = []
     for idx, eb in enumerate(enemy_boards):
         pred = sim_fn(catalog, ally_board, eb, stage, per_opp, seed + idx * 997, ruleset_json)
-        wr_s += pred.win_rate + 0.5 * pred.draw_rate
+        eff_wr = pred.win_rate + 0.5 * pred.draw_rate
+        wr_s += eff_wr
         dmg_s += pred.expected_damage_to_b - pred.expected_damage_to_a
         surv_s += pred.team_a_survivors - pred.team_b_survivors
+        lbl = opp_labels[idx] if idx < len(opp_labels) else f"对手{idx + 1}"
+        per_rates.append((lbl, eff_wr))
     wr, dmg, surv = wr_s / n_opp, dmg_s / n_opp, surv_s / n_opp
-    return wr, dmg, surv, wr + damage_weight * dmg
+    return wr, dmg, surv, wr + damage_weight * dmg, tuple(per_rates)
 
 
 def _default_sim(
@@ -180,13 +186,19 @@ def optimize_positioning(
     team_a: SimBoard,
     team_b: SimBoard | None = None,
     *,
+    opponents: Sequence[tuple[str, SimBoard]] | None = None,
     stats: TftStats | None = None,
     options: PositioningOptions | None = None,
     ruleset_json: str | None = None,
     sim_fn: SimFn | None = None,
     on_progress: ProgressFn | None = None,
 ) -> PositioningResult:
-    """运行两阶段自动站位寻优，返回原站位基准、Top-3 多样化候选方案与最优结果。"""
+    """运行两阶段自动站位寻优，返回原站位基准、Top-3 多样化候选方案与最优结果。
+
+    - 若传入非空 ``opponents``（潜在侦查对手池，如 2~3 名对手），对全部对手做综合期望胜率寻优（``vs_scout_pool``）；
+    - 否则若 ``team_b`` 非空，对位当前敌方（``vs_enemy``）；
+    - 都为空时自动对阵当前段位热门阵容池（``vs_meta_pool``）。
+    """
     if not team_a.units:
         raise ValueError("己方至少需要上阵 1 名弈子才能优化站位")
 
@@ -195,7 +207,12 @@ def optimize_positioning(
     ally_profs, ally_mechs, archetype = profile_board(catalog, team_a)
     weights = opts.weights_override or ARCHETYPE_WEIGHTS.get(archetype, ARCHETYPE_WEIGHTS["balanced"])
 
-    if team_b is not None and team_b.units:
+    valid_pool = [(name, b) for name, b in (opponents or ()) if b.units]
+    if len(valid_pool) >= 2:
+        mode, raw_opps = "vs_scout_pool", valid_pool
+    elif len(valid_pool) == 1:
+        mode, raw_opps = "vs_enemy", valid_pool
+    elif team_b is not None and team_b.units:
         mode, raw_opps = "vs_enemy", [("当前敌方", team_b)]
     else:
         mode = "vs_meta_pool"
@@ -268,11 +285,13 @@ def optimize_positioning(
     promoted = stage1[: max(1, opts.finalists_k)]
 
     s2_seed = opts.seed + 7919
-    b_wr, b_dmg, b_surv, b_comp = _eval_crn(catalog, team_a, opp_boards, opts.stage, opts.crn_stage2_runs, s2_seed, rules, opts.damage_weight, runner)
-    base_c = PositioningCandidate("原站位", team_a, b_wr, b_dmg, b_surv, b_comp, base_h, 0.0, 0.0, "当前原站位基准", True)
+    b_wr, b_dmg, b_surv, b_comp, b_rates = _eval_crn(
+        catalog, team_a, opp_boards, opts.stage, opts.crn_stage2_runs, s2_seed, rules, opts.damage_weight, runner, opp_labels,
+    )
+    base_c = PositioningCandidate("原站位", team_a, b_wr, b_dmg, b_surv, b_comp, base_h, 0.0, 0.0, "当前原站位基准", True, b_rates)
 
     stage2 = [
-        (coords, h_sc, bd, *_eval_crn(catalog, _apply_coords(team_a, coords), opp_boards, opts.stage, opts.crn_stage2_runs, s2_seed, rules, opts.damage_weight, runner))
+        (coords, h_sc, bd, *_eval_crn(catalog, _apply_coords(team_a, coords), opp_boards, opts.stage, opts.crn_stage2_runs, s2_seed, rules, opts.damage_weight, runner, opp_labels))
         for coords, h_sc, bd, _ in promoted
     ]
     stage2.sort(key=lambda x: (-x[6], -x[3], -x[1]))
@@ -280,9 +299,10 @@ def optimize_positioning(
     final_c = tuple(
         PositioningCandidate(
             _LABELS[i] if i < len(_LABELS) else f"方案{i + 1}", _apply_coords(team_a, c),
-            wr, dmg, surv, comp, h_sc, wr - b_wr, dmg - b_dmg, explain_improvement(base_bd, bd, ally_profs, base_coords, c),
+            wr, dmg, surv, comp, h_sc, wr - b_wr, dmg - b_dmg,
+            explain_improvement(base_bd, bd, ally_profs, base_coords, c), False, rates,
         )
-        for i, (c, h_sc, bd, wr, dmg, surv, comp) in enumerate(stage2)
+        for i, (c, h_sc, bd, wr, dmg, surv, comp, rates) in enumerate(stage2)
     )
     best = final_c[0] if (final_c and final_c[0].composite_score > base_c.composite_score + 5e-4) else base_c
     return PositioningResult(base_c, final_c, best, not best.is_baseline, archetype, mode, opp_labels, (time.perf_counter() - t0) * 1000.0, evaluated)

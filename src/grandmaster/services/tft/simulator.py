@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
@@ -42,13 +42,15 @@ def _pick_replay_seed(pred: BattlePrediction, mode: str) -> tuple[int, str]:
 
 class TftSimulator(QObject):
     predicted = Signal(object)  # BattlePrediction
+    poolPredicted = Signal(object)  # list[tuple[int, BattlePrediction]]（潜在 3 对手各自胜率）
     replayChanged = Signal(object, str)  # BattleReplay | None, mode("representative"|"team_a"|"team_b")
-    boardScanned = Signal(object, str, str)  # InferredMatch, target("auto"|"enemy"), summary
+    boardScanned = Signal(object, str, str)  # InferredMatch, target("auto"|"enemy"|"enemy_next"|"enemy:0"..), summary
     galleryChanged = Signal()  # Few-shot 样本库更新（自动入库或人工修正确认）
     failed = Signal(str)
     busyChanged = Signal(bool)
 
     _done = Signal(int, object, object, str, str)  # seq, BattlePrediction | None, BattleReplay | None, mode, error
+    _pool_done = Signal(int, object)  # pool_seq, list[tuple[int, BattlePrediction]]
     _replay_done = Signal(int, object, str)  # replay_seq, BattleReplay | None, mode
     _scanned = Signal(int, object, str, str, object)  # scan_seq, InferredMatch | None, target, message, feature_map
 
@@ -63,6 +65,7 @@ class TftSimulator(QObject):
         super().__init__(parent)
         self.settings, self.workers, self.tft, self._ocr_backend = settings, workers, tft, ocr_backend
         self._seq = 0
+        self._pool_seq = 0
         self._replay_seq = 0
         self._scan_seq = 0
         self._busy = False
@@ -79,6 +82,7 @@ class TftSimulator(QObject):
         self.latest_replay: BattleReplay | None = None
         self.replay_mode: str = "representative"
         self._done.connect(self._on_done)
+        self._pool_done.connect(self._on_pool_done)
         self._replay_done.connect(self._on_replay_done)
         self._scanned.connect(self._on_scanned)
         self.pos = TftPosOptimizer(workers, tft, self._ruleset_for, self)
@@ -149,6 +153,36 @@ class TftSimulator(QObject):
                 self._done.emit(seq, res, rep, actual_mode, "")
             except (SimUnavailable, ValueError) as exc:
                 self._done.emit(seq, None, None, "representative", str(exc))
+
+        self.workers.net.submit(job)
+
+    def predict_pool(
+        self,
+        team_a: SimBoard,
+        opponents: Sequence[tuple[int, SimBoard]],
+        *,
+        stage: str = "4-2",
+        runs: int = 300,
+        seed: int = 42,
+    ) -> None:
+        """快速批量预测己方对多个潜在侦查对手的各自胜率（不阻塞主界面）。"""
+        catalog = self.tft.catalog
+        valid = [(idx, b) for idx, b in opponents if b.units]
+        if catalog is None or not available() or not team_a.units or not valid:
+            return
+        self._pool_seq += 1
+        pseq = self._pool_seq
+        ruleset = self._ruleset_for(catalog)
+
+        def job() -> None:
+            out: list[tuple[int, BattlePrediction]] = []
+            for idx, eb in valid:
+                try:
+                    res = predict_battle(catalog, team_a, eb, stage=stage, runs=runs, seed=seed + idx * 997, ruleset_json=ruleset)
+                    out.append((idx, res))
+                except (SimUnavailable, ValueError):
+                    continue
+            self._pool_done.emit(pseq, out)
 
         self.workers.net.submit(job)
 
@@ -225,7 +259,7 @@ class TftSimulator(QObject):
 
                 na, nb = len(inferred.team_a.units), len(inferred.team_b.units)
                 unsure = sum(1 for m in (*inferred.meta_a, *inferred.meta_b) if not m.confident)
-                if target == "enemy":
+                if target == "enemy" or target.startswith("enemy"):
                     note = f"已从画面识别对手 {na or nb} 名弈子"
                 elif na and nb:
                     note = f"已从画面识别己方 {na} 人、敌方 {nb} 人"
@@ -268,7 +302,7 @@ class TftSimulator(QObject):
         feats_b: list[UnitFeature | None],
     ) -> dict[tuple[str, int, int], UnitFeature]:
         out: dict[tuple[str, int, int], UnitFeature] = {}
-        if target == "enemy":
+        if target == "enemy" or target.startswith("enemy"):
             units = inferred.team_a.units or inferred.team_b.units
             feats = feats_a if inferred.team_a.units else feats_b
             for u, f in zip(units, feats):
@@ -350,6 +384,10 @@ class TftSimulator(QObject):
         self.predicted.emit(result)
         self.replayChanged.emit(replay, mode)
 
+    def _on_pool_done(self, pseq: int, results: list) -> None:
+        if pseq == self._pool_seq:
+            self.poolPredicted.emit(results)
+
     def _on_replay_done(self, rseq: int, replay: BattleReplay | None, mode: str) -> None:
         if rseq != self._replay_seq:
             return
@@ -364,7 +402,7 @@ class TftSimulator(QObject):
         if inferred is None:
             self.failed.emit(message)
             return
-        if target == "enemy":
+        if target == "enemy" or target.startswith("enemy"):
             for k in [k for k in self._slot_features if k[0] == "b"]:
                 self._slot_features.pop(k, None)
         else:

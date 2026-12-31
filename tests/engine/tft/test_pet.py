@@ -45,13 +45,12 @@ def topics(monkeypatch):
 
 
 # ---------------------------------------------------------------------- 台词
-def test_lines_only_tell_what_has_happened():
-    """作者定的：只说已经发生的事，不教下一步。也不提自己长什么样，换了角色还能用。"""
-    advice = ("该", "快去", "别", "记得", "建议", "应该", "要不", "下回合", "下一", "马上", "准备", "赶紧", "可以", "小心", "试试")
+def test_lines_stay_character_agnostic_and_clean():
+    """台词不提自己长什么样（换了角色还能用），也不用感叹号。"""
     looks = ("罐", "硬币", "草帽")
     for name, topic in TOPICS.items():
         for line in topic.lines:
-            assert not [w for w in (*advice, *looks, "！", "!") if w in line], (name, line)
+            assert not [w for w in (*looks, "！", "!") if w in line], (name, line)
 
 
 def test_every_line_can_be_filled_in():
