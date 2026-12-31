@@ -16,6 +16,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from grandmaster.config import Settings, app_data_dir
 from grandmaster.data.tft import Catalog
+from grandmaster.data.tft.battle_capture import BattleCaptureStore
 from grandmaster.data.tft.details import DetailStore
 from grandmaster.data.tft.history import Found, read_history
 from grandmaster.data.tft.journal import MAX_GAMES, Journal, Round, Track
@@ -33,6 +34,7 @@ from grandmaster.system.process import command_line, process_ids
 from grandmaster.system.windows import cursor_position, foreground_window
 from grandmaster.vision.capture import grab
 from grandmaster.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
+from grandmaster.vision.tft.board import _detect_bars, normalize_frame
 from grandmaster.vision.tft.cards import Choice, TftScanner, card_at
 from grandmaster.vision.tft.hud import Hud, HudReader
 
@@ -57,6 +59,7 @@ class TftRecorder(QObject):
     seen = Signal(object)  # Look | None，每看一眼发一次。云顶不在最前面时是 None
 
     _looked = Signal(object, object, object, object)  # Choice | None、鼠标位置、Hud | None、游戏窗口 Rect | None
+    _captured = Signal()  # 后台采到一帧开打或结束画面后通知界面刷新计数
     _history = Signal(object, str, bool)  # Found | None、出了什么问题、是不是玩家自己点的
 
     def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, ocr: Callable[[], object | None], tft: TftService,
@@ -66,6 +69,7 @@ class TftRecorder(QObject):
         self.journal = Journal(path or app_data_dir() / "tft-journal.json")
         self.details = DetailStore(self.journal.path.with_name("tft-details.json"))  # 伤害、羁绊这些，按对局编号找
         self.shots = ShotStore(self.journal.path.with_name("tft-shots.json"))  # 局内通过路飞截下的画面，按时间配对局
+        self.battle_captures = BattleCaptureStore(self.journal.path.with_name("tft-battles"))  # 每回合开打与结束画面
         self.problem = ""  # 战绩读不到的原因，正常时为空
         self.digging = False  # 玩家点了重新读，正在往前翻
         self.tracker = ChoiceTracker()
@@ -81,6 +85,7 @@ class TftRecorder(QObject):
         self._timer.setInterval(TICK_MS)
         self._timer.timeout.connect(self.tick)
         self._looked.connect(self._on_looked)
+        self._captured.connect(self.changed.emit)
         self._history.connect(self._on_history)
 
     def start(self) -> None:
@@ -100,6 +105,20 @@ class TftRecorder(QObject):
             self.tft.start()  # 要有海克斯名单才认得出
         else:
             self._keep(self.rounds.miss(math.inf))
+        self.changed.emit()
+
+    def set_capture_battles(self, on: bool) -> None:
+        self.settings.tft_capture_battles = on
+        if on and not self.settings.tft_record:
+            self.set_enabled(True)
+            return
+        self.settings.save()
+        if not on:
+            self.battle_captures.reset_session()
+        self.changed.emit()
+
+    def clear_battle_captures(self) -> None:
+        self.battle_captures.clear()
         self.changed.emit()
 
     @property
@@ -126,7 +145,9 @@ class TftRecorder(QObject):
         if not self._busy and now - self._last_look >= (0.0 if soon else IDLE_GAP_S):
             self._prepare()
             self._busy, self._last_look = True, now
-            self.workers.ocr.submit(self._look, self._scanner, self._hud)
+            cur = self.rounds.current
+            began = cur[0] if cur is not None else 0.0
+            self.workers.ocr.submit(self._look, self._scanner, self._hud, self.settings.tft_capture_battles, began)
 
     def _prepare(self) -> None:
         """识别引擎或海克斯名单变了，重新准备一个。"""
@@ -141,8 +162,9 @@ class TftRecorder(QObject):
             self.tracker = ChoiceTracker(catalog.set_no or 0)
 
     # ------------------------------------------------------------------ 看屏幕（后台线程）
-    def _look(self, scanner: TftScanner | None, hud: HudReader) -> None:
+    def _look(self, scanner: TftScanner | None, hud: HudReader, capture_battles: bool = False, began_hint: float = 0.0) -> None:
         choice = cursor = numbers = rect = None
+        captured = False
         try:
             window = foreground_window()
             if window is not None and window.pid in self._pids():
@@ -150,9 +172,20 @@ class TftRecorder(QObject):
                 cursor = cursor_position()
                 choice = scanner.look(window.rect) if scanner else None
                 numbers = None if choice else hud.look(window.rect)
+                if capture_battles and choice is None and numbers is not None and numbers.stage:
+                    frame = grab(window.rect)
+                    if frame is not None:
+                        bars = _detect_bars(normalize_frame(frame))
+                        ev = self.battle_captures.observe(
+                            frame, game_id=began_hint, stage=numbers.stage, bars=bars,
+                            hp=numbers.hp, gold=numbers.gold, level=numbers.level,
+                        )
+                        captured = ev is not None
         except Exception as exc:  # 截屏偶尔会失败，下次再看
             unexpected("看云顶的画面", exc)
         self._looked.emit(choice, cursor, numbers, rect)
+        if captured:
+            self._captured.emit()
 
     def _pids(self) -> list[int]:
         at, pids = self._game_pids

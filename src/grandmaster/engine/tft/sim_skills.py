@@ -88,7 +88,11 @@ def _parse_generic_skill_v2(u: Unit) -> tuple[dict | None, dict | None]:
         effects.append({"kind": "shield_allies", "count": [1, 1, 1], "radius": 2, "base": shield_vals, "ap_ratio": 1.0, "duration_ticks": dur_t})
 
     heal_vals: list[float] | None = None
-    if hm := re.search(rf"(?:治疗|回复)(?:自身)?\s*{_NUM3}\s*生命值", main_text):
+    if hms := re.search(rf"持续\s*(\d+(?:\.\d+)?)\s*秒[^。]*?每秒(?:治疗|回复)(?:自身)?\s*{_NUM3}\s*生命值", main_text):
+        sec = max(1.0, float(hms.group(1)))
+        heal_vals = [round(v * sec, 1) for v in _f3(hms, 2)]
+        effects.append({"kind": "heal_self", "base": heal_vals, "ap_ratio": 1.0, "missing_hp_scale": 1.0 if "已损失生命值" in main_text else 0.0})
+    elif hm := re.search(rf"(?:治疗|回复)(?:自身)?\s*{_NUM3}\s*生命值", main_text):
         heal_vals = _f3(hm, 1)
         effects.append({"kind": "heal_self", "base": heal_vals, "ap_ratio": 1.0, "missing_hp_scale": 1.0 if "已损失生命值" in main_text else 0.0})
 
@@ -108,7 +112,7 @@ def _parse_generic_skill_v2(u: Unit) -> tuple[dict | None, dict | None]:
         d0 = _f3(m0, 1)
         dt0 = {"物理": "physical", "魔法": "magic", "真实": "true"}.get(m0.group(4) or "", dtype)
         hits = [1, 1, 1]
-        if hm_cnt := re.search(r"(?:发射|投掷|射出|召唤|猛击[^。]*?)\s*(\d+)(?:/(\d+)/(\d+))?\s*(?:枚|团|条|发|颗|道|把|块|根|次)", active_part):
+        if hm_cnt := re.search(r"(?:发射|投掷|射出|召唤|猛击[^。]*?)[（(]?\s*(\d+)(?:/(\d+)/(\d+))?(?:[＋+][^）)]*)?[）)]?\s*(?:枚|团|条|发|颗|道|把|块|根|次)", active_part):
             if hm_cnt.group(2):
                 hits = [int(hm_cnt.group(1)), int(hm_cnt.group(2)), int(hm_cnt.group(3))]
             else:
