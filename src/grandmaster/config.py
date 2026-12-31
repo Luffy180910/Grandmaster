@@ -43,6 +43,17 @@ CHAT_LINES = (
     "谢谢",
 )
 
+# 对局里发给所有人（自动加 /all）的互动短语，保持友好，避开国服屏蔽词
+CHAT_ALL_LINES = (
+    "对面打得好",
+    "这波算你帅",
+    "兄弟别追了",
+    "放我一马，刚复活",
+    "好操作",
+    "来中路碰一碰",
+    "打得好，下局见",
+)
+
 # 两个模式：程序里用的代号、显示的名字，和客户端里的编号
 ARAM, TFT = "aram", "tft"
 MODE_NAMES = {ARAM: "大乱斗", TFT: "云顶"}
@@ -141,6 +152,8 @@ class Settings:
     quick_chat: bool = True  # 按住一个键挑一句，松开替玩家打进聊天框
     chat_key: str = "f6"  # 按住哪个键。按的时候游戏也收得到，要选游戏里没用到的
     chat_lines: list[str] = field(default_factory=lambda: list(CHAT_LINES))  # 最多九句
+    chat_all_enabled: bool = True  # 对局里同时显示「发给所有人」一栏，自动加 /all 和对面互动
+    chat_all_lines: list[str] = field(default_factory=lambda: list(CHAT_ALL_LINES))  # 最多九句
     run_as_admin: bool = False  # 打开程序时换成管理员身份（Windows 每次都会问），快捷发话要用
 
     # 出错记录

@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from grandmaster.config import CHAT_LINES, Settings
+from grandmaster.config import CHAT_ALL_LINES, CHAT_LINES, Settings
 from grandmaster.game.lcu import LcuClient, LcuCredentials
 from grandmaster.game.live import LiveState
 from grandmaster.services import quick_chat as mod
@@ -89,6 +89,30 @@ def test_types_in_game(rig):
     rig.press(2)
     assert answered(rig) and rig.typed == [CHAT_LINES[1]]
     assert rig.where == rig.note == "" and rig.client.calls == []  # 对局里不往客户端发
+
+
+def test_types_all_chat_in_game_and_blocks_in_champ_select(rig):
+    keys = FakeKeys.made[-1]
+    keys.open(GAME)
+    rig.point(0, mod.ALL)
+    keys.release()
+    assert answered(rig) and rig.typed == [f"/all {CHAT_ALL_LINES[0]}"]
+    assert "发给所有人" in rig.last
+
+    # 选人阶段没有对面聊天，强制走队友或忽略
+    rig.set_all_enabled(False)
+    assert rig.all_lines == []
+    keys.open(GAME)
+    rig.point(0, mod.ALL)
+    keys.release()
+    assert not wait_for(lambda: len(rig.typed) > 1, timeout=0.1)
+
+    rig.set_all_enabled(True)
+    rig.set_all_lines(["  好操作  ", "/all ggwp"])
+    keys.open(GAME)
+    rig.point(1, mod.ALL)
+    keys.release()
+    assert answered(rig, 2) and rig.typed[-1] == "/all ggwp"
 
 
 def test_uses_the_client_chat_in_champ_select(rig):

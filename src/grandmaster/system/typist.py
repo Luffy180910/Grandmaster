@@ -80,9 +80,19 @@ class Keyboard:
         time.sleep(seconds)
 
 
-def type_line(text: str, in_front: Callable[[], bool], keyboard: Keyboard | None = None) -> str:
+def format_all_chat(text: str) -> str:
+    """给一句话加上英雄联盟所有人聊天前缀 ``/all ``，避免重复叠加。"""
+    stripped = text.strip()
+    if stripped.lower().startswith("/all "):
+        return stripped
+    return f"/all {stripped}"
+
+
+def type_line(text: str, in_front: Callable[[], bool], keyboard: Keyboard | None = None, *, all_chat: bool = False) -> str:
     """把一句话打进聊天框发出去。返回空字符串表示都按完了，否则是没发的原因。
 
+    ``all_chat=True`` 时自动在前面加上 ``/all ``，通过普通回车打开聊天框并送出整句 Unicode，
+    不额外按 Shift，避免在国服中文输入法下切中英文或卡住 Shift。
     聊天框原来要是关着的。每一步之前都看一眼游戏还在不在最前面，切走了就停下，免得打到别的窗口里。
     游戏用管理员身份运行、而本程序不是的时候，Windows 会把按键悄悄丢掉，这里看不出来；不过那时也看不到玩家按键，走不到这里。
     """
@@ -90,13 +100,14 @@ def type_line(text: str, in_front: Callable[[], bool], keyboard: Keyboard | None
         if sys.platform != "win32":
             return NOT_WINDOWS
         keyboard = Keyboard()
+    payload = format_all_chat(text) if all_chat else text
     waited = 0.0
     while any(keyboard.is_down(vk) for vk in MODIFIERS):  # 按着 Shift 回车会发给所有人，按着 Alt 回车会切换窗口模式
         if waited >= LET_GO_S:
             return HELD
         keyboard.sleep(PRESS_S)
         waited += PRESS_S
-    for events, pause in (([enter(False)], PRESS_S), ([enter(True)], OPEN_S), (spell(text), TAKE_S),
+    for events, pause in (([enter(False)], PRESS_S), ([enter(True)], OPEN_S), (spell(payload), TAKE_S),
                           ([enter(False)], PRESS_S), ([enter(True)], SHUT_S)):
         if events != [enter(True)] and not in_front():  # 按下去的回车一定要松开
             return NOT_IN_FRONT

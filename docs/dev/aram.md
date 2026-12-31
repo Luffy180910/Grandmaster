@@ -91,7 +91,7 @@
 
 代码：`services/quick_chat.py`（默认开启）、`system/chat_keys.py`、`system/typist.py`。
 
-- 对局里用 `system/typist.py` 打进聊天框，选人时走客户端的聊天接口；松开一次发一句。
+- 对局里用 `system/typist.py` 打进聊天框，选人时走客户端的聊天接口；松开一次发一句。开启「所有人互动」时，对局中面板左右分栏：左栏发给队友，右栏自动加 `/all ` 通过同一条 `Enter → Unicode → Enter` 链路发给所有人（不额外按 Shift，避免中文输入法切中英文）；选人时自动收成单栏。
 - 游戏的聊天框不能粘贴，只能用 `SendInput` 送字：回车打开、整句话一次送进去、再回车。中文、标点、表情都试过。
 - **登记热键在国服的游戏里收不到**：第一版按住 `~` 再按数字，靠 `RegisterHotKey`，作者在真机上按了没有反应。登记时不报错，游戏在最前面时却一次通知都没有。另外两个在国服用的工具也碰到了：github.com/sunerpy/winer 三局里一次都没收到（管理员身份也一样），github.com/chenkaifu3/hexbox-lite 改成了问按键状态。多半是游戏的原始输入带了 `RIDEV_NOHOTKEYS`，`tests/system/test_keys_on_windows.py` 用它重现了同样的现象。`Ctrl+Alt+B`、`Ctrl+Alt+H` 是同一个原因，一起改了。
 - 所以现在每 0.02 秒问一次按键状态（`GetAsyncKeyState`，OBS 的热键也是这么做的）。这样截不住按键，按的键游戏照样收得到：按住的键要挑游戏里没用到的（F6 到 F8、鼠标侧键），也不能再按数字来挑，按 1 会用掉一号格的装备，改成鼠标指着哪句、松开就发哪句。
