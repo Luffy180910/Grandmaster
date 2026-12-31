@@ -43,11 +43,13 @@ class TftSimPage(TftPage):
         sim.pos.busyChanged.connect(lambda b: self.pos_bar.set_busy(b))
         sim.pos.progress.connect(lambda bd, note: self.pos_bar.push_progress(bd, note))
         sim.pos.optimized.connect(lambda res: self.pos_bar.show_result(res))
+        sim.pos.overlayVisibleChanged.connect(lambda v: self.pos_bar.set_overlay_visible(v))
         sim.pos.failed.connect(lambda msg: self.pos_bar.show_error(msg))
 
         self.pos_bar = SimPosBar(
             self.theme, on_optimize=self.optimize_positions,
             on_preview_board=self._preview_pos_board, on_pick_candidate=self._apply_pos_candidate,
+            on_toggle_overlay=self._toggle_pos_overlay,
         )
         self.replay_panel = SimReplayPanel(
             self.theme, self.icons, self._on_board_cell_clicked, sim.request_replay,
@@ -150,6 +152,7 @@ class TftSimPage(TftPage):
 
     def _reset_pos(self) -> None:
         self.c.tft_sim.pos.cancel()
+        self.c.tft_sim.pos.hide_overlay()
         self.pos_bar.clear_result()
 
     def _after_edit(self, *, reset_pos: bool = True, predict: bool = True) -> None:
@@ -176,6 +179,19 @@ class TftSimPage(TftPage):
     def _apply_pos_candidate(self, cand: PositioningCandidate) -> None:
         self.team_a = list(cand.board.units)
         self._after_edit(reset_pos=False, predict=bool(self.team_a and self.team_b))
+        res = self.c.tft_sim.pos.latest
+        if res is None:
+            return
+        if cand.is_baseline and res.improved:
+            self.c.tft_sim.pos.hide_overlay()
+        elif self.c.settings.tft_pos_overlay:
+            self.c.tft_sim.pos.show_overlay(res, cand)
+
+    def _toggle_pos_overlay(self, res, cand: PositioningCandidate) -> None:
+        if self.c.tft_sim.pos.overlay_visible:
+            self.c.tft_sim.pos.hide_overlay()
+        else:
+            self.c.tft_sim.pos.show_overlay(res, cand)
 
     # ------------------------------------------------------------------ 棋盘点选、拖拽与快捷操作
     def _on_board_cell_clicked(self, side: str, row: int, col: int) -> None:
