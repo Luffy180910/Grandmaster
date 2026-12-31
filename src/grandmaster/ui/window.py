@@ -144,6 +144,7 @@ class MainWindow(QMainWindow):
         self.ingame = ingame
         self.aram_settings.hudChanged.connect(ingame.aram.apply)
         self.aram_settings.petChanged.connect(ingame.pet.apply)
+        self.tft_settings.hudChanged.connect(ingame.tft.apply)
         self.tft_settings.petChanged.connect(ingame.pet.apply)
         self.tft_settings.petTried.connect(ingame.pet.demo)
         ingame.showWindowRequested.connect(self.bring_to_front)

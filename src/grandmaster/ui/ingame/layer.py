@@ -17,6 +17,7 @@ from grandmaster.ui.ingame.aram.hud import AramHud
 from grandmaster.ui.ingame.chat import ChatHud
 from grandmaster.ui.ingame.feedback import FeedbackHud
 from grandmaster.ui.ingame.pet import PetHud
+from grandmaster.ui.ingame.tft.hud import TftHud
 from grandmaster.ui.theme import Theme
 
 
@@ -29,14 +30,16 @@ class InGameLayer(QObject):
         self.c = controller
         self.theme = theme.hud()  # 始终是深色，不跟着浅色外观变
         self.aram = AramHud(controller, self.theme, icons, window_finder)
+        self.tft = TftHud(controller, self.theme, icons, window_finder)
         self.chat = ChatHud(controller, self.theme, window_finder, self._build_panel)
         self.feedback = FeedbackHud(controller.feedback, self.theme)
         self.pet = PetHud(controller, self.theme, chatter=Chatter(controller.settings.tft_pet_talk), last_place_fn=last_place)
-        self.parts = (self.aram, self.chat, self.feedback, self.pet)
+        self.parts = (self.aram, self.tft, self.chat, self.feedback, self.pet)
         self._pet_scan_pending = False
 
         self.aram.refreshed.connect(self.chat.refresh)
         self.aram.refreshed.connect(self._sync_aram_pet)
+        self.tft.alertShown.connect(self._on_double_two_star)
         controller.pet.set_actions_provider(self._pet_actions)
         controller.pet.triggered.connect(self._on_pet_action)
         controller.tft_sim.boardScanned.connect(self._on_tft_scanned)
@@ -111,6 +114,10 @@ class InGameLayer(QObject):
         if self._pet_scan_pending:
             self._pet_scan_pending = False
             self.pet.announce(message, mood="hurt")
+
+    def _on_double_two_star(self, alert) -> None:
+        if self.pet.pet.isVisible():
+            self.pet.announce(f"注意，有人有 {alert.count} 个两星 {alert.unit_name}", mood="wow")
 
     def set_accent(self, accent: str) -> None:
         self.theme.set_look(accent, "dark")

@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, Signal
 
 from grandmaster.data.tft.model import Catalog
 from grandmaster.engine.tft.battle_sim import SimBoard
-from grandmaster.engine.tft.pos_search import PositioningOptions, PositioningResult, optimize_positioning
+from grandmaster.engine.tft.pos_search import PositioningCandidate, PositioningOptions, PositioningResult, optimize_positioning
 from grandmaster.services.tft.service import TftService
 from grandmaster.services.workers import Workers
 
@@ -16,6 +16,8 @@ from grandmaster.services.workers import Workers
 class TftPosOptimizer(QObject):
     progress = Signal(object, str)  # SimBoard, 阶段提示
     optimized = Signal(object)  # PositioningResult
+    overlayRequested = Signal(object, object)  # PositioningResult | None, PositioningCandidate | None
+    overlayVisibleChanged = Signal(bool)  # 屏幕投影当前是否正在显示
     failed = Signal(str)
     busyChanged = Signal(bool)
 
@@ -35,6 +37,7 @@ class TftPosOptimizer(QObject):
         self._ruleset_fn = ruleset_fn
         self._seq = 0
         self._busy = False
+        self._overlay_visible = False
         self.latest: PositioningResult | None = None
         self._step.connect(self._on_step)
         self._done.connect(self._on_done)
@@ -42,6 +45,23 @@ class TftPosOptimizer(QObject):
     @property
     def busy(self) -> bool:
         return self._busy
+
+    @property
+    def overlay_visible(self) -> bool:
+        return self._overlay_visible
+
+    def show_overlay(self, result: PositioningResult, candidate: PositioningCandidate) -> None:
+        """通知局内叠加层在屏幕上投影/悬浮展示指定候选站位。"""
+        self.overlayRequested.emit(result, candidate)
+
+    def hide_overlay(self) -> None:
+        """收起屏幕上的站位投影。"""
+        self.overlayRequested.emit(None, None)
+
+    def set_overlay_visible(self, visible: bool) -> None:
+        if self._overlay_visible != visible:
+            self._overlay_visible = visible
+            self.overlayVisibleChanged.emit(visible)
 
     def cancel(self) -> None:
         """盘面被手动改动或清空时立即作废在途寻优结果。"""
