@@ -110,3 +110,18 @@ def test_empty_board_raises(catalog):
     uid = next(iter(catalog.units))
     with pytest.raises(ValueError):
         predict_battle(catalog, SimBoard(), SimBoard(units=(SimUnit(uid),)), runs=10)
+
+
+def test_s19_calibrated_curated_skills():
+    from grandmaster.engine.tft.sim_s19_units import s19_curated_skill_v2
+
+    viego = s19_curated_skill_v2("daviego")
+    assert viego and viego["effects"][0]["hits"][0] >= 10
+    sett = s19_curated_skill_v2("dasett")
+    assert sett and sett["passives"][0]["bonus_max_hp_pct"] == [0.30, 0.30, 0.30]
+    senna = s19_curated_skill_v2("dasenna")
+    assert senna and senna["nth_cast_every"] == [2, 2, 2]
+    samira = s19_curated_skill_v2("dasamira")
+    assert samira and samira["effects"][0]["damage_type"] == "physical" and samira["effects"][0]["hits"] == [10, 10, 10]
+    gragas = s19_curated_skill_v2("dagragas")
+    assert gragas and gragas["effects"][0]["base"][0] >= 350.0 and any(e["kind"] == "empower_attacks" for e in gragas["effects"])

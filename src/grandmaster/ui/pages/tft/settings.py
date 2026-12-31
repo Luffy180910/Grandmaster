@@ -7,10 +7,14 @@ from PySide6.QtCore import Signal
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.settings.chat import KEYS as HOLD_KEYS
 from grandmaster.ui.pages.settings.group import SettingsGroup, in_row, open_folder
-from grandmaster.ui.widgets.basic import button, label
+from grandmaster.ui.widgets.basic import SureButton, button, label
 
 PET_PLACES = {"free": "自由走", "shop": "沿着商店上沿", "corners": "只在两个下角"}
 PET_TALKS = {"quiet": "安静", "normal": "正常", "chatty": "话多"}
+CAPTURE_NOTE = (
+    "打开后会自动开启「记录我的云顶对局」；每个回合只在开打瞬间和战斗结束时各存一张原图（以及回合血量与耗时记录），"
+    "专门用于后续复盘和校准战斗模拟引擎。最多留最近 15 局，全部存在本机，绝不上传；画面里含同局玩家名，不要发到公开的地方。"
+)
 PET_NOTE = (
     "它平时半透明且点不到，只说已经发生的事（比如掉了多少血、升到几级），不教你下一步怎么打；数字来自「对局」页的记录。<br>"
     "游戏里按住菜单按键，在鼠标旁展开路飞功能菜单，滑到按钮上松开即用（一键截游戏画面并自动挂到本局记录、识盘预测己方/敌方、打开主窗口等）。"
@@ -33,7 +37,20 @@ class TftSettings(SettingsGroup):
         self.data_text = label("切到云顶时才会读取", "muted", wrap=True)
         form.row("当前数据", self.data_text)
         form.row("", in_row(button("更新云顶数据", self.c.tft.update)))
-        self.section("记录").row("我的对局", label("在云顶的「对局」页里打开或关闭", "muted"))
+
+        rec = self.section("记录")
+        rec.row("我的对局", label("在云顶的「对局」页里打开或关闭", "muted"))
+        self.capture_toggle = self.toggle("自动采集每个回合的开打与结束画面", "tft_capture_battles", self._on_capture_toggled)
+        rec.row("战斗采集", self.capture_toggle)
+        self.capture_text = label("", "muted", wrap=True)
+        rec.row("已采集", self.capture_text)
+        self.btn_clear_captures = SureButton("全部删掉", "再点一下就全部删掉", self.c.journal.clear_battle_captures)
+        rec.row("", in_row(
+            button("打开采集文件夹", lambda: open_folder(self.c.journal.battle_captures.folder)),
+            self.btn_clear_captures,
+        ))
+        rec.note(CAPTURE_NOTE)
+
         form, changed = self.section("桌宠"), self.petChanged.emit
         form.row("放出来", self.toggle("对局里有个小家伙走来走去，说几句刚发生的事", "tft_pet", changed))
         form.row("走哪里", self.choice(PET_PLACES, "tft_pet_place", changed))
@@ -47,6 +64,17 @@ class TftSettings(SettingsGroup):
         form.note(PET_NOTE)
         self.section("来源").note(SOURCES)
         self.c.statusChanged.connect(self._on_status)
+        self.c.journal.changed.connect(self._refresh_captures)
+        self._refresh_captures()
+
+    def _on_capture_toggled(self) -> None:
+        self.c.journal.set_capture_battles(self.capture_toggle.isChecked())
+
+    def _refresh_captures(self) -> None:
+        games, rounds = self.c.journal.battle_captures.summary()
+        self.capture_text.setText(f"已采集 {games} 局 · {rounds} 个回合" if games else "还没有采集到战斗画面")
+        self.btn_clear_captures.reset()
+        self.btn_clear_captures.setVisible(games > 0)
 
     def _on_status(self, key: str, message: str) -> None:
         """侧栏只显示当前模式的数据，这里一直看得到。"""
