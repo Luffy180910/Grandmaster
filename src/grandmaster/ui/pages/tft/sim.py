@@ -36,17 +36,17 @@ class TftSimPage(TftPage):
         self.stage, self.runs, self._seeded, self._scan_note = "4-2", 1000, False, ""
 
         sim = self.c.tft_sim
-        sim.predicted.connect(self._on_predicted)
-        sim.poolPredicted.connect(self._on_pool_predicted)
-        sim.replayChanged.connect(self._on_replay_changed)
-        sim.boardScanned.connect(self._on_scanned)
-        sim.galleryChanged.connect(self._update_vision_label)
-        sim.failed.connect(self._on_failed)
-        sim.pos.busyChanged.connect(lambda b: self.pos_bar.set_busy(b))
-        sim.pos.progress.connect(lambda bd, note: self.pos_bar.push_progress(bd, note))
-        sim.pos.optimized.connect(lambda res: self.pos_bar.show_result(res))
-        sim.pos.overlayVisibleChanged.connect(lambda v: self.pos_bar.set_overlay_visible(v))
-        sim.pos.failed.connect(lambda msg: self.pos_bar.show_error(msg))
+        for sig, slot in (
+            (sim.predicted, self._on_predicted), (sim.poolPredicted, self._on_pool_predicted),
+            (sim.replayChanged, self._on_replay_changed), (sim.boardScanned, self._on_scanned),
+            (sim.galleryChanged, self._update_vision_label), (sim.failed, self._on_failed),
+            (sim.pos.busyChanged, lambda b: self.pos_bar.set_busy(b)),
+            (sim.pos.progress, lambda bd, note: self.pos_bar.push_progress(bd, note)),
+            (sim.pos.optimized, lambda res: self.pos_bar.show_result(res)),
+            (sim.pos.overlayVisibleChanged, lambda v: self.pos_bar.set_overlay_visible(v)),
+            (sim.pos.failed, lambda msg: self.pos_bar.show_error(msg)),
+        ):
+            sig.connect(slot)
 
         self.scout_bar = SimScoutBar(
             self.theme, on_select=self.select_scout_slot,
@@ -84,10 +84,7 @@ class TftSimPage(TftPage):
         self.stage_tabs.changed.connect(self._set_stage)
         self.runs_tabs = Segmented([(str(n), f"{n} 局") for n in RUN_COUNTS], str(self.runs))
         self.runs_tabs.changed.connect(self._set_runs)
-        for w in (label("阶段", "kicker"), self.stage_tabs):
-            row.addWidget(w)
-        row.addSpacing(8)
-        for w in (label("模拟", "kicker"), self.runs_tabs):
+        for w in (label("阶段", "kicker"), self.stage_tabs, label("模拟", "kicker"), self.runs_tabs):
             row.addWidget(w)
         row.addStretch(1)
         for w in (button("载入热门对阵", self.load_featured), button("镜像到敌方", self.mirror_to_b),
@@ -98,22 +95,20 @@ class TftSimPage(TftPage):
     def _scan_bar(self) -> QHBoxLayout:
         row = QHBoxLayout()
         row.setSpacing(8)
+        self.vision_label = label("", "faint")
         for w in (label("离线读屏", "kicker"), button("识别当前画面", lambda: self.c.tft_sim.scan_screen("auto"), "primary"),
                   button("识别为敌方", lambda: self.c.tft_sim.scan_screen("enemy")), link_button("从截图识别", self.pick_screenshot)):
             row.addWidget(w)
         row.addStretch(1)
-        self.vision_label = label("", "faint")
         row.addWidget(self.vision_label)
         return row
 
     def _update_vision_label(self) -> None:
         ready, units, samples = self.c.tft_sim.vision_status()
-        txt = "" if not ready else (f"视觉库：已记 {units} 个弈子（{samples} 张）" if units else "视觉库：待学习（点选待确认即可记住）")
-        self.vision_label.setText(txt)
+        self.vision_label.setText("" if not ready else (f"视觉库：已记 {units} 个弈子（{samples} 张）" if units else "视觉库：待学习（点选待确认即可记住）"))
 
     def pick_screenshot(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "选择云顶对局截图", "", "图片 (*.png *.jpg *.jpeg *.bmp)")
-        if path:
+        if (path := QFileDialog.getOpenFileName(self, "选择云顶对局截图", "", "图片 (*.png *.jpg *.jpeg *.bmp)")[0]):
             self.c.tft_sim.scan_screen("auto", image_path=Path(path))
 
     def refresh(self) -> None:
