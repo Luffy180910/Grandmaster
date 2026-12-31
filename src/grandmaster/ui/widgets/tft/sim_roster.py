@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QVBoxLayout, QWidget
 
 from grandmaster.data.tft.model import Catalog
-from grandmaster.engine.tft.battle_sim import BattlePrediction, SimUnit, UnitPrediction
+from grandmaster.engine.tft.battle_sim import BattlePrediction, SimUnit, board_from_units, UnitPrediction
 from grandmaster.engine.tft.board_infer import SlotMeta
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.widgets.basic import ElidedLabel, Segmented, button, label, link_button, rule
@@ -105,6 +105,18 @@ def build_cell_adder(
     bar.addWidget(item_box, 2)
     bar.addWidget(button("放入此格", place_now, "primary"))
     return w
+
+
+def initial_boards(catalog: Catalog, ratings) -> tuple[list[SimUnit], list[SimUnit]]:
+    """按当前段位前两套热门阵容生成默认对阵，没有统计数据时取高费弈子。"""
+    if len(ratings) >= 2:
+        c0, c1 = ratings[0].comp, ratings[1].comp
+        return (
+            list(board_from_units(catalog, [cu.unit for cu in c0.core[:6]], items_by_unit=c0.items).units),
+            list(board_from_units(catalog, [cu.unit for cu in c1.core[:6]], items_by_unit=c1.items).units),
+        )
+    sample = [u.id for u in sorted(catalog.units.values(), key=lambda x: (-x.cost, x.id))[:4]]
+    return list(board_from_units(catalog, sample).units), list(board_from_units(catalog, sample).units)
 
 
 def build_unit_context_menu(

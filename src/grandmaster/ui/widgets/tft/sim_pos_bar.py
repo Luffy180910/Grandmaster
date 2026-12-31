@@ -185,7 +185,12 @@ class SimPosBar(QWidget):
         self.tabs.changed.connect(self._on_tab_changed)
         self._tabs_host.addWidget(self.tabs)
 
-        mode_txt = "对位当前敌方" if result.mode == "vs_enemy" else f"对位热门阵容池（{' / '.join(result.opponent_labels[:3])}）"
+        if result.mode == "vs_enemy":
+            mode_txt = f"对位{result.opponent_labels[0]}" if result.opponent_labels else "对位当前敌方"
+        elif result.mode == "vs_scout_pool":
+            mode_txt = f"对位侦查池（{' / '.join(result.opponent_labels[:3])}）"
+        else:
+            mode_txt = f"对位热门阵容池（{' / '.join(result.opponent_labels[:3])}）"
         self.meta_lbl.setText(f"{mode_txt} · {result.elapsed_ms:.0f} ms")
         self._render_candidate(self._by_key[default_key], emit=True)
 
@@ -210,7 +215,10 @@ class SimPosBar(QWidget):
             sign = 1 if cand.win_delta > 0.002 else (-1 if cand.win_delta < -0.002 else 0)
             dmg_txt = f" · 净血量 {cand.damage_delta:+.1f}" if abs(cand.damage_delta) >= 0.1 else ""
             self.delta_lbl.set_delta(f"胜率 {cand.win_delta:+.1%}{dmg_txt}", sign)
-            self.reason_lbl.setText(f"站位要点：{cand.reason}")
+            per_opp = ""
+            if len(cand.opponent_win_rates) >= 2:
+                per_opp = " · ".join(f"{n} {wr:.0%}" for n, wr in cand.opponent_win_rates[:3]) + " · "
+            self.reason_lbl.setText(f"{per_opp}站位要点：{cand.reason}")
         self.reason_lbl.show()
         if emit:
             self._on_pick_candidate(cand)
