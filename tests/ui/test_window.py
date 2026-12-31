@@ -234,7 +234,7 @@ def test_settings_are_grouped_by_mode(window):
         assert shown() == [key]
     toggles = {k: [t.text() for t in box.findChildren(Toggle)] for k, box in page.groups.items()}
     assert any("跟着切过去" in t for t in toggles["common"]) and any("自动识别海克斯" in t for t in toggles["aram"])
-    assert len(toggles["tft"]) == 1 and "走来走去" in toggles["tft"][0]  # 云顶局中不给建议，只有桌宠一个开关
+    assert len(toggles["tft"]) == 2 and any("走来走去" in t for t in toggles["tft"]) and any("开打与结束画面" in t for t in toggles["tft"])
     window.c.statusChanged.emit("data", "16.99 版本")
     window.c.statusChanged.emit("tft", "云顶 19.2")
     assert window.aram_settings.data_text.text() == "16.99 版本" and window.tft_settings.data_text.text() == "云顶 19.2"
