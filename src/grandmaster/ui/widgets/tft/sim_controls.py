@@ -50,6 +50,8 @@ class SimReplayPanel(QWidget):
         icons: IconCache | None,
         on_cell_clicked: Callable[[str, int, int], None],
         on_mode_requested: Callable[[str], None],
+        on_cell_dragged: Callable[[str, int, int, str, int, int], None] | None = None,
+        on_cell_right_clicked: Callable[[str, int, int, object], None] | None = None,
     ) -> None:
         super().__init__()
         self.theme = theme
@@ -93,7 +95,7 @@ class SimReplayPanel(QWidget):
         ctrl.addWidget(self.mode_tabs)
         col.addLayout(ctrl)
 
-        self.clock_label = ElidedLabel("点击棋子配装，点任意格挪动站位；点「播放战斗」观看推演过程")
+        self.clock_label = ElidedLabel("点击棋子直达改弈子、星级与三装备，拖拽挪位，右键快捷菜单")
         self.clock_label.setProperty("role", "mono")
         self.clock_label.setFixedHeight(20)
         col.addWidget(self.clock_label)
@@ -101,7 +103,11 @@ class SimReplayPanel(QWidget):
         # 8×7 棋盘画布 + 时间轴 + 最新关键事件（固定单行高度，播放时零版式抖动）
         self.canvas = SimBoardCanvas(theme, icons)
         self.canvas.cellClicked.connect(self._handle_canvas_click)
+        self.canvas.cellDragged.connect(self._handle_canvas_drag)
+        self.canvas.cellRightClicked.connect(self._handle_canvas_right_click)
         self._on_cell_clicked = on_cell_clicked
+        self._on_cell_dragged = on_cell_dragged
+        self._on_cell_right_clicked = on_cell_right_clicked
         col.addWidget(self.canvas)
 
         self.scrubber = ReplayScrubber(theme)
@@ -117,6 +123,18 @@ class SimReplayPanel(QWidget):
         if self.playing or self.canvas.in_replay_view:
             self.exit_replay()
         self._on_cell_clicked(side, row, col)
+
+    def _handle_canvas_drag(self, ss: str, sr: int, sc: int, ds: str, dr: int, dc: int) -> None:
+        if self.playing or self.canvas.in_replay_view:
+            self.exit_replay()
+        if self._on_cell_dragged is not None:
+            self._on_cell_dragged(ss, sr, sc, ds, dr, dc)
+
+    def _handle_canvas_right_click(self, side: str, row: int, col: int, pos: object) -> None:
+        if self.playing or self.canvas.in_replay_view:
+            self.exit_replay()
+        if self._on_cell_right_clicked is not None:
+            self._on_cell_right_clicked(side, row, col, pos)
 
     def set_boards(
         self,
@@ -230,7 +248,7 @@ class SimReplayPanel(QWidget):
             return
         if not self.canvas.in_replay_view:
             win_txt = {"team_a": "己方胜", "team_b": "敌方胜"}.get(rep.winner, "平局")
-            self.clock_label.setText(f"布阵模式 · 本局推演 {rep.duration_s:.1f} 秒（{win_txt}）· 点格挪位，点「播放战斗」回放")
+            self.clock_label.setText(f"布阵模式 · 推演 {rep.duration_s:.1f} 秒（{win_txt}）· 点击棋子快改，拖拽换位，右键菜单")
             self.event_label.setText(self._format_events(rep, rep.total_ticks, limit=4))
             return
 
@@ -277,35 +295,45 @@ def build_unit_inspector(
     unit: SimUnit,
     meta: SlotMeta | None,
     *,
-    on_star: Callable[[str, int], None],
+    on_unit: Callable[[str, int, str], None],
+    on_star_set: Callable[[str, int, int], None],
     on_row: Callable[[str, int], None],
     on_items: Callable[[str, int, tuple[str, ...]], None],
+    on_duplicate: Callable[[str, int], None],
     on_confirm: Callable[[str, int, str], None],
     on_remove: Callable[[str, int], None],
 ) -> QWidget:
-    """单个选中弈子的精细编辑条：星级、排/列、完整 3 件装备槽与低置信 Top-3 视觉快捷修正。"""
+    """单个选中弈子的直达快编条：原地换弈子、1/2/3 星直选、三装备与低置信 Top-3 快捷修正。"""
     w = QWidget()
     outer = QVBoxLayout(w)
     outer.setContentsMargins(0, 4, 0, 4)
     outer.setSpacing(6)
 
-    found = catalog.unit(unit.unit_id)
-    uname = found.name if found else unit.unit_id
-    side_tag = "己方选中" if side == "a" else "敌方选中"
-
     head = QHBoxLayout()
-    head.setSpacing(10)
+    head.setSpacing(8)
     if meta is not None and not meta.confident:
         head.addWidget(WarnTag(theme))
-    head.addWidget(label(f"{side_tag}：{uname} {unit.star}星", "body"))
-    head.addWidget(label(f"{ROW_LABELS.get(unit.row, f'第{unit.row + 1}排')} · 第{unit.col + 1}列（点棋盘格可挪位）", "mono"))
-    head.addStretch(1)
-    head.addWidget(link_button("升星", lambda: on_star(side, idx)))
+    head.addWidget(label("己方" if side == "a" else "敌方", "kicker"))
+
+    unit_box = compact_combo(7)
+    for cu in sorted(catalog.units.values(), key=lambda x: (x.cost, x.name)):
+        unit_box.addItem(f"{cu.cost}费 {cu.name}", cu.id)
+    cur_u = unit_box.findData(unit.unit_id)
+    if cur_u >= 0:
+        unit_box.setCurrentIndex(cur_u)
+    unit_box.currentIndexChanged.connect(lambda *_: on_unit(side, idx, str(unit_box.currentData())))
+    head.addWidget(unit_box, 1)
+
+    star_tabs = Segmented([("1", "1星"), ("2", "2星"), ("3", "3星")], str(unit.star))
+    star_tabs.changed.connect(lambda raw: on_star_set(side, idx, int(raw)))
+    head.addWidget(star_tabs)
+
+    head.addWidget(label(f"{ROW_LABELS.get(unit.row, f'第{unit.row + 1}排')}·{unit.col + 1}列", "mono"))
     head.addWidget(link_button("换排", lambda: on_row(side, idx)))
+    head.addWidget(link_button("复制", lambda: on_duplicate(side, idx)))
     head.addWidget(link_button("移除", lambda: on_remove(side, idx)))
     outer.addLayout(head)
 
-    # 三装备下拉槽（涵盖成装、光明装、神器、纹章与辅助装）
     gear_row = QHBoxLayout()
     gear_row.setSpacing(6)
     gear_row.addWidget(label("三件装备", "faint"))
@@ -328,28 +356,22 @@ def build_unit_inspector(
         gear_row.addWidget(b, 1)
 
     def emit_items() -> None:
-        chosen = tuple(str(b.currentData()) for b in boxes if b.currentData())
-        on_items(side, idx, chosen)
+        on_items(side, idx, tuple(str(b.currentData()) for b in boxes if b.currentData()))
 
     for b in boxes:
         b.currentIndexChanged.connect(lambda *_: emit_items())
+    if unit.items:
+        gear_row.addWidget(link_button("清空", lambda: on_items(side, idx, ())))
     outer.addLayout(gear_row)
 
     if meta is not None and not meta.confident:
         fix = QHBoxLayout()
         fix.setSpacing(8)
-        fix.addWidget(label("待确认修正", "faint"))
+        fix.addWidget(label("候选修正", "faint"))
         for cid, _sc in meta.candidates[:3]:
             cu = catalog.unit(cid)
             fix.addWidget(button(cu.name if cu else cid, lambda uid=cid: on_confirm(side, idx, uid)))
-        picker = compact_combo(6)
-        for cu in sorted(catalog.units.values(), key=lambda x: (x.cost, x.name)):
-            picker.addItem(f"{cu.cost}费 {cu.name}", cu.id)
-        cur = picker.findData(unit.unit_id)
-        if cur >= 0:
-            picker.setCurrentIndex(cur)
-        fix.addWidget(picker)
-        fix.addWidget(link_button("确认入库", lambda: on_confirm(side, idx, str(picker.currentData()))))
+        fix.addWidget(link_button("确认当前", lambda: on_confirm(side, idx, unit.unit_id)))
         fix.addStretch(1)
         outer.addLayout(fix)
     return w
