@@ -44,6 +44,7 @@ from grandmaster.vision.tft.two_star_watch import ToastTemplates, detect_synthes
 
 TICK_MS = 100
 IDLE_GAP_S = 0.5  # 没在选海克斯、数字也没变时，隔这么久看一眼
+CAPTURE_FAST_GAP_S = 0.35  # 开启战斗采集且处于备战/刚开打精修窗口时，提高采样率以抓住开打前 0.5 秒帧
 TOAST_GAP_S = 0.9  # 扫描右侧二星播报的最小间隔（播报停留 4~5 秒，1 秒扫一次足够）
 HISTORY_GAP_S = 180
 PID_GAP_S = 5.0
@@ -174,7 +175,9 @@ class TftRecorder(QObject):
         if not self._reading and now - self._last_history >= HISTORY_GAP_S:
             self.read_history()
         soon = self.tracker.active or self.rounds.unsure
-        if not self._busy and now - self._last_look >= (0.0 if soon else IDLE_GAP_S):
+        fast_cap = self.settings.tft_capture_battles and self.battle_captures.wants_fast_poll
+        gap = 0.0 if soon else (CAPTURE_FAST_GAP_S if fast_cap else IDLE_GAP_S)
+        if not self._busy and now - self._last_look >= gap:
             self._prepare()
             self._busy, self._last_look = True, now
             cur = self.rounds.current

@@ -13,6 +13,7 @@ from typing import Mapping
 
 from grandmaster.geometry import Rect
 from grandmaster.vision.tft import cards, hud
+from grandmaster.vision.tft.traits import TraitTemplates, read_left_traits
 
 REF_W, REF_H = 1280, 720
 CENTER_X = 644.0
@@ -83,9 +84,14 @@ class BoardScan:
 
 
 class IconTemplates:
-    """把本地已有的 2D 装备/弈子图标预编码为零均值归一化 RGB 向量，供毫秒级匹配。"""
+    """把本地已有的 2D 装备/弈子/羁绊图标预编码为归一化向量，供毫秒级零 OCR 匹配。"""
 
-    def __init__(self, item_icons: Mapping[str, Path], unit_icons: Mapping[str, Path] = ()) -> None:
+    def __init__(
+        self,
+        item_icons: Mapping[str, Path],
+        unit_icons: Mapping[str, Path] = (),
+        trait_icons: Mapping[str, Path] = (),
+    ) -> None:
         from PIL import Image
 
         self.items: list[tuple[str, tuple[float, ...]]] = []
@@ -105,6 +111,8 @@ class IconTemplates:
                         self.units.append((uid, _top_rgb_vec(im, size=18)))
                 except OSError:
                     continue
+
+        self.traits = TraitTemplates(trait_icons)
 
 
 def _rgb_vec(image, size: int = 14, trim: float = 0.10) -> tuple[float, ...]:
@@ -378,31 +386,6 @@ def _read_damage_panel(frame, templates: IconTemplates) -> tuple[PanelUnit, ...]
     return tuple(out)
 
 
-def _read_traits(frame, ocr, native=None) -> tuple[tuple[str, int], ...]:
-    """可选：有 OCR 引擎时从原生高分屏读取左侧羁绊栏的名称和激活人数。"""
-    if ocr is None:
-        return ()
-    src = native if native is not None and native.size != (REF_W, REF_H) else frame
-    sx, sy = src.width / REF_W, src.height / REF_H
-    crop = src.crop((round(68 * sx), round(170 * sy), round(156 * sx), round(520 * sy)))
-    try:
-        lines = ocr.recognize(crop)
-    except Exception:
-        return ()
-    out: list[tuple[str, int]] = []
-    for ln in lines:
-        text = ln.text.strip()
-        if not text or not any("\u4e00" <= ch <= "\u9fff" or ch.isalpha() for ch in text):
-            continue
-        cy = 170 + (ln.box.y + ln.box.h / 2) / sy
-        num_crop = frame.crop((68, max(0, round(cy - 10)), 90, min(REF_H, round(cy + 12))))
-        marks = hud.read_marks(num_crop, 1.0)
-        digits = "".join(m.char for m in marks if m.char.isdigit())
-        count = int(digits) if digits else 1
-        out.append((text, count))
-    return tuple(out)
-
-
 def scan_board(
     image,
     templates: IconTemplates,
@@ -442,5 +425,5 @@ def scan_board(
         (slots_a if team == "a" else slots_b).append(slot)
 
     panel_units = _read_damage_panel(frame, templates)
-    traits = _read_traits(frame, ocr, native=native)
+    traits = read_left_traits(frame, templates.traits, ocr, native=native)
     return BoardScan(stage, tuple(slots_a), tuple(slots_b), panel_units, traits)

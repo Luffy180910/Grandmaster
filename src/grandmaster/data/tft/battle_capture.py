@@ -1,4 +1,4 @@
-"""云顶每回合开打与结束画面本地采集器：纯 Python 状态机，零 Qt、零联网，专供后续校准战斗模拟器。"""
+"""云顶每回合备战（开打前约 0.5 秒）、开打与结束画面本地采集器：纯 Python 状态机，零 Qt、零联网。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MAX_GAMES = 15  # 最多保留最近 15 局，避免长期占用磁盘
+PREP_TARGET_OFFSET_S = 0.5  # 优先保留开打前约 0.5 秒的备战定型帧（无横幅、无特效、站位已定）
+PREP_MIN_OFFSET_S = 0.2  # 太贴近开打瞬间可能已出现横幅渐入，尽量选 >= 0.2s 之前的干净帧
+PREP_MAX_OFFSET_S = 3.0  # 滚动缓冲保留最近 3 秒备战帧
+PREP_BUF_LIMIT = 8  # 最多在内存里暂存 8 帧，开打落盘后立刻清空
 OPEN_REFINE_WINDOW_S = 2.4  # 开打后 2.4 秒内若场上弈子数继续增加或刚传送落地，自动刷新为更完整的开打帧
 OPEN_SETTLE_S = 1.1  # 开打 1.1 秒后补刷一次，避开开场瞬间弈子仍在传送渐显、肉身透明的帧
 MIN_FIGHT_S = 3.0  # 至少开打这么久以后出现一边清零，才判为结束画面
@@ -17,9 +21,22 @@ ENEMY_TOP_MAX_Y = 225  # 720p 下敌方上半盘血条 y < 225；备战侦查对
 
 
 @dataclass
+class _PrepSample:
+    ts: float
+    image: object
+    ally: int
+    hp: int | None
+    gold: int | None
+    level: int | None
+
+
+@dataclass
 class _RoundState:
     stage: str
     open_at: float = 0.0
+    prep_saved: bool = False
+    prep_ally: int = 0
+    prep_offset_s: float | None = None
     open_saved: bool = False
     open_settled: bool = False
     end_saved: bool = False
@@ -50,8 +67,19 @@ def split_combat_bars(bars: list[tuple[str, int, int, int]]) -> tuple[int, int]:
     return ally, enemy_top
 
 
+def _pick_best_prep(buf: list[_PrepSample], open_ts: float) -> _PrepSample | None:
+    """从滚动备战缓冲中挑出最接近开打前 0.5 秒、且己方人数最完整的干净帧。"""
+    fresh = [s for s in buf if 0.0 <= open_ts - s.ts <= PREP_MAX_OFFSET_S]
+    if not fresh:
+        return None
+    max_ally = max(s.ally for s in fresh)
+    full = [s for s in fresh if s.ally >= max_ally]
+    preferred = [s for s in full if open_ts - s.ts >= PREP_MIN_OFFSET_S] or full
+    return min(preferred, key=lambda s: abs((open_ts - s.ts) - PREP_TARGET_OFFSET_S))
+
+
 class BattleCaptureStore:
-    """按对局分目录保存每个阶段的 ``<stage>_open.png``、``<stage>_end.png`` 与 ``meta.json``。"""
+    """按对局分目录保存每阶段的 ``<stage>_prep.png``（开打前约 0.5s）、``<stage>_open.png``、``<stage>_end.png`` 与 ``meta.json``。"""
 
     def __init__(self, folder: Path, max_games: int = MAX_GAMES) -> None:
         self.folder = folder
@@ -59,11 +87,23 @@ class BattleCaptureStore:
         self._game: _GameMeta | None = None
         self._rounds: dict[str, _RoundState] = {}
         self._last_stage: str = ""
+        self._prep_stage: str = ""
+        self._prep_buf: list[_PrepSample] = []
 
     def reset_session(self) -> None:
         self._game = None
         self._rounds.clear()
         self._last_stage = ""
+        self._prep_stage = ""
+        self._prep_buf.clear()
+
+    @property
+    def wants_fast_poll(self) -> bool:
+        """备战期（已看到己方弈子等待开打）或刚开打精修窗口内返回 True，便于更高频采到开打前 0.5 秒帧。"""
+        if self._prep_buf:
+            return True
+        st = self._rounds.get(self._last_stage)
+        return bool(st is not None and st.open_saved and not st.end_saved and not st.open_settled)
 
     def observe(
         self,
@@ -77,7 +117,7 @@ class BattleCaptureStore:
         level: int | None = None,
         now: float | None = None,
     ) -> str | None:
-        """喂入当前一帧画面与血条检测结果；触发保存时返回 ``"open"`` / ``"open_refined"`` / ``"end"``。"""
+        """喂入当前一帧画面与血条检测结果；触发落盘时返回 ``"open"`` / ``"open_refined"`` / ``"end"``。"""
         if not stage:
             return None
         ts = time.time() if now is None else now
@@ -85,23 +125,48 @@ class BattleCaptureStore:
         if self._game is None or (game_id > 0 and abs(self._game.game_id - gid) > 5.0):
             self._start_game(gid, ts)
 
-        # 回合推进时，把新一回合开始时的血量补记为上一回合的 hp_after（即便上一回合漏截结束帧）
+        # 回合推进时，把新一回合开始时的血量补记为上一回合的 hp_after，并清空旧回合备战缓冲
         if self._last_stage and self._last_stage != stage:
             prev = self._rounds.get(self._last_stage)
             if prev is not None and prev.open_saved and prev.hp_after is None and hp is not None:
                 prev.hp_after = hp
                 self._flush_meta(prev)
+            self._prep_buf.clear()
+            self._prep_stage = ""
         self._last_stage = stage
 
         ally, enemy = split_combat_bars(bars)
         st = self._rounds.setdefault(stage, _RoundState(stage=stage))
 
         if not st.open_saved:
+            # 备战期（只看到己方绿条、没有上半盘敌方红条）：滚动暂存最近 3 秒画面，静待开打瞬间挑出 t-0.5s 帧
+            if ally >= 1 and enemy == 0:
+                if self._prep_stage != stage:
+                    self._prep_buf.clear()
+                    self._prep_stage = stage
+                self._prep_buf.append(_PrepSample(ts, image, ally, hp, gold, level))
+                self._prep_buf = [s for s in self._prep_buf if ts - s.ts <= PREP_MAX_OFFSET_S][-PREP_BUF_LIMIT:]
+                return None
+
             if ally >= 1 and enemy >= 1:
                 st.open_saved = True
                 st.open_at = ts
                 st.open_ally, st.open_enemy = ally, enemy
                 st.hp_before, st.gold, st.level = hp, gold, level
+                best_prep = _pick_best_prep(self._prep_buf, ts) if self._prep_stage == stage else None
+                self._prep_buf.clear()
+                self._prep_stage = ""
+                if best_prep is not None:
+                    st.prep_saved = True
+                    st.prep_ally = best_prep.ally
+                    st.prep_offset_s = round(max(0.0, ts - best_prep.ts), 2)
+                    if st.hp_before is None:
+                        st.hp_before = best_prep.hp
+                    if st.gold is None:
+                        st.gold = best_prep.gold
+                    if st.level is None:
+                        st.level = best_prep.level
+                    self._save_frame(stage, "prep", best_prep.image)
                 self._save_frame(stage, "open", image)
                 self._flush_meta(st)
                 return "open"
@@ -171,6 +236,8 @@ class BattleCaptureStore:
         self._game = _GameMeta(game_id=gid, folder_name=stamp, started_at=ts)
         self._rounds.clear()
         self._last_stage = ""
+        self._prep_stage = ""
+        self._prep_buf.clear()
 
     def _game_dir(self) -> Path:
         assert self._game is not None
@@ -193,6 +260,9 @@ class BattleCaptureStore:
             return
         self._game.rounds[st.stage] = {
             "stage": st.stage,
+            "prep_saved": st.prep_saved,
+            "prep_ally": st.prep_ally,
+            "prep_offset_s": st.prep_offset_s,
             "open_at": round(st.open_at, 2),
             "open_ally": st.open_ally,
             "open_enemy": st.open_enemy,

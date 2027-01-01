@@ -74,7 +74,7 @@ class TftSimulator(QObject):
         self._busy = False
         self._ruleset_key: tuple[str, str, int] | None = None
         self._ruleset_json: str | None = None
-        self._tpl_key: tuple[str, str, int] | None = None
+        self._tpl_key: tuple[str, str, int, int] | None = None
         self._templates: IconTemplates | None = None
         self._embedder: BoardEmbedder | None = None
         self._gallery_set: int | None = None
@@ -356,12 +356,13 @@ class TftSimulator(QObject):
         return out
 
     def _templates_for(self, catalog: Catalog) -> IconTemplates:
-        key = (catalog.season, catalog.patch, len(catalog.items))
+        key = (catalog.season, catalog.patch, len(catalog.items), len(catalog.traits))
         if key != self._tpl_key or self._templates is None:
             self._tpl_key = key
             self._templates = IconTemplates(
                 self._icon_paths({it.id: it.icon for it in catalog.items.values()}),
                 self._icon_paths({u.id: u.icon for u in catalog.units.values()}),
+                self._icon_paths({t.id: t.icon for t in catalog.traits.values()}),
             )
         return self._templates
 

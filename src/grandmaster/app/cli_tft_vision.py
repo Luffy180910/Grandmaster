@@ -10,11 +10,12 @@ from pathlib import Path
 from grandmaster.config import Settings
 from grandmaster.data.bundled import bundled_icons_dir, bundled_tft_gallery, bundled_tft_vision_model
 from grandmaster.data.icon_urls import icon_file_name
+from grandmaster.data.tft.battle_capture import ENEMY_TOP_MAX_Y
 from grandmaster.data.tft.model import Catalog
 from grandmaster.data.tft.stats import TftStats
 from grandmaster.engine.tft.battle_sim import SimUnavailable, predict_battle
 from grandmaster.engine.tft.board_infer import RawPanelUnit, RawSlot, infer_match
-from grandmaster.vision.tft.board import IconTemplates, scan_board
+from grandmaster.vision.tft.board import BoardScan, IconTemplates, scan_board
 from grandmaster.vision.tft.embedder import MODEL_FILE, BoardEmbedder, resolve_model_path
 from grandmaster.vision.tft.gallery import UnitGallery, VisualMatch
 
@@ -41,6 +42,7 @@ def resolve_templates(catalog: Catalog, settings: Settings, icons_arg: str | Non
     return IconTemplates(
         pick({it.id: it.icon for it in catalog.items.values()}),
         pick({u.id: u.icon for u in catalog.units.values()}),
+        pick({t.id: t.icon for t in catalog.traits.values()}),
     )
 
 
@@ -54,8 +56,38 @@ def load_vision(catalog: Catalog, settings: Settings) -> tuple[BoardEmbedder, Un
     return BoardEmbedder(model), gallery, gal_path
 
 
+def prioritize_scanned_frames(scans: list[tuple[Path, BoardScan]]) -> list[tuple[int, Path, BoardScan]]:
+    """把帧按干净度排优先级：0=开打前约 0.5 秒备战定型帧，1=普通备战帧，2=刚开打帧，3=战斗中杂帧。"""
+    phases: list[str] = []
+    for path, raw in scans:
+        enemy_top = sum(1 for s in raw.team_b if s.bar_y < ENEMY_TOP_MAX_Y)
+        if raw.team_a and enemy_top == 0:
+            phases.append("prep")
+        elif raw.team_a and enemy_top >= 1:
+            phases.append("combat")
+        else:
+            phases.append("other")
+
+    ranked: list[tuple[int, int, Path, BoardScan]] = []
+    n = len(scans)
+    for idx, (path, raw) in enumerate(scans):
+        ph = phases[idx]
+        stem = path.stem.lower()
+        if stem.endswith("_prep") or (ph == "prep" and idx + 1 < n and phases[idx + 1] == "combat"):
+            pri = 0  # 开打前约 0.5 秒的备战定型帧（无横幅、无特效、站位已锁定）
+        elif ph == "prep":
+            pri = 1  # 其余备战帧
+        elif stem.endswith("_open") or (ph == "combat" and (idx == 0 or phases[idx - 1] == "prep")):
+            pri = 2  # 刚开打首帧
+        else:
+            pri = 3  # 战斗中混战帧
+        ranked.append((pri, idx, path, raw))
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    return [(pri, path, raw) for pri, _idx, path, raw in ranked]
+
+
 def cmd_board(args, settings: Settings, catalog: Catalog, stats: TftStats | None) -> int:
-    """离线识别一张云顶棋盘截图（结合 3D 视觉样本库），双边都有弈子时自动跑蒙特卡洛预测胜率。"""
+    """离线识别一张云顶棋盘截图（结合零 OCR 羁绊图标与 3D 视觉样本库），双边都有弈子时自动跑蒙特卡洛预测胜率。"""
     from PIL import Image, ImageOps
 
     tpl = resolve_templates(catalog, settings, getattr(args, "icons", None))
@@ -85,7 +117,7 @@ def cmd_board(args, settings: Settings, catalog: Catalog, stats: TftStats | None
     )
     units_n, samples_n = gallery.stats()
     print(f"阶段 {raw.stage or '未知'} · 己方 {len(inferred.team_a.units)} 人 · 敌方 {len(inferred.team_b.units)} 人"
-          f" · 伤害面板 {len(raw.panel_units)} 人 · 视觉库 {units_n} 种/{samples_n} 张")
+          f" · 羁绊 {len(inferred.traits_matched)} 项 · 伤害面板 {len(raw.panel_units)} 人 · 视觉库 {units_n} 种/{samples_n} 张")
     for label_side, board, metas in (("己方", inferred.team_a, inferred.meta_a), ("敌方", inferred.team_b, inferred.meta_b)):
         for u, meta in zip(board.units, metas):
             uname = catalog.unit(u.unit_id).name if catalog.unit(u.unit_id) else u.unit_id
@@ -136,8 +168,8 @@ def _iter_images(source: Path, fps: float) -> tuple[list[Path], Path | None]:
 
 
 def cmd_vision_learn(args, settings: Settings, catalog: Catalog, stats: TftStats | None) -> int:
-    """从云顶对局录像或截图目录批量抽库：只采集右侧伤害面板清晰且无歧义对应的高置信 3D 槽位。"""
-    from PIL import Image
+    """从云顶对局录像或截图目录批量抽库：优先取备战期与开打前约 0.5 秒干净帧，再结合面板与零 OCR 羁绊抽高置信样本。"""
+    from PIL import Image, ImageOps
 
     embedder, gallery, gal_path = load_vision(catalog, settings)
     if not embedder.available():
@@ -147,17 +179,28 @@ def cmd_vision_learn(args, settings: Settings, catalog: Catalog, stats: TftStats
     out_path = Path(args.out) if args.out else gal_path
     tpl = resolve_templates(catalog, settings, getattr(args, "icons", None))
     images, tmp_dir = _iter_images(Path(args.source), args.fps)
-    added = scanned = matched_frames = 0
+    added = scanned = prep_frames = matched_frames = 0
     try:
+        raw_scans: list[tuple[Path, BoardScan]] = []
         for path in images:
             scanned += 1
             with Image.open(path) as im:
-                raw = scan_board(im.convert("RGB"), tpl)
-            if not raw.team_a or len(raw.panel_units) < len(raw.team_a):
+                raw_scans.append((path, scan_board(im.convert("RGB"), tpl)))
+        ordered = prioritize_scanned_frames(raw_scans)
+        for pri, _path, raw in ordered:
+            if not raw.team_a:
                 continue
+            has_panel = len(raw.panel_units) >= len(raw.team_a)
+            has_prep_traits = pri <= 1 and len(raw.traits) >= 3
+            if not (has_panel or has_prep_traits):
+                continue
+            if pri <= 1:
+                prep_frames += 1
             matched_frames += 1
-            feats = embedder.embed([s.body for s in raw.team_a])
-            matches = gallery.match(feats, top_k=5) if len(gallery) else [VisualMatch() for _ in raw.team_a]
+            bodies = [s.body for s in raw.team_a]
+            feats = embedder.embed(bodies)
+            feats_flip = embedder.embed([ImageOps.mirror(b) if b is not None else None for b in bodies])
+            matches = gallery.match_pairs(feats, feats_flip, top_k=5) if len(gallery) else [VisualMatch() for _ in raw.team_a]
             inferred = infer_match(
                 catalog,
                 stats,
@@ -165,9 +208,11 @@ def cmd_vision_learn(args, settings: Settings, catalog: Catalog, stats: TftStats
                 slots_a=[RawSlot(s.row, s.col, s.star, s.items, m.candidates, m.confident) for s, m in zip(raw.team_a, matches)],
                 slots_b=[],
                 panel_units=[RawPanelUnit(p.unit_id, p.star) for p in raw.panel_units],
+                raw_traits=raw.traits,
             )
+            allowed = ("panel", "panel+visual") if has_panel else ("traits+visual", "visual")
             for u, meta, feat in zip(inferred.team_a.units, inferred.meta_a, feats):
-                if feat is not None and meta.confident and meta.source.startswith("panel"):
+                if feat is not None and meta.confident and meta.source in allowed:
                     if gallery.add(u.unit_id, feat, source="video"):
                         added += 1
     finally:
@@ -176,5 +221,8 @@ def cmd_vision_learn(args, settings: Settings, catalog: Catalog, stats: TftStats
     if added or args.reset:
         gallery.save(out_path)
     units_n, samples_n = gallery.stats()
-    print(f"扫描 {scanned} 帧（含完整伤害面板 {matched_frames} 帧），新入库 {added} 张；当前样本库 {units_n} 个弈子 / {samples_n} 张 → {out_path}")
+    print(
+        f"扫描 {scanned} 帧（备战/开打前优先 {prep_frames} 帧，高置信可用 {matched_frames} 帧），"
+        f"新入库 {added} 张；当前样本库 {units_n} 个弈子 / {samples_n} 张 → {out_path}"
+    )
     return 0
