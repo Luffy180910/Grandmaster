@@ -145,7 +145,7 @@ class TftRollPage(TftPage):
         self.recalculate()
 
     def sync_live_round(self) -> None:
-        """如果对局记录正在读屏，直接把当前等级和金币带入计算。"""
+        """同步当前对局的实时等级、金币，以及读屏观测到的备战席/商店/侦查卡池消耗。"""
         rounds = getattr(self.c.journal, "rounds", None)
         latest = getattr(rounds, "last", None) if rounds is not None else None
         lv = getattr(latest, "level", None)
@@ -163,6 +163,21 @@ class TftRollPage(TftPage):
                 self.budget_box.setCurrentIndex(idx)
                 self.budget_box.blockSignals(False)
                 changed = True
+        pool = getattr(self.c.tft_sim, "pool", None)
+        cat = self.c.tft.catalog
+        if pool is not None and cat is not None and pool.has_data():
+            summary = pool.summarize_cost(cat, self._cost)
+            for box, val in (
+                (self.owned_box, min(8, summary.own_top_copies)),
+                (self.contested_box, min(9, summary.contested_copies)),
+                (self.diluted_box, min(DILUTE_STEPS, key=lambda s: abs(s - summary.other_same_cost))),
+            ):
+                idx = box.findData(val)
+                if idx >= 0:
+                    box.blockSignals(True)
+                    box.setCurrentIndex(idx)
+                    box.blockSignals(False)
+                    changed = True
         if changed:
             self.recalculate()
 

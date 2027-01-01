@@ -34,9 +34,10 @@ class DoubleTwoStarAlert:
     cost: int
     icon: str
     count: int  # 持有的两星个数（通常为 2）
-    source: str  # "toast" 右侧播报 | "board" 棋盘读屏 | "demo" 设置试看
-    player_tag: str  # 如 "对手 #3" 或 "当前侦查对手"
+    source: str  # "toast" 右侧播报 | "board" 棋盘/备战席读屏 | "demo" 设置试看
+    player_tag: str  # 如 "对手 #3 (9级)" 或 "当前侦查对手"
     at: float = 0.0
+    player_level: int | None = None  # 对手实时人口等级（右侧榜单圆圈读出，用于区分赌狗/拉9抢高费）
 
 
 def _cosine(a: tuple[float, ...], b: tuple[float, ...]) -> float:
@@ -100,6 +101,7 @@ class DoubleTwoStarTracker:
         at: float,
         *,
         game_id: float = 0.0,
+        row_levels: dict[int, int] | None = None,
     ) -> tuple[DoubleTwoStarAlert, ...]:
         """吸收当前帧的播报，返回新触发的双两星强提醒（可能为空）。"""
         self.ensure_game(game_id)
@@ -128,6 +130,9 @@ class DoubleTwoStarTracker:
                 cost = u.cost if u is not None else 0
                 icon = u.icon if u is not None else ""
                 tag = f"对手 #{pid + 1}" if pid >= 0 else f"右侧第 {-pid} 行对手"
+                lv = row_levels.get(t.row_idx) if row_levels else None
+                if lv is not None:
+                    tag = f"{tag} ({lv}级)"
                 alerts.append(DoubleTwoStarAlert(
                     unit_id=t.unit_id,
                     unit_name=name,
@@ -137,6 +142,7 @@ class DoubleTwoStarTracker:
                     source="toast",
                     player_tag=tag,
                     at=at,
+                    player_level=lv,
                 ))
         return tuple(alerts)
 
@@ -145,11 +151,17 @@ def detect_double_two_star_on_board(
     catalog: Catalog,
     board: SimBoard,
     *,
+    bench_units: Sequence[tuple[str, int]] = (),
     at: float = 0.0,
     player_tag: str = "当前侦查对手",
+    player_level: int | None = None,
 ) -> tuple[DoubleTwoStarAlert, ...]:
-    """检查对手棋盘快照上是否同时上阵 ≥ 2 个两星同名弈子。"""
+    """检查对手棋盘与备战席合计是否持有 ≥ 2 个两星同名弈子（备战席藏两星也能提前预警）。"""
     counts = Counter(u.unit_id for u in board.units if u.star == 2)
+    for uid, star in bench_units:
+        if star == 2:
+            counts[uid] += 1
+    tag = f"{player_tag} ({player_level}级)" if player_level is not None else player_tag
     alerts: list[DoubleTwoStarAlert] = []
     for uid, count in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
         if count < 2:
@@ -162,7 +174,8 @@ def detect_double_two_star_on_board(
             icon=u.icon if u is not None else "",
             count=count,
             source="board",
-            player_tag=player_tag,
+            player_tag=tag,
             at=at,
+            player_level=player_level,
         ))
     return tuple(alerts)

@@ -10,7 +10,6 @@ from PySide6.QtCore import QObject, Signal
 
 from grandmaster.config import Settings
 from grandmaster.data.bundled import bundled_icons_dir, bundled_tft_gallery, bundled_tft_vision_model
-from grandmaster.data.icon_urls import icon_file_name
 from grandmaster.data.tft.model import Catalog
 from grandmaster.engine.tft.battle_sim import (
     BattlePrediction,
@@ -24,14 +23,18 @@ from grandmaster.engine.tft.battle_sim import (
 )
 from grandmaster.engine.tft.board_infer import InferredMatch, RawPanelUnit, RawSlot, infer_match
 from grandmaster.engine.tft.double_two_star import detect_double_two_star_on_board
+from grandmaster.engine.tft.pool_tracker import LivePoolTracker
 from grandmaster.services.tft.pos_optimizer import TftPosOptimizer
 from grandmaster.services.tft.service import TftService
 from grandmaster.services.workers import Workers
 from grandmaster.system.windows import find_game_window
 from grandmaster.vision.capture import grab, primary_monitor
-from grandmaster.vision.tft.board import DetectedSlot, IconTemplates, scan_board
+from grandmaster.services.tft.capture_extras import embed_board_and_bench, resolve_icon_paths
+from grandmaster.vision.tft.bench_shop import scan_bench, scan_shop
+from grandmaster.vision.tft.board import DetectedSlot, IconTemplates, extract_game_frame, normalize_frame, scan_board
 from grandmaster.vision.tft.embedder import MODEL_FILE, BoardEmbedder, UnitFeature, resolve_model_path
-from grandmaster.vision.tft.gallery import UnitGallery, VisualMatch
+from grandmaster.vision.tft.gallery import UnitGallery
+from grandmaster.vision.tft.lobby import LobbySnapshot, read_lobby_snapshot
 
 
 def _pick_replay_seed(pred: BattlePrediction, mode: str) -> tuple[int, str]:
@@ -55,7 +58,7 @@ class TftSimulator(QObject):
     _done = Signal(int, object, object, str, str)  # seq, BattlePrediction | None, BattleReplay | None, mode, error
     _pool_done = Signal(int, object)  # pool_seq, list[tuple[int, BattlePrediction]]
     _replay_done = Signal(int, object, str)  # replay_seq, BattleReplay | None, mode
-    _scanned = Signal(int, object, str, str, object)  # scan_seq, InferredMatch | None, target, message, feature_map
+    _scanned = Signal(int, object, str, str, object, object)  # scan_seq, InferredMatch|None, target, message, feature_map, scan_meta
 
     def __init__(
         self,
@@ -81,6 +84,8 @@ class TftSimulator(QObject):
         self._gallery: UnitGallery | None = None
         self._slot_features: dict[tuple[str, int, int], UnitFeature] = {}
         self._last_boards: tuple[SimBoard, SimBoard, str] | None = None
+        self.pool = LivePoolTracker()
+        self.last_lobby: LobbySnapshot | None = None
         self.latest: BattlePrediction | None = None
         self.latest_replay: BattleReplay | None = None
         self.replay_mode: str = "representative"
@@ -222,7 +227,7 @@ class TftSimulator(QObject):
 
         def job() -> None:
             try:
-                from PIL import Image, ImageOps
+                from PIL import Image
 
                 img = image
                 win = None
@@ -235,19 +240,18 @@ class TftSimulator(QObject):
                 templates = self._templates_for(catalog)
                 raw = scan_board(img, templates, window=win, ocr=ocr)
                 if not raw.team_a and not raw.team_b:
-                    self._scanned.emit(seq, None, target, "画面里没有看到云顶棋盘上的弈子血条，请在备战或刚开打时识别", {})
+                    self._scanned.emit(seq, None, target, "画面里没有看到云顶棋盘上的弈子血条，请在备战或刚开打时识别", {}, {})
                     return
 
+                native_img = extract_game_frame(img, win)
+                norm_img = normalize_frame(native_img)
+                bench_raw = scan_bench(norm_img, native=native_img)
+                shop_cards = scan_shop(norm_img, templates.traits, catalog, native=native_img) if templates.traits else ()
+                lobby = read_lobby_snapshot(norm_img, native=native_img)
+
                 all_slots: list[DetectedSlot] = [*raw.team_a, *raw.team_b]
-                embedder = self._get_embedder()
                 gallery = self._get_gallery(catalog.set_no)
-                if embedder.available():
-                    bodies = [s.body for s in all_slots]
-                    feats = embedder.embed(bodies)
-                    feats_flip = embedder.embed([ImageOps.mirror(b) if b is not None else None for b in bodies])
-                else:
-                    feats = feats_flip = [None] * len(all_slots)
-                matches = gallery.match_pairs(feats, feats_flip, top_k=5) if len(gallery) else [VisualMatch() for _ in all_slots]
+                feats, matches, bench_units = embed_board_and_bench(all_slots, bench_raw, self._get_embedder(), gallery)
                 na_raw = len(raw.team_a)
                 feats_a, feats_b = feats[:na_raw], feats[na_raw:]
                 matches_a, matches_b = matches[:na_raw], matches[na_raw:]
@@ -264,22 +268,21 @@ class TftSimulator(QObject):
 
                 learned = self._auto_learn_from_panel(catalog, gallery, raw.panel_units, inferred, feats_a)
                 feat_map = self._build_feature_map(target, inferred, feats_a, feats_b)
+                scan_meta = {"bench": bench_units, "shop": tuple(c.unit_id for c in shop_cards), "lobby": lobby}
 
                 na, nb = len(inferred.team_a.units), len(inferred.team_b.units)
                 unsure = sum(1 for m in (*inferred.meta_a, *inferred.meta_b) if not m.confident)
-                if target == "enemy" or target.startswith("enemy"):
-                    note = f"已从画面识别对手 {na or nb} 名弈子"
-                elif na and nb:
-                    note = f"已从画面识别己方 {na} 人、敌方 {nb} 人"
-                else:
-                    note = f"已从画面识别己方 {na} 人"
+                note = (
+                    f"已从画面识别对手 {na or nb} 名弈子" if (target == "enemy" or target.startswith("enemy"))
+                    else (f"已从画面识别己方 {na} 人、敌方 {nb} 人" if (na and nb) else f"已从画面识别己方 {na} 人")
+                )
                 if unsure:
                     note += f"（{unsure} 处标黄待确认，点选即可教会视觉库）"
                 if learned:
                     note += f" · 自动记入 {learned} 张样本"
-                self._scanned.emit(seq, inferred, target, note, feat_map)
+                self._scanned.emit(seq, inferred, target, note, feat_map, scan_meta)
             except Exception as exc:
-                self._scanned.emit(seq, None, target, f"读屏识别失败：{exc}", {})
+                self._scanned.emit(seq, None, target, f"读屏识别失败：{exc}", {}, {})
 
         self.workers.ocr.submit(job)
 
@@ -341,28 +344,15 @@ class TftSimulator(QObject):
             self._gallery = UnitGallery.load(self._gallery_path(set_no), bundled_tft_gallery(set_no))
         return self._gallery
 
-    def _icon_paths(self, urls: dict[str, str]) -> dict[str, Path]:
-        dirs = [d for d in (bundled_icons_dir(), self.settings.resolved_data_dir() / "icons") if d is not None]
-        out: dict[str, Path] = {}
-        for key, url in urls.items():
-            if not url:
-                continue
-            fname = icon_file_name(url)
-            for d in dirs:
-                p = d / fname
-                if p.is_file():
-                    out[key] = p
-                    break
-        return out
-
     def _templates_for(self, catalog: Catalog) -> IconTemplates:
         key = (catalog.season, catalog.patch, len(catalog.items), len(catalog.traits))
         if key != self._tpl_key or self._templates is None:
+            dirs = [d for d in (bundled_icons_dir(), self.settings.resolved_data_dir() / "icons") if d is not None]
             self._tpl_key = key
             self._templates = IconTemplates(
-                self._icon_paths({it.id: it.icon for it in catalog.items.values()}),
-                self._icon_paths({u.id: u.icon for u in catalog.units.values()}),
-                self._icon_paths({t.id: t.icon for t in catalog.traits.values()}),
+                resolve_icon_paths(dirs, {it.id: it.icon for it in catalog.items.values()}),
+                resolve_icon_paths(dirs, {u.id: u.icon for u in catalog.units.values()}),
+                resolve_icon_paths(dirs, {t.id: t.icon for t in catalog.traits.values()}),
             )
         return self._templates
 
@@ -404,30 +394,46 @@ class TftSimulator(QObject):
         self.replay_mode = mode
         self.replayChanged.emit(replay, mode)
 
-    def _on_scanned(self, seq: int, inferred: InferredMatch | None, target: str, message: str, feat_map: dict) -> None:
+    def _on_scanned(self, seq: int, inferred: InferredMatch | None, target: str, message: str, feat_map: dict, scan_meta: dict) -> None:
         if seq != self._scan_seq:
             return
         self._set_busy(False)
         if inferred is None:
             self.failed.emit(message)
             return
-        if target == "enemy" or target.startswith("enemy"):
+        bench_units = tuple(scan_meta.get("bench", ()))
+        shop_ids = tuple(scan_meta.get("shop", ()))
+        if (lobby := scan_meta.get("lobby")) is not None:
+            self.last_lobby = lobby
+        is_enemy = target == "enemy" or target.startswith("enemy")
+        if is_enemy:
             for k in [k for k in self._slot_features if k[0] == "b"]:
                 self._slot_features.pop(k, None)
+            enemy_board = inferred.team_a if inferred.team_a.units else inferred.team_b
+            scout_idx = int(target.split(":")[1]) if ":" in target and target.split(":")[1].isdigit() else 0
+            self.pool.update_scout(scout_idx, enemy_board.units, bench_units)
         else:
             if inferred.team_a.units:
                 for k in [k for k in self._slot_features if k[0] == "a"]:
                     self._slot_features.pop(k, None)
+                self.pool.update_own_board(inferred.team_a.units)
+                if bench_units:
+                    self.pool.update_own_bench(bench_units)
             if inferred.team_b.units:
                 for k in [k for k in self._slot_features if k[0] == "b"]:
                     self._slot_features.pop(k, None)
+                self.pool.update_scout(0, inferred.team_b.units)
+        if shop_ids:
+            self.pool.update_shop(shop_ids)
         self._slot_features.update(feat_map)
         self.boardScanned.emit(inferred, target, message)
         self.galleryChanged.emit()
         if self.settings.tft_double_two_star_alert and self.tft.catalog is not None:
-            enemy_board = (inferred.team_a if inferred.team_a.units else inferred.team_b) if target.startswith("enemy") else inferred.team_b
-            if enemy_board.units:
-                for alert in detect_double_two_star_on_board(self.tft.catalog, enemy_board, at=time.time()):
+            enemy_board = (inferred.team_a if inferred.team_a.units else inferred.team_b) if is_enemy else inferred.team_b
+            if enemy_board.units or (is_enemy and bench_units):
+                for alert in detect_double_two_star_on_board(
+                    self.tft.catalog, enemy_board, bench_units=bench_units if is_enemy else (), at=time.time()
+                ):
                     self.doubleTwoStarAlert.emit(alert)
 
     def _set_busy(self, busy: bool) -> None:

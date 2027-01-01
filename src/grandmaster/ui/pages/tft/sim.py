@@ -418,6 +418,8 @@ class TftSimPage(TftPage):
             self._scan_note = note
             if inferred.team_a.units:
                 self.team_a, self.meta_a = list(inferred.team_a.units), list(inferred.meta_a)
+            if not self.augments_a and (live_augs := getattr(self.c.journal, "current_augments", lambda: ())()):
+                self.augments_a = list(live_augs)
             if inferred.team_b.units:
                 self.team_b, self.meta_b = list(inferred.team_b.units), list(inferred.meta_b)
         self._update_vision_label()
