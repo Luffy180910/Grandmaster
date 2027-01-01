@@ -57,12 +57,14 @@ def load_vision(catalog: Catalog, settings: Settings) -> tuple[BoardEmbedder, Un
 
 
 def prioritize_scanned_frames(scans: list[tuple[Path, BoardScan]]) -> list[tuple[int, Path, BoardScan]]:
-    """把帧按干净度排优先级：0=开打前约 0.5 秒备战定型帧，1=普通备战帧，2=刚开打帧，3=战斗中杂帧。"""
+    """把帧按干净度排优先级：0=开打前约 0.5s 备战帧/侦查对手帧，1=普通备战帧，2=刚开打帧，3=战斗中杂帧。"""
     phases: list[str] = []
     for path, raw in scans:
         enemy_top = sum(1 for s in raw.team_b if s.bar_y < ENEMY_TOP_MAX_Y)
         if raw.team_a and enemy_top == 0:
             phases.append("prep")
+        elif (not raw.team_a) and raw.team_b and enemy_top == 0:
+            phases.append("scout")
         elif raw.team_a and enemy_top >= 1:
             phases.append("combat")
         else:
@@ -73,8 +75,8 @@ def prioritize_scanned_frames(scans: list[tuple[Path, BoardScan]]) -> list[tuple
     for idx, (path, raw) in enumerate(scans):
         ph = phases[idx]
         stem = path.stem.lower()
-        if stem.endswith("_prep") or (ph == "prep" and idx + 1 < n and phases[idx + 1] == "combat"):
-            pri = 0  # 开打前约 0.5 秒的备战定型帧（无横幅、无特效、站位已锁定）
+        if stem.endswith("_prep") or "_scout_" in stem or ph == "scout" or (ph == "prep" and idx + 1 < n and phases[idx + 1] == "combat"):
+            pri = 0  # 开打前约 0.5 秒的备战定型帧与备战期侦查对手干净帧（无横幅、无特效）
         elif ph == "prep":
             pri = 1  # 其余备战帧
         elif stem.endswith("_open") or (ph == "combat" and (idx == 0 or phases[idx - 1] == "prep")):
@@ -188,30 +190,35 @@ def cmd_vision_learn(args, settings: Settings, catalog: Catalog, stats: TftStats
                 raw_scans.append((path, scan_board(im.convert("RGB"), tpl)))
         ordered = prioritize_scanned_frames(raw_scans)
         for pri, _path, raw in ordered:
-            if not raw.team_a:
+            is_scout = (not raw.team_a) and bool(raw.team_b)
+            slots = raw.team_b if is_scout else raw.team_a
+            if not slots:
                 continue
-            has_panel = len(raw.panel_units) >= len(raw.team_a)
+            has_panel = (not is_scout) and len(raw.panel_units) >= len(slots)
             has_prep_traits = pri <= 1 and len(raw.traits) >= 3
             if not (has_panel or has_prep_traits):
                 continue
             if pri <= 1:
                 prep_frames += 1
             matched_frames += 1
-            bodies = [s.body for s in raw.team_a]
+            bodies = [s.body for s in slots]
             feats = embedder.embed(bodies)
             feats_flip = embedder.embed([ImageOps.mirror(b) if b is not None else None for b in bodies])
-            matches = gallery.match_pairs(feats, feats_flip, top_k=5) if len(gallery) else [VisualMatch() for _ in raw.team_a]
+            matches = gallery.match_pairs(feats, feats_flip, top_k=5) if len(gallery) else [VisualMatch() for _ in slots]
+            raw_slots = [RawSlot(s.row, s.col, s.star, s.items, m.candidates, m.confident) for s, m in zip(slots, matches)]
             inferred = infer_match(
                 catalog,
                 stats,
                 stage=raw.stage,
-                slots_a=[RawSlot(s.row, s.col, s.star, s.items, m.candidates, m.confident) for s, m in zip(raw.team_a, matches)],
-                slots_b=[],
-                panel_units=[RawPanelUnit(p.unit_id, p.star) for p in raw.panel_units],
+                slots_a=() if is_scout else raw_slots,
+                slots_b=raw_slots if is_scout else (),
+                panel_units=() if is_scout else [RawPanelUnit(p.unit_id, p.star) for p in raw.panel_units],
                 raw_traits=raw.traits,
             )
+            units = inferred.team_b.units if is_scout else inferred.team_a.units
+            metas = inferred.meta_b if is_scout else inferred.meta_a
             allowed = ("panel", "panel+visual") if has_panel else ("traits+visual", "visual")
-            for u, meta, feat in zip(inferred.team_a.units, inferred.meta_a, feats):
+            for u, meta, feat in zip(units, metas, feats):
                 if feat is not None and meta.confident and meta.source in allowed:
                     if gallery.add(u.unit_id, feat, source="video"):
                         added += 1

@@ -37,9 +37,11 @@ from grandmaster.system.process import command_line, process_ids
 from grandmaster.system.windows import cursor_position, foreground_window
 from grandmaster.vision.capture import grab
 from grandmaster.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
-from grandmaster.vision.tft.board import _detect_bars, normalize_frame
+from grandmaster.services.tft.capture_extras import extract_capture_extras, resolve_icon_paths
+from grandmaster.vision.tft.board import IconTemplates, _detect_bars, normalize_frame
 from grandmaster.vision.tft.cards import Choice, TftScanner, card_at
 from grandmaster.vision.tft.hud import Hud, HudReader
+from grandmaster.vision.tft.lobby import read_lobby_snapshot
 from grandmaster.vision.tft.two_star_watch import ToastTemplates, detect_synthesis_toasts
 
 TICK_MS = 100
@@ -66,8 +68,8 @@ class TftRecorder(QObject):
     doubleTwoStarAlert = Signal(object)  # DoubleTwoStarAlert，发现对手有两个两星同弈子
 
     _looked = Signal(object, object, object, object)  # Choice | None、鼠标位置、Hud | None、游戏窗口 Rect | None
-    _captured = Signal()  # 后台采到一帧开打或结束画面后通知界面刷新计数
-    _alerted = Signal(object, object, float)  # tuple[SynthesisToast, ...]、Catalog、时间戳
+    _captured = Signal()  # 后台采到一帧备战/侦查/开打/结束画面后通知界面刷新计数
+    _alerted = Signal(object, object, float, object)  # toasts, Catalog, ts, row_levels dict
     _history = Signal(object, str, bool)  # Found | None、出了什么问题、是不是玩家自己点的
 
     def __init__(self, settings: Settings, workers: Workers, game: GameWatcher, ocr: Callable[[], object | None], tft: TftService,
@@ -85,6 +87,8 @@ class TftRecorder(QObject):
         self._toast_tracker = DoubleTwoStarTracker()
         self._toast_tpl_key: tuple[str, str, int] | None = None
         self._toast_templates: ToastTemplates | None = None
+        self._cap_tpl_key: tuple[str, str, int] | None = None
+        self._cap_templates: IconTemplates | None = None
         self._scanner: TftScanner | None = None  # 没有识别组件或海克斯名单时没有，只记数字
         self._hud = HudReader()
         self._ids: list[str] = []  # 识别用的编号 → 海克斯编号
@@ -193,6 +197,8 @@ class TftRecorder(QObject):
                 self.settings.tft_capture_battles,
                 began,
                 toast_cat,
+                self.tft.catalog if self.settings.tft_capture_battles else None,
+                self.current_augments() if self.settings.tft_capture_battles else (),
             )
 
     def _prepare(self) -> None:
@@ -211,19 +217,23 @@ class TftRecorder(QObject):
         key = (catalog.season, catalog.patch, len(catalog.units))
         if key != self._toast_tpl_key or self._toast_templates is None:
             dirs = [d for d in (bundled_icons_dir(), self.settings.resolved_data_dir() / "icons") if d is not None]
-            icons: dict[str, Path] = {}
-            for u in catalog.units.values():
-                if not u.icon:
-                    continue
-                fname = icon_file_name(u.icon)
-                for d in dirs:
-                    p = d / fname
-                    if p.is_file():
-                        icons[u.id] = p
-                        break
             self._toast_tpl_key = key
-            self._toast_templates = ToastTemplates(icons)
+            self._toast_templates = ToastTemplates(resolve_icon_paths(dirs, {u.id: u.icon for u in catalog.units.values()}))
         return self._toast_templates
+
+    def _capture_templates_for(self, catalog: Catalog | None) -> IconTemplates | None:
+        if catalog is None:
+            return None
+        key = (catalog.season, catalog.patch, len(catalog.traits))
+        if key != self._cap_tpl_key or self._cap_templates is None:
+            dirs = [d for d in (bundled_icons_dir(), self.settings.resolved_data_dir() / "icons") if d is not None]
+            self._cap_tpl_key = key
+            self._cap_templates = IconTemplates(
+                {},
+                resolve_icon_paths(dirs, {u.id: u.icon for u in catalog.units.values()}),
+                resolve_icon_paths(dirs, {t.id: t.icon for t in catalog.traits.values()}),
+            )
+        return self._cap_templates
 
     # ------------------------------------------------------------------ 看屏幕（后台线程）
     def _look(
@@ -233,10 +243,13 @@ class TftRecorder(QObject):
         capture_battles: bool = False,
         began_hint: float = 0.0,
         toast_catalog: Catalog | None = None,
+        capture_catalog: Catalog | None = None,
+        augments: tuple[str, ...] = (),
     ) -> None:
         choice = cursor = numbers = rect = None
         captured = False
         toasts = ()
+        row_levels: dict[int, int] = {}
         try:
             window = foreground_window()
             if window is not None and window.pid in self._pids():
@@ -250,27 +263,37 @@ class TftRecorder(QObject):
                 if need_capture or need_toast:
                     frame = grab(window.rect)
                     if frame is not None:
+                        norm = normalize_frame(frame)
+                        extras = None
                         if need_capture:
-                            bars = _detect_bars(normalize_frame(frame))
+                            bars = _detect_bars(norm)
+                            extras = extract_capture_extras(frame, capture_catalog, self._capture_templates_for(capture_catalog), norm_frame=norm)
                             ev = self.battle_captures.observe(
                                 frame, game_id=began_hint, stage=numbers.stage, bars=bars,
                                 hp=numbers.hp, gold=numbers.gold, level=numbers.level,
+                                augments=augments, lobby_levels=extras.lobby.levels_list(),
+                                streak=extras.lobby.streak, streak_kind=extras.lobby.streak_kind,
+                                shop=extras.shop, bench_count=extras.bench_count,
+                                traits=extras.traits, damage_panel=extras.damage_panel,
                             )
                             captured = ev is not None
                         if need_toast and tpls is not None:
                             toasts = detect_synthesis_toasts(frame, tpls, window=window.rect)
+                            if toasts:
+                                lob = extras.lobby if extras is not None else read_lobby_snapshot(norm, native=frame)
+                                row_levels = {p.row: p.level for p in lob.players if p.level is not None}
         except Exception as exc:  # 截屏偶尔会失败，下次再看
             unexpected("看云顶的画面", exc)
         self._looked.emit(choice, cursor, numbers, rect)
         if captured:
             self._captured.emit()
         if toasts and toast_catalog is not None:
-            self._alerted.emit(toasts, toast_catalog, time.time())
+            self._alerted.emit(toasts, toast_catalog, time.time(), row_levels)
 
-    def _on_toasts(self, toasts, catalog: Catalog, at: float) -> None:
+    def _on_toasts(self, toasts, catalog: Catalog, at: float, row_levels: dict[int, int] | None = None) -> None:
         cur = self.rounds.current
         game_id = cur[0] if cur is not None else 0.0
-        for alert in self._toast_tracker.observe(toasts, catalog, at, game_id=game_id):
+        for alert in self._toast_tracker.observe(toasts, catalog, at, game_id=game_id, row_levels=row_levels):
             self.doubleTwoStarAlert.emit(alert)
 
     def _pids(self) -> list[int]:
@@ -364,6 +387,16 @@ class TftRecorder(QObject):
         """当前这一局读到的最新回合号；没有时为空。"""
         cur = self.rounds.current
         return cur[1].stage if cur is not None else ""
+
+    def current_augments(self) -> tuple[str, ...]:
+        """返回当前进行中这一局已选的海克斯编号（最多 3 个，按出现先后排序）。"""
+        cur = self.rounds.current
+        since = (cur[0] - 60.0) if cur is not None else (time.time() - 2700.0)
+        picked: list[str] = []
+        for o in sorted(self.journal.offers, key=lambda x: x.at):
+            if o.at >= since and o.picked and o.picked not in picked:
+                picked.append(o.picked)
+        return tuple(picked[:3])
 
     def record_shot(self, at: float, path: Path, stage: str = "") -> Shot:
         """把局内截下的画面挂到云顶记录里，赛后按时间自动归到这一局。"""
