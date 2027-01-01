@@ -22,7 +22,7 @@ ALERT_NOTE = (
     "点击穿透且不入截屏。"
 )
 PET_NOTE = (
-    "它平时半透明且点不到，对局里陪你记录掉了多少血、升到几级；数字来自「对局」页的记录。<br>"
+    "它平时半透明且点不到，对局里以云顶高手视角围绕装备乘区、前排血抗、破抗重伤闭环、站位博弈、经济节奏与海克斯配平给出精炼提醒；数字来自「对局」页的记录。<br>"
     "游戏里按住菜单按键，在鼠标旁展开路飞功能菜单，滑到按钮上松开即用（一键截游戏画面并自动挂到本局记录、识盘预测己方/敌方、打开主窗口等）。"
     "截图和录屏里没有它；游戏要用无边框或窗口模式。"
 )
@@ -74,7 +74,7 @@ class TftSettings(SettingsGroup):
         hud_sec.note(ALERT_NOTE)
 
         form, changed = self.section("桌宠"), self.petChanged.emit
-        form.row("放出来", self.toggle("对局里有个小家伙走来走去，说几句刚发生的事", "tft_pet", changed))
+        form.row("放出来", self.toggle("对局里有个小家伙走来走去，以高手视角给出局内提醒", "tft_pet", changed))
         form.row("走哪里", self.choice(PET_PLACES, "tft_pet_place", changed))
         form.row("话多少", self.choice(PET_TALKS, "tft_pet_talk", changed))
         form.row("菜单按键", self.choice(HOLD_KEYS, "pet_key", lambda: self.c.pet.set_key(self.s.pet_key)))

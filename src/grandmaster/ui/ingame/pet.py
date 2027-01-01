@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QTimer
 from PySide6.QtGui import QCursor, QGuiApplication
@@ -61,6 +61,7 @@ class PetHud(QObject):
         theme: Theme,
         chatter=None,
         last_place_fn: Callable = lambda _games, _began: None,
+        augment_groups_fn: Callable[[], Sequence[str]] = tuple,
         clock: Callable[[], float] = time.time,
         mouse: Callable[[], QPoint] = QCursor.pos,
     ) -> None:
@@ -70,6 +71,7 @@ class PetHud(QObject):
         self.pet_service = getattr(controller, "pet", None)
         self.chatter = chatter
         self._last_place = last_place_fn
+        self._augment_groups = augment_groups_fn
         self.clock, self.mouse = clock, mouse
         self.pet, self.bubble = PetWindow(Art()), Bubble(theme)
         self.menu = PetMenu(theme, self.pet_service.point if self.pet_service is not None else (lambda _i: None), mouse)
@@ -141,6 +143,8 @@ class PetHud(QObject):
         elif self._join(look, at):
             games = self.recorder.journal.games if self.recorder is not None else ()
             say = self.chatter.see(look.began, look.now, at, self._last_place(games, look.began))
+            if say is None and hasattr(self.chatter, "see_augments"):
+                say = self.chatter.see_augments(self._augment_groups(), at)
         else:
             return
         if not self.quiet_match:

@@ -147,3 +147,21 @@ def test_quiet_match_silences_chatter_but_keeps_action_feedback(rig):
     over(ids.index("toggle_quiet"))
     c.pet._released.emit()
     assert pet.quiet_match and "安静" in "".join(pet.bubble.lines)
+
+
+def test_pet_coach_double_two_star_and_augment_balance(rig):
+    from grandmaster.engine.tft.double_two_star import DoubleTwoStarAlert
+
+    c, _window, ingame, _move_to, _over = rig
+    pet = ingame.pet
+    t = [200.0]
+    pet.clock = lambda: t[0]
+    pet._augment_groups = lambda: ("gold", "gold")
+
+    c.journal.seen.emit(Look(Rect(0, 0, 1920, 1080), False, 200.0, Round("3-2", 30, 30, 6, 80)))
+    t[0] += 30.0
+    c.journal.seen.emit(Look(Rect(0, 0, 1920, 1080), False, 200.0, Round("3-2", 30, 30, 6, 80)))
+    assert "经济" in "".join(pet.bubble.lines)
+
+    ingame.tft.alertShown.emit(DoubleTwoStarAlert("TFT19_Ahri", "阿狸", 4, "", 2, "toast", "对手 #1"))
+    assert "阿狸" in "".join(pet.bubble.lines) and "侦察" in "".join(pet.bubble.lines)
