@@ -53,8 +53,12 @@
 
 ## 桌宠
 
-代码：`ui/ingame/pet.py`（双模式共用：什么时候出来、平时半透明、按住呼出互动）、`ui/ingame/pet_walk.py`（走路）、`ui/ingame/pet_art.py`（图）、`ui/ingame/pet_menu.py`（按住滑选零点击菜单）、`services/pet.py`（按键监听与一键截游戏画面）、`system/pet_keys.py`、`data/tft/shots.py`（`tft-shots.json`，云顶截图按时间关联到对局）、`engine/tft/pet.py`（什么时候开口、说哪一句）、`engine/tft/pet_lines.py`（台词）。设置在「设置 → 云顶 → 桌宠」和「设置 → 大乱斗」。
+代码：`ui/ingame/pet.py`（双模式共用：什么时候出来、平时半透明、按住呼出互动）、`ui/ingame/pet_walk.py`（走路）、`ui/ingame/pet_art.py`（图）、`ui/ingame/pet_menu.py`（按住滑选零点击菜单）、`services/pet.py`（按键监听、离线语音调度与一键截游戏画面）、`system/pet_keys.py`、`system/voice.py`（后台离线系统 TTS，紧急提醒打断）、`data/tft/shots.py`（`tft-shots.json`，云顶截图按时间关联到对局）、`engine/tft/pet.py`（云顶高手提醒规则）、`engine/tft/pet_lines.py`（高手视角台词）。设置在「设置 → 云顶 → 桌宠」和「设置 → 大乱斗」。
 
+- **云顶高手视角提醒与离线语音系统**：
+  - 提醒规则围绕四层底层博弈编写：出装（独立乘区、前排 EHP 血抗平衡、3-7 野怪回合补齐破抗重伤功能闭环、2 阶段早合通用装）、站位（单顶主坦、同侧集火、近战侧翼、对角拉扯、角落炮灰、防刺客/AOE）、经济与节奏（50 息非死规矩、手握 50+ 金币且血量 ≤55 仍吃 ≥10 伤害时发 `greedy_gold` 紧急止血提醒、断连胜/断连败、`yo_yo` 四回合一胜一负预警、卡利息提醒、D 牌刷新期望）、海克斯与运营（结合本局已选海克斯分组检测双经济海克斯 `econ_heavy` 预警与经济战力配平、最小战斗闭环、4 阶段起高频侦察潜在 3 家）。
+  - 识盘己方完成后联动 `audit_board` 直接冒泡并语音回报缺失的闭环项（破抗、重伤等）；对手双两星追三提醒以 `weight=3, urgent=True` 高优播报。
+  - **纯离线零依赖语音（`system/voice.py`）**：Windows 通过单个隐藏常驻 PowerShell `System.Speech.Synthesis.SpeechSynthesizer` 进程调用本机中文发音人（首句后低延迟），支持 `urgent` 打断旧播报与 6 秒过期自动丢弃，不联网、不阻塞对局；支持设置「语音播报」开关、「播报范围（仅紧急提醒 / 关键提醒 / 全部播报）」、「语音语速」与「试听语音」，测试与无头环境自动降级为静默后端。
 - **透明与按住呼出（方案 B · 零点击）**：平时路飞保持低不透明度（`0.38`）且完全点击穿透，鼠标经过更淡（`0.18`）；按住菜单键（默认 `F7`）时路飞立刻实色站住并在鼠标旁展开深色直角菜单，滑到按钮上松开即触发，移开取消，始终不抢游戏焦点。
 - **一键截游戏画面与云顶入局**：截图自动排除路飞和悬浮窗（`exclude_from_capture`），保存 PNG 并写入剪贴板；云顶局内截图同步记录到独立文件 `tft-shots.json`（不改动 `tft-journal.json` 的 `SCHEMA`），赛后在「对局」页按时间戳自动挂到对应对局卡片。
 - **大乱斗联动**：大乱斗对局中路飞在右侧小地图上方走动，选海克斯或切窗口时藏起来，按住菜单键可一键截游戏画面、识别海克斯、开关出装面板、存出错现场或唤起主窗口。云顶菜单支持一键「识盘 · 己方」「识盘 · 敌方」（玩家主动触发，复用 `TftSimulator.scan_screen`）。

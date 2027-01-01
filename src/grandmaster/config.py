@@ -173,6 +173,10 @@ class Settings:
     aram_pet: bool = True  # 大乱斗对局里也放出路飞小人，平时半透明，按住菜单键用快捷功能
     tft_pet_place: str = "free"  # 桌宠走哪里：free 自由走 | shop 沿着商店上沿 | corners 只在两个下角
     tft_pet_talk: str = "normal"  # 桌宠话多少：quiet | normal | chatty
+    tft_pet_voice: bool = True  # 路飞离线中文语音播报云顶高手提醒
+    tft_pet_voice_level: str = "key"  # 语音播报范围：urgent 仅紧急 | key 关键提醒 | all 全部
+    tft_pet_voice_rate: int = 1  # 语音语速：-1 偏慢 | 0 正常 | 1 偏快 | 2 快速
+    tft_pet_voice_volume: int = 85  # 语音音量 0~100
     pet_key: str = "f7"  # 按住呼出路飞功能菜单的键，松开触发滑选到的按钮
     screenshot_dir: str = ""  # 局内截图存放目录，为空时使用 app_data_dir()/screenshots
 

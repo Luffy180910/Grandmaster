@@ -21,6 +21,7 @@ from grandmaster.services.models import ClientSnapshot
 from grandmaster.services.workers import Workers
 from grandmaster.system.log import log, unexpected
 from grandmaster.system.pet_keys import DEMO, PetKeys
+from grandmaster.system.voice import VoiceSpeaker
 from grandmaster.system.windows import (
     CLIENT_WINDOW_CLASS,
     GAME_WINDOW_CLASS,
@@ -61,6 +62,7 @@ class PetService(QObject):
         parent: QObject | None = None,
         tft_pids: Callable[[], Collection[int]] = tuple,
         grabber: Callable[[Rect], object] = grab,
+        speaker: VoiceSpeaker | None = None,
     ) -> None:
         super().__init__(parent)
         self.settings = settings
@@ -68,6 +70,12 @@ class PetService(QObject):
         self.game = game
         self._tft_pids_fn = tft_pids
         self._grab = grabber
+        self.voice = speaker or VoiceSpeaker(
+            enabled=settings.tft_pet_voice,
+            level=settings.tft_pet_voice_level,
+            rate=settings.tft_pet_voice_rate,
+            volume=settings.tft_pet_voice_volume,
+        )
         self._pid_cache: tuple[float, tuple[int, ...]] = (0.0, ())
         self._provider: Callable[[str], list[PetAction]] = lambda _where: []
         self.where = ""
@@ -101,19 +109,40 @@ class PetService(QObject):
             self._sync_keys()
             self._keys.start()
 
-    def stop(self) -> None:
+    def _stop_keys(self) -> None:
         if self._keys is not None:
             self._keys.stop()
             self._keys = None
         self._close()
 
+    def stop(self) -> None:
+        self._stop_keys()
+        self.voice.close()
+
     def set_key(self, key: str) -> None:
         self.settings.pet_key = key
         self.settings.save()
         if self._keys is not None:
-            self.stop()
+            self._stop_keys()
             self.start()
         self.changed.emit()
+
+    def sync_voice(self) -> None:
+        """把设置里的语音开关、播报范围与语速同步到后台离线语音线程。"""
+        self.voice.configure(
+            enabled=self.settings.tft_pet_voice,
+            level=self.settings.tft_pet_voice_level,
+            rate=self.settings.tft_pet_voice_rate,
+            volume=self.settings.tft_pet_voice_volume,
+        )
+
+    def speak(self, text: str, *, weight: int = 2, urgent: bool = False, force: bool = False) -> bool:
+        return self.voice.say(text, weight=weight, urgent=urgent, force=force)
+
+    def test_voice(self) -> bool:
+        """在设置页试听一条云顶高手语音提醒。"""
+        self.sync_voice()
+        return self.voice.say("进4阶段补齐破抗和重伤，盯紧潜在3家调站位", weight=3, urgent=True, force=True)
 
     def set_demo(self, on: bool) -> None:
         self._demo = on

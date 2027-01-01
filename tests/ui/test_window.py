@@ -234,8 +234,8 @@ def test_settings_are_grouped_by_mode(window):
         assert shown() == [key]
     toggles = {k: [t.text() for t in box.findChildren(Toggle)] for k, box in page.groups.items()}
     assert any("跟着切过去" in t for t in toggles["common"]) and any("自动识别海克斯" in t for t in toggles["aram"])
-    assert len(toggles["tft"]) == 4 and any("走来走去" in t for t in toggles["tft"]) and any("开打与结束画面" in t for t in toggles["tft"])
-    assert any("两个两星" in t for t in toggles["tft"]) and any("更优站位" in t for t in toggles["tft"])
+    assert len(toggles["tft"]) == 5 and any("走来走去" in t for t in toggles["tft"]) and any("开打与结束画面" in t for t in toggles["tft"])
+    assert any("两个两星" in t for t in toggles["tft"]) and any("更优站位" in t for t in toggles["tft"]) and any("离线中文语音" in t for t in toggles["tft"])
     window.c.statusChanged.emit("data", "16.99 版本")
     window.c.statusChanged.emit("tft", "云顶 19.2")
     assert window.aram_settings.data_text.text() == "16.99 版本" and window.tft_settings.data_text.text() == "云顶 19.2"

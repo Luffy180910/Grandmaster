@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QTimer
 from PySide6.QtGui import QCursor, QGuiApplication
@@ -61,6 +61,7 @@ class PetHud(QObject):
         theme: Theme,
         chatter=None,
         last_place_fn: Callable = lambda _games, _began: None,
+        augment_groups_fn: Callable[[], Sequence[str]] = tuple,
         clock: Callable[[], float] = time.time,
         mouse: Callable[[], QPoint] = QCursor.pos,
     ) -> None:
@@ -70,6 +71,7 @@ class PetHud(QObject):
         self.pet_service = getattr(controller, "pet", None)
         self.chatter = chatter
         self._last_place = last_place_fn
+        self._augment_groups = augment_groups_fn
         self.clock, self.mouse = clock, mouse
         self.pet, self.bubble = PetWindow(Art()), Bubble(theme)
         self.menu = PetMenu(theme, self.pet_service.point if self.pet_service is not None else (lambda _i: None), mouse)
@@ -141,6 +143,8 @@ class PetHud(QObject):
         elif self._join(look, at):
             games = self.recorder.journal.games if self.recorder is not None else ()
             say = self.chatter.see(look.began, look.now, at, self._last_place(games, look.began))
+            if say is None and hasattr(self.chatter, "see_augments"):
+                say = self.chatter.see_augments(self._augment_groups(), at)
         else:
             return
         if not self.quiet_match:
@@ -202,24 +206,31 @@ class PetHud(QObject):
         if say.text:
             self.bubble.say(say.text, min(30, max(13, round(15 * self._scale))))
             self._talk_until = at + stay
+            if self.pet_service is not None:
+                weight = getattr(say, "weight", 2)
+                self.pet_service.speak(say.text, weight=weight, urgent=weight >= 3)
         self._mood, self._mood_until = say.mood, max(at + stay, self._talk_until)
         self._jig = list(JIGS.get(say.mood, ()))
         self.walker.hold(stay + 0.4)
 
-    def announce(self, text: str, mood: str = "happy") -> None:
-        """响应玩家从路飞菜单触发的操作，不受本局静音限制。"""
+    def announce(self, text: str, mood: str = "happy", *, speak: bool = False, weight: int = 2, urgent: bool = False) -> None:
+        """响应玩家从路飞菜单触发的操作或高优预警，不受本局气泡静音限制。"""
         at = self.clock()
         stay = 2.0 + 0.1 * len(text)
         self.bubble.say(text, min(30, max(13, round(15 * self._scale))))
         self._talk_until = at + stay
         self._mood, self._mood_until = mood, at + stay
         self._jig = list(JIGS.get(mood, ()))
+        if speak and self.pet_service is not None and not self.quiet_match:
+            self.pet_service.speak(text, weight=weight, urgent=urgent)
         if self._here:
             self.walker.hold(stay + 0.3)
             self._place(at)
 
     def toggle_quiet(self) -> bool:
         self.quiet_match = not self.quiet_match
+        if self.quiet_match and self.pet_service is not None:
+            self.pet_service.voice.clear()
         self.announce("本局先安静了" if self.quiet_match else "好，我继续搭话", mood="normal" if self.quiet_match else "happy")
         return self.quiet_match
 
@@ -228,6 +239,7 @@ class PetHud(QObject):
             self.chatter.talk = self.s.tft_pet_talk
         if self.pet_service is not None:
             self.pet_service.update_places()
+            self.pet_service.sync_voice()
         if self._show_off is None:
             if (self._mode == TFT and not self.s.tft_pet) or (self._mode == ARAM and not self.s.aram_pet):
                 self._hide()

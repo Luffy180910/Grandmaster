@@ -147,3 +147,31 @@ def test_quiet_match_silences_chatter_but_keeps_action_feedback(rig):
     over(ids.index("toggle_quiet"))
     c.pet._released.emit()
     assert pet.quiet_match and "安静" in "".join(pet.bubble.lines)
+
+
+def test_pet_coach_voice_speaks_urgent_alerts_and_test_button(rig):
+    from grandmaster.engine.tft.double_two_star import DoubleTwoStarAlert
+
+    c, window, ingame, _move_to, _over = rig
+    pet = ingame.pet
+    spoken: list[tuple[str, int, bool, bool]] = []
+    orig_say = c.pet.voice.say
+
+    def fake_say(text: str, *, weight: int = 2, urgent: bool = False, force: bool = False) -> bool:
+        spoken.append((text, weight, urgent, force))
+        return orig_say(text, weight=weight, urgent=urgent, force=force)
+
+    c.pet.voice.say = fake_say  # type: ignore[method-assign]
+
+    # 开局见到 2-1，触发开局高手提醒并走语音播报
+    c.journal.seen.emit(Look(Rect(0, 0, 1920, 1080), False, 200.0, Round("2-1", 10, 10, 4, 100)))
+    assert spoken and spoken[-1][1] == 3 and spoken[-1][2] is True
+
+    # 对手双两星追三提醒，以 urgent=True 高优语音打断播报
+    ingame.tft.alertShown.emit(DoubleTwoStarAlert("TFT19_Ahri", "阿狸", 4, "", 2, "toast", "对手 #1"))
+    assert "阿狸" in spoken[-1][0] and spoken[-1][1] == 3 and spoken[-1][2] is True
+
+    # 设置页「试听语音」强制播报一条完整高手提醒
+    assert c.pet.test_voice()
+    assert spoken[-1][3] is True and "破抗" in spoken[-1][0]
+    assert window.tft_settings is not None

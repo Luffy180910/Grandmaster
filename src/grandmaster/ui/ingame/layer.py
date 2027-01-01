@@ -8,6 +8,8 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, QRect, Signal
 
 from grandmaster.config import ARAM, TFT
+from grandmaster.engine.tft.augments import augment_group
+from grandmaster.engine.tft.board_audit import audit_board
 from grandmaster.engine.tft.pet import Chatter, last_place
 from grandmaster.services.models import IN_GAME_PHASES
 from grandmaster.services.pet import PetAction
@@ -33,7 +35,13 @@ class InGameLayer(QObject):
         self.tft = TftHud(controller, self.theme, icons, window_finder)
         self.chat = ChatHud(controller, self.theme, window_finder, self._build_panel)
         self.feedback = FeedbackHud(controller.feedback, self.theme)
-        self.pet = PetHud(controller, self.theme, chatter=Chatter(controller.settings.tft_pet_talk), last_place_fn=last_place)
+        self.pet = PetHud(
+            controller,
+            self.theme,
+            chatter=Chatter(controller.settings.tft_pet_talk),
+            last_place_fn=last_place,
+            augment_groups_fn=self._tft_augment_groups,
+        )
         self.parts = (self.aram, self.tft, self.chat, self.feedback, self.pet)
         self._pet_scan_pending = False
 
@@ -105,10 +113,29 @@ class InGameLayer(QObject):
         elif action_id == "toggle_quiet":
             self.pet.toggle_quiet()
 
-    def _on_tft_scanned(self, _inferred, _target: str, summary: str) -> None:
-        if self._pet_scan_pending:
-            self._pet_scan_pending = False
-            self.pet.announce(summary, mood="happy")
+    def _tft_augment_groups(self) -> tuple[str, ...]:
+        catalog = self.c.tft.catalog
+        if catalog is None:
+            return ()
+        groups: list[str] = []
+        for aid in self.c.journal.current_augments():
+            aug = catalog.augment(aid)
+            if aug is not None:
+                groups.append(augment_group(aug, catalog))
+        return tuple(groups)
+
+    def _on_tft_scanned(self, inferred, target: str, summary: str) -> None:
+        if not self._pet_scan_pending:
+            return
+        self._pet_scan_pending = False
+        text = summary
+        if target == "auto" and inferred is not None and self.c.tft.catalog is not None:
+            board = getattr(inferred, "team_a", None)
+            if board is not None and board.units:
+                audit = audit_board(self.c.tft.catalog, board)
+                missing = [c.title.replace("团队", "") for c in audit.checks if c.status != "ok"]
+                text = f"{summary}，待补{'、'.join(missing[:2])}" if missing else f"{summary}，战斗闭环齐全"
+        self.pet.announce(text, mood="happy", speak=True, weight=2)
 
     def _on_tft_scan_failed(self, message: str) -> None:
         if self._pet_scan_pending:
@@ -116,8 +143,11 @@ class InGameLayer(QObject):
             self.pet.announce(message, mood="hurt")
 
     def _on_double_two_star(self, alert) -> None:
+        msg = f"注意，对手有 {alert.count} 个两星 {alert.unit_name}，抓紧侦察卡牌"
         if self.pet.pet.isVisible():
-            self.pet.announce(f"注意，有人有 {alert.count} 个两星 {alert.unit_name}", mood="wow")
+            self.pet.announce(msg, mood="wow", speak=True, weight=3, urgent=True)
+        elif not self.pet.quiet_match:
+            self.c.pet.speak(msg, weight=3, urgent=True)
 
     def set_accent(self, accent: str) -> None:
         self.theme.set_look(accent, "dark")
