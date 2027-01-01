@@ -117,7 +117,7 @@ def _synthetic_boards_by_archetype(catalog: Catalog, stats: TftStats | None, rng
                 augs=aug,
             ))
     if tanks and melees:
-        for i in range(6):
+        for _ in range(6):
             boards.append(make_board(
                 tanks, 3, melees, 5,
                 lambda ids: {

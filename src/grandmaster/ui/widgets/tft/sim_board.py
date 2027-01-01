@@ -7,7 +7,7 @@ from PySide6.QtGui import QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from grandmaster.data.tft.model import Catalog
-from grandmaster.engine.tft.battle_sim import BattleReplay, ReplayFrame, ReplayUnitMeta, ReplayUnitState, SimUnit
+from grandmaster.engine.tft.battle_sim import BattleReplay, ReplayFrame, ReplayUnitMeta, SimUnit
 from grandmaster.engine.tft.board_infer import SlotMeta
 from grandmaster.ui.icons import IconCache
 from grandmaster.ui.theme import Theme

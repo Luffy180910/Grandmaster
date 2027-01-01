@@ -34,8 +34,8 @@ from urllib.parse import urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from grandmaster.system.update_sources import CHANNEL, CNB_OLD_REPOS, CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG  # noqa: E402
-from grandmaster.version import USER_AGENT, is_trial  # noqa: E402
+from grandmaster.system.update_sources import CHANNEL, CNB_OLD_REPOS, CNB_RELEASES, CNB_REPO, GITHUB_REPO, TRIAL_TAG
+from grandmaster.version import USER_AGENT, is_trial
 
 GITHUB_API = "https://api.github.com"
 CNB_API = "https://api.cnb.cool"

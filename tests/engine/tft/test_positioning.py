@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from grandmaster.data.tft.model import Augment, Catalog, Item, Unit, UnitStats
+from grandmaster.data.tft.model import Catalog, Item, Unit, UnitStats
 from grandmaster.data.tft.tencent import parse_catalog
 from grandmaster.engine.tft.battle_sim import BattlePrediction, SimBoard, SimUnit, available, board_from_units
 from grandmaster.engine.tft.pos_heuristic import evaluate_layout

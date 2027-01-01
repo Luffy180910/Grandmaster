@@ -36,9 +36,9 @@ jobs:
         run: |
           python -m pip install --quiet uv # 装同样的包，比 pip 快几倍
           if [ "$RUNNER_OS" = "Windows" ]; then
-            uv pip install --system -e ".[dev,gui,winocr]"
+            uv pip install --system -e ".[dev,gui,winocr]" ruff
           else
-            uv pip install --system -e ".[dev,gui]"
+            uv pip install --system -e ".[dev,gui]" ruff
           fi
       - name: 测试
         run: pytest -rs -n logical --dist worksteal # 几个一起跑，先跑完的去帮别的

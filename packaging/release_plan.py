@@ -26,8 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from grandmaster.system.update_sources import GITHUB_RELEASES  # noqa: E402
-from grandmaster.version import TRIAL_MARK, version_key  # noqa: E402
+from grandmaster.system.update_sources import GITHUB_RELEASES
+from grandmaster.version import TRIAL_MARK, version_key
 
 LATEST_DATA = "https://raw.githubusercontent.com/czgreat/aramhex-data/main/latest.json"
 CHANGES = "changes"

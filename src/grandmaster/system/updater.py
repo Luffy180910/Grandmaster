@@ -136,7 +136,7 @@ def run_limited(fn: Callable[[], object], idle: float, last_activity: Callable[[
     def job() -> None:
         try:
             box["value"] = fn()
-        except BaseException as exc:  # noqa: BLE001  原样交给调用者
+        except BaseException as exc:
             box["error"] = exc
         finally:
             done.set()
@@ -255,7 +255,7 @@ class AppUpdater:
         """问一个地址，在后台线程里运行：（新版本，查到了但不能用时的说明）。"""
         try:
             info = manager.check_for_updates()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if source.trial and "status: 404" in str(exc):  # 还没有发过试用版，不算没连上
                 return None, ""
             raise
@@ -284,7 +284,7 @@ class AppUpdater:
             try:
                 self._velopack_download(update, progress)
                 return
-            except Exception as exc:  # noqa: BLE001  增量包用不了，它自己下完整包也没下完
+            except Exception as exc:
                 if prefetch_full_package(update, progress, folders, self._packages()) is None:
                     raise
                 if isinstance(exc, TimeoutError):  # 卡住的线程还占着更新包目录，这次打开期间装不了
@@ -411,7 +411,7 @@ def prefetch_full_package(
             if not size or have + got >= size:
                 break
             raise OSError("下到一半断了")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             last_error = exc
             if not got:  # 一点都没下到就换个地址；下到一半断的接着用原来的
                 turn += 1

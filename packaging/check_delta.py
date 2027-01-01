@@ -19,8 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from grandmaster.system.update_sources import package_version  # noqa: E402
-from grandmaster.version import version_key  # noqa: E402
+from grandmaster.system.update_sources import package_version
+from grandmaster.version import version_key
 
 UPDATER = "lib/app/Squirrel.exe"  # 装好以后叫 Update.exe
 USUAL = 5.0  # MB。平时只改代码几百 KB，带新数据一两 MB；超过这么多就说出来是哪些文件，免得白白让人多下

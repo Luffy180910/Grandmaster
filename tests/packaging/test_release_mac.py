@@ -10,6 +10,7 @@ def mac(monkeypatch):
     for folder in ("tools", "packaging"):
         monkeypatch.syspath_prepend(str(ROOT / folder))
     import mirror_cnb
+
     import release_mac
 
     for name in ("GITHUB_REPO", "README"):  # 测完放回去，别的测试还要用

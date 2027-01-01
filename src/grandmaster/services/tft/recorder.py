@@ -16,7 +16,6 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from grandmaster.config import Settings, app_data_dir
 from grandmaster.data.bundled import bundled_icons_dir
-from grandmaster.data.icon_urls import icon_file_name
 from grandmaster.data.tft import Catalog
 from grandmaster.data.tft.battle_capture import BattleCaptureStore
 from grandmaster.data.tft.details import DetailStore
@@ -28,6 +27,7 @@ from grandmaster.game.lcu import LcuClient
 from grandmaster.game.tft_client import GAME_EXE, LAUNCHER_EXE, parse_command_line
 from grandmaster.geometry import Rect
 from grandmaster.services.game_watcher import GameWatcher
+from grandmaster.services.tft.capture_extras import extract_capture_extras, resolve_icon_paths
 from grandmaster.services.tft.choices import ChoiceTracker
 from grandmaster.services.tft.rounds import RoundLog
 from grandmaster.services.tft.service import TftService
@@ -37,7 +37,6 @@ from grandmaster.system.process import command_line, process_ids
 from grandmaster.system.windows import cursor_position, foreground_window
 from grandmaster.vision.capture import grab
 from grandmaster.vision.matcher import AugmentMatcher, tft_family, tft_key, tft_marks
-from grandmaster.services.tft.capture_extras import extract_capture_extras, resolve_icon_paths
 from grandmaster.vision.tft.board import IconTemplates, _detect_bars, normalize_frame
 from grandmaster.vision.tft.cards import Choice, TftScanner, card_at
 from grandmaster.vision.tft.hud import Hud, HudReader

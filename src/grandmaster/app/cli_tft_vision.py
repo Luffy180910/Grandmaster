@@ -59,7 +59,7 @@ def load_vision(catalog: Catalog, settings: Settings) -> tuple[BoardEmbedder, Un
 def prioritize_scanned_frames(scans: list[tuple[Path, BoardScan]]) -> list[tuple[int, Path, BoardScan]]:
     """把帧按干净度排优先级：0=开打前约 0.5s 备战帧/侦查对手帧，1=普通备战帧，2=刚开打帧，3=战斗中杂帧。"""
     phases: list[str] = []
-    for path, raw in scans:
+    for _path, raw in scans:
         enemy_top = sum(1 for s in raw.team_b if s.bar_y < ENEMY_TOP_MAX_Y)
         if raw.team_a and enemy_top == 0:
             phases.append("prep")

@@ -84,7 +84,7 @@ class Round:
     def _run(self, answer: Answer, ask: Callable[[], tuple[object | None, str]]) -> None:
         try:
             answer.found, answer.note = ask()
-        except BaseException as exc:  # noqa: BLE001  听别的地址的
+        except BaseException as exc:
             answer.error = str(exc) or type(exc).__name__
         answer.seconds = self.waited
         answer.done = True  # 放在最后：别的线程看到它时，上面几项都已经写好

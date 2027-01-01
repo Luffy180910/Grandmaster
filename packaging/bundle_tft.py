@@ -26,13 +26,13 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from bundle_data import NOTE_FILE, save_all  # noqa: E402
+from bundle_data import NOTE_FILE, save_all
 
-from grandmaster.data.tft import Catalog, TftDataError, TftSource  # noqa: E402
-from grandmaster.data.tft.source import load_catalog  # noqa: E402
-from grandmaster.data.tft.stats import SOURCE_LABEL, StatsFormatError  # noqa: E402
-from grandmaster.data.tft.stats_source import BASE_URL, ByRank, StatsSource, StatsUnavailable  # noqa: E402
-from grandmaster.vision.tft.embedder import MODEL_FILE, MODEL_MIRROR_URL, MODEL_SHA256, MODEL_URL  # noqa: E402
+from grandmaster.data.tft import Catalog, TftDataError, TftSource
+from grandmaster.data.tft.source import load_catalog
+from grandmaster.data.tft.stats import SOURCE_LABEL, StatsFormatError
+from grandmaster.data.tft.stats_source import BASE_URL, ByRank, StatsSource, StatsUnavailable
+from grandmaster.vision.tft.embedder import MODEL_FILE, MODEL_MIRROR_URL, MODEL_SHA256, MODEL_URL
 
 UNIT_PX, ITEM_PX, AUGMENT_PX, TRAIT_PX = 128, 72, 80, 48  # 界面与零 OCR 羁绊模板留出高分屏余量
 WAITS = (1, 3, 10)  # 没下载下来，隔几秒再试。多半是超时，已经等了十几秒，不用再等很久
@@ -141,7 +141,7 @@ def bundle_vision_model(dest: Path, previous: Path | None, session=None) -> Path
                     print(f"云顶视觉模型：已下载 {MODEL_FILE}（{target.stat().st_size / 1e6:.1f} MB）")
                     return target
                 tmp.unlink(missing_ok=True)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             tmp.unlink(missing_ok=True)
             print(f"云顶视觉模型下载失败（{url}）：{exc}", flush=True)
     print("::warning::未能获取云顶视觉模型，打包继续但棋盘 3D 视觉检索将不可用")

@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QVBoxLayout, QWidget
 
 from grandmaster.data.tft.model import Catalog
-from grandmaster.engine.tft.battle_sim import BattlePrediction, SimUnit, board_from_units, UnitPrediction
+from grandmaster.engine.tft.battle_sim import BattlePrediction, SimUnit, UnitPrediction, board_from_units
 from grandmaster.engine.tft.board_infer import SlotMeta
 from grandmaster.ui.theme import Theme
 from grandmaster.ui.widgets.basic import ElidedLabel, Segmented, button, label, link_button, rule
