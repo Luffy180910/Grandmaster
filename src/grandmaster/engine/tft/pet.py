@@ -1,7 +1,7 @@
-"""桌宠什么时候开口、说哪一句。只有规则，不碰 Qt。
+"""路飞桌宠什么时候开口、说哪一句（云顶之弈高手提醒引擎）。只有规则，不碰 Qt。
 
-给它看认准了的数字，它比出刚发生了什么（掉血、升级、花钱……），挑最要紧的一件说一句；轮不到说话的只换个表情。
-数字连着变的时候先等它停下来：连着花钱、血往下掉时，只说最后的结果。台词在 ``pet_lines.py``。
+围绕出装乘区/功能闭环、站位博弈、经济节奏（血量与利息、断连胜连败、一胜一负、贪息止血、D 牌期望）
+以及海克斯经济战力配平生成精炼提醒；返回带权重 ``weight`` 的 ``Say`` 供局内分级气泡提醒。
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ STILL_GOLD_S = 2.5  # 花钱是一下一下点的，多等一会儿
 SURE_S = 3.0  # 换了回合再等这么久还没掉血，才说上一场没掉血：血有时晚一点才掉
 STALE_S = 8.0  # 过了这么久还没轮到说的（例如中间在选海克斯），就不再提了
 SMALL_HIT, BIG_HIT = 4, 15  # 掉这么多以内算擦破皮，这么多以上算重的
+GREEDY_GOLD, GREEDY_HP, GREEDY_HIT = 50, 55, 10  # 手握 50 块且血量偏低仍吃重伤：提醒别死憋利息
 LOW = ((10, "below_10"), (20, "below_20"), (40, "below_40"))  # 第一次掉到这么多以下
 MARKS = (3, 5, 7, 10)  # 连着几场才值得说
 RICH, POOR = 50, 20  # 存到这么多说一次，花到这么少以后再存满才说第二次
@@ -44,6 +45,7 @@ TALKS = {"quiet": Talk(3, 45, 1), "normal": Talk(2, 20, 1), "chatty": Talk(1, 8,
 class Say:
     mood: str  # normal | happy | hurt | wow
     text: str  # 空的：只换个表情
+    weight: int = 2  # 3 紧急提醒 | 2 关键节奏 | 1 话多补充
 
 
 @dataclass
@@ -67,11 +69,17 @@ class _Match:
     hurt_in: str = ""  # 最近一次是在哪个回合掉的血
     kept: int = 0  # 连着几场没掉血
     losing: int = 0  # 连着几场掉血
+    outcomes: list[str] = field(default_factory=list)  # 最近真实对局胜负序列 "W"/"L"
+    yoyo_at: int = -4  # 上次提醒一胜一负时已打了多少场
     level: int | None = None
     gold: int | None = None
     tier: int = 0  # 最多存到过几个 10 块
     rich: bool = False
     spent_in: str = ""  # 在哪个回合说过花钱了
+    near_in: str = ""  # 在哪个回合提醒过卡利息
+    utility_done: bool = False  # 3-5 / 4-1 团队破抗重伤提醒是否已说
+    greedy_in: str = ""  # 上次提醒贪息止血的阶段
+    aug_seen: int = 0  # 已点评过前几个海克斯
     tens: int = 0  # 说过第几个十分钟
     spoke: float = -math.inf
     lines: int = 0  # 这个回合说了几句
@@ -114,6 +122,20 @@ class Chatter:
         _money(m, now, at)
         return self.speak(at)
 
+    def see_augments(self, groups: Sequence[str], at: float) -> Say | None:
+        """结合本局已选海克斯的分组（gold 经济 / fight 战力等），点评经济与战力配平。"""
+        m, now = self._match, self._now
+        if m is None or now is None or len(groups) < 2 or len(groups) <= m.aug_seen:
+            return None
+        m.aug_seen = len(groups)
+        econ = sum(1 for g in groups if g == "gold")
+        fight = sum(1 for g in groups if g in ("fight", "gear"))
+        if econ >= 2:
+            m.news["aug"] = _News("econ_heavy", at, {"n": econ})
+        elif fight >= 1 and len(groups) == 2:
+            m.news["aug"] = _News("aug_balanced", at)
+        return self.speak(at)
+
     def speak(self, at: float) -> Say | None:
         """到时候该说的。这一眼没读到数字也要来问一次，不然刚出局、画面变了的那句就说不出来。"""
         m, now = self._match, self._now
@@ -134,7 +156,8 @@ class Chatter:
 
     def tell(self, topic: str, facts: dict[str, int | str]) -> Say:
         """直接说一句这种话，不管多久没说了。给「放出来看看」用。"""
-        return Say(TOPICS[topic].mood, self._line(topic, facts))
+        t = TOPICS[topic]
+        return Say(t.mood, self._line(topic, facts), t.weight)
 
     def _say(self, m: _Match, news: _News, now: Round, at: float) -> Say | None:
         topic, talk = TOPICS[news.topic], self._limits
@@ -145,8 +168,8 @@ class Chatter:
             text = self._line(news.topic, {k: v for k, v in {**always, **news.facts}.items() if v is not None})
         if text:
             m.spoke = at
-            m.lines += topic.weight < 3  # 打招呼、残血这种一定说的，不占平时那一句
-        return Say(topic.mood, text) if text or topic.mood != "normal" else None
+            m.lines += topic.weight < 3  # 紧急提醒不占平时一回合一句的名额
+        return Say(topic.mood, text, topic.weight) if text or topic.mood != "normal" else None
 
     def _line(self, topic: str, facts: dict[str, int | str]) -> str:
         """挑一句没说过的。要用的数字没读到的不挑。"""
@@ -179,9 +202,12 @@ def _turn(m: _Match, now: Round, at: float) -> None:
     before, m.stage, m.lines = m.stage, now.stage, 0
     m.unhurt = m.hp_before if fights(before) and m.hurt_in != before else None
     m.hp_before = m.hp
-    (was, step), (stage, _) = stage_order(before), stage_order(now.stage)
+    (was, step), (stage, cur_step) = stage_order(before), stage_order(now.stage)
     if (was, stage) == (1, 2):
         m.news["round"] = _News("creeps", at)
+    elif not m.utility_done and stage == 3 and cur_step == 7:
+        m.utility_done = True
+        m.news["round"] = _News("utility_check", at)
     elif stage > was:
         m.news["round"] = _News("late_stage" if stage >= 5 else "stage", at, {"n": stage})
     elif step == 4:
@@ -192,13 +218,33 @@ def _turn(m: _Match, now: Round, at: float) -> None:
     m.tens = max(m.tens, tens)
 
 
+def _record_outcome(m: _Match, result: str) -> bool:
+    """记录最近真实打架胜负，判断是否陷入最亏经济的一胜一负坐过山车（连续 4 场交替）。"""
+    m.outcomes.append(result)
+    if len(m.outcomes) > 8:
+        del m.outcomes[:-8]
+    if len(m.outcomes) >= 4 and len(m.outcomes) - m.yoyo_at >= 4:
+        tail = "".join(m.outcomes[-4:])
+        if tail in ("WLWL", "LWLW"):
+            m.yoyo_at = len(m.outcomes)
+            return True
+    return False
+
+
 def _blood(m: _Match, hp: int | None, at: float) -> None:
     if hp is None:
         return
     unhurt, m.unhurt = m.unhurt, None
     if unhurt is not None and hp == unhurt:
+        was_losing = m.losing
         m.kept, m.losing = m.kept + 1, 0
-        m.news["fight"] = _News("streak" if m.kept in MARKS else "kept", at + SURE_S, {"n": m.kept, "hp": hp})
+        yoyo = _record_outcome(m, "W")
+        if was_losing >= 3:
+            m.news["fight"] = _News("broke_losing", at + SURE_S, {"n": was_losing, "hp": hp})
+        elif yoyo:
+            m.news["fight"] = _News("yo_yo", at + SURE_S, {"hp": hp})
+        else:
+            m.news["fight"] = _News("streak" if m.kept in MARKS else "kept", at + SURE_S, {"n": m.kept, "hp": hp})
     was, m.hp = m.hp, hp
     if was is None or hp == was:
         return
@@ -206,23 +252,38 @@ def _blood(m: _Match, hp: int | None, at: float) -> None:
         m.news["hp"] = _News("healed", at + STILL_S, {"n": hp - was, "hp": hp})
         return
     m.news.pop("fight", None)
+    was_kept = m.kept
     m.kept = 0
+    yoyo = False
     if m.hurt_in != m.stage:
         m.hurt_in, m.losing = m.stage, m.losing + 1
+        if fights(m.stage):
+            yoyo = _record_outcome(m, "L")
     waiting = m.news.get("hp")
     top = int(waiting.facts.get("was", was)) if waiting else was  # 血还在往下掉，从最开始的算
-    m.news["hp"] = _News(_hit(top, hp, m.losing), at + STILL_S, {"lost": top - hp, "was": top, "hp": hp, "n": m.losing})
+    lost = top - hp
+    topic = _hit(m, top, hp, m.losing, was_kept, yoyo)
+    facts: dict[str, int | str] = {"lost": lost, "was": top, "hp": hp, "n": was_kept if topic == "broke_streak" else m.losing}
+    m.news["hp"] = _News(topic, at + STILL_S, facts)
 
 
-def _hit(was: int, hp: int, losing: int) -> str:
+def _hit(m: _Match, was: int, hp: int, losing: int, was_kept: int, yoyo: bool) -> str:
     if hp <= 0:
         return "out"
     for line, topic in LOW:
         if hp <= line < was:
             return topic
+    lost = was - hp
+    stage_no = str(stage_order(m.stage)[0])
+    if (m.gold or 0) >= GREEDY_GOLD and hp <= GREEDY_HP and lost >= GREEDY_HIT and m.greedy_in != stage_no:
+        m.greedy_in = stage_no
+        return "greedy_gold"
+    if was_kept >= 3:
+        return "broke_streak"
+    if yoyo:
+        return "yo_yo"
     if losing in MARKS:
         return "losing"
-    lost = was - hp
     return "small_hit" if lost <= SMALL_HIT else "big_hit" if lost >= BIG_HIT else "hit"
 
 
@@ -253,6 +314,9 @@ def _money(m: _Match, now: Round, at: float) -> None:
         m.news["gold"] = _News("rich", at + STILL_GOLD_S, {"gold": gold})
     elif gold < RICH and (tier > before or waiting is not None and tier == before):
         m.news["gold"] = _News("saved", at + STILL_GOLD_S, {"gold": gold})
+    elif 18 <= gold <= 49 and gold % 10 in (8, 9) and m.near_in != m.stage:
+        m.near_in = m.stage
+        m.news["gold"] = _News("near_interest", at + STILL_GOLD_S, {"gold": gold})
     peak = now.peak or gold
     if m.spent_in != m.stage or "spent" in m.news:  # 还没说出口的，跟着接着花的改
         topic = "spent" if peak - gold >= BIG_SPEND else "broke" if gold == 0 and peak >= 10 else ""

@@ -10,8 +10,10 @@ from grandmaster.engine.tft.pet_lines import TOPICS
 
 ALWAYS = {"stage", "hp", "gold", "level"}
 EXTRA = {"after_win": {"place"}, "after_top4": {"place"}, "after_low": {"place"},
-         **dict.fromkeys(("small_hit", "hit", "big_hit", "losing", "below_40", "below_20", "below_10", "out"), {"lost", "was", "n"}),
-         **dict.fromkeys(("kept", "streak", "healed", "stage", "late_stage", "minutes"), {"n"}),
+         **dict.fromkeys(("small_hit", "hit", "big_hit", "losing", "broke_streak", "greedy_gold",
+                          "below_40", "below_20", "below_10", "out"), {"lost", "was", "n"}),
+         **dict.fromkeys(("kept", "streak", "broke_losing", "healed", "stage", "late_stage",
+                          "minutes", "econ_heavy"), {"n"}),
          **dict.fromkeys(("spent", "broke"), {"spent", "peak"})}
 
 
@@ -213,3 +215,47 @@ def test_old_news_is_dropped(topics):
 def test_only_the_chatty_one_fills_the_silence(topics):
     assert "idle" in Play("chatty").show("3-1", 20, 6, 80, seconds=100).lines
     assert Play("normal").show("3-1", 20, 6, 80, seconds=300).lines == ["late"]
+
+
+# ---------------------------------------------------------------------- 高手博弈提醒
+def test_coach_breaks_streak_and_losing(topics):
+    p = Play("normal")
+    for stage in ("2-1", "2-2", "2-3", "2-4", "2-5", "2-6", "2-7"):
+        p.show(stage, 20, 4, 100)
+    p.show("3-1", 20, 5, 100, seconds=5).show("3-1", 20, 5, 92)  # 4 连胜在 3-1 被终结
+    assert any(x.startswith("broke_streak n=4") for x in p.lines)
+
+    q = Play("normal").show("2-1", 10, 3, 100).show("2-2", 14, 3, 95).show("2-3", 18, 3, 89).show("2-5", 24, 4, 82)
+    q.show("2-6", 30, 4, 82).show("2-7", 36, 4, 82)  # 3 连败刚断
+    assert any(x.startswith("broke_losing n=3") for x in q.lines)
+
+
+def test_coach_warns_yoyo_and_greedy_gold(topics):
+    # 一胜一负连续 4 场坐过山车（2-2 输、2-3 赢、2-5 输、2-6 赢）
+    p = Play("normal").show("2-1", 12, 4, 100).show("2-2", 16, 4, 94)
+    p.show("2-3", 20, 4, 94).show("2-4", 20, 4, 94).show("2-5", 24, 5, 88)
+    p.show("2-6", 28, 5, 88).show("2-7", 32, 5, 88)
+    assert any(x.startswith("yo_yo") for x in p.lines)
+
+    # 手握 50+ 金币且低血仍吃重伤：紧急贪息止血提醒（weight=3）
+    g = Play("quiet").show("4-1", 56, 7, 62).show("4-2", 56, 7, 50)
+    assert any(s.text.startswith("greedy_gold") and s.weight == 3 for s in g.said)
+
+
+def test_coach_utility_check_near_interest_and_augment_balance(topics):
+    # 3-7 野怪回合提醒进 4 阶段前补齐团队破抗与重伤
+    p = Play("normal").show("3-6", 30, 6, 80).show("3-7", 34, 6, 80)
+    assert "utility_check" in p.lines
+
+    # 卡 28/29 块利息（话多模式提醒）
+    c = Play("chatty").show("2-3", 20, 4, 100).show("2-3", 29, 4, 100)
+    assert "near_interest" in c.lines
+
+    # 海克斯经济/战力配平检测
+    a = Play("normal").show("3-2", 30, 6, 80)
+    say_econ = a.chatter.see_augments(("gold", "gold"), a.at + 30)
+    assert say_econ is not None and say_econ.text == "econ_heavy n=2" and say_econ.weight == 3
+
+    b = Play("normal").show("3-2", 30, 6, 80)
+    say_bal = b.chatter.see_augments(("gold", "fight"), b.at + 30)
+    assert say_bal is not None and say_bal.text == "aug_balanced" and say_bal.weight == 2
