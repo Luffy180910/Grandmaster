@@ -34,7 +34,7 @@ from grandmaster.data.tft.stats import SOURCE_LABEL, StatsFormatError  # noqa: E
 from grandmaster.data.tft.stats_source import BASE_URL, ByRank, StatsSource, StatsUnavailable  # noqa: E402
 from grandmaster.vision.tft.embedder import MODEL_FILE, MODEL_MIRROR_URL, MODEL_SHA256, MODEL_URL  # noqa: E402
 
-UNIT_PX, ITEM_PX, AUGMENT_PX = 128, 72, 80  # 界面里最大画到 68、36、46 逻辑像素，留出高分屏的余量
+UNIT_PX, ITEM_PX, AUGMENT_PX, TRAIT_PX = 128, 72, 80, 48  # 界面与零 OCR 羁绊模板留出高分屏余量
 WAITS = (1, 3, 10)  # 没下载下来，隔几秒再试。多半是超时，已经等了十几秒，不用再等很久
 
 
@@ -90,7 +90,7 @@ def bundle_icons(dest: Path, previous: Path | None, catalog: Catalog) -> None:
     old = load_catalog(previous / "tft") if previous and (previous / NOTE_FILE).exists() else None
     same = old is not None and (old.set_no, old.patch) == (catalog.set_no, catalog.patch)
     for name, rows, px in (("弈子头像", catalog.units, UNIT_PX), ("云顶装备图标", catalog.items, ITEM_PX),
-                           ("云顶海克斯图标", catalog.augments, AUGMENT_PX)):
+                           ("云顶海克斯图标", catalog.augments, AUGMENT_PX), ("云顶羁绊图标", catalog.traits, TRAIT_PX)):
         urls = sorted({r.icon for r in rows.values() if r.icon})
         ok = len(save_all({u: [u] for u in urls}, out_dir, px, previous / "icons" if previous else None, reuse=same))
         print(f"{name}：{ok}/{len(urls)}")

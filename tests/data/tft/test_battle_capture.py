@@ -57,3 +57,51 @@ def test_battle_capture_lifecycle_open_refine_end_and_scout_filter(tmp_path):
 
     store.clear()
     assert store.summary() == (0, 0)
+
+
+def test_battle_capture_saves_prep_frame_half_second_before_combat(tmp_path):
+    store = BattleCaptureStore(tmp_path / "tft-battles", max_games=2)
+    gid = 1700001000.0
+    ally_bars = [("a", 450, 250, 42), ("a", 520, 300, 42)]
+    open_bars = ally_bars + [("b", 460, 120, 42)]
+
+    # 备战期连续喂入多帧（分别对应开打前 2.5s、1.2s、0.5s、0.1s），不提前写盘
+    assert not store.wants_fast_poll
+    assert store.observe(_img((10, 10, 10)), game_id=gid, stage="3-2", bars=ally_bars, hp=92, gold=24, level=6, now=97.5) is None
+    assert store.wants_fast_poll
+    assert store.observe(_img((20, 20, 20)), game_id=gid, stage="3-2", bars=ally_bars, hp=92, gold=24, level=6, now=98.8) is None
+    assert store.observe(_img((77, 88, 99)), game_id=gid, stage="3-2", bars=ally_bars, hp=92, gold=22, level=6, now=99.5) is None
+    assert store.observe(_img((90, 90, 90)), game_id=gid, stage="3-2", bars=ally_bars, hp=92, gold=22, level=6, now=99.9) is None
+
+    # t=100.0 开打瞬间：自动挑出最接近开打前 0.5 秒（99.5s，颜色 77/88/99）的干净备战帧并回填血量/金币
+    assert store.observe(_img((1, 2, 3)), game_id=gid, stage="3-2", bars=open_bars, hp=None, gold=None, level=None, now=100.0) == "open"
+    gd = next(d for d in (tmp_path / "tft-battles").iterdir() if d.is_dir())
+    prep_path = gd / "3-2_prep.png"
+    assert prep_path.is_file() and (gd / "3-2_open.png").is_file()
+    with Image.open(prep_path) as im:
+        assert im.getpixel((0, 0)) == (77, 88, 99)
+    meta = json.loads((gd / "meta.json").read_text(encoding="utf-8"))
+    r32 = meta["rounds"]["3-2"]
+    assert r32["prep_saved"] is True and r32["prep_ally"] == 2 and r32["prep_offset_s"] == 0.5
+    assert r32["hp_before"] == 92 and r32["gold"] == 22 and r32["level"] == 6
+
+
+def test_cli_prioritize_scanned_frames_puts_pre_combat_prep_first(tmp_path):
+    from grandmaster.app.cli_tft_vision import prioritize_scanned_frames
+    from grandmaster.vision.tft.board import BoardScan, DetectedSlot
+
+    a = (DetectedSlot("a", 0, 2, 2, (), 450, 250),)
+    b = (DetectedSlot("b", 0, 2, 2, (), 460, 120),)
+    scans = [
+        (tmp_path / "f_001.png", BoardScan("4-2", a, ())),  # 普通备战帧 -> pri 1
+        (tmp_path / "f_002.png", BoardScan("4-2", a, ())),  # 开打前最后一帧 -> pri 0
+        (tmp_path / "f_003.png", BoardScan("4-2", a, b)),   # 刚开打首帧 -> pri 2
+        (tmp_path / "f_004.png", BoardScan("4-2", a, b)),   # 战斗中混战帧 -> pri 3
+    ]
+    ordered = prioritize_scanned_frames(scans)
+    assert [(pri, p.name) for pri, p, _ in ordered] == [
+        (0, "f_002.png"),
+        (1, "f_001.png"),
+        (2, "f_003.png"),
+        (3, "f_004.png"),
+    ]
