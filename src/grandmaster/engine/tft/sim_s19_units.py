@@ -290,7 +290,7 @@ def s19_curated_skill_v2(uk: str) -> dict | None:
             "effects": [dmg({"mode": "current"}, "magic", [200.0, 300.0, 2000.0], hits=[3, 3, 3])],
             "nth_effects": [
                 {"kind": "dash", "mode": "safe_step"},
-                dmg({"mode": "line", "length": 4}, "magic", [220.0, 330.0, 2000.0], target_max_hp_pct=[0.04, 0.05, 0.50], stun_ticks=[24, 24, 90]),
+                dmg({"mode": "line", "length": 4}, "magic", [160.0, 240.0, 2000.0], target_max_hp_pct=[0.03, 0.04, 0.50], stun_ticks=[24, 24, 90]),
             ],
         },
         "dateemo": {
@@ -331,13 +331,13 @@ def s19_curated_skill_v2(uk: str) -> dict | None:
         "dasmeech": {"effects": [
             {"kind": "shield_self", "base": [250.0, 325.0, 40000.0], "ap_ratio": 1.0, "duration_ticks": 90},
             dmg({"mode": "area_around_self", "radius": 2}, "physical", [225.0, 350.0, 6600.0]),
-            dmg({"mode": "current"}, "physical", [240.0, 365.0, 3200.0], hits=[4, 4, 6]),
+            dmg({"mode": "current"}, "physical", [215.0, 330.0, 2600.0], hits=[4, 4, 6]),
         ]},
         "dasona": {
             "cannot_attack": True,
             "passives": [
                 {"kind": "convert_bonus_ad_as_to_ap"},
-                {"kind": "periodic_pulse", "interval_ticks": 90, "target_count": 3, "damage_type": "magic", "base": [120.0, 180.0, 1000.0], "ap_ratio": 1.0, "shield_allies": [60.0, 95.0, 9999.0], "shield_count": 2, "shield_duration_ticks": 90, "mana_gain": [35.0, 35.0, 120.0]},
+                {"kind": "periodic_pulse", "interval_ticks": 90, "target_count": 3, "damage_type": "magic", "base": [120.0, 180.0, 1000.0], "ap_ratio": 1.0, "shield_allies": [40.0, 65.0, 9999.0], "shield_count": 2, "shield_duration_ticks": 90, "mana_gain": [30.0, 30.0, 100.0]},
             ],
             "effects": [
                 dmg({"mode": "all_enemies"}, "magic", [1750.0, 2750.0, 99999.0], split_damage=True, stun_ticks=[60, 60, 300]),

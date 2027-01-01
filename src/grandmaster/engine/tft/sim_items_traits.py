@@ -342,7 +342,7 @@ def _s19_trait_breakpoints(tk: str) -> list[dict] | None:
         "dabaronnashoruniquetrait": [bp(1, self_st={"cc_immune_s": 99.0, "durability": 0.12})],
         "dadrmundouniquetrait": [bp(1, {"damage_amp": 0.03}, {"max_hp": 250.0})],
         "dazeriuniquetrait": [bp(1, self_st={"ad_pct": 0.08})],
-        "daalistaruniquetrait": [bp(1, self_st={"durability": 0.10})],
+        "daalistaruniquetrait": [bp(1, {"max_hp": 120.0, "attack_speed_pct": 0.08}, {"durability": 0.14, "hp_pct": 0.18})],
         "dagarenuniquetrait": [bp(1, self_st={"heal_shield_pct": 0.15})],
     }
     return table.get(tk)

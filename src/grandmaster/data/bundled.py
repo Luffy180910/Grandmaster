@@ -83,12 +83,17 @@ def bundled_tft_vision_model() -> Path | None:
 
 
 def bundled_tft_gallery(set_no: int | None) -> Path | None:
-    """安装包自带的同赛季棋盘 3D 样本底库（可选）。"""
-    tft = bundled_tft_dir()
-    if tft is None or not set_no:
+    """安装包自带或源码内置的同赛季棋盘 3D 样本底库（纯数值特征向量，不含任何截图或玩家名）。"""
+    if not set_no:
         return None
-    path = tft / "vision" / f"gallery_s{set_no}.npz"
-    return path if path.is_file() else None
+    name = f"gallery_s{set_no}.npz"
+    tft = bundled_tft_dir()
+    if tft is not None:
+        path = tft / "vision" / name
+        if path.is_file():
+            return path
+    builtin = Path(__file__).resolve().parent / "tft" / name
+    return builtin if builtin.is_file() else None
 
 
 def _bundled(name: str) -> Path | None:

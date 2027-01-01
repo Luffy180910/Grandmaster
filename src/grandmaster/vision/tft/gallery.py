@@ -17,7 +17,7 @@ CONFIDENT_GAP = 0.06  # Top-1 至少领先 Top-2 这么多才视为确信，否�
 STRONG_GAP_SCORE = 0.44  # 1-Shot 早期样本库绝对分略低，但大幅领先第二名时同样零误报
 STRONG_GAP = 0.13
 DUPLICATE_SIM = 0.96  # 同弈子过于雷同的帧不重复占用名额
-MAX_SAMPLES_PER_UNIT = 6
+MAX_SAMPLES_PER_UNIT = 8
 GLOBAL_WEIGHT = 0.55
 CHAMFER_WEIGHT = 0.45
 SOURCE_PRIORITY = {"manual": 3, "video": 2, "panel": 1, "bundled": 0}
@@ -114,7 +114,7 @@ class UnitGallery:
             fg_arr = np.empty((0, EMBED_DIM), dtype=np.float16)
             p_arr = np.empty((0, FG_PATCHES, EMBED_DIM), dtype=np.float16)
         try:
-            np.savez(tmp, unit_ids=uids, sources=srcs, cls=cls_arr, fg=fg_arr, patches=p_arr)
+            np.savez_compressed(tmp, unit_ids=uids, sources=srcs, cls=cls_arr, fg=fg_arr, patches=p_arr)
             os.replace(tmp, path)
             return True
         except OSError:
@@ -230,6 +230,37 @@ class UnitGallery:
             second_sc = ranked[1][1] if len(ranked) > 1 else 0.0
             gap = best_sc - second_sc
             # 只有均值中心化生效且样本库 >= 3 种弈子时，才按严格标定阈值放行高置信
+            confident = bool(
+                use_center
+                and ((best_sc >= CONFIDENT_SCORE and gap >= CONFIDENT_GAP)
+                     or (best_sc >= STRONG_GAP_SCORE and gap >= STRONG_GAP))
+            )
+            out.append(VisualMatch(tuple(ranked), best_sc, gap, confident))
+        return out
+
+    def match_pairs(
+        self,
+        queries: Sequence[UnitFeature | None],
+        flipped: Sequence[UnitFeature | None],
+        *,
+        top_k: int = 5,
+    ) -> list[VisualMatch]:
+        """将原图与水平翻转图特征联合检索并按弈子取最大相似度，消除左右朝向差异。"""
+        base = self.match(queries, top_k=max(top_k, 8))
+        if not flipped or len(flipped) != len(queries):
+            return [VisualMatch(m.candidates[:top_k], m.score, m.gap, m.confident) for m in base]
+        mir = self.match(flipped, top_k=max(top_k, 8))
+        use_center = len(set(self._unit_ids)) >= 3
+        out: list[VisualMatch] = []
+        for a, b in zip(base, mir):
+            merged: dict[str, float] = {}
+            for uid, sc in (*a.candidates, *b.candidates):
+                if uid not in merged or sc > merged[uid]:
+                    merged[uid] = sc
+            ranked = sorted(merged.items(), key=lambda kv: -kv[1])[: max(1, top_k)]
+            best_sc = ranked[0][1] if ranked else 0.0
+            second_sc = ranked[1][1] if len(ranked) > 1 else 0.0
+            gap = best_sc - second_sc
             confident = bool(
                 use_center
                 and ((best_sc >= CONFIDENT_SCORE and gap >= CONFIDENT_GAP)

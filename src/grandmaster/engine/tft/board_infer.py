@@ -108,6 +108,23 @@ def _visual_map(slot: RawSlot, catalog: Catalog) -> dict[str, float]:
     return out
 
 
+def _item_forced_unit(items: tuple[str, ...], catalog: Catalog) -> Unit | None:
+    """识别弈子专属绑定装备（如 S19 巴德的旅者号角），无需猜即可 100% 锁定对应弈子。"""
+    for iid in items:
+        it = catalog.item(iid)
+        if it is None:
+            continue
+        if "旅者号角" in it.name or "bard" in iid.lower():
+            u = next((x for x in catalog.units.values() if "巴德" in x.name or "bard" in x.id.lower()), None)
+            if u is not None:
+                return u
+    return None
+
+
+def _emblem_traits(items: tuple[str, ...], catalog: Catalog) -> set[str]:
+    return {it.trait for iid in items if (it := catalog.item(iid)) is not None and it.trait}
+
+
 def _top_visual(slot: RawSlot, catalog: Catalog) -> tuple[Unit | None, float]:
     for uid, sc in slot.visual:
         u = catalog.unit(uid)
@@ -253,8 +270,17 @@ def _infer_with_visual_and_fallback(
     assigned: dict[int, tuple[SimUnit, SlotMeta]] = {}
     used: set[str] = set()
 
-    # 1) 高置信视觉直接锁定（支持场上多个同名弈子，如追三星七费或多个分身）
+    # 1) 专属绑定装备（如巴德号角）与高置信视觉直接锁定
     for i, slot in enumerate(slots):
+        forced = _item_forced_unit(slot.items, catalog)
+        if forced is not None:
+            cands = _merge_candidates(slot, catalog, (), forced.id)
+            assigned[i] = (
+                SimUnit(forced.id, star=slot.star, row=slot.row, col=slot.col, items=slot.items),
+                SlotMeta(confident=True, source="item", score=1.0, candidates=cands),
+            )
+            used.add(forced.id)
+            continue
         top_u, top_sc = _top_visual(slot, catalog)
         if slot.visual_confident and top_u is not None:
             cands = _merge_candidates(slot, catalog, (), top_u.id)
@@ -264,7 +290,7 @@ def _infer_with_visual_and_fallback(
             )
             used.add(top_u.id)
 
-    # 2) 未锁定的槽位：融合视觉候选分数 + 装备亲和度 + 射程 + 热度
+    # 2) 未锁定的槽位：融合视觉候选分数 + 装备亲和度 + 射程 + 热度（抑制低置信误猜 7 费与重复弈子）
     rem_order = sorted(
         (i for i in range(len(slots)) if i not in assigned),
         key=lambda i: (-max((sc for _, sc in slots[i].visual), default=0.0), -len(slots[i].items), i),
@@ -272,18 +298,23 @@ def _infer_with_visual_and_fallback(
     for i in rem_order:
         slot = slots[i]
         vmap = _visual_map(slot, catalog)
+        emblems = _emblem_traits(slot.items, catalog)
         scored: list[tuple[float, Unit]] = []
         for u in catalog.units.values():
-            dup_pen = -0.8 if (u.id in used and u.id not in vmap) else 0.0
-            cost_fit = -0.35 * abs(u.cost - pref_cost)
-            # 视觉观测到 3D 外观时的权重远高于盲猜先验，避免「近战站后排/某装备别人常带」推翻已认出的弈子
+            if emblems and any(t in emblems for t in u.traits):
+                continue  # 无法给自带该羁绊的弈子佩戴同款纹章
+            vsc = vmap.get(u.id, 0.0)
+            dup_pen = -2.4 if u.id in used else 0.0
+            rare_pen = -6.0 if (u.cost >= 7 and (stage_no < 5 or vsc < 0.48)) else 0.0
+            cost_fit = -0.45 * abs(min(5, u.cost) - pref_cost)
             sc = (
-                20.0 * vmap.get(u.id, 0.0)
+                20.0 * vsc
                 + 2.2 * _item_affinity(u.id, slot.items, stats)
                 + 1.0 * _row_affinity(u, slot.row)
                 + 0.6 * pop.get(u.id, 0.0)
                 + cost_fit
                 + dup_pen
+                + rare_pen
             )
             scored.append((sc, u))
         scored.sort(key=lambda pair: -pair[0])

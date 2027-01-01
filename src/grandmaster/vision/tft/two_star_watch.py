@@ -8,15 +8,18 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
 from grandmaster.geometry import Rect
+from grandmaster.vision.tft import hud
 from grandmaster.vision.tft.board import REF_H, REF_W, _dot, _rgb_vec, normalize_frame
 
-# 1280×720 下右侧 7 名对手行顶部 y 坐标（第 0 行 y≈174 为玩家自己，不计入）
-ROW_YS: tuple[int, ...] = (227, 281, 334, 388, 441, 494, 547)
+# 1280×720 下右侧全部 8 名玩家行顶部 y 坐标（自动跳过玩家自己那一行，其余 7 行全扫）
+ALL_ROW_YS: tuple[int, ...] = (174, 227, 281, 334, 388, 441, 494, 547)
+ROW_YS: tuple[int, ...] = ALL_ROW_YS[1:]  # 兼容旧测试常量（第 1..7 名对手行）
 
 # 播报卡片左侧银白竖边出现范围（静止位置约 x=1078，滑入过程 1074..1102）
 TOAST_X_START, TOAST_X_END = 1074, 1102
@@ -113,19 +116,36 @@ def _match_unit(vec: tuple[float, ...], templates: ToastTemplates) -> tuple[str,
     return best_id, best_sc, best_sc - max(0.0, second_sc)
 
 
+def _detect_self_row(frame) -> int:
+    """按右侧大号白字血量条自动定位玩家自己当前排在第几行（0..7），默认 0。"""
+    for idx in range(8):
+        y0 = round(127 + idx * 53.5)
+        crop = frame.crop((1182, max(0, y0), 1223, min(REF_H, y0 + 20)))
+        marks = hud.read_marks(crop, 1.0)
+        if re.fullmatch(r"[-?]*\d{1,3}[-?]*", "".join(m.char for m in marks)):
+            return idx
+    return 0
+
+
 def detect_synthesis_toasts(
     image,
     templates: ToastTemplates,
     *,
     window: Rect | None = None,
 ) -> tuple[SynthesisToast, ...]:
-    """从单帧云顶画面中提取全部对手的 2★/3★ 合成播报。"""
+    """从单帧云顶画面中提取全部 7 名对手的 2★/3★ 合成播报（动态跳过玩家本人所在行）。"""
     if not templates.units:
         return ()
     frame = normalize_frame(image, window)
     px = frame.load()
+    self_row = _detect_self_row(frame)
     found: list[SynthesisToast] = []
-    for row_idx, y_est in enumerate(ROW_YS):
+    opp_idx = 0
+    for idx, y_est in enumerate(ALL_ROW_YS):
+        if idx == self_row:
+            continue
+        row_idx = opp_idx
+        opp_idx += 1
         left_x = _find_toast_left(px, y_est)
         if left_x is None:
             continue

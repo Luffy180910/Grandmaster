@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MAX_GAMES = 15  # 最多保留最近 15 局，避免长期占用磁盘
-OPEN_REFINE_WINDOW_S = 2.0  # 开打后 2 秒内若场上弈子数继续增加（刚传送完），自动刷新为更完整的开打帧
+OPEN_REFINE_WINDOW_S = 2.4  # 开打后 2.4 秒内若场上弈子数继续增加或刚传送落地，自动刷新为更完整的开打帧
+OPEN_SETTLE_S = 1.1  # 开打 1.1 秒后补刷一次，避开开场瞬间弈子仍在传送渐显、肉身透明的帧
 MIN_FIGHT_S = 3.0  # 至少开打这么久以后出现一边清零，才判为结束画面
 END_STREAK = 2  # 连续 2 次看到一边清零再截结束画面，避开单帧遮挡误判
 ENEMY_TOP_MAX_Y = 225  # 720p 下敌方上半盘血条 y < 225；备战侦查对手时红条在下半盘（>= 215），不误判为开打
@@ -20,6 +21,7 @@ class _RoundState:
     stage: str
     open_at: float = 0.0
     open_saved: bool = False
+    open_settled: bool = False
     end_saved: bool = False
     open_ally: int = 0
     open_enemy: int = 0
@@ -108,10 +110,15 @@ class BattleCaptureStore:
         if st.end_saved:
             return None
 
-        # 开打后极短窗口内若敌我棋子数继续上升（刚传送完毕），刷新一次更完整的开打画面
-        if ts - st.open_at <= OPEN_REFINE_WINDOW_S and ally >= 1 and enemy >= 1:
-            if (ally + enemy) > (st.open_ally + st.open_enemy):
+        # 开打后极短窗口内若敌我棋子数继续上升，或过 1.1 秒刚落地显形时，刷新一次更完整的开打画面
+        elapsed = ts - st.open_at
+        if elapsed <= OPEN_REFINE_WINDOW_S and ally >= 1 and enemy >= 1:
+            grew = (ally + enemy) > (st.open_ally + st.open_enemy)
+            settled_now = (not st.open_settled) and elapsed >= OPEN_SETTLE_S and (ally + enemy) >= (st.open_ally + st.open_enemy)
+            if grew or settled_now:
                 st.open_ally, st.open_enemy = ally, enemy
+                if elapsed >= OPEN_SETTLE_S:
+                    st.open_settled = True
                 self._save_frame(stage, "open", image)
                 self._flush_meta(st)
                 return "open_refined"

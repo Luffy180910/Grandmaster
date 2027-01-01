@@ -30,16 +30,16 @@ ROW_GEOM: tuple[tuple[float, float, bool], ...] = (
     (392.0, 88.5, False),  # global y=7 (己方后排 local row=3)
 )
 
-BOARD_X0, BOARD_X1 = 250, 1030
-BOARD_Y0, BOARD_Y1 = 48, 445  # y >= 445 为备战席，不计入上场弈子
-MIN_BAR_W, MAX_BAR_W = 37, 49  # 720p 下弈子血条宽 40~43px，小小英雄约 64px
+BOARD_X0, BOARD_X1 = 240, 1040
+BOARD_Y0, BOARD_Y1 = 40, 446  # y >= 446 为备战席，不计入上场弈子
+MIN_BAR_W, MAX_BAR_W = 37, 54  # 720p 下己方约 42px、敌方 1080p 缩放后可达 50px，小小英雄约 64px
 MIN_DAMAGED_HP_W = 16  # 刚开打轻微掉血或带护盾时，纯绿/纯红段至少这么宽才尝试按护盾/空血槽补全
 
 BODY_HALF_W = 32  # 血条中心左右各裁 32px（720p 比例，共 64×72，避开血条和装备行）
 BODY_Y0, BODY_Y1 = 22, 94
 
 ITEM_SLOT_DX = (-6, 11, 28)  # 3 件装备在血条下方相对 bx 的偏移
-ITEM_DY = (8, 9)
+ITEM_DY = (7, 8, 9)
 ITEM_SZ = 15
 ITEM_STRONG = 0.70  # 高于此直接认出
 ITEM_BORDER_MIN = 0.62  # 配深色边框时放宽到此
@@ -183,19 +183,23 @@ def crop_unit_body(native, bx: int, by: int, bar_w: int = 42):
 
 
 def _mana_dark_at(px, x: int, y: int) -> bool:
-    return any(max(px[x, y + dy]) < 75 for dy in (3, 4, 5, 6) if y + dy < REF_H)
+    return any(max(px[x, y + dy]) < 80 for dy in (3, 4, 5, 6) if y + dy < REF_H)
+
+
+def _top_dark_at(px, x: int, y: int) -> bool:
+    return any(max(px[x, y - dy]) < 75 for dy in (1, 2, 3) if y - dy >= 0)
 
 
 def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
-    """找棋盘区域内全部弈子血条：(team 'a'|'b', x0, y0, width)，兼容刚开打时的护盾与微掉血。"""
+    """找棋盘区域内全部弈子血条：(team 'a'|'b', x0, y0, width)，兼容千血粗刻度、护盾微掉血并滤除暖色地板误检。"""
     px = frame.load()
     cands: list[tuple[str, int, int, int]] = []
     for y in range(BOARD_Y0, BOARD_Y1):
         x = BOARD_X0
         while x < BOARD_X1:
             r, g, b = px[x, y]
-            is_g = g >= 120 and g - r >= 45 and g - b >= 65 and b <= 95
-            is_r = r >= 115 and r - g >= 65 and r - b >= 60 and g <= 85
+            is_g = g >= 115 and g - r >= 42 and g - b >= 55 and b <= 95
+            is_r = r >= 120 and r - g >= 72 and r - b >= 68 and g <= 70 and b <= 70
             if not (is_g or is_r):
                 x += 1
                 continue
@@ -203,13 +207,13 @@ def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
             x0, gap = x, 0
             while x < BOARD_X1:
                 r2, g2, b2 = px[x, y]
-                ok = (g2 >= 105 and g2 - r2 >= 35 and g2 - b2 >= 50 and b2 <= 105) if team == "a" else (
-                    r2 >= 105 and r2 - g2 >= 55 and r2 - b2 >= 50 and g2 <= 95
+                ok = (g2 >= 100 and g2 - r2 >= 32 and g2 - b2 >= 45 and b2 <= 105) if team == "a" else (
+                    r2 >= 105 and r2 - g2 >= 60 and r2 - b2 >= 55 and g2 <= 78 and b2 <= 78
                 )
                 if ok:
                     gap = 0
                     x += 1
-                elif gap < 2 and max(r2, g2, b2) < 95:
+                elif gap < 3 and max(r2, g2, b2) < 125:  # 跨过 200/1000 血量粗黑刻度线
                     gap += 1
                     x += 1
                 else:
@@ -217,14 +221,13 @@ def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
                     break
             hp_w = x - x0
             end_x = x
-            # 刚开打时血条右侧可能出现白色护盾或深色空血槽：只要下方蓝条槽连续存在，就按外框延展回完整宽度
             if MIN_DAMAGED_HP_W <= hp_w < MIN_BAR_W - 1:
                 probe = end_x
-                limit = min(BOARD_X1, x0 + MAX_BAR_W + 4)
+                limit = min(BOARD_X1, x0 + MAX_BAR_W + 2)
                 while probe < limit:
                     r3, g3, b3 = px[probe, y]
-                    is_shield = min(r3, g3, b3) >= 150 and max(r3, g3, b3) - min(r3, g3, b3) <= 60
-                    is_empty = max(r3, g3, b3) < 68
+                    is_shield = min(r3, g3, b3) >= 145 and max(r3, g3, b3) - min(r3, g3, b3) <= 65
+                    is_empty = max(r3, g3, b3) < 75
                     if (is_shield or is_empty) and _mana_dark_at(px, probe, y):
                         probe += 1
                     else:
@@ -235,8 +238,9 @@ def _detect_bars(frame) -> list[tuple[str, int, int, int]]:
             bw = end_x - x0
             if MIN_BAR_W - 1 <= bw <= MAX_BAR_W - 1:
                 cols = range(x0 + 2, end_x - 2, 3)
-                dark = sum(1 for bx in cols if _mana_dark_at(px, bx, y))
-                if cols and dark / len(cols) >= 0.70:
+                mana_dark = sum(1 for bx in cols if _mana_dark_at(px, bx, y))
+                top_dark = sum(1 for bx in cols if _top_dark_at(px, bx, y))
+                if cols and mana_dark / len(cols) >= 0.55 and top_dark / len(cols) >= 0.45:
                     cands.append((team, x0, y, bw))
     merged: list[list] = []
     for team, x0, y, bw in cands:
@@ -271,42 +275,36 @@ def snap_hex(team: str, cx: float, by: float, used: set[tuple[int, int]], *, bot
     return scored[0][1], scored[0][2]
 
 
-def _detect_star(frame, bx: int, by: int) -> int:
-    """根据血条左侧星级徽章的突尖形状和铜/银/金色区分 1★、2★、3★。"""
-    px = frame.load()
-    top_dark = silver = bronze = gold = 0
-    for y in range(max(0, by - 3), min(REF_H, by + 9)):
-        for x in range(max(0, bx - 13), max(0, bx - 1)):
+def _detect_star(frame, bx: int, by: int, native=None) -> int:
+    """按原生分辨率血条左侧徽章色域区分 3★ 金菱形、2★ 冰银蓝菱形与 1★ 铜三角。"""
+    src = native if native is not None and native.size != (REF_W, REF_H) else frame
+    sx, sy = src.width / REF_W, src.height / REF_H
+    area = sx * sy
+    px = src.load()
+    x0, x1 = max(0, round((bx - 15) * sx)), max(0, round((bx - 1) * sx))
+    y0, y1 = max(0, round((by - 4) * sy)), min(src.height, round((by + 10) * sy))
+    gold = silver = 0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
             r, g, b = px[x, y]
-            if y < by - 1 and max(r, g, b) < 55:
-                top_dark += 1
-            if r > 90:
-                if r > 180 and g > 140 and b < 95:
-                    gold += 1
-                elif r > 130 and g > 130 and b > 130 and max(r, g, b) - min(r, g, b) < 35:
-                    silver += 1
-                elif r > 110 and r - b > 30 and g < r:
-                    bronze += 1
-    if gold >= 10 and (top_dark >= 2 or gold >= 16):
+            if r > 180 and g > 140 and b < 95 and r - b > 80:
+                gold += 1
+            elif r >= 110 and g >= 135 and b >= 145 and b - r >= -15 and max(r, g, b) - min(r, g, b) <= 75:
+                silver += 1
+    need = max(12, round(16 * area))
+    if gold >= need:
         return 3
-    if top_dark >= 3 and silver >= 10 and bronze <= 4:
+    if silver >= need:
         return 2
     return 1
 
 
 def _border_darkness(frame, x0: int, y0: int, sz: int) -> float:
     px = frame.load()
-    pts = []
-    for x in range(max(0, x0), min(REF_W, x0 + sz)):
-        if y0 - 1 >= 0:
-            pts.append(px[x, y0 - 1])
-        if y0 + sz < REF_H:
-            pts.append(px[x, y0 + sz])
-    for y in range(max(0, y0), min(REF_H, y0 + sz)):
-        if x0 - 1 >= 0:
-            pts.append(px[x0 - 1, y])
-        if x0 + sz < REF_W:
-            pts.append(px[x0 + sz, y])
+    pts = [
+        *(px[x, y] for x in range(max(0, x0), min(REF_W, x0 + sz)) for y in (y0 - 1, y0 + sz) if 0 <= y < REF_H),
+        *(px[x, y] for y in range(max(0, y0), min(REF_H, y0 + sz)) for x in (x0 - 1, x0 + sz) if 0 <= x < REF_W),
+    ]
     return sum(1 for r, g, b in pts if max(r, g, b) < 70) / max(1, len(pts))
 
 
@@ -380,23 +378,23 @@ def _read_damage_panel(frame, templates: IconTemplates) -> tuple[PanelUnit, ...]
     return tuple(out)
 
 
-def _read_traits(frame, ocr) -> tuple[tuple[str, int], ...]:
-    """可选：有 OCR 引擎时读取左侧羁绊栏的名称和激活人数。"""
+def _read_traits(frame, ocr, native=None) -> tuple[tuple[str, int], ...]:
+    """可选：有 OCR 引擎时从原生高分屏读取左侧羁绊栏的名称和激活人数。"""
     if ocr is None:
         return ()
-    crop = frame.crop((68, 170, 152, 505))
+    src = native if native is not None and native.size != (REF_W, REF_H) else frame
+    sx, sy = src.width / REF_W, src.height / REF_H
+    crop = src.crop((round(68 * sx), round(170 * sy), round(156 * sx), round(520 * sy)))
     try:
         lines = ocr.recognize(crop)
     except Exception:
         return ()
     out: list[tuple[str, int]] = []
-    # 每行羁绊大约高 35.5px，取每个文字块对应的左侧计数数字
     for ln in lines:
         text = ln.text.strip()
         if not text or not any("\u4e00" <= ch <= "\u9fff" or ch.isalpha() for ch in text):
             continue
-        # 左侧数字框：与该行文字同一纵坐标，x 相对 68 在 0..20
-        cy = 170 + ln.box.y + ln.box.h / 2
+        cy = 170 + (ln.box.y + ln.box.h / 2) / sy
         num_crop = frame.crop((68, max(0, round(cy - 10)), 90, min(REF_H, round(cy + 12))))
         marks = hud.read_marks(num_crop, 1.0)
         digits = "".join(m.char for m in marks if m.char.isdigit())
@@ -437,12 +435,12 @@ def scan_board(
         bottom = True if (team == "a" or scouting_enemy) else False
         row, col = snap_hex(team, bx + bw / 2.0, float(by), used, bottom_half=bottom)
         used.add((row, col))
-        star = _detect_star(frame, bx, by)
+        star = _detect_star(frame, bx, by, native=native)
         items = _detect_items(frame, bx, by, templates, native=native)
         body = crop_unit_body(native, bx, by, bw)
         slot = DetectedSlot(team, row, col, star, items, bx, by, body=body)
         (slots_a if team == "a" else slots_b).append(slot)
 
     panel_units = _read_damage_panel(frame, templates)
-    traits = _read_traits(frame, ocr)
+    traits = _read_traits(frame, ocr, native=native)
     return BoardScan(stage, tuple(slots_a), tuple(slots_b), panel_units, traits)

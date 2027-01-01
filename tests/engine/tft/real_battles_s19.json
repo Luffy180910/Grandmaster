@@ -1,0 +1,2907 @@
+{
+  "season": "S19",
+  "rounds": [
+    {
+      "id": "s19_g1_4-2",
+      "stage": "4-2",
+      "visual_conf": 0.529,
+      "actual_win": true,
+      "actual_end": [
+        3,
+        0
+      ],
+      "actual_duration_s": 16.3,
+      "team_a": [
+        {
+          "unit_id": "DA_Evelynn19",
+          "star": 1,
+          "row": 0,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Alistar19",
+          "star": 1,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_Crownguard",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Swain19",
+          "star": 2,
+          "row": 0,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 1,
+          "row": 0,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Pyke19",
+          "star": 2,
+          "row": 1,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Aurora19",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_Morellonomicon",
+            "DA_StrikersFlail"
+          ]
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 1,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_Bard19_UniqueItem"
+          ]
+        },
+        {
+          "unit_id": "DA_Locke19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_LastWhisper",
+            "DA_EdgeOfNight"
+          ]
+        },
+        {
+          "unit_id": "DA_Mel19",
+          "star": 1,
+          "row": 3,
+          "col": 4,
+          "items": []
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": [
+            "DA_Component_RecurveBow",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Bard19_UniqueItem"
+          ]
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 2,
+          "col": 1,
+          "items": [
+            "DA_Component_TearOfTheGoddess",
+            "DA_JeweledGauntlet",
+            "DA_RabadonsDeathcap"
+          ]
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 1,
+          "row": 1,
+          "col": 4,
+          "items": [
+            "DA_Component_NegatronCloak",
+            "DA_Evenshroud",
+            "DA_SpiritVisage"
+          ]
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 1,
+          "row": 0,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yone19",
+          "star": 1,
+          "row": 0,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 0,
+          "col": 5,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g1_4-5",
+      "stage": "4-5",
+      "visual_conf": 0.5,
+      "actual_win": true,
+      "actual_end": [
+        7,
+        0
+      ],
+      "actual_duration_s": 6.7,
+      "team_a": [
+        {
+          "unit_id": "DA_Evelynn19",
+          "star": 1,
+          "row": 0,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Alistar19",
+          "star": 1,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_Crownguard",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Swain19",
+          "star": 2,
+          "row": 0,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Pyke19",
+          "star": 2,
+          "row": 0,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 1,
+          "row": 0,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Aurora19",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_RabadonsDeathcap",
+            "DA_StrikersFlail"
+          ]
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 1,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_Bard19_UniqueItem"
+          ]
+        },
+        {
+          "unit_id": "DA_Mel19",
+          "star": 1,
+          "row": 3,
+          "col": 5,
+          "items": [
+            "DA_VoidStaff"
+          ]
+        },
+        {
+          "unit_id": "DA_Locke19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_LastWhisper",
+            "DA_EdgeOfNight"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Senna19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 2,
+          "row": 1,
+          "col": 1,
+          "items": [
+            "DA_GiantSlayer",
+            "DA_AdaptiveHelm"
+          ]
+        },
+        {
+          "unit_id": "DA_Alistar19",
+          "star": 2,
+          "row": 1,
+          "col": 6,
+          "items": [
+            "DA_Component_TearOfTheGoddess",
+            "DA_NashorsTooth",
+            "DA_ThiefsGloves"
+          ]
+        },
+        {
+          "unit_id": "DA_Qiyana19",
+          "star": 3,
+          "row": 1,
+          "col": 0,
+          "items": [
+            "DA_Component_Spatula",
+            "DA_HandOfJustice",
+            "DA_EdgeOfNight"
+          ]
+        },
+        {
+          "unit_id": "DA_Evelynn19",
+          "star": 1,
+          "row": 0,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Swain19",
+          "star": 2,
+          "row": 0,
+          "col": 1,
+          "items": [
+            "DA_Evenshroud"
+          ]
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 2,
+          "row": 0,
+          "col": 6,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g1_5-5",
+      "stage": "5-5",
+      "visual_conf": 0.526,
+      "actual_win": true,
+      "actual_end": [
+        5,
+        0
+      ],
+      "actual_duration_s": 10.3,
+      "team_a": [
+        {
+          "unit_id": "DA_Garen19",
+          "star": 1,
+          "row": 0,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Alistar19",
+          "star": 2,
+          "row": 0,
+          "col": 1,
+          "items": [
+            "DA_Component_GiantsBelt",
+            "DA_Crownguard",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Swain19",
+          "star": 2,
+          "row": 0,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Pyke19",
+          "star": 2,
+          "row": 0,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 1,
+          "row": 0,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Aurora19",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_RabadonsDeathcap",
+            "DA_StrikersFlail",
+            "DA_StrikersFlail"
+          ]
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 1,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_Bard19_UniqueItem"
+          ]
+        },
+        {
+          "unit_id": "DA_Mel19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Morellonomicon",
+            "DA_VoidStaff"
+          ]
+        },
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 1,
+          "row": 3,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Locke19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": [
+            "DA_Deathblade",
+            "DA_LastWhisper",
+            "DA_EdgeOfNight"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Bard19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Bard19_UniqueItem"
+          ]
+        },
+        {
+          "unit_id": "DA_Senna19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 2,
+          "row": 2,
+          "col": 5,
+          "items": [
+            "DA_VoidStaff",
+            "DA_JeweledGauntlet",
+            "DA_RabadonsDeathcap"
+          ]
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 2,
+          "row": 1,
+          "col": 4,
+          "items": [
+            "DA_GargoyleStoneplate",
+            "DA_Evenshroud",
+            "DA_SpiritVisage"
+          ]
+        },
+        {
+          "unit_id": "DA_Aphelios19",
+          "star": 1,
+          "row": 1,
+          "col": 5,
+          "items": [
+            "DA_Juggernaut19_Emblem",
+            "DA_TitansResolve",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 1,
+          "col": 6,
+          "items": [
+            "DA_Component_BFSword",
+            "DA_Mosher19_Emblem"
+          ]
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 0,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Graves19",
+          "star": 2,
+          "row": 0,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 1,
+          "row": 0,
+          "col": 1,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g1_5-6",
+      "stage": "5-6",
+      "visual_conf": 0.647,
+      "actual_win": true,
+      "actual_end": [
+        3,
+        0
+      ],
+      "actual_duration_s": 15.4,
+      "team_a": [
+        {
+          "unit_id": "DA_Garen19",
+          "star": 1,
+          "row": 0,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Alistar19",
+          "star": 2,
+          "row": 0,
+          "col": 1,
+          "items": [
+            "DA_Component_GiantsBelt",
+            "DA_Crownguard",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Pyke19",
+          "star": 2,
+          "row": 0,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 1,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_Bard19_UniqueItem"
+          ]
+        },
+        {
+          "unit_id": "DA_Mel19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Morellonomicon",
+            "DA_VoidStaff"
+          ]
+        },
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 1,
+          "row": 3,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Locke19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": [
+            "DA_Deathblade",
+            "DA_LastWhisper",
+            "DA_EdgeOfNight"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Senna19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_GuinsoosRageblade"
+          ]
+        },
+        {
+          "unit_id": "DA_Sona19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_InfinityEdge",
+            "DA_VoidStaff"
+          ]
+        },
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 2,
+          "row": 2,
+          "col": 6,
+          "items": [
+            "DA_InfinityEdge",
+            "DA_LastWhisper",
+            "DA_Bloodthirster"
+          ]
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 2,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Gragas19",
+          "star": 2,
+          "row": 1,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kayn19",
+          "star": 1,
+          "row": 1,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 1,
+          "col": 3,
+          "items": [
+            "DA_IllBeats19_Emblem"
+          ]
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 1,
+          "row": 1,
+          "col": 5,
+          "items": [
+            "DA_DragonsClaw",
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Alistar19",
+          "star": 1,
+          "row": 0,
+          "col": 5,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g2_3-3",
+      "stage": "3-3",
+      "visual_conf": 0.545,
+      "actual_win": true,
+      "actual_end": [
+        3,
+        0
+      ],
+      "actual_duration_s": 11.6,
+      "team_a": [
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Lillia19",
+          "star": 1,
+          "row": 2,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kennen19",
+          "star": 1,
+          "row": 2,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_KSante19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Component_NegatronCloak",
+            "DA_TitansResolve",
+            "DA_NashorsTooth"
+          ]
+        },
+        {
+          "unit_id": "DA_Seraphine19_Indie",
+          "star": 1,
+          "row": 3,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": []
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": [
+            "DA_BlueBuff",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 1,
+          "row": 1,
+          "col": 2,
+          "items": [
+            "DA_Component_SparringGloves"
+          ]
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 0,
+          "col": 3,
+          "items": [
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 1,
+          "row": 0,
+          "col": 2,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g2_3-5",
+      "stage": "3-5",
+      "visual_conf": 0.636,
+      "actual_win": true,
+      "actual_end": [
+        1,
+        0
+      ],
+      "actual_duration_s": 29.1,
+      "team_a": [
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 2,
+          "row": 2,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kennen19",
+          "star": 1,
+          "row": 2,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": [
+            "DA_Bard19_UniqueItem"
+          ]
+        },
+        {
+          "unit_id": "DA_Seraphine19_Indie",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_KSante19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Bloodthirster",
+            "DA_TitansResolve",
+            "DA_NashorsTooth"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Senna19",
+          "star": 1,
+          "row": 3,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 1,
+          "row": 3,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Aurora19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Annie19",
+          "star": 1,
+          "row": 0,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_AdaptiveHelm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s19_g2_4-1",
+      "stage": "4-1",
+      "visual_conf": 0.545,
+      "actual_win": false,
+      "actual_end": [
+        0,
+        2
+      ],
+      "actual_duration_s": 22.5,
+      "team_a": [
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 1,
+          "row": 1,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lillia19",
+          "star": 2,
+          "row": 1,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kennen19",
+          "star": 2,
+          "row": 1,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_KSante19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Bloodthirster",
+            "DA_TitansResolve",
+            "DA_NashorsTooth"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 1,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_Component_SparringGloves",
+            "DA_LastWhisper",
+            "DA_Deathblade"
+          ]
+        },
+        {
+          "unit_id": "DA_Senna19",
+          "star": 3,
+          "row": 3,
+          "col": 5,
+          "items": [
+            "DA_Virtuosos19_Emblem"
+          ]
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 1,
+          "row": 2,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 1,
+          "row": 1,
+          "col": 4,
+          "items": [
+            "DA_Crownguard",
+            "DA_SpiritVisage"
+          ]
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 2,
+          "row": 0,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 1,
+          "row": 0,
+          "col": 6,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g2_4-2",
+      "stage": "4-2",
+      "visual_conf": 0.643,
+      "actual_win": true,
+      "actual_end": [
+        4,
+        0
+      ],
+      "actual_duration_s": 4.0,
+      "team_a": [
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 1,
+          "row": 1,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lillia19",
+          "star": 2,
+          "row": 1,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Senna19",
+          "star": 2,
+          "row": 1,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_KSante19",
+          "star": 3,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Bloodthirster",
+            "DA_TitansResolve",
+            "DA_NashorsTooth"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Component_TearOfTheGoddess",
+            "DA_RedBuff"
+          ]
+        },
+        {
+          "unit_id": "DA_19_Ahri",
+          "star": 2,
+          "row": 3,
+          "col": 3,
+          "items": [
+            "DA_SpearOfShojin",
+            "DA_JeweledGauntlet"
+          ]
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 1,
+          "row": 3,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_DrMundo19",
+          "star": 1,
+          "row": 1,
+          "col": 5,
+          "items": [
+            "DA_HandOfJustice",
+            "DA_Evenshroud",
+            "DA_ThiefsGloves"
+          ]
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 1,
+          "col": 2,
+          "items": [
+            "DA_Component_NegatronCloak",
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 0,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 1,
+          "row": 0,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 1,
+          "row": 0,
+          "col": 3,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g2_4-3",
+      "stage": "4-3",
+      "visual_conf": 0.636,
+      "actual_win": true,
+      "actual_end": [
+        2,
+        0
+      ],
+      "actual_duration_s": 16.5,
+      "team_a": [
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Lillia19",
+          "star": 2,
+          "row": 1,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kennen19",
+          "star": 2,
+          "row": 1,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Seraphine19_Indie",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_Component_RecurveBow",
+            "DA_Bodyguard19_Emblem"
+          ]
+        },
+        {
+          "unit_id": "DA_KSante19",
+          "star": 3,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Bloodthirster",
+            "DA_TitansResolve",
+            "DA_NashorsTooth"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Taliyah19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_Component_SparringGloves",
+            "DA_LastWhisper",
+            "DA_GuinsoosRageblade"
+          ]
+        },
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 1,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kobuko19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Aurora19",
+          "star": 2,
+          "row": 0,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Annie19",
+          "star": 2,
+          "row": 0,
+          "col": 5,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g2_4-5",
+      "stage": "4-5",
+      "visual_conf": 0.5,
+      "actual_win": true,
+      "actual_end": [
+        3,
+        0
+      ],
+      "actual_duration_s": 27.1,
+      "team_a": [
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 3,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 2,
+          "row": 1,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lillia19",
+          "star": 2,
+          "row": 1,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kennen19",
+          "star": 2,
+          "row": 1,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Seraphine19_Indie",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_VoidStaff",
+            "DA_Bodyguard19_Emblem"
+          ]
+        },
+        {
+          "unit_id": "DA_KSante19",
+          "star": 3,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Bloodthirster",
+            "DA_TitansResolve",
+            "DA_NashorsTooth"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Xayah19",
+          "star": 1,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_InfinityEdge",
+            "DA_LastWhisper",
+            "DA_SpearOfShojin"
+          ]
+        },
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 1,
+          "row": 3,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yorick19",
+          "star": 1,
+          "row": 1,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 0,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kobuko19",
+          "star": 2,
+          "row": 1,
+          "col": 5,
+          "items": [
+            "DA_GargoyleStoneplate",
+            "DA_AdaptiveHelm",
+            "DA_SpiritVisage"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s19_g2_5-1",
+      "stage": "5-1",
+      "visual_conf": 0.5,
+      "actual_win": false,
+      "actual_end": [
+        0,
+        3
+      ],
+      "actual_duration_s": 8.9,
+      "team_a": [
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 3,
+          "row": 0,
+          "col": 1,
+          "items": [
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 2,
+          "row": 0,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lillia19",
+          "star": 2,
+          "row": 0,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Seraphine19_Indie",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_VoidStaff",
+            "DA_Bodyguard19_Emblem",
+            "DA_Morellonomicon"
+          ]
+        },
+        {
+          "unit_id": "DA_KSante19",
+          "star": 3,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Bloodthirster",
+            "DA_TitansResolve"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": [
+            "DA_GuinsoosRageblade"
+          ]
+        },
+        {
+          "unit_id": "DA_Mel19",
+          "star": 2,
+          "row": 2,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 1,
+          "row": 1,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Evelynn19",
+          "star": 2,
+          "row": 1,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 1,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Zac19",
+          "star": 1,
+          "row": 1,
+          "col": 3,
+          "items": [
+            "DA_GargoyleStoneplate",
+            "DA_GargoyleStoneplate",
+            "DA_Frontman19_Emblem"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s19_g2_5-2",
+      "stage": "5-2",
+      "visual_conf": 0.6,
+      "actual_win": true,
+      "actual_end": [
+        4,
+        0
+      ],
+      "actual_duration_s": 12.4,
+      "team_a": [
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 3,
+          "row": 0,
+          "col": 1,
+          "items": [
+            "DA_BlueBuff",
+            "DA_Crownguard"
+          ]
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 0,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 2,
+          "row": 0,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lillia19",
+          "star": 2,
+          "row": 0,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kennen19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Seraphine19_Indie",
+          "star": 3,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_VoidStaff",
+            "DA_Bodyguard19_Emblem",
+            "DA_Morellonomicon"
+          ]
+        },
+        {
+          "unit_id": "DA_KSante19",
+          "star": 3,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Component_TearOfTheGoddess",
+            "DA_Bloodthirster",
+            "DA_TitansResolve"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Aphelios19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": [
+            "DA_InfinityEdge",
+            "DA_LastWhisper",
+            "DA_GuinsoosRageblade"
+          ]
+        },
+        {
+          "unit_id": "DA_Aurora19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Senna19",
+          "star": 1,
+          "row": 1,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kobuko19",
+          "star": 2,
+          "row": 1,
+          "col": 3,
+          "items": [
+            "DA_Crownguard",
+            "DA_SpiritVisage",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Graves19",
+          "star": 1,
+          "row": 1,
+          "col": 2,
+          "items": [
+            "DA_IonicSpark19_Emblem"
+          ]
+        },
+        {
+          "unit_id": "DA_Kobuko19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_Component_ChainVest",
+            "DA_SunfireCape"
+          ]
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 2,
+          "row": 0,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 2,
+          "row": 0,
+          "col": 5,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g3_5-6",
+      "stage": "5-6",
+      "visual_conf": 0.588,
+      "actual_win": true,
+      "actual_end": [
+        2,
+        0
+      ],
+      "actual_duration_s": 23.2,
+      "team_a": [
+        {
+          "unit_id": "DA_Leona19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_SpiritVisage",
+            "DA_SunfireCape",
+            "DA_SteraksGage"
+          ]
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 2,
+          "row": 0,
+          "col": 1,
+          "items": [
+            "DA_DragonsClaw"
+          ]
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 1,
+          "col": 0,
+          "items": [
+            "DA_Component_GiantsBelt"
+          ]
+        },
+        {
+          "unit_id": "DA_Illaoi19",
+          "star": 1,
+          "row": 0,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yone19",
+          "star": 1,
+          "row": 0,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_Mosher19_Emblem",
+            "DA_RabadonsDeathcap",
+            "DA_VoidStaff"
+          ]
+        },
+        {
+          "unit_id": "DA_19_Ahri",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_JeweledGauntlet",
+            "DA_NashorsTooth",
+            "DA_SpearOfShojin"
+          ]
+        },
+        {
+          "unit_id": "DA_Smeech19",
+          "star": 1,
+          "row": 3,
+          "col": 2,
+          "items": []
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_StrikersFlail",
+            "DA_BlueBuff",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 1,
+          "row": 3,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yone19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": [
+            "DA_KrakensFury",
+            "DA_GiantSlayer",
+            "DA_ThiefsGloves"
+          ]
+        },
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 1,
+          "row": 2,
+          "col": 5,
+          "items": [
+            "DA_GuinsoosRageblade",
+            "DA_RabadonsDeathcap",
+            "DA_Morellonomicon"
+          ]
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 1,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_Crownguard",
+            "DA_ProtectorsVow",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Gragas19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g3_6-2",
+      "stage": "6-2",
+      "visual_conf": 0.812,
+      "actual_win": true,
+      "actual_end": [
+        2,
+        0
+      ],
+      "actual_duration_s": 19.8,
+      "team_a": [
+        {
+          "unit_id": "DA_Leona19",
+          "star": 2,
+          "row": 0,
+          "col": 0,
+          "items": [
+            "DA_GargoyleStoneplate",
+            "DA_Crownguard",
+            "DA_ThiefsGloves"
+          ]
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 2,
+          "row": 0,
+          "col": 1,
+          "items": [
+            "DA_DragonsClaw"
+          ]
+        },
+        {
+          "unit_id": "DA_Yorick19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_SunfireCape",
+            "DA_SpiritVisage",
+            "DA_SteraksGage"
+          ]
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 1,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Illaoi19",
+          "star": 1,
+          "row": 0,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 2,
+          "row": 2,
+          "col": 5,
+          "items": [
+            "DA_Mosher19_Emblem",
+            "DA_RabadonsDeathcap",
+            "DA_VoidStaff"
+          ]
+        },
+        {
+          "unit_id": "DA_Smeech19",
+          "star": 2,
+          "row": 3,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_19_Ahri",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_JeweledGauntlet",
+            "DA_NashorsTooth",
+            "DA_SpearOfShojin"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Senna19",
+          "star": 2,
+          "row": 3,
+          "col": 5,
+          "items": [
+            "DA_Heavenscale19_HeavenlyPrayer",
+            "DA_EdgeOfNight"
+          ]
+        },
+        {
+          "unit_id": "DA_Draven19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_StrikersFlail",
+            "DA_BlueBuff",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": [
+            "DA_EdgeOfNight",
+            "DA_BlueBuff",
+            "DA_ThiefsGloves"
+          ]
+        },
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 1,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 3,
+          "row": 0,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_Crownguard",
+            "DA_ProtectorsVow",
+            "DA_GargoyleStoneplate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s19_g3_6-5",
+      "stage": "6-5",
+      "visual_conf": 0.625,
+      "actual_win": true,
+      "actual_end": [
+        2,
+        0
+      ],
+      "actual_duration_s": 19.3,
+      "team_a": [
+        {
+          "unit_id": "DA_Leona19",
+          "star": 2,
+          "row": 0,
+          "col": 0,
+          "items": [
+            "DA_DragonsClaw",
+            "DA_BrambleVest"
+          ]
+        },
+        {
+          "unit_id": "DA_Yorick19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_SunfireCape",
+            "DA_SpiritVisage",
+            "DA_SteraksGage"
+          ]
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 2,
+          "row": 0,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 1,
+          "col": 0,
+          "items": [
+            "DA_Component_GiantsBelt"
+          ]
+        },
+        {
+          "unit_id": "DA_Illaoi19",
+          "star": 1,
+          "row": 0,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Graves19",
+          "star": 2,
+          "row": 2,
+          "col": 6,
+          "items": [
+            "DA_TitansResolve",
+            "DA_NashorsTooth",
+            "DA_ThiefsGloves"
+          ]
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 2,
+          "row": 2,
+          "col": 2,
+          "items": [
+            "DA_Mosher19_Emblem",
+            "DA_RabadonsDeathcap",
+            "DA_VoidStaff"
+          ]
+        },
+        {
+          "unit_id": "DA_19_Ahri",
+          "star": 2,
+          "row": 3,
+          "col": 3,
+          "items": [
+            "DA_JeweledGauntlet",
+            "DA_NashorsTooth",
+            "DA_SpearOfShojin"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_StrikersFlail",
+            "DA_BlueBuff",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 2,
+          "row": 3,
+          "col": 5,
+          "items": [
+            "DA_Heavenscale19_HeavenlyPrayer",
+            "DA_Deathblade",
+            "DA_EdgeOfNight"
+          ]
+        },
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": [
+            "DA_ArchangelsStaff",
+            "DA_TitansResolve",
+            "DA_ThiefsGloves"
+          ]
+        },
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 1,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Qiyana19",
+          "star": 3,
+          "row": 0,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_Crownguard",
+            "DA_ProtectorsVow",
+            "DA_GargoyleStoneplate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s19_g4_2-6",
+      "stage": "2-6",
+      "visual_conf": 0.5,
+      "actual_win": false,
+      "actual_end": [
+        0,
+        1
+      ],
+      "actual_duration_s": 30.5,
+      "team_a": [
+        {
+          "unit_id": "DA_Illaoi19",
+          "star": 1,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Yorick19",
+          "star": 1,
+          "row": 2,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kennen19",
+          "star": 1,
+          "row": 2,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Bard19",
+          "star": 1,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_Bard19_UniqueItem"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_GuinsoosRageblade",
+            "DA_Component_GiantsBelt"
+          ]
+        },
+        {
+          "unit_id": "DA_Kayn19",
+          "star": 1,
+          "row": 1,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_Component_NegatronCloak"
+          ]
+        },
+        {
+          "unit_id": "DA_Illaoi19",
+          "star": 2,
+          "row": 0,
+          "col": 3,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g4_4-2",
+      "stage": "4-2",
+      "visual_conf": 0.533,
+      "actual_win": false,
+      "actual_end": [
+        0,
+        3
+      ],
+      "actual_duration_s": 33.2,
+      "team_a": [
+        {
+          "unit_id": "DA_Zac19",
+          "star": 1,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_GargoyleStoneplate",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 0,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 1,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 1,
+          "row": 2,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Gragas19",
+          "star": 2,
+          "row": 2,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 2,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 1,
+          "row": 3,
+          "col": 0,
+          "items": []
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_Deathblade",
+            "DA_BlueBuff"
+          ]
+        },
+        {
+          "unit_id": "DA_Senna19",
+          "star": 1,
+          "row": 3,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 3,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kayn19",
+          "star": 2,
+          "row": 2,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Aurora19",
+          "star": 2,
+          "row": 2,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 2,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 1,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_GargoyleStoneplate",
+            "DA_SteraksGage"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s19_g4_4-3",
+      "stage": "4-3",
+      "visual_conf": 0.5,
+      "actual_win": true,
+      "actual_end": [
+        1,
+        0
+      ],
+      "actual_duration_s": 22.0,
+      "team_a": [
+        {
+          "unit_id": "DA_Zac19",
+          "star": 1,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_Component_GiantsBelt",
+            "DA_GargoyleStoneplate",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 0,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Taric19",
+          "star": 1,
+          "row": 1,
+          "col": 1,
+          "items": [
+            "DA_SpearOfShojin"
+          ]
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 1,
+          "row": 1,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 2,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 2,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Gragas19",
+          "star": 2,
+          "row": 2,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 1,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_VoidStaff",
+            "DA_ArchangelsStaff",
+            "DA_SpearOfShojin"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_GiantSlayer",
+            "DA_GuinsoosRageblade",
+            "DA_LastWhisper"
+          ]
+        },
+        {
+          "unit_id": "DA_Kaisa19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_KrakensFury"
+          ]
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 2,
+          "row": 2,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 1,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Kobuko19",
+          "star": 2,
+          "row": 0,
+          "col": 3,
+          "items": [
+            "DA_Evenshroud",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Evelynn19",
+          "star": 1,
+          "row": 0,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Vi19",
+          "star": 1,
+          "row": 0,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Annie19",
+          "star": 2,
+          "row": 0,
+          "col": 0,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g4_4-6",
+      "stage": "4-6",
+      "visual_conf": 0.765,
+      "actual_win": false,
+      "actual_end": [
+        0,
+        2
+      ],
+      "actual_duration_s": 23.0,
+      "team_a": [
+        {
+          "unit_id": "DA_Zac19",
+          "star": 1,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_Component_GiantsBelt",
+            "DA_GargoyleStoneplate",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Taric19",
+          "star": 1,
+          "row": 1,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 1,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Vi19",
+          "star": 1,
+          "row": 2,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Gragas19",
+          "star": 2,
+          "row": 2,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Annie19",
+          "star": 1,
+          "row": 2,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yuumi19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_VoidStaff"
+          ]
+        },
+        {
+          "unit_id": "DA_Taliyah19",
+          "star": 1,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_ArchangelsStaff",
+            "DA_SpearOfShojin",
+            "DA_SpearOfShojin"
+          ]
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_19_Ahri",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": [
+            "DA_LastWhisper",
+            "DA_Deathblade",
+            "DA_BlueBuff"
+          ]
+        },
+        {
+          "unit_id": "DA_Senna19",
+          "star": 1,
+          "row": 3,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 1,
+          "row": 3,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Aurora19",
+          "star": 1,
+          "row": 2,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 2,
+          "row": 1,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Olaf19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_SteraksGage",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_DrMundo19",
+          "star": 1,
+          "row": 0,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 0,
+          "col": 3,
+          "items": []
+        }
+      ]
+    },
+    {
+      "id": "s19_g6_5-5",
+      "stage": "5-5",
+      "visual_conf": 0.529,
+      "actual_win": true,
+      "actual_end": [
+        3,
+        0
+      ],
+      "actual_duration_s": 19.4,
+      "team_a": [
+        {
+          "unit_id": "DA_Swain19",
+          "star": 2,
+          "row": 0,
+          "col": 0,
+          "items": [
+            "DA_Jazz19_Emblem"
+          ]
+        },
+        {
+          "unit_id": "DA_Senna19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_EdgeOfNight",
+            "DA_SpiritVisage",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 0,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Taric19",
+          "star": 1,
+          "row": 1,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Illaoi19",
+          "star": 1,
+          "row": 1,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yone19",
+          "star": 1,
+          "row": 1,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Sona19",
+          "star": 1,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_AdaptiveHelm",
+            "DA_Deathblade",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Aphelios19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_LastWhisper",
+            "DA_RedBuff",
+            "DA_JeweledGauntlet"
+          ]
+        },
+        {
+          "unit_id": "DA_19_Ahri",
+          "star": 2,
+          "row": 3,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Mel19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": []
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 3,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_StrikersFlail",
+            "DA_InfinityEdge",
+            "DA_SpearOfShojin"
+          ]
+        },
+        {
+          "unit_id": "DA_Senna19",
+          "star": 1,
+          "row": 3,
+          "col": 3,
+          "items": [
+            "DA_RedBuffRadiant",
+            "DA_GuinsoosRageblade"
+          ]
+        },
+        {
+          "unit_id": "DA_Seraphine19_Indie",
+          "star": 1,
+          "row": 2,
+          "col": 6,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Jinx19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Vi19",
+          "star": 2,
+          "row": 1,
+          "col": 2,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 2,
+          "row": 1,
+          "col": 3,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 2,
+          "row": 0,
+          "col": 4,
+          "items": [
+            "DA_BrambleVest",
+            "DA_GargoyleStoneplate",
+            "DA_WarmogsArmor"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s19_g6_5-6",
+      "stage": "5-6",
+      "visual_conf": 0.889,
+      "actual_win": true,
+      "actual_end": [
+        1,
+        0
+      ],
+      "actual_duration_s": 13.2,
+      "team_a": [
+        {
+          "unit_id": "DA_Swain19",
+          "star": 2,
+          "row": 0,
+          "col": 0,
+          "items": [
+            "DA_Jazz19_Emblem"
+          ]
+        },
+        {
+          "unit_id": "DA_Jax19",
+          "star": 2,
+          "row": 0,
+          "col": 2,
+          "items": [
+            "DA_EdgeOfNight",
+            "DA_SpiritVisage",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Leona19",
+          "star": 1,
+          "row": 0,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Vi19",
+          "star": 1,
+          "row": 0,
+          "col": 1,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Illaoi19",
+          "star": 1,
+          "row": 1,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Yone19",
+          "star": 1,
+          "row": 1,
+          "col": 0,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Sona19",
+          "star": 1,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_AdaptiveHelm",
+            "DA_Deathblade",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Aphelios19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_LastWhisper",
+            "DA_RedBuff",
+            "DA_JeweledGauntlet"
+          ]
+        },
+        {
+          "unit_id": "DA_19_Ahri",
+          "star": 2,
+          "row": 3,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Mel19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": []
+        }
+      ],
+      "team_b": [
+        {
+          "unit_id": "DA_Zeri19",
+          "star": 2,
+          "row": 3,
+          "col": 1,
+          "items": [
+            "DA_GiantSlayer",
+            "DA_LastWhisper",
+            "DA_InfinityEdge"
+          ]
+        },
+        {
+          "unit_id": "DA_Mel19",
+          "star": 2,
+          "row": 3,
+          "col": 6,
+          "items": [
+            "DA_Morellonomicon"
+          ]
+        },
+        {
+          "unit_id": "DA_Lucian19",
+          "star": 2,
+          "row": 3,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Smeech19",
+          "star": 2,
+          "row": 3,
+          "col": 0,
+          "items": [
+            "DA_TitansResolve",
+            "DA_Bloodthirster"
+          ]
+        },
+        {
+          "unit_id": "DA_Galio19",
+          "star": 2,
+          "row": 1,
+          "col": 5,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Braum19",
+          "star": 1,
+          "row": 1,
+          "col": 4,
+          "items": []
+        },
+        {
+          "unit_id": "DA_Garen19",
+          "star": 2,
+          "row": 1,
+          "col": 3,
+          "items": [
+            "DA_DragonsClaw",
+            "DA_Crownguard",
+            "DA_GargoyleStoneplate"
+          ]
+        },
+        {
+          "unit_id": "DA_Nasus19",
+          "star": 2,
+          "row": 0,
+          "col": 0,
+          "items": []
+        }
+      ]
+    }
+  ]
+}

@@ -56,7 +56,7 @@ def load_vision(catalog: Catalog, settings: Settings) -> tuple[BoardEmbedder, Un
 
 def cmd_board(args, settings: Settings, catalog: Catalog, stats: TftStats | None) -> int:
     """离线识别一张云顶棋盘截图（结合 3D 视觉样本库），双边都有弈子时自动跑蒙特卡洛预测胜率。"""
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     tpl = resolve_templates(catalog, settings, getattr(args, "icons", None))
     embedder, gallery, _ = load_vision(catalog, settings)
@@ -64,8 +64,13 @@ def cmd_board(args, settings: Settings, catalog: Catalog, stats: TftStats | None
         raw = scan_board(im.convert("RGB"), tpl)
 
     all_slots = [*raw.team_a, *raw.team_b]
-    feats = embedder.embed([s.body for s in all_slots]) if embedder.available() else [None] * len(all_slots)
-    matches = gallery.match(feats, top_k=5) if len(gallery) else [VisualMatch() for _ in all_slots]
+    if embedder.available():
+        bodies = [s.body for s in all_slots]
+        feats = embedder.embed(bodies)
+        feats_flip = embedder.embed([ImageOps.mirror(b) if b is not None else None for b in bodies])
+    else:
+        feats = feats_flip = [None] * len(all_slots)
+    matches = gallery.match_pairs(feats, feats_flip, top_k=5) if len(gallery) else [VisualMatch() for _ in all_slots]
     na_raw = len(raw.team_a)
     matches_a, matches_b = matches[:na_raw], matches[na_raw:]
 

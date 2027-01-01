@@ -113,10 +113,15 @@ def _check_tft(checks: dict[str, object], app, tft) -> None:
         if model is not None:
             from PIL import Image
 
+            from grandmaster.data.bundled import bundled_tft_gallery
             from grandmaster.vision.tft.embedder import EMBED_DIM, FG_PATCHES, BoardEmbedder
+            from grandmaster.vision.tft.gallery import UnitGallery
 
             feat = BoardEmbedder(model).embed_one(Image.new("RGB", (64, 72), (80, 120, 160)))
             checks["tft_vision"] = feat is not None and feat.cls_vec.shape == (EMBED_DIM,) and feat.patches.shape == (FG_PATCHES, EMBED_DIM)
+            gal_path = bundled_tft_gallery(c.set_no) if c is not None else None
+            if gal_path is not None:
+                checks["tft_vision_gallery"] = UnitGallery.load(base_path=gal_path).stats()[0] >= 20
     if (folder / "stats").is_dir():  # 国服先换了赛季时，打包脚本会只带资料
         checks["tft_stats"] = bool(tft.by_rank) and all(s.comps and s.items for s in tft.by_rank.values())
     if c is not None and icons is not None:
