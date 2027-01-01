@@ -148,6 +148,20 @@ def bundle_vision_model(dest: Path, previous: Path | None, session=None) -> Path
     return None
 
 
+def bundle_vision_gallery(dest: Path, catalog: Catalog) -> Path | None:
+    """把仓库内预置的脱敏同赛季 3D 视觉特征底库（gallery_s<赛季>.npz）打进安装包。"""
+    if not catalog.set_no:
+        return None
+    src = Path(__file__).resolve().parents[1] / "src" / "grandmaster" / "data" / "tft" / f"gallery_s{catalog.set_no}.npz"
+    if not src.is_file():
+        return None
+    target = dest / "tft" / "vision" / src.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, target)
+    print(f"云顶视觉底库：已内置 {src.name}（{target.stat().st_size / 1e6:.2f} MB）")
+    return target
+
+
 def main(argv: list[str] | None = None, session=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # GitHub 的 Windows 机器默认 cp1252，打印中文会报错
@@ -161,6 +175,7 @@ def main(argv: list[str] | None = None, session=None) -> int:
     catalog = bundle_catalog(args.dest, args.previous, session)
     bundle_icons(args.dest, args.previous, catalog)
     bundle_vision_model(args.dest, args.previous, session)
+    bundle_vision_gallery(args.dest, catalog)
     stats = bundle_stats(args.tftstats, args.dest, args.previous, catalog) if args.tftstats else {}
 
     info = f"S{catalog.set_no} 的弈子、装备、海克斯资料和图标（{catalog.patch} 版本，更新于 {catalog.updated[:10]}）"

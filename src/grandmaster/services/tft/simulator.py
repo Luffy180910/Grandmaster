@@ -222,7 +222,7 @@ class TftSimulator(QObject):
 
         def job() -> None:
             try:
-                from PIL import Image
+                from PIL import Image, ImageOps
 
                 img = image
                 win = None
@@ -241,8 +241,13 @@ class TftSimulator(QObject):
                 all_slots: list[DetectedSlot] = [*raw.team_a, *raw.team_b]
                 embedder = self._get_embedder()
                 gallery = self._get_gallery(catalog.set_no)
-                feats = embedder.embed([s.body for s in all_slots]) if embedder.available() else [None] * len(all_slots)
-                matches = gallery.match(feats, top_k=5) if len(gallery) else [VisualMatch() for _ in all_slots]
+                if embedder.available():
+                    bodies = [s.body for s in all_slots]
+                    feats = embedder.embed(bodies)
+                    feats_flip = embedder.embed([ImageOps.mirror(b) if b is not None else None for b in bodies])
+                else:
+                    feats = feats_flip = [None] * len(all_slots)
+                matches = gallery.match_pairs(feats, feats_flip, top_k=5) if len(gallery) else [VisualMatch() for _ in all_slots]
                 na_raw = len(raw.team_a)
                 feats_a, feats_b = feats[:na_raw], feats[na_raw:]
                 matches_a, matches_b = matches[:na_raw], matches[na_raw:]

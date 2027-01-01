@@ -169,6 +169,30 @@ STAGE = Field((764, 6, 44, 26), r"([1-9]-[1-9])", ((0.5, 0), (0.5, 0.5)))  # 顶
 GOLD = Field((918, 885, 70, 27), r"[-?]*(\d{1,3})[-?]*", ((0.5, 1), (0.5, 0.5)), middle=30.5)  # 底下正中，前面是金币图标
 LEVEL = Field((275, 882, 57, 27), r"(\d{1,2})[-?]+", ((0.5, 1), (0.5, 0.5)), word=13)  # 左下角「7级」
 HP = Field((1787, 192, 42, 24), r"[-?]*(\d{1,3})[-?]*", ((1, 0), (1, 0.5), (0.5, 0.5), (0.5, 0)), middle=14.5)  # 右上角自己头像旁边
+# 自己掉出第 1 名后，大号白字血量随排名下移（8 行步长 80.2 px），仅在右侧头像带金圈（本人行）时读取，防误读对手
+HP_ROW_FIELDS: tuple[tuple[Field, tuple[int, int, int, int]], ...] = tuple(
+    (
+        Field((1774, round(190 + row * 80.2), 60, 28), r"[-?]*(\d{1,3})[-?]*", ((1, 0), (1, 0.5), (0.5, 0.5), (0.5, 0))),
+        (1830, round(172 + row * 80.2), 82, 66),
+    )
+    for row in range(1, 8)
+)
+
+
+def _has_gold_ring(image) -> bool:
+    """本人头像外圈在右侧榜单上有醒目的亮金色边框，用于区分自己与下方对手行。"""
+    rgb = image.convert("RGB")
+    px = rgb.load()
+    step = max(1, min(rgb.width, rgb.height) // 24)
+    gold = 0
+    for y in range(0, rgb.height, step):
+        for x in range(0, rgb.width, step):
+            r, g, b = px[x, y]
+            if r > 175 and g > 135 and b < 105 and r - b > 70:
+                gold += 1
+                if gold >= 12:
+                    return True
+    return False
 
 
 class HudReader:
@@ -182,8 +206,24 @@ class HudReader:
         stage = self._read(window, STAGE)
         if not stage:
             return None
-        gold, level, hp = (int(text) if text else None for text in (self._read(window, f) for f in (GOLD, LEVEL, HP)))
-        return Hud(stage, gold, level, hp)
+        gold_txt, level_txt = self._read(window, GOLD), self._read(window, LEVEL)
+        hp = self._read_hp(window)
+        return Hud(stage, int(gold_txt) if gold_txt else None, int(level_txt) if level_txt else None, hp)
+
+    def _read_hp(self, window: Rect) -> int | None:
+        txt = self._read(window, HP)
+        if txt:
+            return int(txt)
+        for field, ring_box in HP_ROW_FIELDS:
+            ring_rect = place(window, *ring_box, 1, 0)
+            if not _has_gold_ring(self.grabber(ring_rect)):
+                continue
+            txt = self._read(window, field)
+            if txt:
+                val = int(txt)
+                if 0 <= val <= 130:
+                    return val
+        return None
 
     def _read(self, window: Rect, field: Field) -> str:
         scale = SMALL / 1080 / scale_of(window)
