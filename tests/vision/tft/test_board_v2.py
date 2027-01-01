@@ -64,7 +64,20 @@ def test_bundled_s19_gallery_and_match_pairs():
     assert path is not None and path.is_file()
     gal = UnitGallery.load(base_path=path)
     units, samples = gal.stats()
-    assert units >= 40 and samples >= 100
+    assert units >= 65 and samples >= 180
+    counts = gal.unit_counts()
+    for uid in (
+        "DA_Yunara19",
+        "DA_Ashe19",
+        "DA_Zoe19",
+        "DA_Ziggs19",
+        "DA_Karthus19",
+        "DA_Ezreal19",
+        "DA_Amumu19",
+        "DA_Janna19",
+        "DA_Wukong19",
+    ):
+        assert counts.get(uid, 0) >= 1, uid
 
     # 验证 match_pairs 会合并原图与水平翻转图的最大分
     rng = np.random.default_rng(7)
