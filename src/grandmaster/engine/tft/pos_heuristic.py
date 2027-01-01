@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from grandmaster.engine.tft.pos_model import (
-    BOARD_COLS,
     DIST_TABLE,
     NEIGHBORS,
     BoardMechanics,

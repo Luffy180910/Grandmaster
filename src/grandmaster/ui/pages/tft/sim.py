@@ -7,19 +7,25 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout
 
-from grandmaster.engine.tft.battle_sim import RUN_COUNTS, STAGES, BattlePrediction, BattleReplay, SimBoard, SimUnit
+from grandmaster.engine.tft.battle_sim import STAGES, BattlePrediction, BattleReplay, SimBoard, SimUnit
 from grandmaster.engine.tft.board_audit import audit_board
 from grandmaster.engine.tft.board_infer import InferredMatch, SlotMeta
 from grandmaster.engine.tft.pos_search import PositioningCandidate
 from grandmaster.ui.context import UiContext
 from grandmaster.ui.pages.tft.common import TftPage
-from grandmaster.ui.widgets.basic import Segmented, button, clear_layout, label, link_button, rule
+from grandmaster.ui.pages.tft.sim_layout import (
+    build_scan_bar,
+    build_toolbar,
+    format_prediction_verdict,
+    format_vision_status,
+    rebuild_sim_groups,
+)
+from grandmaster.ui.widgets.basic import clear_layout, rule
 from grandmaster.ui.widgets.tft import sim_roster as roster_ui
 from grandmaster.ui.widgets.tft.sim_audit import SimAuditPanel
-from grandmaster.ui.widgets.tft.sim_controls import SimReplayPanel, build_unit_inspector, format_active_traits
+from grandmaster.ui.widgets.tft.sim_controls import SimReplayPanel
 from grandmaster.ui.widgets.tft.sim_pos_bar import SimPosBar
 from grandmaster.ui.widgets.tft.sim_scout import ScoutPool, SimScoutBar
-from grandmaster.ui.widgets.tft.table import GroupLabel
 
 NOTE = "基于 tft-sim 0.2 确定性 30Hz 六角格引擎蒙特卡洛模拟（含装备乘区/EHP 体检、3 名潜在对手综合寻优与真实技能数值）。"
 
@@ -62,10 +68,22 @@ class TftSimPage(TftPage):
             self.theme, self.icons, self._on_board_cell_clicked, sim.request_replay,
             on_cell_dragged=self._on_board_cell_dragged, on_cell_right_clicked=self._on_board_right_clicked,
         )
+        toolbar, self.stage_tabs, self.runs_tabs = build_toolbar(
+            self.stage, self.runs,
+            on_stage=self._set_stage, on_runs=self._set_runs, on_featured=self.load_featured,
+            on_mirror=self.mirror_to_b, on_swap=self.swap_teams, on_clear=self.clear_boards,
+        )
+        scan_bar, self.vision_label = build_scan_bar(
+            on_scan_auto=lambda: self.c.tft_sim.scan_screen("auto"),
+            on_scan_enemy=lambda: self.c.tft_sim.scan_screen("enemy"),
+            on_pick_shot=self.pick_screenshot,
+        )
         self.add_head(self.verdict)
         lay = self.body
-        for item, gap in ((self._toolbar(), 6), (self._scan_bar(), 4), (self.scout_bar, 4), (self.pos_bar, 4),
-                          (rule(), 6), (self.audit_panel, 4), (rule(), 6), (self.replay_panel, 0), (self.groups, 4)):
+        for item, gap in (
+            (toolbar, 6), (scan_bar, 4), (self.scout_bar, 4), (self.pos_bar, 4),
+            (rule(), 6), (self.audit_panel, 4), (rule(), 6), (self.replay_panel, 0), (self.groups, 4),
+        ):
             if gap:
                 lay.addSpacing(gap)
             (lay.addLayout if isinstance(item, (QHBoxLayout, QVBoxLayout)) else lay.addWidget)(item)
@@ -77,35 +95,8 @@ class TftSimPage(TftPage):
     augments_b = property(lambda self: self.scout.current.augments, lambda self, v: setattr(self.scout.current, "augments", list(v)))
     meta_b = property(lambda self: self.scout.current.meta, lambda self, v: setattr(self.scout.current, "meta", list(v)))
 
-    def _toolbar(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        self.stage_tabs = Segmented([(s, s) for s in STAGES], self.stage)
-        self.stage_tabs.changed.connect(self._set_stage)
-        self.runs_tabs = Segmented([(str(n), f"{n} 局") for n in RUN_COUNTS], str(self.runs))
-        self.runs_tabs.changed.connect(self._set_runs)
-        for w in (label("阶段", "kicker"), self.stage_tabs, label("模拟", "kicker"), self.runs_tabs):
-            row.addWidget(w)
-        row.addStretch(1)
-        for w in (button("载入热门对阵", self.load_featured), button("镜像到敌方", self.mirror_to_b),
-                  link_button("互换", self.swap_teams), link_button("清空", self.clear_boards)):
-            row.addWidget(w)
-        return row
-
-    def _scan_bar(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        self.vision_label = label("", "faint")
-        for w in (label("离线读屏", "kicker"), button("识别当前画面", lambda: self.c.tft_sim.scan_screen("auto"), "primary"),
-                  button("识别为敌方", lambda: self.c.tft_sim.scan_screen("enemy")), link_button("从截图识别", self.pick_screenshot)):
-            row.addWidget(w)
-        row.addStretch(1)
-        row.addWidget(self.vision_label)
-        return row
-
     def _update_vision_label(self) -> None:
-        ready, units, samples = self.c.tft_sim.vision_status()
-        self.vision_label.setText("" if not ready else (f"视觉库：已记 {units} 个弈子（{samples} 张）" if units else "视觉库：待学习（点选待确认即可记住）"))
+        self.vision_label.setText(format_vision_status(*self.c.tft_sim.vision_status()))
 
     def pick_screenshot(self) -> None:
         if (path := QFileDialog.getOpenFileName(self, "选择云顶对局截图", "", "图片 (*.png *.jpg *.jpeg *.bmp)")[0]):
@@ -142,7 +133,9 @@ class TftSimPage(TftPage):
     def _sync_board_canvas(self) -> None:
         if self.selected is not None and not (0 <= self.selected[1] < len(self._pair(self.selected[0])[0])):
             self.selected = None
-        self.replay_panel.set_boards(self.c.tft.catalog, self.team_a, self.team_b, self.meta_a, self.meta_b, self.selected, self.target_cell)
+        self.replay_panel.set_boards(
+            self.c.tft.catalog, self.team_a, self.team_b, self.meta_a, self.meta_b, self.selected, self.target_cell,
+        )
 
     def _refresh_audit(self) -> None:
         if (catalog := self.c.tft.catalog) is not None:
@@ -161,7 +154,7 @@ class TftSimPage(TftPage):
         self._sync_board_canvas()
         self._refresh_audit()
         self.scout_bar.sync(self.scout)
-        self._rebuild()
+        rebuild_sim_groups(self)
         if predict:
             self.run_prediction()
 
@@ -186,10 +179,13 @@ class TftSimPage(TftPage):
         if len(filled) >= 2:
             self.c.tft_sim.pos.optimize(team_a, opponents=filled, stage=self.stage)
         else:
-            self.c.tft_sim.pos.optimize(team_a, SimBoard(tuple(self.team_b), tuple(self.augments_b)) if self.team_b else None, stage=self.stage)
+            enemy = SimBoard(tuple(self.team_b), tuple(self.augments_b)) if self.team_b else None
+            self.c.tft_sim.pos.optimize(team_a, enemy, stage=self.stage)
 
     def _preview_pos_board(self, board: SimBoard) -> None:
-        self.replay_panel.set_boards(self.c.tft.catalog, list(board.units), self.team_b, self.meta_a, self.meta_b, self.selected, None)
+        self.replay_panel.set_boards(
+            self.c.tft.catalog, list(board.units), self.team_b, self.meta_a, self.meta_b, self.selected, None,
+        )
 
     def _apply_pos_candidate(self, cand: PositioningCandidate) -> None:
         self.team_a = list(cand.board.units)
@@ -239,7 +235,8 @@ class TftSimPage(TftPage):
         self._after_edit(reset_pos=False, predict=False)
         roster_ui.build_unit_context_menu(
             self, side, hit, roster[hit], on_star_set=self._set_unit_star, on_row=self._toggle_row,
-            on_clear_items=lambda s, i: self._set_unit_items(s, i, ()), on_duplicate=self._duplicate_unit, on_remove=self._remove_unit,
+            on_clear_items=lambda s, i: self._set_unit_items(s, i, ()),
+            on_duplicate=self._duplicate_unit, on_remove=self._remove_unit,
         ).exec(global_pos)
 
     def load_featured(self) -> None:
@@ -366,44 +363,6 @@ class TftSimPage(TftPage):
         if len(filled) >= 2:
             self.c.tft_sim.predict_pool(board_a, filled, stage=self.stage, runs=min(300, self.runs))
 
-    def _rebuild(self, pred: BattlePrediction | None = None) -> None:
-        clear_layout(self.groups)
-        if (catalog := self.c.tft.catalog) is None:
-            return
-        shown_pred = pred if pred is not None else (self.c.tft_sim.latest if (self.team_a and self.team_b) else None)
-        if self.selected is not None:
-            s_side, s_idx = self.selected
-            s_roster, s_metas = self._pair(s_side)
-            if 0 <= s_idx < len(s_roster):
-                insp_lay = QVBoxLayout()
-                insp_lay.addWidget(build_unit_inspector(
-                    self.theme, catalog, s_side, s_idx, s_roster[s_idx], s_metas[s_idx] if s_idx < len(s_metas) else None,
-                    on_unit=self._change_unit, on_star_set=self._set_unit_star, on_row=self._toggle_row,
-                    on_items=self._set_unit_items, on_duplicate=self._duplicate_unit, on_confirm=self._confirm_slot, on_remove=self._remove_unit,
-                ))
-                self.add_group(GroupLabel(self.theme, ["快速修改"], title="选中"), insp_lay, spare=8)
-        elif self.target_cell is not None:
-            add_lay = QVBoxLayout()
-            add_lay.addWidget(roster_ui.build_cell_adder(*self.target_cell, catalog, self._place_at_cell))
-            self.add_group(GroupLabel(self.theme, ["点击放子"], title="空位"), add_lay, spare=8)
-
-        tr_a = format_active_traits(shown_pred.team_a_traits) if shown_pred else ""
-        tr_b = format_active_traits(shown_pred.team_b_traits) if shown_pred else ""
-        for side, title, tr_txt in (("a", "己方", tr_a), ("b", self.scout.current.name, tr_b)):
-            roster, metas = self._pair(side)
-            augs = self.augments_a if side == "a" else self.augments_b
-            self.add_group(
-                GroupLabel(self.theme, [f"{len(roster)} 人"], title=title),
-                roster_ui.build_team_box(
-                    self.theme, side, roster, metas, augs, self.selected, tr_txt, catalog, self.ruled,
-                    on_add=self._add_unit, on_augments=self._set_augments, on_select=self._select_unit,
-                    on_star=self._cycle_star, on_row=self._toggle_row, on_remove=self._remove_unit, on_confirm=self._confirm_slot,
-                ),
-                spare=10,
-            )
-        if shown_pred is not None:
-            self.add_group(GroupLabel(self.theme, [f"{shown_pred.runs} 局"], title="表现"), roster_ui.build_stats_box(shown_pred), spare=10)
-
     def _on_scanned(self, inferred: InferredMatch, target: str, note: str) -> None:
         self._reset_pos()
         if inferred.stage in STAGES:
@@ -430,13 +389,10 @@ class TftSimPage(TftPage):
     def _on_predicted(self, pred: BattlePrediction) -> None:
         self.scout.current.win_rate = pred.win_rate
         self.scout_bar.sync(self.scout)
-        title = f"己方胜率 {pred.win_rate:.1%}（{self.scout.current.name}）"
-        prefix = f"{self._scan_note} · " if self._scan_note else ""
-        sub = (f"{prefix}{pred.runs:,} 局模拟 · {pred.elapsed_ms:.0f} ms · 敌方 {pred.loss_rate:.1%} · "
-               f"平均 {pred.avg_duration_s:.1f} 秒 · 预计对敌扣血 {pred.expected_damage_to_b:.1f} / 对己 {pred.expected_damage_to_a:.1f}")
+        title, sub = format_prediction_verdict(pred, self.scout.current.name, self._scan_note)
         self.verdict.set_text(title, sub)
         self.replay_panel.set_prediction_modes(pred)
-        self._rebuild(pred)
+        rebuild_sim_groups(self, pred)
 
     def _on_pool_predicted(self, results: list) -> None:
         self.scout.apply_pool_predictions(results)

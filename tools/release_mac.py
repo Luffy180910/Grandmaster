@@ -30,9 +30,10 @@ from pack_mac import DIST, LOG, PACK, RELEASES, build, inputs, next_version, run
 
 sys.path.insert(0, str(ROOT / "packaging"))
 
-import mirror_cnb  # noqa: E402
-import release_plan  # noqa: E402
-from grandmaster.system.update_sources import CHANNEL, CNB_REPO, GITHUB_REPO, package_version  # noqa: E402
+import mirror_cnb
+import release_plan
+
+from grandmaster.system.update_sources import CHANNEL, CNB_REPO, GITHUB_REPO, package_version
 
 # 作者 2026-12-26 把 CNB 令牌存进了这台 Mac 的钥匙串
 KEYCHAIN = ("security", "find-generic-password", "-s", "grandmaster-cnb", "-a", "cnb", "-w")

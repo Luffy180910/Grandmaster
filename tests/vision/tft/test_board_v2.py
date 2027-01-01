@@ -6,7 +6,6 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from grandmaster.data.bundled import bundled_tft_gallery
-from grandmaster.geometry import Rect
 from grandmaster.vision.tft.board import _detect_bars, _detect_star
 from grandmaster.vision.tft.embedder import EMBED_DIM, FG_PATCHES, UnitFeature
 from grandmaster.vision.tft.gallery import UnitGallery

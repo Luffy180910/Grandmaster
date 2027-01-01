@@ -15,8 +15,15 @@ from typing import Iterable
 from grandmaster.data.aram import DESTINY_AUGMENT_ID, Dataset, Record
 from grandmaster.engine.aram.augments import AugmentModel
 from grandmaster.engine.aram.linkage import (
-    DAMAGE_TYPES, MAGIC_LEAN, PHYSICAL_LEAN, EnemyProfile, EnemyThreatProfile, SkillAdvice,
-    enemy_profile, enemy_threat_profile, magic_ratio, pick_archetype_route, rank_counter_options, skill_advice,
+    EnemyProfile,
+    EnemyThreatProfile,
+    SkillAdvice,
+    enemy_profile,
+    enemy_threat_profile,
+    magic_ratio,
+    pick_archetype_route,
+    rank_counter_options,
+    skill_advice,
 )
 from grandmaster.engine.aram.stats import shrink
 
@@ -151,7 +158,7 @@ def _against(options: list[ItemOption], enemy: EnemyProfile | EnemyThreatProfile
         return options
     best = max(fits, key=lambda o: o.delta_pp)
     pct = round(enemy.magic_share * 100)
-    why = f"优先补魔抗（敌方偏法术 {pct}%）" if enemy.lean == "magic" else f"优先补护甲（敌方偏物理）"
+    why = f"优先补魔抗（敌方偏法术 {pct}%）" if enemy.lean == "magic" else "优先补护甲（敌方偏物理）"
     return [replace(best, reason=why), *(o for o in options if o is not best)]
 
 

@@ -65,7 +65,7 @@ class UpdateService(QObject):
             try:
                 self.updater.apply_on_exit(self.state["update"])
                 self._applied = True
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
     # ------------------------------------------------------------------ 操作
@@ -106,7 +106,7 @@ class UpdateService(QObject):
             return
         try:
             self.updater.apply_and_restart(update)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self._set_state({"state": "error", "text": f"安装更新失败：{exc}", "update": update})
             return
         self._applied = True
@@ -134,7 +134,7 @@ class UpdateService(QObject):
         except UpdateCheckFailed:  # 每个地址的原因在「复制更新日志」里
             emit({"state": "error", "update": None, "text": "检查更新失败，国内和 GitHub 的下载地址都没连上，稍后会自动再试"})
             return
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             emit({"state": "error", "update": None, "text": f"检查更新失败，稍后会自动再试：{exc}"})
             return
         if update is None:
@@ -154,7 +154,7 @@ class UpdateService(QObject):
         try:
             updater.download(update, lambda pct: emit(
                 {"state": "downloading", "text": f"正在下载 {title}：{int(pct)}%", "update": update, "percent": int(pct)}))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             text = f"下载更新失败：{exc}"
             if "lock" in str(exc).lower():
                 text += "（可能同时开着两个 Grandmaster，或者上一次更新还在安装，关掉其他窗口后再试）"

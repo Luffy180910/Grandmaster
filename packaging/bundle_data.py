@@ -28,10 +28,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from grandmaster.data.aram.augment_texts import MODE_FILE, STRINGS_FILE, read_texts  # noqa: E402
-from grandmaster.data.aram.source import BAND_NAMES, DataSource  # noqa: E402
-from grandmaster.data.bundled import AUGMENT_TEXTS  # noqa: E402
-from grandmaster.data.icon_urls import (  # noqa: E402
+from grandmaster.data.aram.augment_texts import MODE_FILE, STRINGS_FILE, read_texts
+from grandmaster.data.aram.source import BAND_NAMES, DataSource
+from grandmaster.data.bundled import AUGMENT_TEXTS
+from grandmaster.data.icon_urls import (
     AUGMENT_LIST,
     AUGMENT_MAP,
     asset_url,
@@ -39,7 +39,7 @@ from grandmaster.data.icon_urls import (  # noqa: E402
     game_file_url,
     icon_file_name,
 )
-from grandmaster.version import USER_AGENT  # noqa: E402
+from grandmaster.version import USER_AGENT
 
 
 def main() -> int:
