@@ -198,7 +198,7 @@ def test_bundle_tft_then_open_offline(tmp_path, pack, monkeypatch):
     monkeypatch.setenv("GRANDMASTER_BUNDLED_DATA", str(dest))
     catalog, stats = load_local([bundled_tft_dir(), tmp_path / "没有缓存"])
     assert catalog.set_no == 19 and [s.games for s in stats.values()] == [28153, 14725, 20000]
-    icons = {r.icon for rows in (catalog.units, catalog.items, catalog.augments) for r in rows.values() if r.icon}
+    icons = {r.icon for rows in (catalog.units, catalog.items, catalog.augments, catalog.traits) for r in rows.values() if r.icon}
     assert names(dest / "icons") == {icon_file_name(url) for url in icons} and icons
     assert all(p.name.isascii() for p in dest.rglob("*"))
     for text in (notes.read_text(encoding="utf-8"), (dest / "DATA.txt").read_text(encoding="utf-8")):
