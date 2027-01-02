@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from grandmaster.data.tft.model import Unit, match_key
+from grandmaster.engine.tft.sim_cdragon import apply_cdragon_unit
 from grandmaster.engine.tft.sim_s19_units import dmg, s19_curated_skill_v2
 
 _NUM3 = r"(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)"
@@ -174,7 +175,7 @@ def _parse_generic_skill_v2(u: Unit) -> tuple[dict | None, dict | None]:
     return v1, sv2
 
 
-def compile_unit(u: Unit, set_no: int | None) -> dict:
+def compile_unit(u: Unit, set_no: int | None, cdu=None) -> dict:
     uk = match_key(u.id, set_no)
     role = map_unit_role(u.role)
     v1_skill, parsed_v2 = _parse_generic_skill_v2(u)
@@ -186,7 +187,7 @@ def compile_unit(u: Unit, set_no: int | None) -> dict:
     if set_no == 19 and uk == "dasmeech":
         mana_max = 40.0
 
-    return {
+    compiled = {
         "id": u.id,
         "name": u.name,
         "cost": max(1, int(u.cost)),
@@ -204,3 +205,6 @@ def compile_unit(u: Unit, set_no: int | None) -> dict:
         "skill": v1_skill,
         "skill_v2": sv2,
     }
+    if cdu is not None:
+        apply_cdragon_unit(compiled, cdu, curated=curated_v2 is not None)
+    return compiled

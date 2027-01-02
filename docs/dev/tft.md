@@ -12,7 +12,7 @@
 
 - 同一个弈子在不同来源里编号写法不同（`DA_Ahri19` / `DA_19_Ahri`），查找一律用 `Catalog.unit()` 这类方法，不要直接拿编号当字典键。
 - 海克斯的名字官网有时比游戏慢几天（游戏里已经是「Drop」，官网还写「节拍」），读屏会认不出来，所以再按编号对照 Riot 公开的静态资料（Data Dragon），不一样的记在 `Augment.aka`，识别和搜索两个都认（`data/tft/game_names.py`）。显示只用官网的：2026-12-23 两份差 4 个，哪份对说不准。
-- CommunityDragon 不能代替官网：它的云顶资料只到 S18，国服 S19 的弈子和羁绊一个都没有（见 `docs/dev/tried.md`）。
+- CommunityDragon 已于 2027-01-01 补齐完整 S19（`TFTSet19`，版本 `16.24`）结构化数据（94 弈子含 `ability.variables`、50 羁绊含 `effects.variables`、172 装备含 `statLine/effects`、348 海克斯含 `effects` 与 `Augment.Category.*` 官方标签），但不替代国服官网作为主目录，而是由 `packaging/bundle_tft.py` 自动裁剪为约 190 KB 的 `tft/cdragon.json` 随安装包离线分发（`data/tft/cdragon.py`），在模拟器编译和海克斯分组时叠加校准；拉取失败或旧版本缺文件时无缝回退国服官网解析。
 - 国服官方推荐阵容 v0.15 按作者要求去掉了，不要再加回来。
 - 官网的胜率阵容用的是内部接口（`mlol.qt.qq.com`），这里没有接入。
 - 文件格式变了时 `sync` 会报错并保留旧资料；推送到 `feat/tft…` 分支，`云顶资料检查` 会用真实文件测一遍。
@@ -80,6 +80,10 @@
   - 底层 Rust 内核（`sim-core`）采用 30Hz 确定性 8×7 even-r 六角格状态机（180° 点对称旋转 + 每帧随机打乱遍历顺序消除先后手偏置，Rayon 并行 1,000 局约 15～45 ms），完整建模现代定位回蓝（坦克受击回蓝、术师自然回蓝、战士全能吸血、刺客暴击）、通用状态槽（33% 重伤减疗、30% 护甲/魔抗击碎、每秒灼烧真伤、缓速、弱化、易损、眩晕、不可选中脱战与无敌凝滞）、可组合技能动作序列（治疗/护盾/位移切后排/多目标分摊/直线穿透/弹射/强化普攻/每第 N 次施法爆发/无蓝周期或三环被动）与参数化装备/羁绊/强化符文机制。
   - 规则编译层从 `Catalog` 自动提取弈子真实一/二/三星 `X/Y/Z` 技能数值（并兜底提伯斯/洛克/希瓦娜/娑娜等 `chess.js` 基础生命为 0 的特殊条目），叠加 S19 全量 49 个羁绊阶梯、172 件装备（含成装、光明装、神器、纹章与辅助装）、41 个战力强化符文以及经真机 6 回合录像校准的 77 名 S19 专项技能/被动建模（含佛耶戈多剑、瑟提 +30% 最大生命被动、格雷福斯连杀强化、赛娜引爆叠伤、古拉加斯/可酷伯/内瑟斯持续回复、莎弥拉物理伤害等）；同时保留 v1 `skill` 与 `hook` 字段向后兼容 `tft-sim 0.1` 二进制包。
   - 批跑自动筛出代表局、己方胜局与敌方胜局种子，按需单跑 1 局（`simulate_replay_json`，约 0.1 ms）导出帧级站位插值、生命/护盾/法力、攻击与技能指示线及关键事件，在 `TftSimPage` 的 Paper Terminal 8×7 交错直角方格棋盘上支持点选快速修改、拖拽换位、右键快捷菜单与播放/拖动回放。
+  - **CommunityDragon 数据驱动校准与胜率温度缩放（`data/tft/cdragon.py`、`engine/tft/sim_cdragon.py`、`engine/tft/sim_calibration.py`、`tools/calibrate_tft_sim.py`）**：
+    - `catalog_to_ruleset` 在加载 `Catalog.cdragon` 时自动覆盖实时版本弈子基础面板（79 处微调与控制时长）、装备 `statLine` 真实基础面板（自动修正 121 处热补丁漂移，如蓝霸符 `mana_regen` 0→6/s、适应性头盔 1→3/s、离子火花 150→350 血、石像鬼双抗 30→25）、羁绊档位属性（如法师 2 档 `12+13=25`），并将原生战力海克斯覆盖从 41 扩充至 65+（同时用 CDragon `Augment.Category.*` 标签升级 `engine/tft/augments.py` 分组）。
+    - 同步依据 CDragon 实机变量与 7 局真机残差审计修正了盖伦/扎克 2★/3★ 生命百分比治疗、金克丝（75% 主目标）/梅尔（70% 主目标+易损）/永恩（60% 主目标）导弹集火分布、阿萝拉主伤害与蔚/亚索护盾控制时长。
+    - `BattlePrediction` 在保留原始蒙特卡洛胜率 `win_rate`（保证站位寻优排序和模拟比例口径不变）的基础上，新增严格单调保序的温度缩放校准胜率 `calibrated_win_rate`（`DEFAULT_TEMPERATURE = 2.80`，经 7 局 108 场留一局交叉验证标定）：21 场脱敏基准原始 Brier 由 `0.219` 降至 `0.191`、校准后 `0.169`，4 阶段+ 33 场干净对局留一局交叉验证胜负 **78.8%** / Brier **`0.174`**，全量 108 场 ECE 由 `0.298` 压降至 **`0.099`**。日常巡检和换版本校准一键运行 `python tools/calibrate_tft_sim.py --fetch`。
   - **每回合战斗画面与全维度上下文采集（`data/tft/battle_capture.py`、`services/tft/capture_extras.py`、`config.Settings.tft_capture_battles`）**：在「设置 → 云顶 → 记录」开启「战斗采集」后（默认关闭），复用 `TftRecorder` 后台抓帧与 `_detect_bars` 状态机。备战期滚动缓存最近 3 秒画面（`CAPTURE_FAST_GAP_S = 0.35s`），开打瞬间自动挑出最接近**开打前 0.5 秒**的干净定型帧存为 `<stage>_prep.png`；备战期切屏侦查对手停留 ≥ 0.55 秒时顺手保存 `<stage>_scout_N.png` 与对手左侧羁绊（每阶段最多 4 家去重）；同时把本局已选海克斯（`augments`）、右侧伤害条比例与物理/法术/真伤拆分（`vision/tft/damage_panel.py`）、右侧 8 家实时人口等级与连胜/连败（`vision/tft/lobby.py`）、底部 5 张商店卡零 OCR 反查与 9 格备战席占位（`vision/tft/bench_shop.py`）写入本地 `tft-battles/<局>/meta.json`（最多留 15 局，绝不上传、不存任何玩家名）。
   - **实时联动**：`TftSimPage` 读屏时自动带入当前对局已选海克斯；`TftRecorder` 与 `TftSimulator` 发出对手双两星追三提醒时附带对手实时人口等级并把侦查到的对手备战席纳入预警；`LivePoolTracker`（`engine/tft/pool_tracker.py`）汇总己方棋盘、备战席、商店与侦查对手的真实已见张数，在「D 牌概率」页点「同步当前对局」一键填入。
 - **两阶段自动站位寻优**（`engine/tft/pos_model.py`、`pos_heuristic.py`、`pos_seeds.py`、`pos_search.py`、`services/tft/pos_optimizer.py`、`ui/widgets/tft/sim_pos_bar.py`、`app/cli_tft_pos.py`）：

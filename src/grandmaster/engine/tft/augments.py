@@ -22,8 +22,26 @@ _WORDS = re.compile(
 )
 
 
+_TAG_GROUPS = (
+    ("Augment.Category.GrantsEmblem", "emblem"),
+    ("Augment.Category.GrantsItems", "gear"),
+    ("Augment.Category.Economic", "gold"),
+    ("Augment.Category.Reroll", "gold"),
+    ("Augment.Category.Hero", "unit"),
+    ("Augment.Category.Positioning.Pair", "fight"),
+    ("Augment.Category.Positioning.Line", "fight"),
+    ("Augment.Category.Positioning.Clump", "fight"),
+)
+
+
 def augment_group(augment: Augment, catalog: Catalog) -> str:
-    """返回 GROUPS 的键。"""
+    """返回 GROUPS 的键：有 CommunityDragon 官方分类标签时优先使用，否则回退文本首词解析。"""
+    cd = getattr(catalog, "cdragon", None)
+    if cd is not None and (cda := cd.augment(augment.id)) is not None and cda.tags:
+        tags = set(cda.tags)
+        for tag, group in _TAG_GROUPS:
+            if tag in tags:
+                return group
     text = _WORTH.sub("", augment.text)
     items, units = _names(tuple(i.name for i in catalog.items.values())), _names(tuple(u.name for u in catalog.units.values()))
     for given in _GIVES.finditer(text):

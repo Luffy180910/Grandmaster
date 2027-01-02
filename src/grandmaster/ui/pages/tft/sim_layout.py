@@ -75,8 +75,9 @@ def format_vision_status(ready: bool, units: int, samples: int) -> str:
 def format_prediction_verdict(pred: BattlePrediction, scout_name: str, scan_note: str) -> tuple[str, str]:
     title = f"己方胜率 {pred.win_rate:.1%}（{scout_name}）"
     prefix = f"{scan_note} · " if scan_note else ""
+    cal = f" · 真机校准 {pred.calibrated_win_rate:.1%}" if pred.calibrated_win_rate is not None else ""
     sub = (
-        f"{prefix}{pred.runs:,} 局模拟 · {pred.elapsed_ms:.0f} ms · 敌方 {pred.loss_rate:.1%} · "
+        f"{prefix}{pred.runs:,} 局模拟{cal} · {pred.elapsed_ms:.0f} ms · 敌方 {pred.loss_rate:.1%} · "
         f"平均 {pred.avg_duration_s:.1f} 秒 · 预计对敌扣血 {pred.expected_damage_to_b:.1f} / 对己 {pred.expected_damage_to_a:.1f}"
     )
     return title, sub

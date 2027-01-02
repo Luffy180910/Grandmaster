@@ -119,6 +119,7 @@ class Catalog:
     items: Mapping[str, Item]
     augments: Mapping[str, Augment]
     warnings: tuple[str, ...] = ()  # 跳过的坏条目，给命令行和日志看
+    cdragon: object = None  # 可选 CDragonData，打包内置的当季结构化数值，供模拟器与海克斯分类校准
     _index: dict[str, dict[str, str]] = field(default_factory=dict, repr=False, compare=False)
 
     @property
