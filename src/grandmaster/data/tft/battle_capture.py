@@ -12,8 +12,8 @@ from pathlib import Path
 MAX_GAMES = 15  # 最多保留最近 15 局，避免长期占用磁盘
 PREP_TARGET_OFFSET_S = 0.5  # 优先保留开打前约 0.5 秒的备战定型帧（无横幅、无特效、站位已定）
 PREP_MIN_OFFSET_S = 0.2
-PREP_MAX_OFFSET_S = 3.0
-PREP_BUF_LIMIT = 8
+PREP_MAX_OFFSET_S = 6.0  # 兼顾备战末段切屏侦查/转场延迟，提升 prep 帧捕获率
+PREP_BUF_LIMIT = 12
 SCOUT_HOLD_S = 0.55  # 备战期切去侦查对手且停留 >= 0.55 秒，顺手留一张干净对手快照
 MAX_SCOUTS_PER_STAGE = 4  # 单阶段最多留 4 张不同对手侦查帧，防快速切屏刷盘
 OPEN_REFINE_WINDOW_S = 2.4
@@ -167,9 +167,18 @@ class BattleCaptureStore:
 
         if self._last_stage and self._last_stage != stage:
             prev = self._rounds.get(self._last_stage)
-            if prev is not None and prev.open_saved and prev.hp_after is None and hp is not None:
-                prev.hp_after = hp
-                self._flush_meta(prev)
+            if prev is not None and prev.open_saved and hp is not None:
+                # 败局在小小英雄伤害弹道落地前就触发了 end，导致 hp_after 仍停在掉血前；切入下一回合时用真实血量回填
+                stale_loss_hp = (
+                    prev.end_ally == 0
+                    and prev.end_enemy > 0
+                    and prev.hp_before is not None
+                    and prev.hp_after == prev.hp_before
+                    and hp < prev.hp_before
+                )
+                if prev.hp_after is None or stale_loss_hp:
+                    prev.hp_after = hp
+                    self._flush_meta(prev)
             self._prep_buf.clear()
             self._prep_stage = ""
             self._scout_hold = None

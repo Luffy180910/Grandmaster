@@ -22,7 +22,7 @@ LV_Y0_SELF = 233.0
 LV_Y0_BELOW = 234.0
 
 STREAK_FLAME_BOX = (1030.0, 886.0, 1064.0, 916.0)
-STREAK_NUM_BOX = (1062.0, 886.0, 1110.0, 914.0)
+STREAK_NUM_BOX = (1064.0, 878.0, 1104.0, 912.0)  # 顶边留足 8px 避免切掉 2/3/8 顶弧，右边避开棋盘亮角
 
 
 @dataclass(frozen=True)
@@ -133,7 +133,7 @@ def read_streak(src_rgb) -> tuple[int | None, str]:
     if max(warm, cool) < 18:
         return None, ""
     kind = "win" if warm >= cool else "loss"
-    val = _read_small_digits(src_rgb, STREAK_NUM_BOX, digit_h_1080=14.0, max_val=20)
+    val = _read_small_digits(src_rgb, STREAK_NUM_BOX, digit_h_1080=15.5, max_val=20)
     return val, (kind if val is not None else "")
 
 

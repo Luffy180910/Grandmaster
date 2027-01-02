@@ -63,7 +63,7 @@ def test_bundled_s19_gallery_and_match_pairs():
     assert path is not None and path.is_file()
     gal = UnitGallery.load(base_path=path)
     units, samples = gal.stats()
-    assert units >= 65 and samples >= 180
+    assert units >= 80 and samples >= 250
     counts = gal.unit_counts()
     for uid in (
         "DA_Yunara19",
@@ -75,6 +75,19 @@ def test_bundled_s19_gallery_and_match_pairs():
         "DA_Amumu19",
         "DA_Janna19",
         "DA_Wukong19",
+        "DA_Gnar19",
+        "DA_Lux19",
+        "DA_Draven19",
+        "DA_Thresh19",
+        "DA_Jhin19",
+        "DA_Samira19",
+        "DA_Vladimir19",
+        "DA_TwistedFate19",
+        "DA_Rell19",
+        "DA_Gwen19",
+        "DA_Shyvana19",
+        "DA_Tibbers19",
+        "DA_Lulu19",
     ):
         assert counts.get(uid, 0) >= 1, uid
 

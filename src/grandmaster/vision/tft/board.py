@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Mapping
 
 from grandmaster.geometry import Rect
-from grandmaster.vision.tft import cards, hud
+from grandmaster.vision.tft import cards, damage_panel, hud
 from grandmaster.vision.tft.traits import TraitTemplates, read_left_traits
 
 REF_W, REF_H = 1280, 720
@@ -348,14 +348,7 @@ def _detect_items(frame, bx: int, by: int, templates: IconTemplates, native=None
 
 def _read_damage_panel(frame, templates: IconTemplates) -> tuple[PanelUnit, ...]:
     """若右侧伤害面板处于展开状态，按 2D 头像直接认出场上弈子和星级。"""
-    if not templates.units:
-        return ()
-    # 先看右侧伤害面板区域是否偏暗（展开时背景为深灰黑，否则是亮色游戏地图或玩家列表）
-    px = frame.load()
-    panel_dark = sum(
-        1 for y in range(215, 360, 12) for x in range(1200, 1265, 10) if max(px[x, y]) < 65
-    )
-    if panel_dark < 45:
+    if not templates.units or not damage_panel.is_damage_panel_open(frame):
         return ()
     out: list[PanelUnit] = []
     for row in range(10):
