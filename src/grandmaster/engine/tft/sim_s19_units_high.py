@@ -32,7 +32,7 @@ def build_s19_units_high(dmg: Callable[..., dict]) -> dict[str, dict]:
         },
         "daaurora": {
             "effects": [
-                dmg({"mode": "highest_hp_n", "count": 2}, "magic", [340.0, 510.0, 2000.0]),
+                dmg({"mode": "highest_hp_n", "count": 2}, "magic", [320.0, 480.0, 2000.0]),
                 dmg({"mode": "line", "length": 4}, "magic", [95.0, 145.0, 1500.0]),
             ],
         },
@@ -47,7 +47,7 @@ def build_s19_units_high(dmg: Callable[..., dict]) -> dict[str, dict]:
         },
         "dagaren": {
             "effects": [
-                {"kind": "heal_self", "base": [531.0, 591.0, 1656.0], "ap_ratio": 1.0},
+                {"kind": "heal_self", "base": [531.0, 715.8, 2005.4], "ap_ratio": 1.0},
                 dmg({"mode": "line", "length": 3}, "physical", [70.0, 105.0, 1500.0], weaken_s=4.0),
             ],
         },
@@ -82,9 +82,9 @@ def build_s19_units_high(dmg: Callable[..., dict]) -> dict[str, dict]:
         "dazac": {
             "effects": [
                 {"kind": "buff_self", "duration_ticks": 60, "durability": [0.15, 0.15, 0.50]},
-                {"kind": "heal_self", "base": [631.0, 681.0, 1656.0], "ap_ratio": 1.0},
+                {"kind": "heal_self", "base": [631.0, 805.8, 2005.4], "ap_ratio": 1.0},
                 dmg({"mode": "area_around_self", "radius": 1}, "magic",
-                    [250.0, 375.0, 3500.0], stun_ticks=[22, 22, 22]),
+                    [250.0, 375.0, 3500.0], stun_ticks=[15, 15, 120]),
             ],
         },
         "dajhin": {
@@ -97,9 +97,12 @@ def build_s19_units_high(dmg: Callable[..., dict]) -> dict[str, dict]:
                             [190.0, 285.0, 1200.0], secondary_ratio=0.45)],
         },
         "dajinx": {
-            "effects": [dmg({"mode": "nearest_n", "count": [3, 3, 5]}, "physical",
-                            [51.0, 77.0, 380.0], hits=[16, 16, 20],
-                            hits_per_35_bonus_as=True, split_damage=True)],
+            "effects": [
+                dmg({"mode": "current"}, "physical", [51.0, 77.0, 380.0],
+                    hits=[12, 12, 15], hits_per_35_bonus_as=True),
+                dmg({"mode": "nearest_n", "count": [3, 3, 5]}, "physical",
+                    [51.0, 77.0, 380.0], hits=[4, 4, 5], split_damage=True),
+            ],
         },
         "dakayle": {
             "passives": [{"kind": "on_attack", "every_n": 1, "damage_type": "magic",
@@ -129,8 +132,12 @@ def build_s19_units_high(dmg: Callable[..., dict]) -> dict[str, dict]:
             ],
         },
         "damel": {
-            "effects": [dmg({"mode": "nearest_n", "count": [3, 3, 3]}, "magic",
-                            [19.0, 29.0, 200.0], hits=[30, 30, 60], split_damage=True)],
+            "effects": [
+                dmg({"mode": "current"}, "magic", [19.0, 29.0, 200.0],
+                    hits=[21, 21, 42], vuln_s=5.0),
+                dmg({"mode": "nearest_n", "count": [3, 3, 3]}, "magic",
+                    [19.0, 29.0, 200.0], hits=[9, 9, 18], split_damage=True),
+            ],
         },
         "dashyvana": {
             "passives": [{
@@ -158,14 +165,15 @@ def build_s19_units_high(dmg: Callable[..., dict]) -> dict[str, dict]:
             "nth_replace": True,
             "effects": [dmg({"mode": "line", "length": 2}, "physical", [180.0, 270.0, 1400.0])],
             "nth_effects": [
-                dmg({"mode": "current"}, "physical", [400.0, 600.0, 2500.0], stun_ticks=[35, 35, 60]),
-                dmg({"mode": "area_around_target", "radius": 1}, "physical", [210.0, 315.0, 2200.0]),
+                dmg({"mode": "current"}, "physical", [400.0, 600.0, 2500.0], stun_ticks=[30, 30, 30]),
+                dmg({"mode": "area_around_target", "radius": 1}, "physical", [140.0, 210.0, 1800.0]),
             ],
         },
         "dayone": {
             "effects": [
+                dmg({"mode": "current"}, "physical", [42.0, 63.0, 350.0], hits=[6, 6, 18]),
                 dmg({"mode": "nearest_n", "count": [3, 3, 4]}, "physical",
-                    [42.0, 63.0, 350.0], hits=[10, 10, 30], split_damage=True),
+                    [42.0, 63.0, 350.0], hits=[4, 4, 12], split_damage=True),
                 dmg({"mode": "current"}, "physical", [235.0, 350.0, 1500.0]),
             ],
         },
@@ -329,11 +337,11 @@ def build_s19_units_high(dmg: Callable[..., dict]) -> dict[str, dict]:
         "davi": {
             "effects": [
                 {"kind": "shield_self", "base": [300.0, 400.0, 2500.0],
-                 "ap_ratio": 1.0, "duration_ticks": 90},
+                 "ap_ratio": 1.0, "duration_ticks": 60},
                 {"kind": "shield_allies", "count": [2, 2, 10], "radius": 2,
-                 "base": [125.0, 165.0, 215.0], "ap_ratio": 1.0, "duration_ticks": 90},
+                 "base": [125.0, 165.0, 215.0], "ap_ratio": 1.0, "duration_ticks": 60},
                 dmg({"mode": "current"}, "physical", [130.0, 200.0, 8000.0], hits=[5, 5, 40]),
-                dmg({"mode": "area_around_target", "radius": 2}, "physical", [175.0, 275.0, 2500.0]),
+                dmg({"mode": "area_around_target", "radius": 1}, "physical", [140.0, 220.0, 2000.0]),
             ],
         },
         "davladimir": {

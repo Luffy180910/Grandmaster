@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from grandmaster.data.tft.cdragon import CDRAGON_FILE, load_cdragon, with_cdragon
 from grandmaster.data.tft.game_names import NAMES_FILE, NAMES_URL, pick_names, with_aliases
 from grandmaster.data.tft.model import Catalog
 from grandmaster.data.tft.tencent import CATALOG_FILES, FormatError, parse_catalog, parse_file
@@ -131,9 +132,11 @@ def load_catalog(folder: Path) -> Catalog | None:
     if any(t is None for t in texts.values()):
         return None
     try:
-        return with_aliases(parse_catalog(texts), _read(folder / name / NAMES_FILE))  # type: ignore[arg-type]
+        cat = with_aliases(parse_catalog(texts), _read(folder / name / NAMES_FILE))  # type: ignore[arg-type]
     except FormatError:
         return None
+    cd = load_cdragon(folder / name / CDRAGON_FILE, cat.set_no) or load_cdragon(folder / CDRAGON_FILE, cat.set_no)
+    return with_cdragon(cat, cd)
 
 
 def _read(path: Path) -> str | None:

@@ -98,6 +98,9 @@ def _check_tft(checks: dict[str, object], app, tft) -> None:
         time.sleep(0.02)
     c = tft.catalog
     checks["tft_catalog"] = c is not None and len(c.units) > 40
+    if (folder / "cdragon.json").is_file():
+        cd = getattr(c, "cdragon", None)
+        checks["tft_cdragon"] = cd is not None and len(cd.units) >= 40
     if getattr(sys, "frozen", False):
         from grandmaster.engine.tft.battle_sim import available, board_from_units, predict_battle, replay_available, simulate_replay
 

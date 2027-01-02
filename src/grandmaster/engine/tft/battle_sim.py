@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from grandmaster.data.tft.model import Catalog
+from grandmaster.engine.tft.sim_calibration import DEFAULT_TEMPERATURE, calibrate_prob
 from grandmaster.engine.tft.sim_items_traits import compile_augments, compile_item, compile_trait
 from grandmaster.engine.tft.sim_skills import compile_unit
 
@@ -91,6 +92,11 @@ class BattlePrediction:
     seeds: RepresentativeSeeds = field(default_factory=RepresentativeSeeds)
     unknown_units: tuple[str, ...] = ()
     unknown_items: tuple[str, ...] = ()
+    calibrated_win_rate: float | None = None  # 温度校准后的真机口径胜率（单调保序，不改变站位排序）
+
+    @property
+    def display_win_rate(self) -> float:
+        return self.calibrated_win_rate if self.calibrated_win_rate is not None else self.win_rate
 
 
 @dataclass(frozen=True)
@@ -191,11 +197,21 @@ def engine_version() -> str:
 
 
 def catalog_to_ruleset(catalog: Catalog) -> dict:
-    """将当前赛季的 Catalog 转为 tft-sim v2 Ruleset 字典（同时保留 v1 兼容字段）。"""
+    """将当前赛季的 Catalog（叠加可选 CommunityDragon 结构化数值）转为 tft-sim v2 Ruleset 字典。"""
     set_no = catalog.set_no
-    units = [compile_unit(u, set_no) for u in sorted(catalog.units.values(), key=lambda x: (x.cost, x.id))]
-    items = [compile_item(it) for it in sorted(catalog.items.values(), key=lambda x: (x.kind, x.id))]
-    traits = [compile_trait(tr, set_no) for tr in sorted(catalog.traits.values(), key=lambda x: x.id)]
+    cd = getattr(catalog, "cdragon", None)
+    units = [
+        compile_unit(u, set_no, cd.unit(u.id) if cd is not None else None)
+        for u in sorted(catalog.units.values(), key=lambda x: (x.cost, x.id))
+    ]
+    items = [
+        compile_item(it, cd.item(it.id) if cd is not None else None)
+        for it in sorted(catalog.items.values(), key=lambda x: (x.kind, x.id))
+    ]
+    traits = [
+        compile_trait(tr, set_no, cd.trait(tr.id) if cd is not None else None)
+        for tr in sorted(catalog.traits.values(), key=lambda x: x.id)
+    ]
     augments = compile_augments(catalog)
     return {
         "season": catalog.season,
@@ -333,10 +349,11 @@ def predict_battle(
         team_a_win=int(rep["team_a_win"]) if rep.get("team_a_win") is not None else None,
         team_b_win=int(rep["team_b_win"]) if rep.get("team_b_win") is not None else None,
     )
+    raw_wr = float(raw["team_a_win_rate"])
     return BattlePrediction(
         runs=int(raw["runs"]),
         elapsed_ms=float(raw["elapsed_ms"]),
-        win_rate=float(raw["team_a_win_rate"]),
+        win_rate=raw_wr,
         loss_rate=float(raw["team_b_win_rate"]),
         draw_rate=float(raw["draw_rate"]),
         avg_duration_s=float(raw["avg_duration_s"]),
@@ -352,6 +369,7 @@ def predict_battle(
         seeds=seeds,
         unknown_units=tuple(unknown.get("units", ())),
         unknown_items=tuple(unknown.get("items", ())),
+        calibrated_win_rate=round(calibrate_prob(raw_wr, DEFAULT_TEMPERATURE), 4),
     )
 
 

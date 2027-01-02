@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import sys
@@ -29,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bundle_data import NOTE_FILE, save_all
 
 from grandmaster.data.tft import Catalog, TftDataError, TftSource
+from grandmaster.data.tft.cdragon import CDRAGON_FILE, fetch_cdragon_set, load_cdragon, trim_cdragon_payload
 from grandmaster.data.tft.source import load_catalog
 from grandmaster.data.tft.stats import SOURCE_LABEL, StatsFormatError
 from grandmaster.data.tft.stats_source import BASE_URL, ByRank, StatsSource, StatsUnavailable
@@ -148,6 +150,43 @@ def bundle_vision_model(dest: Path, previous: Path | None, session=None) -> Path
     return None
 
 
+def bundle_cdragon(dest: Path, previous: Path | None, catalog: Catalog, session=None) -> Path | None:
+    """把当季精简 CommunityDragon 结构化数据（~190 KB）放入 ``data/tft/cdragon.json``，离线供模拟器校准。"""
+    if not catalog.set_no:
+        return None
+    target = dest / "tft" / CDRAGON_FILE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    old = load_catalog(previous / "tft") if previous and (previous / NOTE_FILE).exists() else None
+    same = old is not None and (old.set_no, old.patch) == (catalog.set_no, catalog.patch)
+    prev_cd = previous / "tft" / CDRAGON_FILE if previous else None
+    if same and prev_cd is not None and load_cdragon(prev_cd, catalog.set_no) is not None:
+        shutil.copy2(prev_cd, target)
+        print(f"云顶 CDragon 结构化数据：复用上一版（{target.stat().st_size / 1024:.0f} KB）")
+        return target
+    local_full = Path(__file__).resolve().parents[1] / "data" / "cdragon" / f"s{catalog.set_no}" / f"s{catalog.set_no}_full.json"
+    trimmed = None
+    if local_full.is_file():
+        try:
+            trimmed = trim_cdragon_payload(json.loads(local_full.read_text(encoding="utf-8")), catalog.set_no)
+        except (OSError, ValueError):
+            trimmed = None
+    if trimmed is None:
+        trimmed = fetch_cdragon_set(catalog.set_no, session=session)
+    if trimmed is not None:
+        target.write_text(json.dumps(trimmed, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(
+            f"云顶 CDragon 结构化数据：S{catalog.set_no} "
+            f"{len(trimmed['units'])} 弈子 / {len(trimmed['traits'])} 羁绊 / {len(trimmed['items'])} 装备 / {len(trimmed['augments'])} 海克斯"
+            f"（{target.stat().st_size / 1024:.0f} KB）"
+        )
+        return target
+    if prev_cd is not None and load_cdragon(prev_cd, catalog.set_no) is not None:
+        shutil.copy2(prev_cd, target)
+        print("::warning::CommunityDragon 拉取失败，沿用上一版安装包里的 cdragon.json")
+        return target
+    return None
+
+
 def bundle_vision_gallery(dest: Path, catalog: Catalog) -> Path | None:
     """把仓库内预置的脱敏同赛季 3D 视觉特征底库（gallery_s<赛季>.npz）打进安装包。"""
     if not catalog.set_no:
@@ -173,6 +212,7 @@ def main(argv: list[str] | None = None, session=None) -> int:
     args = ap.parse_args(argv)
 
     catalog = bundle_catalog(args.dest, args.previous, session)
+    bundle_cdragon(args.dest, args.previous, catalog, session)
     bundle_icons(args.dest, args.previous, catalog)
     bundle_vision_model(args.dest, args.previous, session)
     bundle_vision_gallery(args.dest, catalog)
