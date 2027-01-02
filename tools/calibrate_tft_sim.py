@@ -27,7 +27,6 @@ from grandmaster.engine.tft.battle_sim import (
     predict_battle,
 )
 from grandmaster.engine.tft.sim_calibration import (
-    evaluate_predictions,
     fit_temperature,
     leave_one_game_out_cv,
 )

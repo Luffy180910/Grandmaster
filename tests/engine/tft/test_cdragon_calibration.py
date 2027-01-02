@@ -6,13 +6,8 @@ import json
 
 from grandmaster.data.tft.cdragon import (
     CDragonAugment,
-    CDragonData,
     CDragonItem,
-    CDragonTrait,
-    CDragonTraitEffect,
-    CDragonUnit,
     load_cdragon,
-    parse_cdragon,
     trim_cdragon_payload,
     with_cdragon,
 )
@@ -26,8 +21,6 @@ from grandmaster.engine.tft.sim_calibration import (
     leave_one_game_out_cv,
 )
 from grandmaster.engine.tft.sim_cdragon import (
-    apply_cdragon_trait,
-    apply_cdragon_unit,
     compile_cdragon_augment,
     parse_cdragon_item_stats,
 )

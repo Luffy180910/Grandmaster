@@ -300,13 +300,13 @@ def fetch_cdragon_set(set_no: int, session=None, timeout: tuple[float, float] = 
         mr = session.get(CDRAGON_META_URL, timeout=(5.0, 10.0))
         if getattr(mr, "status_code", 0) == 200:
             version = str(json.loads(mr.content.decode("utf-8", errors="replace")).get("version") or "")
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     try:
         resp = session.get(CDRAGON_URL, timeout=timeout)
         if getattr(resp, "status_code", 0) != 200:
             return None
         raw = json.loads(resp.content.decode("utf-8", errors="replace"))
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     return trim_cdragon_payload(raw, set_no, version=version) if isinstance(raw, Mapping) else None
