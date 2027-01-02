@@ -64,7 +64,7 @@ def test_anonymized_real_battles_fixture_integrity():
     raw = json.loads(path.read_text(encoding="utf-8"))
     assert raw["season"] == "S19"
     rounds = raw["rounds"]
-    assert len(rounds) >= 15
+    assert len(rounds) >= 35
     for r in rounds:
         assert r["stage"] and r["team_a"] and r["team_b"]
         assert isinstance(r["actual_win"], bool) and len(r["actual_end"]) == 2

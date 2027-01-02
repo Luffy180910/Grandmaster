@@ -86,6 +86,25 @@ def test_battle_capture_saves_prep_frame_half_second_before_combat(tmp_path):
     assert r32["hp_before"] == 92 and r32["gold"] == 22 and r32["level"] == 6
 
 
+def test_battle_capture_backfills_stale_loss_hp_after_projectiles_land(tmp_path):
+    store = BattleCaptureStore(tmp_path / "tft-battles", max_games=2)
+    gid = 1700002000.0
+    open_bars = [("a", 450, 250, 42), ("b", 460, 120, 42)]
+    enemy_only = [("b", 460, 120, 42), ("b", 520, 140, 42)]
+
+    # 败局：end 触发时伤害弹道尚未落地，hp_after 暂与 hp_before 相同（85）
+    assert store.observe(_img(), game_id=gid, stage="3-2", bars=open_bars, hp=85, now=100.0) == "open"
+    assert store.observe(_img(), game_id=gid, stage="3-2", bars=enemy_only, hp=85, now=105.0) is None
+    assert store.observe(_img(), game_id=gid, stage="3-2", bars=enemy_only, hp=85, now=105.5) == "end"
+
+    # 切入下一回合 3-3 时血量已跌到 76，应自动回填修正 3-2 的 hp_after
+    assert store.observe(_img(), game_id=gid, stage="3-3", bars=[("a", 450, 250, 42)], hp=76, now=112.0) is None
+    gd = next(d for d in (tmp_path / "tft-battles").iterdir() if d.is_dir())
+    meta = json.loads((gd / "meta.json").read_text(encoding="utf-8"))
+    assert meta["rounds"]["3-2"]["hp_before"] == 85
+    assert meta["rounds"]["3-2"]["hp_after"] == 76
+
+
 def test_cli_prioritize_scanned_frames_puts_pre_combat_prep_first(tmp_path):
     from grandmaster.app.cli_tft_vision import prioritize_scanned_frames
     from grandmaster.vision.tft.board import BoardScan, DetectedSlot

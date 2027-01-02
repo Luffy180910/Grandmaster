@@ -36,12 +36,29 @@ class DamageEntry:
 
 
 def is_damage_panel_open(frame) -> bool:
-    """检查右侧伤害面板区域是否呈深色展开底板（未展开时为亮色地图或右侧玩家列表）。"""
+    """检查右侧伤害面板是否真正展开：主体深青底板 + 最右侧留白纯深青（排除玩家圆头像榜单）+ 无弈子详情绿血条。"""
     px = frame.load()
     panel_dark = sum(
-        1 for y in range(215, 360, 12) for x in range(1200, 1265, 10) if max(px[x, y]) < 65
+        1 for y in range(215, 360, 12) for x in range(1195, 1265, 10) if max(px[x, y]) < 65
     )
-    return panel_dark >= 45
+    if panel_dark < 45:
+        return False
+    # 真伤害面板最右边距（x=1264..1276）为均匀深青底色；常规玩家榜单此处是亮色小小英雄圆形头像与等级徽章
+    edge_total = edge_dark = 0
+    for y in range(185, 400, 10):
+        for x in range(1264, 1277, 4):
+            edge_total += 1
+            r, g, b = px[x, y]
+            if max(r, g, b) < 58 and r <= g + 12:
+                edge_dark += 1
+    if edge_dark / max(1, edge_total) < 0.85:
+        return False
+    # 排除右侧点开的弈子详情卡（y=240..270 横贯亮绿血条）
+    hp_green = sum(
+        1 for y in range(240, 270, 3) for x in range(1160, 1270, 6)
+        if px[x, y][1] > 140 and px[x, y][1] - px[x, y][0] > 45 and px[x, y][1] - px[x, y][2] > 40
+    )
+    return hp_green < 18
 
 
 def measure_damage_bar(frame, y_top: int) -> tuple[float, float, float, float]:

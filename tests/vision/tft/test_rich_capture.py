@@ -83,6 +83,17 @@ def test_damage_panel_measures_relative_share_and_damage_type_split():
     assert entries[0].share == 1.0 and entries[0].phys_pct > 0.9
     assert 0.65 <= entries[1].share <= 0.85 and entries[1].magic_pct > 0.55 and entries[1].true_pct > 0.25
 
+    # 右侧为玩家榜单（右边缘有亮色小小英雄圆框/头像）或弈子详情卡（y=240..270 有亮绿血条）时，必须判为未展开
+    scoreboard = frame.copy()
+    ds = ImageDraw.Draw(scoreboard)
+    ds.rectangle((1262, 185, 1278, 400), fill=(195, 145, 70))
+    assert not is_damage_panel_open(scoreboard)
+
+    inspector = frame.copy()
+    di = ImageDraw.Draw(inspector)
+    di.rectangle((1162, 248, 1268, 260), fill=(30, 195, 65))
+    assert not is_damage_panel_open(inspector)
+
 
 def test_lobby_snapshot_reads_self_row_levels_and_win_streak():
     frame = Image.new("RGB", (1920, 1080), (24, 28, 34))
@@ -93,14 +104,14 @@ def test_lobby_snapshot_reads_self_row_levels_and_win_streak():
     _paste_glyph(frame, "8", 1899, 223, w=8, h=8)
     _paste_glyph(frame, "9", 1899, 233 + 2 * 80, w=9, h=10)
     _paste_glyph(frame, "7", 1899, 234 + 5 * 80, w=8, h=8)
-    # 商店顶部暖橙连胜火焰 + 数字 5
+    # 商店顶部暖橙连胜火焰 + 数字 12（含 2 顶弧高过 y=886，验证未裁顶、不会把 2 误认成 8）
     d.rectangle((1036, 892, 1056, 910), fill=(235, 115, 30))
-    _paste_glyph(frame, "5", 1074, 892, w=11, h=14)
+    _paste_glyph(frame, "12", 1070, 882, w=12, h=16, step=13)
 
     snap = read_lobby_snapshot(frame, native=frame)
     assert snap.self_row == 2
     assert snap.level_at(0) == 8 and snap.level_at(2) == 9 and snap.level_at(5) == 7
-    assert snap.streak == 5 and snap.streak_kind == "win"
+    assert snap.streak == 12 and snap.streak_kind == "win"
 
 
 def test_shop_zero_ocr_and_bench_occupancy(tmp_path):
